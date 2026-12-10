@@ -1,4 +1,4 @@
-import type { Msg, Sentences, Word, WordState } from "./types";
+import type { Msg, Sentences, State, Word, WordState } from "./types";
 import { shuffled } from "./random";
 
 export function cleanZh(zh: string): string {
@@ -10,8 +10,7 @@ function posKey(w: Word): string {
   return (w.pos || "").split(":")[0].trim() || "?";
 }
 
-export function pickDistractors(word: Word, pool: Word[], count: number, seed: string): string[] {
-  const answer = cleanZh(word.zh);
+function pickDistractors(word: Word, pool: Word[], count: number, seed: string, answer: string): string[] {
   const key = posKey(word);
   const same = pool.filter((w) => w.w !== word.w && posKey(w) === key && cleanZh(w.zh) !== answer);
   const others = pool.filter(
@@ -22,6 +21,7 @@ export function pickDistractors(word: Word, pool: Word[], count: number, seed: s
   const out: string[] = [];
   for (const w of ordered) {
     const zh = cleanZh(w.zh);
+    if (zh.split(/[，、,]/).some(part => part.trim() === answer)) continue;
     if (seen.has(zh)) continue;
     seen.add(zh);
     out.push(zh);
@@ -30,24 +30,146 @@ export function pickDistractors(word: Word, pool: Word[], count: number, seed: s
   return out;
 }
 
+type ContextExample = readonly [english: string, chinese: string, sense: string];
+
+const writtenExamples = new Map<string, ContextExample>([
+  ["the", ["You left a notebook here. I put the notebook beside your bag.", "你有本笔记本落在这儿了。我把那本笔记本放在你包旁边了。", "特指前面提过的事物"]],
+  ["be", ["The hall looks empty now, but it will be busy after school.", "礼堂现在空着，不过放学后会很热闹。", "表示处于某种状态"]],
+  ["and", ["I brought some paper and a box of crayons. Want to help me make a sign?", "我带了些纸和一盒彩色蜡笔。要帮我做块牌子吗？", "和，连接并列项"]],
+  ["of", ["The lid of the paint box is still wet. Hold it by the edges.", "颜料盒的盖子还湿着。拿的时候捏住边缘。", "……的，表示所属关系"]],
+  ["a", ["Could you bring me a pencil? Any pencil will do.", "能给我拿一支铅笔吗？哪支都行。", "表示任意一个同类事物"]],
+  ["in", ["Your ticket is in the front pocket of your bag. I put it there so you wouldn't lose it.", "你的票在包的前袋里。我把它放在那里，免得你弄丢。", "在……里面"]],
+  ["to", ["I'm walking to the library. Want to come with me?", "我正走去图书馆。要一起吗？", "表示朝向某个地方"]],
+  ["have", ["I have a spare ticket if you want to see the show with us.", "如果你想和我们一起看演出，我还有一张多出来的票。", "有"]],
+  ["government", ["The local government paid for the new bus shelter. We asked the council about it last winter.", "新公交候车亭是当地政府出资建的。去年冬天我们就向议会问过这件事。", "政府"]],
+  ["system", ["The library's new booking system lets you reserve a desk on your phone.", "有了图书馆新的预约系统，你可以用手机预约座位。", "系统"]],
+  ["state", ["I rang the landlord about the state of the stairs. Two of the steps were loose.", "我打电话跟房东说了楼梯的状况，有两级台阶松了。", "状况"]],
+  ["might", ["The last bus might be late. Can we wait inside until it comes?", "末班车也许会晚点。我们能在里面等它来吗？", "可能，也许"]],
+  ["part", ["I missed the first part of the talk. Did she say why the station had closed?", "我错过了讲座开头那部分。她有没有说车站为什么关了？", "部分"]],
+  ["however", ["The seats by the window looked great. However, the sun was in our eyes the whole way.", "靠窗的座位看起来不错。不过，一路上阳光都照得我们睁不开眼。", "然而，不过"]],
+  ["area", ["The back room is our quiet study area. If you need to talk, let's sit out here.", "后面那间是安静的自习区。要聊天的话，我们就坐外面吧。", "区域"]],
+  ["against", ["I left your bike leaning against the wall. It kept falling over by the door.", "我把你的自行车靠墙放了。放门口它老是倒。", "靠着，贴着"]],
+  ["on", ["I left my passport on the counter. Could you hand it to me before we go?", "我把护照落在柜台上了。出发前你能递给我吗？", "在……上面"]],
+  ["say", ["What did the driver say about the shuttle? I couldn't hear him over the traffic.", "司机怎么说接驳车的事？路上太吵，我没听见他说什么。", "说"]],
+  ["as", ["I used my jacket as a pillow on the train. It was more comfortable than I expected.", "在火车上我拿外套当枕头，比预想的舒服。", "作为，当作"]],
+  ["go", ["If we go now, we'll be at the pier before the ferry leaves.", "要是现在走，渡轮出发前我们就能到码头。", "去，出发"]],
+  ["all", ["I checked all three departure boards. None of them mentions the late ferry.", "三块出发信息板我都看过了，没有一块提到晚点的渡轮。", "全部，所有"]],
+  ["get", ["Could you get two tickets while I find out which platform we need?", "我去问要去哪个站台，你能买两张票吗？", "取得，买到"]],
+  ["make", ["Let's make a list of the places we can reach without a car.", "我们列个清单吧，看看不开车能去哪些地方。", "制作，写出"]],
+  ["can", ["I can read the handwritten notes, but I need you to check the dates.", "我能看懂手写笔记，不过得请你核对日期。", "能，可以"]],
+  ["way", ["Is there a quicker way to scan these pages? The feeder keeps getting stuck.", "有没有更快的办法扫描这些纸？进纸器总是卡住。", "方法"]],
+  ["well", ["You explained the results really well. I finally see why the second number is lower.", "你把结果解释得真好。我终于明白第二个数字为什么更低了。", "好，出色地"]],
+  ["down", ["The reading room is just down the stairs. Wait there and I'll bring the folder.", "阅览室就在楼梯下边。你到那儿等，我把文件夹带来。", "向下，往下"]],
+  ["even", ["I brought the whole box. I even saved the envelopes with nothing inside.", "我把整箱都带来了，连里面空空的信封都留着。", "甚至，连……都"]],
+  ["still", ["Are you still using the scanner? I'll need it when you're done.", "你还在用扫描仪吗？你用完我也要用。", "仍然，还"]],
+  ["mean", ["What do you mean by ‘restricted’? Am I allowed to read the letters here?", "你说的‘限制查阅’是什么意思？我能在这里看这些信吗？", "意思是，指的是"]],
+  ["house", ["The donor kept these letters in her house for forty years before she gave them to us.", "捐赠者把这些信放在自己家里四十年，后来才交给我们。", "房子，住宅"]],
+  ["hymn", ["I stopped at the record shop on my way home. They were playing an old hymn I hadn't heard since I was a kid.", "我回家路上去了趟唱片店。他们在放一首老圣歌，我从小到大就没再听过那首。", "圣歌"]],
+  ["orchestra", ["I thought it was just a piano at first. Then the whole orchestra came in.", "起初我以为只有钢琴。后来整个管弦乐团都加入了。", "管弦乐团"]],
+  ["vowel", ["I can make out most of the lyrics, but she holds that last vowel for so long I lose the word.", "歌词大多听得清，但她把最后那个元音拖得太长，我听不出那个词了。", "元音"]],
+  ["articulate", ["The owner could hear something wrong with the recording, but he couldn't articulate what it was.", "店主听得出录音有问题，却说不清到底哪里不对。", "清楚表达"]],
+  ["publicity", ["The band put up a handwritten sign. That was all the publicity they could afford.", "乐队贴了张手写告示。他们只负担得起这种宣传。", "宣传"]],
+  ["fame", ["She found fame years later, but the owner still remembers her playing to five people in the shop.", "她多年后才出了名，但店主还记得她在店里给五个人演奏的样子。", "名声"]],
+  ["popularity", ["The song's popularity surprised the owner. He'd only ordered two copies, and both sold before lunch.", "那首歌这么受欢迎，店主也没想到。他只订了两张，中午前就都卖掉了。", "受欢迎程度"]],
+  ["entertain", ["The guitarist told stories to entertain everyone while the owner looked for a spare cable.", "店主去找备用线时，吉他手给大家讲故事逗乐。", "逗乐"]],
+]);
+
+// An approved sense belongs to an exact sentence. A gloss appearing somewhere
+// in its translation says nothing about which English word it translates.
+const reviewedSenses = new Map<string, Readonly<Record<string, string>>>([
+  ["advanced", { "The military power of this country is very advanced.": "先进" }],
+  ["bank", { "We sat on the bank.": "堤岸" }],
+  ["crack", { "I can crack the password of this box.": "破译" }],
+  ["interpret", { "How do you interpret these words?": "解释" }],
+  ["interpretation", { "It is subject to interpretation.": "解释" }],
+  ["magnificent", { "Life is a magnificent gown full of lice.": "华美" }],
+  ["pastime", { "Playing cards is a popular pastime.": "消遣" }],
+  ["perch", {
+    "Should we order the steamed perch or the beef with oyster sauce?": "鲈鱼",
+    "The blue bird is perched on a branch, singing cheerfully.": "栖息",
+  }],
+  ["propose", {
+    "The young man decided to propose to her.": "求婚",
+    "I'm going to propose to her.": "求婚",
+  }],
+  ["rap", { "Do you like rap?": "饶舌音乐" }],
+  ["soar", { "The birds soar in the air.": "飞翔", "The value of the yen has soared.": "大幅上升" }],
+]);
+
+const reviewedDefinitions = new Map([
+  ["propose", "提出，提议；求婚"],
+  ["whereby", "借此，通过这种方式"],
+]);
+
+function findExample(word: string, sentences: Sentences, original?: string): ContextExample | undefined {
+  const written = writtenExamples.get(word);
+  if (written && (original === undefined || original === written[0])) return written;
+  const reviewed = reviewedSenses.get(word);
+  if (!reviewed || !Object.hasOwn(sentences, word)) return undefined;
+  for (const [english, chinese, source] of sentences[word]) {
+    if (source && source !== "tatoeba") continue;
+    if (original !== undefined && english !== original) continue;
+    if (chinese.trim() && Object.hasOwn(reviewed, english)) return [english, chinese, reviewed[english]];
+  }
+  return undefined;
+}
+
+export function isVerifiedChatExample(msg: Msg, sentences: Sentences): boolean {
+  if (!msg.en || !msg.exampleZh) return false;
+  const example = findExample(msg.w, sentences, msg.en);
+  return example?.[1] === msg.exampleZh && example[2] === msg.zh;
+}
+
+function questionContent(word: Word, sentences: Sentences): Pick<Msg, "en" | "exampleZh" | "zh"> {
+  const example = findExample(word.w, sentences);
+  if (example) return { en: example[0], exampleZh: example[1], zh: example[2] };
+  return { en: "", zh: cleanZh(reviewedDefinitions.get(word.w) ?? word.zh) };
+}
+
+function questionOptions(word: Word, pool: Word[], answer: string, seed: string): Pick<Msg, "opts" | "correct"> {
+  const opts = shuffled([answer, ...pickDistractors(word, pool, 3, seed, answer)], seed + ":" + word.w);
+  return { opts, correct: opts.indexOf(answer) };
+}
+
 export function makeMsg(
   word: Word,
   pool: Word[],
   sentences: Sentences,
   seed: string,
 ): Msg {
-  const pair = sentences[word.w]?.[0];
-  const correct = cleanZh(word.zh);
-  const opts = shuffled([correct, ...pickDistractors(word, pool, 3, seed)], seed + ":" + word.w);
+  const content = questionContent(word, sentences);
   return {
     id: `${word.w}:${seed}`,
     w: word.w,
     ph: word.ph,
-    en: pair?.[0] ?? "",
-    zh: correct,
-    opts,
-    correct: opts.indexOf(correct),
+    ...content,
+    ...questionOptions(word, pool, content.zh, seed),
   };
+}
+
+export function refreshPendingChatExamples(chat: State["chat"], words: Word[], sentences: Sentences): boolean {
+  let changed = false;
+  for (let i = chat.idx; i < chat.msgs.length; i++) {
+    const msg = chat.msgs[i];
+    if (msg.picked !== undefined) continue;
+    const word = words.find(candidate => candidate.w === msg.w);
+    if (!word) {
+      if (!msg.en && !msg.exampleZh) continue;
+      msg.en = "";
+      delete msg.exampleZh;
+      changed = true;
+      continue;
+    }
+    const content = questionContent(word, sentences);
+    if (msg.en === content.en && msg.exampleZh === content.exampleZh && msg.zh === content.zh) continue;
+    chat.msgs[i] = {
+      id: msg.id, w: word.w, ph: word.ph,
+      ...content,
+      ...questionOptions(word, words, content.zh, msg.id),
+    };
+    changed = true;
+  }
+  return changed;
 }
 
 export interface BuildInput {
@@ -58,7 +180,7 @@ export interface BuildInput {
   quota: number;
   newCap: number;
   seed: string;
-  /** 当日剧情场景的词池；新词只从这里取，池里没有就当天不给新词（其余词进小游戏）。 */
+  /** 六级按聊天主题选词，其余词书使用整册词汇。 */
   themeWords?: string[];
 }
 
@@ -71,12 +193,12 @@ export function buildDay(input: BuildInput): Msg[] {
     })
     .sort((a, b) => wordsState[a.w].due - wordsState[b.w].due || a.w.localeCompare(b.w));
 
-  // 新词只从当日场景词池里取：搭不进剧情的词交给小游戏，不在这里补
-  const wordMap = new Map(words.map((w) => [w.w, w]));
+  const theme = input.themeWords;
+  const wordMap = theme && new Map(words.map((w) => [w.w, w]));
+  const candidates = theme && wordMap ? theme.map((key) => wordMap.get(key)) : words;
   const fresh: Word[] = [];
-  for (const t of input.themeWords ?? []) {
+  for (const w of candidates) {
     if (fresh.length >= newCap) break;
-    const w = wordMap.get(t);
     if (w && wordsState[w.w] === undefined && !fresh.includes(w)) fresh.push(w);
   }
 

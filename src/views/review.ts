@@ -13,14 +13,14 @@ import { describeProgress, progressStats } from "../core/progress";
 import { feedbackText } from "../core/session";
 import type { Msg } from "../core/types";
 import { highlight } from "./parts";
-import { shell } from "./shell";
+import { shell, updateReviewBadge } from "./shell";
 
 function reviewCard(ctx: Ctx, msg: Msg): HTMLElement {
   const children: (Node | string)[] = [
     h(
       "div",
       { class: "word-line" },
-      h("div", { class: "word", text: msg.w }),
+      h("div", { class: "word", text: msg.w, attrs: { tabindex: "-1", lang: "en" } }),
       msg.ph ? h("span", { class: "word-ph", text: `/${msg.ph}/` }) : null,
     ),
   ];
@@ -44,18 +44,17 @@ export function renderReview(ctx: Ctx): HTMLElement {
       h(
         "section",
         { class: "card stack" },
-        h("div", { class: "kicker", text: "SPACED REVIEW" }),
-        h("h2", { text: seen === 0 ? "还没有复习记录。" : "现在没有到期的词。" }),
+        h("h2", { text: seen === 0 ? "还没有复习记录。" : "现在没有到期的词。", attrs: { tabindex: "-1" } }),
         h(
           "p",
           {
             class: "muted",
             text:
               seen === 0
-                ? "先去聊天或小说里认识几个词，之后它们会按间隔回来。"
-                : next
-                  ? `下一个到期：${formatDue(next, now)}。`
-                  : "所有词都还在间隔里，过一阵再来。",
+                ? "先去聊天答几题，之后可以在这里复习。"
+                : next !== null
+                  ? `下一个词将在 ${formatDue(next, now)}到期。`
+                  : "答过的词将在安排的时间回来。",
           },
         ),
         h("div", { class: "row" }, h("a", { class: "chip", text: "去聊天", attrs: { href: "#/chat" } }), h("a", { class: "chip quiet", text: "去小说", attrs: { href: "#/read" } })),
@@ -69,20 +68,21 @@ export function renderReview(ctx: Ctx): HTMLElement {
   const head = h(
     "div",
     { class: "review-head" },
-    h("div", { class: "kicker", text: "DUE TODAY" }),
-    h("h2", { text: `${totalDue} 个词到期，这一轮连刷 ${queue.length} 个。` }),
+    h("h2", { text: `这一轮复习 ${queue.length} 个词。` }),
     h(
       "p",
       {
         class: "muted",
-        text: totalDue > queue.length ? `还有 ${totalDue - queue.length} 个放下一批，答完自动出下一题。` : "答完自动出下一题，答错明天再来。",
+        text: totalDue > queue.length
+          ? `另有 ${totalDue - queue.length} 个词等下一批。答完可以先看解析。`
+          : "答完可以先看解析，再继续。",
       },
     ),
     h(
       "div",
       { class: "review-track" },
       counter,
-      h("div", { class: "meter review-meter" }, fill),
+      h("div", { class: "meter review-meter", attrs: { "aria-hidden": "true" } }, fill),
     ),
   );
 
@@ -91,66 +91,55 @@ export function renderReview(ctx: Ctx): HTMLElement {
   let right = 0;
   const started = Date.now();
 
-  // 角标跟着作答实时更新，不用等下次进页面
-  const refreshBadge = () => {
-    const left = dueCount(ctx);
-    const link = document.querySelector<HTMLAnchorElement>('.tabbar a[href="#/review"]');
-    link?.setAttribute("aria-label", left > 0 ? `复习（${left} 个到期）` : "复习");
-    document.querySelectorAll<HTMLElement>(".tab-badge").forEach((el) => {
-      if (left > 0) el.textContent = left > 99 ? "99+" : String(left);
-      else el.remove();
-    });
-  };
-
-  const paint = (done: number) => {
-    counter.textContent = `${Math.min(done + 1, queue.length)} / ${queue.length}`;
-    fill.style.width = `${Math.round((done / queue.length) * 100)}%`;
-    refreshBadge();
-  };
-
   const drawSummary = () => {
-    const left = dueCount(ctx);
-    const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
-    const rate = Math.round((right / Math.max(1, queue.length)) * 100);
-    fill.style.width = "100%";
-    counter.textContent = `${queue.length} / ${queue.length}`;
-    refreshBadge();
+    const now = Date.now();
+    const left = dueCount(ctx, now);
+    const nextDue = left === 0 ? nextDueAt(ctx.words, ctx.state.words, now) : null;
+    const secs = Math.max(1, Math.round((now - started) / 1000));
+    const rate = Math.round((right / queue.length) * 100);
+    const heading = h("h2", { text: `这一轮 ${queue.length} 个词复习完了。`, attrs: { tabindex: "-1" } });
+    updateReviewBadge(left);
     slot.replaceChildren(
       h(
         "section",
         { class: "card stack review-summary" },
-        h("div", { class: "kicker", text: "ROUND DONE" }),
-        h("h2", { text: `这一轮 ${queue.length} 个词刷完了。` }),
+        heading,
         h("p", { class: "muted", text: `答对 ${right} / 答错 ${queue.length - right} · 正确率 ${rate}% · 用时 ${secs} 秒` }),
         left > 0
           ? h("p", { class: "muted", text: `还有 ${left} 个词到期，随时可以再来一批。` })
-          : h("p", { class: "muted", text: "今天的到期词都过了一遍，之后按间隔回来。" }),
+          : h("p", { class: "muted", text: nextDue === null
+            ? "复习完成，当前没有到期的词。"
+            : `复习完成，下一个词将在 ${formatDue(nextDue, now)}到期。` }),
         h(
           "div",
           { class: "row" },
-          h("button", {
+          left > 0 ? h("button", {
             class: "chip",
-            text: left > 0 ? `再刷一批 · ${Math.min(left, REVIEW_BATCH)} 个` : "再刷一批",
+            text: `再刷一批 · ${Math.min(left, REVIEW_BATCH)} 个`,
             attrs: { type: "button" },
             on: { click: () => rerender(ctx) },
-          }),
-          h("a", { class: "chip quiet", text: "回聊天", attrs: { href: "#/chat" } }),
+          }) : null,
+          h("a", { class: left > 0 ? "chip quiet" : "chip", text: "回聊天", attrs: { href: "#/chat" } }),
         ),
       ),
     );
+    heading.focus();
   };
 
-  const drawOne = () => {
+  const drawOne = (focusWord = false) => {
     const msg = queue[pos];
     const inChat = pendingChatWords(ctx).has(msg.w);
+    const card = reviewCard(ctx, msg);
     const opts = h("div", { class: "opts" });
-    const feedback = h("div", { class: "review-feedback" });
+    const feedback = h("div", { class: "review-feedback", attrs: { id: "review-answer-feedback" } });
+    const chatHint = inChat ? h("p", { class: "muted review-hint", text: "这个词也在今天的聊天里，答完会从聊天队列移除。" }) : null;
     let answered = false;
 
     const choose = (pick: number) => {
       if (answered) return;
       answered = true;
-      const result = answerReview(ctx, msg, pick, Date.now());
+      const answeredAt = Date.now();
+      const result = answerReview(ctx, msg, pick, answeredAt);
       msg.picked = pick;
       if (result.correct) right += 1;
       opts.querySelectorAll<HTMLButtonElement>("button").forEach((button, index) => {
@@ -158,17 +147,28 @@ export function renderReview(ctx: Ctx): HTMLElement {
         button.classList.toggle("correct", index === msg.correct);
         button.classList.toggle("picked", index === pick);
       });
+      card.querySelector(".review-progress")?.remove();
       feedback.append(
         h("div", { class: result.correct ? "review-result good" : "review-result bad", text: feedbackText(msg) }),
-        h("div", { class: "muted", text: `下次复习：${formatDue(result.state.due)}` }),
+        h("div", { class: "muted", text: `下次复习 · ${formatDue(result.state.due, answeredAt)}` }),
       );
-      paint(pos + 1);
-      window.setTimeout(() => {
-        if (!slot.isConnected) return;
-        pos += 1;
-        if (pos < queue.length) drawOne();
-        else drawSummary();
-      }, 1200);
+      fill.style.width = `${Math.round(((pos + 1) / queue.length) * 100)}%`;
+      updateReviewBadge(dueCount(ctx, answeredAt));
+      chatHint?.remove();
+      const next = h("button", {
+        class: "chip",
+        text: pos + 1 < queue.length ? "下一题" : "查看结果",
+        attrs: { type: "button", "aria-describedby": feedback.id },
+        on: { click: () => {
+          pos += 1;
+          if (pos < queue.length) {
+            counter.textContent = `${pos + 1} / ${queue.length}`;
+            drawOne(true);
+          } else drawSummary();
+        } },
+      });
+      slot.append(h("div", { class: "row" }, next));
+      next.focus();
     };
 
     msg.opts.forEach((text, i) => {
@@ -187,14 +187,14 @@ export function renderReview(ctx: Ctx): HTMLElement {
     });
 
     slot.replaceChildren(
-      reviewCard(ctx, msg),
+      card,
       opts,
       feedback,
-      h("p", { class: "muted review-hint", text: inChat ? "这个词也在今天的聊天里，答完会从聊天队列移除。" : " " }),
+      ...(chatHint ? [chatHint] : []),
     );
+    if (focusWord) card.querySelector<HTMLElement>(".word")?.focus();
   };
 
-  paint(0);
   drawOne();
   body.append(head, slot);
 
@@ -209,5 +209,7 @@ export function renderReview(ctx: Ctx): HTMLElement {
 
 function rerender(ctx: Ctx): void {
   const app = document.getElementById("app");
-  if (app) app.replaceChildren(renderReview(ctx));
+  if (!app) return;
+  app.replaceChildren(renderReview(ctx));
+  (app.querySelector<HTMLElement>(".review-card .word") ?? app.querySelector<HTMLElement>(".review-page h2"))?.focus();
 }

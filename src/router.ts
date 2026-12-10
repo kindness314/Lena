@@ -6,6 +6,16 @@ export function route(path: string, view: View): void {
   routes.set(path, view);
 }
 
+export function focusRouteHeading(root: ParentNode): void {
+  root.querySelector<HTMLElement>(".appbar h1")?.focus({ preventScroll: true });
+}
+
+export function replacePendingView(pending: HTMLElement, next: HTMLElement): void {
+  const restoreFocus = pending.contains(document.activeElement);
+  pending.replaceWith(next);
+  if (restoreFocus) focusRouteHeading(next);
+}
+
 export function render(): void {
   window.dispatchEvent(new Event("route:before"));
   const raw = location.hash.replace(/^#\/?/, "");
@@ -16,6 +26,7 @@ export function render(): void {
   app.replaceChildren(view(param));
   app.scrollTop = 0;
   window.scrollTo(0, 0);
+  focusRouteHeading(app);
 }
 
 export function start(): void {

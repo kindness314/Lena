@@ -58,7 +58,12 @@ describe("word progress", () => {
     const now = 1_000_000;
     expect(describeProgress(undefined, now)).toBe("还没答过这个词。");
     expect(describeProgress(st(0, 1, 1, now - 1), now)).toContain("现在到期");
-    expect(describeProgress(st(3, 3, 0, now + 3 * 86_400_000), now)).toContain("3 天后再复习");
-    expect(describeProgress(st(3, 3, 0, now + 86_400_000), now)).toContain("明天再复习");
+    expect(describeProgress(st(3, 3, 0, now + 3 * 86_400_000), now)).toContain("3 天后");
+    expect(describeProgress(st(3, 3, 0, now + 86_400_000), now)).toContain("24 小时后");
+  });
+
+  it("distinguishes an upcoming review today from a full-day wait", () => {
+    const now = 1_000_000;
+    expect(describeProgress(st(3, 3, 0, now + 5 * 60_000), now)).toContain("5 分钟后");
   });
 });

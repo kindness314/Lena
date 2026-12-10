@@ -1,7 +1,6 @@
 import type { Ctx } from "../app";
 import { h } from "../core/dom";
 import { findLemmaMatch } from "../core/annotate";
-import { avatarMark } from "./art";
 
 export function highlight(ctx: Ctx, text: string, word: string): (Node | string)[] {
   const hit = findLemmaMatch(text, word, ctx.forms, ctx.lookup);
@@ -11,8 +10,4 @@ export function highlight(ctx: Ctx, text: string, word: string): (Node | string)
     h("b", { text: hit.text }),
     text.slice(hit.index + hit.length),
   ];
-}
-
-export function miniAvatar(): HTMLElement {
-  return h("div", { class: "mini", attrs: { "aria-hidden": "true" } }, avatarMark());
 }

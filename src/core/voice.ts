@@ -1,0 +1,305 @@
+const instruction = "You are Lena, an English conversation partner. Reply in brief, natural English and respond to what the learner says. Ask follow-up questions when they fit the conversation. Give brief feedback only on important mistakes that affect meaning. Vary how you respond and avoid stock teacher phrases.";
+export const voiceTurnLimit = 20;
+export const voiceDraftLimit = 2000;
+export const voiceHintLimit = 240;
+export const voiceChatTestText = "Reply with OK.";
+
+export function voiceSlideCancels(startY: number, currentY: number): boolean {
+  return startY - currentY >= 64;
+}
+
+export function isVoiceSessionRoute(hash: string): boolean {
+  const [name] = hash.replace(/^#\/?/, "").split("/");
+  return !name || name === "chat" || name === "voice";
+}
+const replyLimit = 4096;
+const audioByteLimit = 8 * 1024 * 1024;
+
+type Message = Readonly<{ role: "system" | "user" | "assistant"; content: string }>;
+
+export class VoiceConversation {
+  private readonly history: Message[] = [{ role: "system", content: instruction }];
+
+  constructor(private readonly limit = voiceTurnLimit) {}
+
+  get full(): boolean {
+    return (this.history.length - 1) / 2 >= this.limit;
+  }
+
+  *turns(): IterableIterator<readonly [string, string]> {
+    for (let i = 1; i < this.history.length; i += 2) {
+      yield [this.history[i].content, this.history[i + 1].content];
+    }
+  }
+
+  request(text: string): Message[] {
+    if (this.full) throw new Error("本轮对话已达上限，请开启新对话。");
+    if (!text.trim() || text.length > voiceDraftLimit) throw new Error("请输入有效的对话内容。");
+    return [...this.history, { role: "user", content: text }];
+  }
+
+  append(text: string, reply: string): void {
+    this.history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+  }
+
+  clear(): void {
+    this.history.length = 1;
+  }
+}
+
+export interface VoiceConfig {
+  baseUrl: string;
+  chatModel: string;
+  sttModel: string;
+  ttsModel: string;
+  voice: string;
+}
+
+export interface VoiceClient {
+  chat(messages: readonly Message[], signal?: AbortSignal): Promise<{ text: string; cachedTokens: number | null }>;
+  verifyChat(signal?: AbortSignal): Promise<void>;
+  transcribe(recording: Blob, signal?: AbortSignal, hint?: string): Promise<string>;
+  speech(input: string, signal?: AbortSignal): Promise<Blob>;
+}
+
+const voiceConfigKey = "lena.voice.provider.v1";
+type VoiceSettingsStorage = Pick<Storage, "getItem" | "setItem">;
+
+function providerSettings(value: Partial<VoiceConfig>): VoiceConfig | null {
+  const { baseUrl, chatModel, sttModel, ttsModel, voice } = value;
+  if (typeof baseUrl !== "string" || typeof chatModel !== "string" || typeof sttModel !== "string" ||
+      typeof ttsModel !== "string" || typeof voice !== "string") return null;
+  if (![chatModel, sttModel, ttsModel, voice].every((field) => field.trim())) return null;
+  voiceBase(baseUrl);
+  return { baseUrl, chatModel, sttModel, ttsModel, voice };
+}
+
+export function loadVoiceConfig(storage?: VoiceSettingsStorage): VoiceConfig | null {
+  try {
+    const raw = (storage ?? localStorage).getItem(voiceConfigKey);
+    return raw ? providerSettings(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveVoiceConfig(config: VoiceConfig, storage?: VoiceSettingsStorage): boolean {
+  try {
+    const settings = providerSettings(config);
+    if (!settings) return false;
+    (storage ?? localStorage).setItem(voiceConfigKey, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const recordingExtensions: Record<string, string> = {
+  "audio/mp4": "mp4",
+  "video/mp4": "mp4",
+  "audio/webm": "webm",
+  "video/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "audio/mpeg": "mp3",
+};
+
+function voiceBase(value: string): string {
+  const message = "请输入 HTTPS API 基础地址，地址中不可包含账号、密码、查询参数或片段。";
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error(message);
+  }
+  if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href)) throw new Error(message);
+  return url.href.replace(/\/+$/, "");
+}
+
+function responseText(value: unknown, limit: number): string {
+  if (typeof value !== "string" || !value.trim()) throw new Error("供应商未返回有效文本。");
+  const text = value.trim();
+  if (text.length > limit) throw new Error("供应商返回的文本超过长度上限。");
+  return text;
+}
+
+function requestError(status: number): Error {
+  let hint: string;
+  switch (status) {
+    case 400:
+    case 422:
+      hint = "供应商无法处理请求。请确认所填模型支持对应的接口。";
+      break;
+    case 401:
+      hint = "供应商未通过身份验证。请检查访问令牌是否正确、是否过期。";
+      break;
+    case 403:
+      hint = "供应商拒绝访问。请检查令牌的权限是否允许使用该接口和模型。";
+      break;
+    case 404:
+    case 405:
+      hint = "供应商无法使用该接口。请检查 API 基础地址和模型名称。";
+      break;
+    case 429:
+      hint = "供应商限制了请求。请检查账户用量和余额，或稍后重试。";
+      break;
+    default:
+      hint = status >= 500 ? "供应商暂时无法处理请求。请稍后重试。" : "供应商请求失败。请检查设置或稍后重试。";
+  }
+  return new Error(`${hint}（HTTP ${status}）`);
+}
+
+export function createVoiceClient(config: VoiceConfig, token: string, request: typeof fetch = fetch): VoiceClient {
+  const base = voiceBase(config.baseUrl);
+  const { chatModel, sttModel, ttsModel, voice } = config;
+  for (const [value, label] of [[chatModel, "对话模型"], [sttModel, "转写模型"], [ttsModel, "语音合成模型"], [voice, "音色"]]) {
+    if (!value.trim()) throw new Error(`请填写${label}。`);
+  }
+  const authorization = token.trim();
+  if (/[^\x21-\x7e]/.test(authorization)) throw new Error("访问令牌不能包含空格或特殊字符。");
+
+  async function post(path: string, payload: FormData | object, signal?: AbortSignal): Promise<Response> {
+    const multipart = payload instanceof FormData;
+    const headers = new Headers();
+    if (!multipart) headers.set("Content-Type", "application/json");
+    if (authorization) headers.set("Authorization", `Bearer ${authorization}`);
+    let response: Response;
+    try {
+      response = await request(`${base}/${path}`, {
+        method: "POST",
+        headers,
+        body: multipart ? payload : JSON.stringify(payload),
+        mode: "cors",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        signal,
+      });
+    } catch {
+      throw new Error("无法连接供应商。请检查网络和 API 基础地址，并确认该地址允许浏览器跨域访问（CORS）且无需跳转。");
+    }
+    if (!response.ok) throw requestError(response.status);
+    return response;
+  }
+
+  async function json(response: Response) {
+    try {
+      return await response.json();
+    } catch {
+      throw new Error("供应商未返回有效的 JSON。");
+    }
+  }
+
+  async function chat(messages: readonly Message[], signal?: AbortSignal) {
+    const data = await json(await post("chat/completions", { model: chatModel, messages }, signal));
+    const usage = data?.usage;
+    const count = usage?.prompt_tokens_details?.cached_tokens ?? usage?.cached_tokens;
+    return {
+      text: responseText(Array.isArray(data?.choices) ? data.choices[0]?.message?.content : undefined, replyLimit),
+      cachedTokens: Number.isSafeInteger(count) && count >= 0 ? Number(count) : null,
+    };
+  }
+
+  return {
+    chat,
+    async verifyChat(signal) {
+      await chat([{ role: "user", content: voiceChatTestText }], signal);
+    },
+    async transcribe(recording, signal, hint) {
+      const extension = recordingExtensions[recording.type.split(";")[0]];
+      if (!extension) throw new Error("当前浏览器的录音格式无法上传。");
+      const form = new FormData();
+      form.set("file", recording, `recording.${extension}`);
+      form.set("model", sttModel);
+      form.set("language", "en");
+      const prompt = hint?.replace(/\s+/g, " ").trim().slice(0, voiceHintLimit);
+      if (prompt) form.set("prompt", prompt);
+      const data = await json(await post("audio/transcriptions", form, signal));
+      return responseText(data?.text, voiceDraftLimit);
+    },
+    async speech(input: string, signal?: AbortSignal) {
+      const response = await post("audio/speech", { model: ttsModel, voice, input, response_format: "mp3" }, signal);
+      const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+      if (!response.body || !type || (!type.startsWith("audio/") && type !== "application/octet-stream")) {
+        throw new Error("供应商未返回音频。");
+      }
+      const reader = response.body.getReader();
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > audioByteLimit) {
+            await reader.cancel();
+            throw new Error("供应商返回的音频超过大小上限。");
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      if (!size) throw new Error("供应商返回了空音频。");
+      return new Blob(chunks, { type: type === "application/octet-stream" ? "audio/mpeg" : type });
+    },
+  };
+}
+
+export class AudioCache {
+  private readonly entries = new Map<string, Blob>();
+  private readonly pending = new Map<string, Promise<Blob>>();
+  private bytes = 0;
+  private hits = 0;
+  private misses = 0;
+  private coalesced = 0;
+
+  constructor(private readonly entryLimit = 12, private readonly byteLimit = audioByteLimit) {}
+
+  get stats() {
+    return { hits: this.hits, misses: this.misses, coalesced: this.coalesced, entries: this.entries.size, bytes: this.bytes };
+  }
+
+  get(text: string, load: () => Promise<Blob>): Promise<Blob> {
+    const cached = this.entries.get(text);
+    if (cached) {
+      this.hits++;
+      this.entries.delete(text);
+      this.entries.set(text, cached);
+      return Promise.resolve(cached);
+    }
+    const active = this.pending.get(text);
+    if (active) {
+      this.coalesced++;
+      return active;
+    }
+    this.misses++;
+    const request = Promise.resolve().then(load).then((audio) => {
+      if (this.pending.get(text) === request && audio.size <= this.byteLimit) {
+        this.entries.set(text, audio);
+        this.bytes += audio.size;
+        for (const [key, entry] of this.entries) {
+          if (this.entries.size <= this.entryLimit && this.bytes <= this.byteLimit) break;
+          this.entries.delete(key);
+          this.bytes -= entry.size;
+        }
+      }
+      return audio;
+    }).finally(() => {
+      if (this.pending.get(text) === request) this.pending.delete(text);
+    });
+    this.pending.set(text, request);
+    return request;
+  }
+
+  discardPending(): void {
+    this.pending.clear();
+  }
+
+  clear(): void {
+    this.entries.clear();
+    this.discardPending();
+    this.bytes = this.hits = this.misses = this.coalesced = 0;
+  }
+}

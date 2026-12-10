@@ -18,7 +18,7 @@
 | `UNPC.en-zh.txt.zip` | [OPUS UNPC](https://opus.nlpl.eu/datasets/UNPC) | UN Parallel Corpus terms; attribution required | 1,535,707,641 | `527313b09c3c4975c65c3424bb573da846f30b375aeb099117096e2c53769b2f` |
 | `OpenSubtitles.en-zh_CN.txt.zip` | [OPUS OpenSubtitles v2024](https://opus.nlpl.eu/datasets/OpenSubtitles) | ODC-BY | 594,348,923 | `ac2fd8c041f3b03dde29a683d3c225587188ec70f61e85111d75463a8f9089fe` |
 
-Gutenberg 书文件按 `scripts/sources/articles.json` 的 `gid` / `textUrl` / `sha256` / `bytes` 单独下载到 `.data-sandbox/gutenberg/`，共 64 本（600 个选段；同一本书可有多段）。清单同时记录 `start` / `end` 段落范围，构建时只取这一段。
+Gutenberg 共 88 本、720 篇选段。原始 64 本的 600 篇按 `scripts/sources/articles.json` 中的段落范围截取，新收录的 24 本按 `scripts/sources/articles-extension.json` 中的章节和行号截取。两份清单均记录原始文本 URL、SHA256 和字节数。
 
 来源声明必须按实际情况表述：
 
@@ -86,9 +86,9 @@ Gutenberg 书文件按 `scripts/sources/articles.json` 的 `gid` / `textUrl` / `
 - 例句长度和标点规则会偏向短句，不能代表六级阅读的句法难度。
 - 覆盖率从约 70% 提到 98% 来自新增平行语料和更宽的候选池，不是补写或机器翻译。
 
-## 4. 文章：600 篇 / 10 类 / 4895 段
+## 4. 小说原文（720 篇 / 10 类 / 6091 段）
 
-文章从 64 本 Gutenberg 纯文本中按固定段落范围截取，控制到 380–980 词；每段不超过 320 词，至少 3 段。分类和难度是编辑标注，不是官方分级。当前共有 600 篇：保留的 176 篇原有选段不改变 `id`，方便已有阅读进度继续对应；新增 424 篇使用 `gid-序号` 的新 `id`，范围避开同书已有选段和新增选段，因此同一段正文不会被重复收录。
+原有 600 篇来自 64 本 Gutenberg 英文书，保留文章 ID、正文和原有译文。新加入 24 本书、120 篇选段，均有可追溯的篇章标题、连续原文、稳定 ID 和原文链接。分类和难度为编辑标注。
 
 选段硬门槛是至少 7 个当前学习词；实际大多数选段有 20–60 个目标词。`scripts/build-articles.mjs` 会保留每篇的 `targetWords`（去重命中数），并按篇幅从这些词中选重点词：
 
@@ -98,9 +98,9 @@ keyTarget(wordCount) = clamp(round(wordCount / 60), 6, 18)
 
 380 词约 6 个、600 词约 10 个、800 词约 13 个、980 词约 16 个。优先 `advanced` 层，其次按 `sourceRank` 从高到低（更少见），出现次数和是否有真实例句只作同分排序；排除大写专名。阅读器只给 `keyWords` 加下划线，其他单词仍可点击查释义；文章卡显示重点词数。`targetWords` 仍保留原始命中数，供数据校验和选段使用。
 
-分类数量：童话 35、成长 68、冒险 78、侦探 70、文学 132、科幻 70、历史 30、思想 52、科学 36、社会 29。
+分类数量为童话 40、成长 78、冒险 93、侦探 90、文学 177、科幻 85、历史 30、思想 52、科学 36、社会 39。
 
-逐篇 `gid`、标题、分类、难度、`start` / `end` 段落范围、许可和来源哈希以 [`scripts/sources/articles.json`](../scripts/sources/articles.json) 为准；构建器会再次校验每本书的字节数和 SHA256，再取指定范围。正文中的词全部可点；`scripts/build-glossary.mjs` 只为 ECDICT 确实存在的词补条目，专名、古词和部分连字符复合词继续显示「未收录」。
+原有选段用 [`scripts/sources/articles.json`](../scripts/sources/articles.json) 中的段落范围定位，新选段用 [`scripts/sources/articles-extension.json`](../scripts/sources/articles-extension.json) 中的章节标题与行号定位。构建器校验源文件的字节数和 SHA256，并在句末拆分过长的段落。正文中的词可点查，仍可能遇到未收录的专名或古词。
 
 ### 中文译文
 
@@ -118,7 +118,7 @@ keyTarget(wordCount) = clamp(round(wordCount / 60), 6, 18)
 - `targetWords` 是去重后的目标词数；`keyWords` 是按上式算出的重点词数。正文里同一词可能出现多次，所以带下划线的 token 数可能多于重点词数。
 - 重点词是构建期静态选择，不随用户的 SRS 状态变化；用户导入的文章没有 `keyWords`，回退为全部学习词高亮。
 - 文章导入后只在浏览器本机保存；应用不会把用户文章上传。
-- 新增选段来自同一批 64 本书；它增加了阅读量，但没有增加新的作者或书目，也没有改变原有 176 篇的 `id` 和段落。
+- 新收录的 120 篇暂提供英文原文。原有 600 篇继续提供逐段中文机器译文。
 
 ## 5. 可复现命令
 
@@ -133,7 +133,15 @@ node scripts/check-data.mjs
 npm test
 ```
 
-`check-data.mjs` 的硬门槛包括：2580–2700 词、foundation 600–700、core ≥ 1450、advanced ≥ 450、词性覆盖 ≥ 95%、音标覆盖 ≥ 词数 − 3、lookup ≥ 24k、forms ≥ 20k、例句覆盖 ≥ 85%、文章 = 600 篇、段落 ≥ 250、每类 ≥ 2 篇、词频连续唯一、每篇文章 ≥ 3 段、目标词 ≥ 7、`keyWords` 按篇幅公式计算且都真实出现在正文、每篇 `paragraphsZh` 与正文一一对应。当前的精确值是 2636 词、2575 个词有 4469 对例句、600 篇文章、4895 段、600 篇有完整机器译文。
+## 英文资讯语料
+
+资讯库含 507 篇 NASA Earth Observatory 报道和 576 篇 Stack Exchange 英文问题原帖，覆盖烹饪、园艺、骑行、家居、木工、摄影和天文。每条含来源、署名、原文链接、许可、发布日期和清理排版后的英文正文。问题答案在原站查看。新闻来源按 NASA Earth Observatory 的栏目和编辑账号筛选，排除外部供稿和版权保留标记。论坛按原帖许可证（CC BY-SA 2.5、3.0 或 4.0）署名。两类都通过题材和政治相关词过滤。
+
+`node scripts/acquire-feed.mjs` 从可信 HTTPS 来源下载快照至 `.data-sandbox/feed/` 并记录哈希，`python -B scripts/build_feed.py` 生成派生数据。`python -B scripts/check_feed.py --against-snapshots` 检查许可、归属、内容、重复和快照一致性。运行时点「联网更新」只查 NASA Earth Observatory 和 Seasoned Advice 两个来源，筛选合格后保存到设备。词汇搜索在本地匹配，不把用户的查词内容发给来源站点。
+
+[NASA 科研信息版权说明](https://sti.nasa.gov/disclaimers/) · [Stack Exchange 用户内容许可说明](https://stackoverflow.com/help/licensing)
+
+`check-data.mjs` 校验词表与例句覆盖、两份书目清单与选段、目标词真实命中、重点词标注和原有 600 篇的中文译文。当前共 2,636 个学习词、4,469 对例句、720 篇小说原文和 6,091 段正文。
 
 ## 6. 不能从数据得出的结论
 

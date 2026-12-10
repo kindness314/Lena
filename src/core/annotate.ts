@@ -33,6 +33,7 @@ const CONTRACTIONS: Record<string, string> = {
 
 export function resolveWord(raw: string, forms: Record<string, string>, lookup: Record<string, Lookup>): string | undefined {
   const lower = normalizeForm(raw);
+  if (raw !== lower && Object.hasOwn(lookup, raw)) return raw;
   const direct = lookupKey(lower, lookup);
   if (direct) return direct;
 

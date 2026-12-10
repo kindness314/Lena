@@ -1,0 +1,96 @@
+.game-page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.game-page .match-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.game-page .match-card { overflow-wrap: anywhere; }
+
+.game-page :is(button, input, a.chip) {
+  min-height: 44px;
+}
+
+.game-page :is(button, input, a.chip, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.game-page [hidden] {
+  display: none;
+}
+
+.game-page .spell-input {
+  min-width: 0;
+  font-size: 16px;
+}
+
+.game-page .match-foot .row {
+  flex-wrap: wrap;
+}
+
+.game-tally {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.game-quiz {
+  display: grid;
+  gap: 14px;
+}
+
+.game-prompt {
+  max-width: 60ch;
+  margin: 0;
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  line-height: 1.45;
+}
+
+.game-actions {
+  flex-wrap: wrap;
+}
+
+.game-context-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.game-context-clue,
+.game-answer p {
+  margin: 0;
+}
+
+.game-answer {
+  display: grid;
+  gap: 6px;
+}
+
+.game-quiz:has(.game-answer:empty) {
+  row-gap: 0;
+}
+
+.game-quiz:has(.game-answer:empty) .game-prompt {
+  margin-bottom: 14px;
+}
+
+.game-meaning,
+.game-original {
+  font-size: 1.1rem;
+  line-height: 1.55;
+}
+
+.game-blank,
+.game-original strong {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-page :is(.match-card, .spell-input) {
+    animation: none;
+    transition: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { formatDue } from "./review";
 import type { Word, WordState } from "./types";
 
 /**
@@ -76,10 +77,6 @@ export function progressStats(
 export function describeProgress(state: WordState | undefined, now = Date.now()): string {
   if (!isTouched(state)) return "还没答过这个词。";
   const bits = [STAGE_LABEL[stageOf(state)], `对 ${state.seen} 次 / 错 ${state.wrong} 次`];
-  if (state.due <= now) bits.push("现在到期");
-  else {
-    const days = Math.ceil((state.due - now) / 86_400_000);
-    bits.push(days <= 1 ? "明天再复习" : `${days} 天后再复习`);
-  }
+  bits.push(state.due <= now ? "现在到期" : `${formatDue(state.due, now)}再复习`);
   return bits.join(" · ");
 }

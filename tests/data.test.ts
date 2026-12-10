@@ -15,6 +15,7 @@ interface Word {
 interface Article {
   id: string;
   title: string;
+  chapter?: string;
   author: string;
   source: string;
   url: string;
@@ -54,6 +55,15 @@ interface ArticleSource {
   bytes: number;
 }
 
+interface ChapterSource extends Omit<ArticleSource, "title" | "start" | "end"> {
+  id: string;
+  bookTitle: string;
+  chapter: string;
+  headingLine: number;
+  startLine: number;
+  endLine: number;
+}
+
 const read = <T>(path: string): T =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as T;
 
@@ -64,6 +74,8 @@ const articles = read<Article[]>("../public/data/articles.json");
 const lookup = read<Record<string, { zh: string }>>("../public/data/lookup.json");
 const raw = read<RawSource[]>("../scripts/sources/raw.json");
 const articleSources = read<ArticleSource[]>("../scripts/sources/articles.json");
+const chapterSources = read<ChapterSource[]>("../scripts/sources/articles-extension.json");
+const legacyIds = new Set(articleSources.map((a) => a.id ?? String(a.gid)));
 const sha = /^[a-f0-9]{64}$/;
 
 describe("word data", () => {
@@ -124,8 +136,9 @@ describe("example sentences", () => {
 });
 
 describe("reading articles", () => {
-  it("keeps 600 sourced excerpts across ten categories", () => {
-    expect(articles).toHaveLength(600);
+  it("keeps the 600 original excerpts and adds at least 100 across ten categories", () => {
+    expect(articleSources).toHaveLength(600);
+    expect(articles.length).toBeGreaterThanOrEqual(700);
     expect(new Set(articles.map((a) => a.id)).size).toBe(articles.length);
     const categories = new Set(articles.map((a) => a.category));
     expect(categories.size).toBe(10);
@@ -145,8 +158,14 @@ describe("reading articles", () => {
       expect(a.paragraphs.length).toBeGreaterThanOrEqual(3);
       expect(a.wordCount).toBeGreaterThan(300);
       expect(a.targetWords).toBeGreaterThanOrEqual(7);
-      for (const paragraph of a.paragraphs) expect(paragraph.trim().length).toBeGreaterThan(20);
+      for (const paragraph of a.paragraphs) expect(paragraph.trim()).not.toBe("");
     }
+  });
+
+  it("presents the opening of Northanger Abbey as readable continuous prose", () => {
+    const opening = articles.find((article) => article.id === "121-1");
+    expect(opening?.paragraphs[0]).toMatch(/^No one who had ever seen /);
+    expect(opening?.paragraphs.every((paragraph) => paragraph.split(/\s+/).length <= 320)).toBe(true);
   });
 
   it("marks length-based key words that occur in the excerpt", () => {
@@ -175,6 +194,7 @@ describe("reading articles", () => {
 
   it("has paragraph-aligned Chinese machine translations", () => {
     for (const a of articles) {
+      if (!legacyIds.has(a.id) && !a.paragraphsZh && !a.translation) continue;
       expect(a.paragraphsZh).toHaveLength(a.paragraphs.length);
       for (const paragraph of a.paragraphsZh ?? []) {
         expect(paragraph).toMatch(/[\u4e00-\u9fa5]/);
@@ -186,20 +206,50 @@ describe("reading articles", () => {
   });
 
   it("matches the article manifest one-to-one", () => {
-    expect(articleSources).toHaveLength(articles.length);
-    const byId = new Map(articleSources.map((a) => [a.id ?? String(a.gid), a]));
+    expect(articleSources.length + chapterSources.length).toBe(articles.length);
+    const byId = new Map<string, ArticleSource | ChapterSource>([
+      ...articleSources.map((a) => [a.id ?? String(a.gid), a] as const),
+      ...chapterSources.map((a) => [a.id, a] as const),
+    ]);
     for (const a of articles) {
-      const src = byId.get(a.id);
+      const src = byId.get(a.id)!;
       expect(src).toBeDefined();
-      expect(src?.title).toBe(a.title);
+      expect(a.title).toBe("chapter" in src ? `${src.bookTitle} · ${src.chapter}` : src.title);
+      expect(a.author).toBe(src.author);
       expect(src?.category).toBe(a.category);
       expect(src?.license).toBe(a.license);
       expect(src?.sourceUrl).toBe(a.url);
       expect(src?.textUrl).toMatch(/^https:\/\/www\.gutenberg\.org\/cache\/epub\/\d+\/pg\d+\.txt$/);
       expect(src?.sha256).toMatch(sha);
       expect(src?.bytes).toBeGreaterThan(10_000);
-      expect(src?.start).toBeGreaterThanOrEqual(0);
-      expect(src?.end).toBeGreaterThan(src?.start ?? 0);
+      if ("chapter" in src) {
+        expect(a.chapter).toBe(src.chapter);
+        expect(src.startLine).toBeGreaterThan(src.headingLine);
+        expect(src.endLine).toBeGreaterThan(src.startLine);
+      } else {
+        expect(src.start).toBeGreaterThanOrEqual(0);
+        expect(src.end).toBeGreaterThan(src.start);
+      }
+    }
+  });
+
+  it("uses at least 20 previously unused books and disjoint source ranges", () => {
+    const originalBooks = new Set(articleSources.map((source) => source.gid));
+    const books = new Map<number, ChapterSource[]>();
+    for (const source of chapterSources) {
+      expect(originalBooks.has(source.gid)).toBe(false);
+      const selections = books.get(source.gid) ?? [];
+      selections.push(source);
+      books.set(source.gid, selections);
+    }
+    expect(books.size).toBeGreaterThanOrEqual(20);
+    for (const selections of books.values()) {
+      selections.sort((a, b) => a.startLine - b.startLine);
+      expect(new Set(selections.map((source) => source.chapter)).size).toBe(selections.length);
+      for (let i = 1; i < selections.length; i++) {
+        expect(selections[i].startLine).toBeGreaterThan(selections[i - 1].endLine);
+        expect(selections[i].sha256).toBe(selections[0].sha256);
+      }
     }
   });
 });

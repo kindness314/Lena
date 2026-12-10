@@ -9,6 +9,7 @@ export const BOOK_DIR = new URL(".data-sandbox/gutenberg/", ROOT);
 
 export const RAW_MANIFEST = new URL("scripts/sources/raw.json", ROOT);
 export const ARTICLE_MANIFEST = new URL("scripts/sources/articles.json", ROOT);
+export const ARTICLE_EXTENSION_MANIFEST = new URL("scripts/sources/articles-extension.json", ROOT);
 
 export function readJson(url) {
   return JSON.parse(readFileSync(url, "utf8"));

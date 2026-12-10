@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { basename } from "node:path";
-import { BOOK_DIR, RAW_DIR, RAW_MANIFEST, ARTICLE_MANIFEST, isSha256, readJson, sha256File, sourceUrl } from "./lib/sources.mjs";
+import { BOOK_DIR, RAW_DIR, RAW_MANIFEST, ARTICLE_MANIFEST, ARTICLE_EXTENSION_MANIFEST, isSha256, readJson, sha256File, sourceUrl } from "./lib/sources.mjs";
 
 const args = new Set(process.argv.slice(2));
 const force = args.has("--force");
@@ -24,7 +24,7 @@ async function download(url, dest, expected, maxBytes) {
   const part = new URL(`${basename(dest.pathname)}.part`, dest);
   const timeoutMs = Number.isInteger(expected.timeoutMs) && expected.timeoutMs > 0 ? expected.timeoutMs : 45_000;
   const res = await fetch(url, {
-    redirect: "follow",
+    redirect: expected.kind === "gutenberg" ? "error" : "follow",
     signal: AbortSignal.timeout(timeoutMs),
     headers: { "user-agent": "lena-cet6-data-fetch/1.0 (+local study app)" },
   });
@@ -77,7 +77,7 @@ async function fetchRaw() {
 }
 
 async function fetchArticles() {
-  const items = readJson(ARTICLE_MANIFEST);
+  const items = [...readJson(ARTICLE_MANIFEST), ...readJson(ARTICLE_EXTENSION_MANIFEST)];
   const seen = new Set();
   for (const item of items) {
     if (!isSha256(item.sha256) || !Number.isInteger(item.bytes)) {

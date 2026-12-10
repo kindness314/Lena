@@ -4,6 +4,7 @@ import { coverage } from "../core/game";
 import { progressStats } from "../core/progress";
 import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
+import { activeBookId } from "../core/wordbooks";
 import { shell } from "./shell";
 
 function when(iso: string): string {
@@ -19,24 +20,33 @@ function when(iso: string): string {
   });
 }
 
-function remaining(target: number, now: number): string {
-  if (Number.isNaN(target)) return "日期待确认";
-  const diff = target - now;
-  if (diff <= 0) return "已结束";
-  const days = Math.floor(diff / 86_400_000);
-  const hours = Math.floor((diff % 86_400_000) / 3_600_000);
-  return days > 0 ? `${days} 天 ${hours} 小时` : `${hours} 小时`;
-}
-
 export function renderGoals(ctx: Ctx): HTMLElement {
   const st = ctx.state;
   const now = Date.now();
   const day = localDay(now);
   if (st.chat.day !== day) ctx.regen(day);
   const quota = st.settings.quota;
-  const answered = st.chat.idx;
-  const target = st.chat.msgs.length > 0 ? Math.min(quota, st.chat.msgs.length) : quota;
-  const taskDone = st.tasks[day] === true;
+  let answered = st.chat.idx;
+  const activeBook = activeBookId(st);
+  for (const [book, saved] of Object.entries(st.bookChats ?? {})) {
+    if (book !== activeBook && saved?.chat.day === day) answered += saved.chat.idx;
+  }
+  const progress = `今天已回 ${answered} 条 · 日目标 ${quota} 条${answered >= quota ? " · 已达目标" : ""}`;
+  const marked = st.tasks[day] === true;
+  const status = h("p", { class: "muted", text: marked ? `${progress} · 今日已标记` : progress });
+  const mark = h("button", {
+    class: marked ? "chip" : "chip quiet",
+    text: "标记今日",
+    attrs: { type: "button", "aria-pressed": String(marked) },
+    on: { click: () => {
+      const next = st.tasks[day] !== true;
+      st.tasks[day] = next;
+      ctx.save();
+      mark.setAttribute("aria-pressed", String(next));
+      mark.classList.toggle("quiet", !next);
+      status.textContent = next ? `${progress} · 今日已标记` : progress;
+    } },
+  });
   const due = dueCount(ctx, now);
 
   const body = h("div", { class: "page goals-page" });
@@ -44,38 +54,17 @@ export function renderGoals(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack today-card" },
-      h("div", { class: "kicker", text: "TODAY" }),
-      h("h2", { text: taskDone ? "今天已经聊过了。" : "今天聊几句就好。" }),
+      h("h2", { text: "今日聊天进度" }),
       h(
         "div",
-        { class: "meter", attrs: { role: "img", "aria-label": `今天已回 ${answered} 条，日目标 ${target} 条` } },
-        h("div", { class: "meter-fill", attrs: { style: `width:${Math.min(100, Math.round((answered / target) * 100))}%` } }),
+        { class: "meter", attrs: { "aria-hidden": "true" } },
+        h("div", { class: "meter-fill", attrs: { style: `width:${Math.min(100, Math.round((answered / quota) * 100))}%` } }),
       ),
-      h(
-        "p",
-        {
-          class: "muted",
-          text:
-            answered > target
-              ? `今天已回 ${answered} 条，随时可以停`
-              : `今天 ${answered} / ${target} 条 · 不扣分，也不补作业`,
-        },
-      ),
+      status,
       h(
         "div",
         { class: "row" },
-        h("button", {
-          class: taskDone ? "chip" : "chip quiet",
-          text: taskDone ? "今天先这样" : "记下今天聊过",
-          attrs: { type: "button" },
-          on: {
-            click: () => {
-              st.tasks[day] = !taskDone;
-              ctx.save();
-              rerender(ctx);
-            },
-          },
-        }),
+        mark,
         h("a", {
           class: "chip quiet",
           text: due > 0 ? `复习 · ${due} 个到期` : "去复习",
@@ -138,12 +127,11 @@ export function renderGoals(ctx: Ctx): HTMLElement {
           "div",
           {},
           h("div", { class: "goal-name", text: g.name }),
-          h("div", { class: "muted", text: when(g.date) }),
+          h("time", { class: "muted", text: when(g.date), attrs: { datetime: g.date } }),
         ),
         h(
           "div",
           { class: "goal-side" },
-          h("div", { class: "goal-count", text: remaining(+new Date(g.date), now) }),
           h("button", {
             class: "plain tiny danger-quiet",
             text: "删除",
@@ -169,7 +157,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
       "section",
       { class: "card stack" },
       h("h3", { text: "加一个日子" }),
-      h("p", { class: "muted", text: "只是把日期放在这里，不催你。" }),
+      h("p", { class: "muted", text: "将日期留在这里，方便之后查看。" }),
       h("div", { class: "form-grid" }, name, date),
       h(
         "div",
@@ -217,7 +205,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
     h("p", { class: "muted center tiny", text: "目标不是打卡，是给未来的自己留一张便签。" }),
   );
 
-  return shell({ title: "目标", eyebrow: "A LITTLE PLAN", body, tab: "goals", due: dueCount(ctx) });
+  return shell({ title: "目标", eyebrow: "A LITTLE PLAN", body, tab: "goals", due });
 }
 
 function rerender(ctx: Ctx): void {

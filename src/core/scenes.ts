@@ -18,7 +18,6 @@ export interface Beat {
   miss: string;
 }
 
-/** 剧情扩写幕的背景 id（实现见 views/scene-art-extra.ts）。 */
 export type ExtraArtId =
   | "busstop"
   | "laundry"

@@ -1,0 +1,232 @@
+.vn {
+  --vn-paper: #f7f2e6;
+  --vn-ink: #242d2c;
+  --vn-muted: #4d605d;
+  --vn-rule: #c7c9b9;
+  --vn-link: #24594f;
+  --vn-focus: #17756b;
+  min-width: 0;
+  max-width: 42rem;
+  margin-inline: auto;
+  color: var(--vn-ink);
+  background: var(--vn-paper);
+  border: 1px solid var(--vn-rule);
+  border-radius: 1rem;
+  overflow: clip;
+}
+
+@media (prefers-color-scheme: dark) {
+  .vn {
+    --vn-paper: #202a2c;
+    --vn-ink: #f3eddf;
+    --vn-muted: #bfcdc7;
+    --vn-rule: #566a66;
+    --vn-link: #a9e3ce;
+    --vn-focus: #a9e3ce;
+  }
+}
+
+.vn-scene-info {
+  display: flex;
+  gap: 0.25rem 1rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.7rem clamp(0.8rem, 3.5vw, 1.5rem);
+}
+
+.vn .vn-chapter {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.vn-place {
+  font-size: 0.78rem;
+  color: var(--vn-muted);
+}
+
+.vn-scene-art {
+  position: relative;
+  height: clamp(10rem, 48vw, 19rem);
+  overflow: hidden;
+  isolation: isolate;
+  background: #293043;
+}
+
+@media (min-height: 740px) {
+  .vn-scene-art { height: clamp(11rem, 62vw, 21rem); }
+}
+
+.vn-bg,
+.vn-sprite {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  max-width: none;
+}
+
+.vn-bg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+}
+
+.vn-sprite {
+  top: -9%;
+  left: 54%;
+  width: auto;
+  height: 177%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 4px 9px #18202b66);
+}
+
+.vn [hidden] {
+  display: none;
+}
+
+.vn-content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 1rem clamp(0.8rem, 3.5vw, 1.5rem) 0.85rem;
+}
+
+.vn .vn-speaker,
+.vn .vn-ending {
+  margin: 0;
+  color: var(--vn-link);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.vn .vn-prose {
+  margin: 0;
+  min-height: 3.4em;
+  font: 1.045rem / 1.82 "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+.vn .vn-letter {
+  font-size: 1.16rem;
+}
+
+.vn-prose:focus {
+  outline: none;
+}
+
+.vn-glossary-word {
+  margin: 0;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 0.1em;
+  border: 0;
+  border-radius: 0.15rem;
+  background: transparent;
+  color: var(--vn-link);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.vn-glossary-word[aria-expanded="true"],
+.vn-glossary-word:hover {
+  background: color-mix(in srgb, var(--vn-link) 13%, var(--vn-paper));
+}
+
+.vn-definition {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--vn-rule);
+  border-radius: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--vn-ink);
+}
+
+.vn-definition p {
+  margin: 0.3rem 0 0;
+  color: var(--vn-muted);
+}
+
+.vn-decision-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.vn-button {
+  min-height: 44px;
+  padding: 0.58rem 0.85rem;
+  border: 1px solid var(--vn-rule);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--vn-link);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+
+.vn-button:hover {
+  border-color: var(--vn-link);
+  background: color-mix(in srgb, var(--vn-link) 7%, var(--vn-paper));
+}
+
+.vn-next {
+  align-self: flex-end;
+  min-width: 6rem;
+  text-align: center;
+}
+
+.vn :is(button, a):focus-visible {
+  outline: 2px solid var(--vn-focus);
+  outline-offset: 2px;
+}
+
+.vn .vn-ending {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--vn-rule);
+  font-size: 1.18rem;
+}
+
+.vn .vn-collection,
+.vn-endings {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--vn-muted);
+}
+
+.vn-endings {
+  padding-inline-start: 1.3rem;
+}
+
+.vn-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: clamp(0.8rem, 3.5vw, 1.5rem);
+  border-top: 1px solid var(--vn-rule);
+}
+
+.vn-footer a {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  color: var(--vn-muted);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.vn-chat {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.vn ::selection {
+  background: var(--vn-link);
+  color: var(--vn-paper);
+}

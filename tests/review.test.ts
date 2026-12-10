@@ -51,6 +51,8 @@ function context(): Ctx {
     sentences: {},
     articles: [],
     targets: new Set(words.map((w) => w.w)),
+    books: [],
+    selectBook: vi.fn(),
     save: vi.fn(),
     regen: vi.fn(),
   };

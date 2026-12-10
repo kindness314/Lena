@@ -3,7 +3,9 @@ import { makeMsg } from "./messages";
 import { wordHome } from "./game";
 import { sceneForState } from "./scenes";
 import { answerBox } from "./srs";
+import { localDay } from "./random";
 import type { Msg, Word } from "./types";
+import { activeBookId, DEFAULT_BOOK } from "./wordbooks";
 
 export function currentMsg(ctx: Ctx): Msg | undefined {
   return ctx.state.chat.msgs[ctx.state.chat.idx];
@@ -53,21 +55,23 @@ export function feedbackText(msg: Msg): string {
 export function addMore(ctx: Ctx, count = 5): number {
   const st = ctx.state;
   const seen = new Set(st.chat.msgs.map((m) => m.w));
-  const usable = ctx.words.filter((w) => !st.words[w.w] && !seen.has(w.w));
-  // 只追加当日剧情场景的词池；池外的词归小游戏，不混进剧情
-  const pool = new Set(sceneForState(st, st.chat.day).theme);
-  const picks = usable.filter((w) => pool.has(w.w)).slice(0, count);
-  for (const w of picks) {
-    st.chat.msgs.push(makeMsg(w, ctx.words, ctx.sentences, `${st.chat.day}:more:${w.w}`));
+  const pool = activeBookId(st) === DEFAULT_BOOK ? new Set(sceneForState(st, st.chat.day).theme) : undefined;
+  let added = 0;
+  for (const word of ctx.words) {
+    if (added >= count) break;
+    if (st.words[word.w] || seen.has(word.w) || (pool && !pool.has(word.w))) continue;
+    st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:more:${word.w}`));
+    added++;
   }
-  if (picks.length > 0) ctx.save();
-  return picks.length;
+  if (added > 0) ctx.save();
+  return added;
 }
 
 export function enqueueWord(ctx: Ctx, word: Word): boolean {
   const st = ctx.state;
-  // 剧情队列只收剧情池词；池外词走小游戏的优先队列
-  if (wordHome(word.w) !== "story") return false;
+  if (!ctx.targets.has(word.id)) return false;
+  if (activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "story") return false;
+  if (st.chat.day !== localDay(Date.now())) ctx.regen();
   if (st.chat.msgs.some((m) => m.w === word.w)) return false;
   st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:read:${word.w}`));
   ctx.save();
@@ -76,7 +80,8 @@ export function enqueueWord(ctx: Ctx, word: Word): boolean {
 
 export function enqueueGame(ctx: Ctx, word: Word): boolean {
   const st = ctx.state;
-  if (wordHome(word.w) !== "game") return false;
+  if (!ctx.targets.has(word.id)) return false;
+  if (activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "game") return false;
   if (st.gameQueue.includes(word.w)) return false;
   st.gameQueue.push(word.w);
   if (st.gameQueue.length > 200) st.gameQueue.splice(0, st.gameQueue.length - 200);

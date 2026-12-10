@@ -37,6 +37,12 @@ describe("resolveWord", () => {
     expect(resolveWord("am", forms, caps)).toBe("AM");
   });
 
+  it("keeps a hyphenated acronym associated with its dictionary entry", () => {
+    const glossary = { "CD-ROM": { ph: "", pos: "n", zh: "只读光盘" } };
+    const tokens = annotate("The CD-ROM is on the shelf.", {}, glossary, new Set(["CD-ROM"]));
+    expect(tokens.find(token => token.text === "CD-ROM")).toMatchObject({ word: "CD-ROM", target: true });
+  });
+
   it("resolves contractions to their base word", () => {
     expect(resolveWord("don't", forms, lookup)).toBe("do");
     expect(resolveWord("doesn't", forms, lookup)).toBe("do");

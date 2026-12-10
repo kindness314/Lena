@@ -1,7 +1,8 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { getImported, setImported } from "../app";
-import { annotate, normalizeForm } from "../core/annotate";
+import { annotate, normalizeForm, resolveWord } from "../core/annotate";
+import type { FeedMatch } from "../core/feed";
 import { wordHome } from "../core/game";
 import { describeProgress, isTouched } from "../core/progress";
 import { dueCount } from "../core/review";
@@ -297,10 +298,29 @@ function highlightText(text: string, word: string): (Node | string)[] {
   return parts.map((part, i) => (i % 2 === 1 ? h("b", { text: part }) : part));
 }
 
-function reader(ctx: Ctx, article: Article): HTMLElement {
-  const paras = article.paragraphs.slice(0, 120);
+function appendMatchText(parent: HTMLElement, text: string, offset: number, match?: FeedMatch): void {
+  if (match) {
+    const start = Math.max(0, match.paragraphOffset - offset);
+    const end = Math.min(text.length, match.paragraphOffset + match.surface.length - offset);
+    if (start < end) {
+      parent.append(text.slice(0, start), h("mark", { text: text.slice(start, end) }), text.slice(end));
+      return;
+    }
+  }
+  parent.append(text);
+}
+
+export function reader(
+  ctx: Ctx,
+  article: Article,
+  from: "read" | "feed" = "read",
+  returnTo = `#/${from}`,
+  match?: FeedMatch,
+): HTMLElement {
+  const paras = article.paragraphs;
   const id = article.id;
   const ac = new AbortController();
+  let positioned = false;
   let closeSheet = () => {};
   const pctOf = (): number => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -308,9 +328,11 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
     return Math.min(100, Math.max(0, Math.round((window.scrollY / max) * 100)));
   };
   const savePos = () => {
+    // A search hit opens a temporary location. Keep ordinary resume progress.
+    if (!positioned || match) return;
     ctx.state.reads[id] = Math.round(window.scrollY);
     ctx.save();
-    writeProgress(id, pctOf());
+    if (from === "read") writeProgress(id, pctOf());
   };
   window.addEventListener(
     "route:before",
@@ -324,11 +346,6 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
   );
   window.addEventListener("pagehide", savePos, { signal: ac.signal });
   const saved = ctx.state.reads[id] ?? 0;
-  if (saved > 0) {
-    requestAnimationFrame(() => {
-      if (!ac.signal.aborted) window.scrollTo(0, saved);
-    });
-  }
   const prefs = readPrefs();
   const container = h("div", { class: "reader" });
   const applyPrefs = (): void => {
@@ -358,44 +375,51 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
     document.body.append(backdrop);
     closeSheet = close;
   };
+  let matchParagraph: HTMLElement | undefined;
   for (let index = 0; index < paras.length; index++) {
     const p = paras[index];
     const tokens = annotate(p, ctx.forms, ctx.lookup, highlight);
-    const pEl = h("p", { class: index === 0 ? "reader-lead" : "" });
-    // 首段首字母下沉：跳过开头的引号，只放大第一个字母
+    const pEl = h("p", { class: index === 0 ? "reader-lead" : "", attrs: { lang: "en" } });
+    const paragraphMatch = match?.paragraphIndex === index ? match : undefined;
+    if (paragraphMatch) {
+      pEl.tabIndex = -1;
+      matchParagraph = pEl;
+    }
+    // Keep the decorative initial inside the same clickable word.
     let capDone = index !== 0;
+    let offset = 0;
     for (const t of tokens) {
-      if (!capDone && t.word !== undefined && /[A-Za-z]/.test(t.text)) {
-        capDone = true;
-        const span = h("span", { class: "w reader-cap-host" });
-        span.append(
-          h("span", { class: "reader-cap", text: t.text.slice(0, 1) }),
-          t.text.slice(1),
-        );
-        pEl.append(span);
-        continue;
-      }
       if (t.word || /^\p{L}/u.test(t.text)) {
-        const isTarget = Boolean(t.target);
         const span = h("span", {
-          class: "w" + (isTarget ? " target" : ""),
-          text: t.text,
-          attrs: isTarget ? { role: "button", tabindex: "0", "aria-label": `${t.text}，查看释义` } : {},
-          on: {
-            click: () => open(t.word ?? normalizeForm(t.text), t.text, span),
-            keydown: (event) => {
-              const key = (event as KeyboardEvent).key;
-              if (key === "Enter" || key === " ") {
-                event.preventDefault();
-                open(t.word ?? normalizeForm(t.text), t.text, span);
-              }
-            },
-          },
+          class: "w" + (t.target ? " target" : ""),
+          attrs: t.target ? { role: "button", tabindex: "0", "aria-label": `${t.text}，查看释义` } : {},
+          on: { click: () => open(t.word ?? normalizeForm(t.text), t.text, span) },
         });
+        if (t.target) span.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            span.click();
+          }
+        });
+        const initial = !capDone ? /^\p{L}/u.exec(t.text)?.[0] : undefined;
+        if (initial) {
+          capDone = true;
+          const cap = h("span", { class: "reader-cap" });
+          appendMatchText(cap, initial, offset, paragraphMatch);
+          span.append(cap);
+          appendMatchText(span, t.text.slice(initial.length), offset + initial.length, paragraphMatch);
+        } else if (paragraphMatch) {
+          appendMatchText(span, t.text, offset, paragraphMatch);
+        } else {
+          span.textContent = t.text;
+        }
         pEl.append(span);
+      } else if (paragraphMatch) {
+        appendMatchText(pEl, t.text, offset, paragraphMatch);
       } else {
         pEl.append(t.text);
       }
+      offset += t.text.length;
     }
     container.append(pEl);
     if (zhParas[index]) {
@@ -405,12 +429,6 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
       zhEls.push(zhEl);
     }
   }
-  if (article.paragraphs.length > paras.length) {
-    container.append(
-      h("p", { class: "muted", text: `后面还有 ${article.paragraphs.length - paras.length} 段，先读到这里。` }),
-    );
-  }
-
   const zhButton = article.paragraphsZh?.length
     ? h("button", {
         class: "chip quiet reader-zh-toggle",
@@ -429,9 +447,28 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
     : null;
 
   const readerNote = article.keyWords?.length
-    ? "虚线词是本文重点；点任意单词可查释义，少数专名可能未收录。" + (zhButton ? " 可点「显示译文」对照中文。" : "")
-    : "点带虚线的词看释义。" + (zhButton ? " 可点「显示译文」对照中文。" : "");
-
+    ? "虚线词是本文重点；点任意单词可查释义，少数专名可能未收录。" + (zhButton ? " 可点「显示译文」对照中文。" : " 英文原文 · 暂无中文译文。")
+    : "点英文单词可查释义。" + (zhButton ? " 可点「显示译文」对照中文。" : " 英文原文 · 暂无中文译文。");
+  const lookupInput = h("input", {
+    attrs: { id: "reader-lookup", type: "text", lang: "en", required: "", autocomplete: "off", spellcheck: "false", enterkeyhint: "search" },
+    on: { input: () => lookupInput.setCustomValidity("") },
+  });
+  lookupInput.style.flex = "1";
+  const lookupButton = h("button", { class: "chip", text: "查词", attrs: { type: "submit" } });
+  const lookupForm = h("form", {
+    class: "reader-tools row",
+    on: { submit: (event) => {
+      event.preventDefault();
+      const surface = lookupInput.value.trim();
+      if (!/^\p{L}+(?:['’\-]\p{L}+)*$/u.test(surface)) {
+        lookupInput.setCustomValidity("请输入一个英文单词。");
+        lookupInput.reportValidity();
+        return;
+      }
+      const word = resolveWord(surface, ctx.forms, ctx.lookup) ?? normalizeForm(surface);
+      open(word, surface, document.activeElement === lookupButton ? lookupButton : lookupInput);
+    } },
+  }, h("label", { text: "输入英文单词", attrs: { for: lookupInput.id } }), lookupInput, lookupButton);
   // 阅读器底栏：进度 + 字号/行距；像阅读软件一样随时可调，不占正文宽度
   const fill = h("i");
   const pct = h("span", { class: "reader-pct", text: "0%" });
@@ -512,7 +549,17 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
     },
     { passive: true, signal: ac.signal },
   );
-  requestAnimationFrame(paint);
+  requestAnimationFrame(() => {
+    if (ac.signal.aborted || !container.isConnected) return;
+    if (matchParagraph) {
+      matchParagraph.focus({ preventScroll: true });
+      (matchParagraph.querySelector("mark") ?? matchParagraph).scrollIntoView({ block: "center" });
+    } else if (saved > 0) {
+      window.scrollTo(0, saved);
+    }
+    positioned = true;
+    paint();
+  });
 
   const body = h(
     "div",
@@ -520,16 +567,21 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
     h(
       "div",
       { class: "reader-head" },
+      from === "feed" ? h("h2", { class: "feed-reader-title", text: article.title, attrs: { lang: "en" } }) : null,
       h("div", { class: "reader-kicker", text: articleMeta(article) }),
-      h("p", { class: "reader-note", text: readerNote }),
-
+      h("p", { class: "reader-note", text: `${readerNote} 也可输入单词后按回车查词。` }),
+      lookupForm,
     ),
     container,
     bar,
     h(
       "div",
       { class: "reader-foot muted" },
-      h("span", { text: [article.source, article.license].filter(Boolean).join(" · ") }),
+      h("span", { text: [article.author && !article.source.includes(article.author) ? article.author : null, article.source, article.license].filter(Boolean).join(" · ") }),
+      from === "feed" ? h("span", { text: "保留原文措辞，整理排版并省略部分媒体或引文。" }) : null,
+      /^CC BY-SA (2\.5|3\.0|4\.0)$/.test(article.license) ? h("a", {
+        class: "plain", text: "许可条款", attrs: { href: `https://creativecommons.org/licenses/by-sa/${article.license.slice(-3)}/`, target: "_blank", rel: "noreferrer" },
+      }) : null,
       article.translation
         ? h("span", {
             class: "reader-translation-note",
@@ -541,13 +593,13 @@ function reader(ctx: Ctx, article: Article): HTMLElement {
         : null,
     ),
   );
-  return shell({ title: article.title, eyebrow: article.category ?? "阅读", back: "#/read", body, tab: "read", due: dueCount(ctx) });
+  return shell({ title: article.title, eyebrow: article.category ?? "阅读", back: returnTo, body, tab: from, localHref: returnTo, due: dueCount(ctx) });
 }
 
 function importer(ctx: Ctx): HTMLElement {
   const title = h("input", { attrs: { type: "text", placeholder: "标题（可选）" } });
   const text = h("textarea", { attrs: { rows: "12", placeholder: "粘贴英文文章，段落之间空一行" } });
-  const note = h("div", { class: "muted" });
+  const note = h("div", { class: "muted", attrs: { role: "status" } });
   const save = h("button", {
     class: "chip",
     text: "保存并阅读",
@@ -573,9 +625,16 @@ function importer(ctx: Ctx): HTMLElement {
           level: "自定",
           wordCount: paragraphs.join(" ").split(/\s+/).filter(Boolean).length,
         };
-        setImported(article);
-        location.hash = "#/read/own";
+        try {
+          setImported(article);
+        } catch {
+          note.textContent = "文章保存失败。请检查浏览器的本机存储后重试，已输入的内容仍在这里。";
+          return;
+        }
+        delete ctx.state.reads[article.id];
+        writeProgress(article.id, 0);
         ctx.save();
+        location.hash = "#/read/own";
       },
     },
   });

@@ -1,3 +1,5 @@
+import type { BookId } from "./wordbooks";
+
 export interface Word {
   id: string;
   w: string;
@@ -21,6 +23,7 @@ export interface Msg {
   w: string;
   ph?: string;
   en: string;
+  exampleZh?: string;
   zh: string;
   opts: string[];
   correct: number;
@@ -79,14 +82,26 @@ export interface WordState {
 
 export type Quota = 5 | 8 | 12;
 
+export type StoryEnding = "exchange" | "archive" | "return";
+
+export interface StoryProgress {
+  scene: string;
+  page: number;
+  decisions: string[];
+  endings: StoryEnding[];
+}
+
 export interface State {
   v: 1;
   words: Record<string, WordState>;
   chat: { day: string; msgs: Msg[]; idx: number };
+  /** 当天切换词书时暂存的聊天进度。 */
+  bookChats?: Partial<Record<BookId, { chat: State["chat"]; storySeen: number }>>;
   storySeen: number;
   storySceneId: string;
+  story: StoryProgress;
   goals: Goal[];
-  settings: { quota: Quota; newCap: number; sound: boolean };
+  settings: { quota: Quota; newCap: number; sound: boolean; book?: BookId };
   reads: Record<string, number>;
   tasks: Record<string, boolean>;
   /** 小说里点进小游戏的词，下一轮优先出题。 */

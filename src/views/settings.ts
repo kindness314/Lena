@@ -1,9 +1,13 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
-import { exportJson, importJson, STORAGE_KEY } from "../core/state";
+import { STORAGE_KEY } from "../core/state";
+import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
+import { exportWorkspaceBackup, parseWorkspaceBackup } from "../core/workspace-backup";
 import { localDay } from "../core/random";
+import { SCENES } from "../core/scenes";
 import { shell } from "./shell";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource } from "../core/types";
+import { activeBookId, BOOK_LABELS } from "../core/wordbooks";
 
 function sourceRow(name: string, detail: string, href: string): HTMLElement {
   return h(
@@ -15,7 +19,14 @@ function sourceRow(name: string, detail: string, href: string): HTMLElement {
       h("div", { class: "source-name", text: name }),
       h("div", { class: "muted", text: detail }),
     ),
-    h("a", { class: "plain source-link", text: "来源", attrs: { href, target: "_blank", rel: "noreferrer" } }),
+    h("a", {
+      class: "plain source-link",
+      text: "来源",
+      attrs: {
+        href, target: "_blank", rel: "noreferrer", "aria-label": `来源：${name}`,
+        style: "min-width: 44px; justify-content: center",
+      },
+    }),
   );
 }
 
@@ -53,6 +64,15 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     ),
   );
 
+  const theme = h("select", { on: { change: () => {
+    st.storySceneId = theme.value;
+    ctx.save();
+    note.textContent = "已保存主题，下次选新词时生效。";
+  } } },
+  h("option", { text: "自动轮换", attrs: { value: "" } }),
+  ...SCENES.map((scene) => h("option", { text: scene.title, attrs: { value: scene.id } })));
+  theme.value = SCENES.some((scene) => scene.id === st.storySceneId) ? st.storySceneId : "";
+
   const sound = h("input", {
     attrs: { type: "checkbox", ...(st.settings.sound ? { checked: "" } : {}) },
     on: {
@@ -63,26 +83,99 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     },
   });
 
+  const backupStatus = h("div", { class: "muted", attrs: { role: "status" } });
+  const preview = h("div", { class: "stack", attrs: { style: "display: none" } });
+  let selection = 0;
+
+  function clearPreview(): void {
+    selection++;
+    preview.replaceChildren();
+    preview.style.display = "none";
+  }
+
   const file = h("input", {
     class: "file-input",
-    attrs: { type: "file", accept: "application/json" },
-    on: {
-      change: () => {
-        const f = (file as HTMLInputElement).files?.[0];
-        if (!f) return;
-        void f.text().then((raw) => {
-          try {
-            const state = importJson(raw);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            note.textContent = "导入成功，正在重新打开。";
-            location.reload();
-          } catch (err) {
-            note.textContent = `导入失败：${(err as Error).message}`;
-          }
-        });
-      },
-    },
+    attrs: { type: "file", accept: ".json,application/json" },
+    on: { change: () => void previewFile() },
   });
+
+  async function previewFile(): Promise<void> {
+    const chosen = file.files?.[0];
+    if (!chosen) return;
+    file.value = "";
+    clearPreview();
+    const request = selection;
+    backupStatus.textContent = "正在读取备份…";
+
+    try {
+      const raw = await chosen.text();
+      if (request !== selection || !file.isConnected) return;
+      const backup = parseWorkspaceBackup(raw);
+      const { state, campaign, campaignMode } = backup;
+      const campaignSummary = campaignMode === "retain"
+        ? "此文件没有可恢复的主线数据，会保留本机的主线和任务簿。"
+        : campaignMode === "legacy"
+          ? `旧版备份会替换六级主线路线和任务簿（${campaign.journal.length} 个词），保留其他词书的路线和主线翻译设置。`
+          : `会替换所有词书的主线路线、主线翻译设置和任务簿（${Object.keys(campaign.books).length} 本词书有主线存档，任务簿有 ${campaign.journal.length} 个词）。`;
+      const heading = h("h3", { text: "导入预览", attrs: { tabindex: "-1" } });
+      const cancel = h("button", {
+        class: "chip quiet",
+        text: "取消导入",
+        attrs: { type: "button" },
+        on: { click: () => {
+          clearPreview();
+          backupStatus.textContent = "已取消导入。";
+          importBtn.focus();
+        } },
+      });
+      const confirm = h("button", {
+        class: "chip",
+        text: "确认导入并替换",
+        attrs: { type: "button" },
+        on: { click: () => {
+          if (request !== selection || !preview.isConnected || confirm.disabled) return;
+          confirm.disabled = true;
+          try {
+            const current = campaign ? readBookCampaign() : undefined;
+            const nextCampaign = campaignMode === "legacy" ? parseWorkspaceBackup(raw, current).campaign : campaign;
+            const previous = localStorage.getItem(STORAGE_KEY);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            if (nextCampaign && current && !writeBookCampaign(nextCampaign)) {
+              try {
+                if (previous === null) localStorage.removeItem(STORAGE_KEY);
+                else localStorage.setItem(STORAGE_KEY, previous);
+              } catch {
+                throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
+              } finally {
+                writeBookCampaign(current);
+              }
+              throw new Error("无法写入主线和任务簿，已恢复原有学习数据。");
+            }
+          } catch (err) {
+            backupStatus.textContent = `导入失败：${(err as Error).message}`;
+            confirm.disabled = false;
+            return;
+          }
+          clearPreview();
+          backupStatus.textContent = "导入成功，正在重新打开。";
+          location.reload();
+        } },
+      });
+      preview.replaceChildren(
+        heading,
+        h("p", { text: chosen.name, attrs: { style: "overflow-wrap: anywhere" } }),
+        h("p", { text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录。` }),
+        h("p", { text: campaignSummary }),
+        h("div", { class: "row" }, cancel, confirm),
+      );
+      preview.style.removeProperty("display");
+      backupStatus.textContent = "";
+      heading.focus();
+    } catch (err) {
+      if (request !== selection || !file.isConnected) return;
+      backupStatus.textContent = `无法预览备份：${(err as Error).message}`;
+    }
+  }
 
   const exportBtn = h("button", {
     class: "chip",
@@ -90,7 +183,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     attrs: { type: "button" },
     on: {
       click: () => {
-        const blob = new Blob([exportJson(st)], { type: "application/json" });
+        const blob = new Blob([exportWorkspaceBackup(st, readBookCampaign())], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
         a.download = `cet6-backup-${localDay(Date.now())}.json`;
@@ -105,10 +198,9 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     class: "chip quiet",
     text: "选择备份文件",
     attrs: { type: "button" },
-    on: { click: () => (file as HTMLInputElement).click() },
+    on: { click: () => file.click() },
   });
 
-  const categories = new Set(ctx.articles.map((a) => a.category).filter(Boolean));
   const sentenceCounts = new Map<SentenceSource, number>();
   for (const list of Object.values(ctx.sentences)) {
     for (const pair of list) {
@@ -126,10 +218,22 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack" },
+      h("h2", { text: "词书" }),
+      h(
+        "div",
+        { class: "field" },
+        h("span", { text: `${BOOK_LABELS[activeBookId(st)]} · ${ctx.words.length.toLocaleString("zh-CN")} 词` }),
+        h("a", { class: "chip", text: "更换词书", attrs: { href: "#/books" } }),
+      ),
+    ),
+    h(
+      "section",
+      { class: "card stack" },
       h("div", { class: "kicker", text: "DAILY" }),
       h("h2", { text: "每天几句就好" }),
       h("p", { class: "muted", text: "不追连续天数，也不扣分。哪天没来，第二天照常开始。" }),
       h("label", { class: "field" }, h("span", { text: "默认条数" }), quota),
+      h("label", { class: "field" }, h("span", { text: "六级聊天主题" }), theme),
       note,
     ),
     h(
@@ -160,10 +264,12 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack" },
-      h("div", { class: "kicker", text: "BACKUP" }),
-      h("p", { class: "muted", text: "数据只存在这台设备。换设备前导出一次 JSON。" }),
+      h("h2", { text: "学习备份" }),
+      h("p", { class: "muted", text: "可手动下载 JSON，备份学习进度、设置、主线和任务簿。自行导入的文章正文和语音服务配置需在新设备上另行添加。" }),
       h("div", { class: "row" }, exportBtn, importBtn),
       file,
+      preview,
+      backupStatus,
     ),
     h(
       "section",
@@ -177,7 +283,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       ),
       sourceRow(
         "ECDICT 词典",
-        `${ctx.words.length} 个学习词 + ${Object.keys(ctx.lookup).length.toLocaleString("en-US")} 条查词索引；MIT 许可的第三方词典，不是官方六级词表。`,
+        `当前词书 ${ctx.words.length} 词 · ${Object.keys(ctx.lookup).length.toLocaleString("zh-CN")} 条查词索引。考试标签和释义来自这部采用 MIT 许可的社区词典。`,
         "https://github.com/skywind3000/ECDICT",
       ),
       sourceRow(
@@ -207,12 +313,14 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       ),
       sourceRow(
         "Project Gutenberg 文章",
-        `${ctx.articles.length} 篇短选段，${categories.size} 个分类；美国公有领域，选段做了删节。`,
+        "书架收录来自 Project Gutenberg 的英文选段，按类别浏览；原作在美国属于公有领域，选段做了删节。",
         "https://www.gutenberg.org/",
       ),
-      h("p", { class: "muted tiny", text: "界面的动漫场景与人物是原创 SVG，没有使用外部图片。" }),
+      sourceRow("英文资讯 · 科学报道", "NASA Earth Observatory 英文原文与逐篇来源链接。", "https://science.nasa.gov/earth/earth-observatory/"),
+      sourceRow("英文资讯 · 论坛", "Stack Exchange 英文问题原帖，逐条署名并标注 CC BY-SA 版本。", "https://stackoverflow.com/help/licensing"),
+      sourceRow("《雨夜来信》人物和背景", "LisadiKaprio 创作，CC BY 4.0。", `${import.meta.env.BASE_URL}art/story/CREDITS.md`),
     ),
-    h("p", { class: "muted center tiny", text: "Lena · CET-6 小书房 · 无账号 · 无追踪" }),
+    h("p", { class: "muted center tiny", text: "Lena · 无账号 · 无追踪" }),
   );
 
   return shell({ title: "设置", eyebrow: "PREFERENCES", back: "#/chat", body });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { defaultState, ensureDay, exportJson, importJson } from "../src/core/state";
-import { loadState } from "../src/core/storage";
+import { defaultState, ensureDay, exportJson, importJson, STORAGE_KEY } from "../src/core/state";
+import { loadState, saveState } from "../src/core/storage";
 
 describe("state persistence", () => {
   it("round-trips through export and import", () => {
@@ -152,5 +152,28 @@ describe("state sanitizing", () => {
     store.set("cet6.state.v1", JSON.stringify({ v: 1, words: {}, chat: { msgs: [null] }, goals: [], settings: { quota: 12 } }));
     expect(loadState()).toEqual(defaultState());
     vi.unstubAllGlobals();
+  });
+
+  it.each(["{not json", '{"v":99,"progress":"future data"}'])("preserves an unreadable local save during automatic writes (%s)", (raw) => {
+    const store = new Map([[STORAGE_KEY, raw]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    });
+    try {
+      const state = loadState();
+      state.tasks["2026-12-10"] = true;
+      saveState(state);
+      expect(store.get(STORAGE_KEY)).toBe(raw);
+
+      store.set(STORAGE_KEY, exportJson(defaultState()));
+      loadState();
+      saveState(state);
+      expect(loadState().tasks["2026-12-10"]).toBe(true);
+    } finally {
+      store.clear();
+      loadState();
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -1,9 +1,10 @@
 import type { Article, Lookup, Sentences, State, Word } from "./core/types";
 import { saveState } from "./core/storage";
-import { buildDay } from "./core/messages";
+import { buildDay, refreshPendingChatExamples } from "./core/messages";
 import { ensureDay } from "./core/state";
 import { localDay } from "./core/random";
 import { sceneForState } from "./core/scenes";
+import { activeBookId, addWordbookLookup, bookWords, DEFAULT_BOOK, wordbookOptions, type BookId, type WordbookOption, type Wordbooks } from "./core/wordbooks";
 
 export interface Ctx {
   state: State;
@@ -13,6 +14,8 @@ export interface Ctx {
   sentences: Sentences;
   articles: Article[];
   targets: Set<string>;
+  books: WordbookOption[];
+  selectBook(id: BookId): void;
   save(): void;
   regen(day?: string): void;
 }
@@ -47,8 +50,7 @@ export function setImported(article: Article): void {
   localStorage.setItem(IMPORT_KEY, JSON.stringify(article));
 }
 
-export function generate(state: State, words: Word[], sentences: Sentences): void {
-  const day = localDay(Date.now());
+export function generate(state: State, words: Word[], sentences: Sentences, day = localDay(Date.now())): void {
   ensureDay(state, day, () =>
     buildDay({
       now: Date.now(),
@@ -58,9 +60,10 @@ export function generate(state: State, words: Word[], sentences: Sentences): voi
       quota: state.settings.quota,
       newCap: state.settings.newCap,
       seed: day,
-      themeWords: sceneForState(state, day).theme,
+      themeWords: activeBookId(state) === DEFAULT_BOOK ? sceneForState(state, day).theme : undefined,
     }),
   );
+  refreshPendingChatExamples(state.chat, words, sentences);
 }
 
 export function makeCtx(
@@ -70,22 +73,42 @@ export function makeCtx(
   forms: Record<string, string>,
   sentences: Sentences,
   articles: Article[],
+  books?: Wordbooks,
 ): Ctx {
+  const active = activeBookId(state);
+  if (books) addWordbookLookup(books, lookup, forms);
+  const selected = bookWords(active, words, books);
   const ctx: Ctx = {
     state,
-    words,
+    words: selected,
     lookup,
     forms,
     sentences,
     articles,
-    targets: new Set(words.map((w) => w.id)),
+    targets: new Set(selected.map((w) => w.id)),
+    books: wordbookOptions(words.length, books),
+    selectBook(id) {
+      const previous = activeBookId(state);
+      if (id === previous || !books) return;
+      const day = localDay(Date.now());
+      const chats = state.bookChats ??= {};
+      if (state.chat.day === day) chats[previous] = { chat: state.chat, storySeen: state.storySeen };
+      const saved = chats[id];
+      delete chats[id];
+      state.settings.book = id;
+      ctx.words = bookWords(id, words, books);
+      ctx.targets = new Set(ctx.words.map((w) => w.id));
+      state.chat = saved?.chat.day === day ? saved.chat : { day: "", msgs: [], idx: 0 };
+      state.storySeen = saved?.chat.day === day ? saved.storySeen : 0;
+      ctx.regen(day);
+    },
     save: () => saveState(state),
     regen: (day?: string) => {
-      generate(state, words, sentences);
-      if (day) state.chat.day = day;
+      generate(state, ctx.words, sentences, day);
       saveState(state);
     },
   };
+  if (state.chat.day === localDay(Date.now()) && refreshPendingChatExamples(state.chat, selected, sentences)) ctx.save();
   return ctx;
 }
 

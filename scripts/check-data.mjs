@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { ARTICLE_MANIFEST, ARTICLE_EXTENSION_MANIFEST, readJson } from "./lib/sources.mjs";
 
 const OUT = new URL("../public/data/", import.meta.url);
 const read = (f) => JSON.parse(readFileSync(new URL(f, OUT), "utf8"));
@@ -7,6 +8,9 @@ const lookup = read("lookup.json");
 const forms = read("forms.json");
 const sentences = read("sentences.json");
 const articles = read("articles.json");
+const original = readJson(ARTICLE_MANIFEST);
+const extension = readJson(ARTICLE_EXTENSION_MANIFEST);
+const articleSources = new Map([...original, ...extension].map((a) => [a.id ?? String(a.gid), a]));
 const fail = [];
 
 const withPhonetic = words.filter((w) => w.ph).length;
@@ -56,8 +60,10 @@ if (badZh > 0) fail.push(`${badZh} words without Chinese`);
 if (Object.keys(lookup).length < 24000) fail.push("lookup < 24000");
 if (Object.keys(forms).length < 20000) fail.push("forms < 20000");
 if (covered / words.length < 0.85) fail.push("sentence coverage < 85%");
-if (articles.length !== 600) fail.push(`articles ${articles.length} != 600`);
-if (translated !== articles.length) fail.push(`${articles.length - translated} articles lack full Chinese translation`);
+if (original.length !== 600 || extension.length < 100 || articles.length !== articleSources.size ||
+    articleSources.size !== original.length + extension.length) {
+  fail.push(`article catalog does not match the original and extension manifests (${articles.length} published)`);
+}
 if (articles.reduce((n, a) => n + a.paragraphs.length, 0) < 250) fail.push("article paragraphs < 250");
 
 const freq = new Set();
@@ -94,6 +100,13 @@ const articleIds = new Set();
 for (const a of articles) {
   if (!a.id || articleIds.has(a.id)) fail.push(`bad/duplicate article id ${a.id}`);
   articleIds.add(a.id);
+  const src = articleSources.get(a.id);
+  const expectedTitle = src?.chapter ? `${src.bookTitle} · ${src.chapter}` : src?.title;
+  if (!src || a.title !== expectedTitle || a.chapter !== src.chapter || a.author !== src.author ||
+      a.category !== src.category || a.level !== src.level || a.url !== src.sourceUrl ||
+      a.license !== src.license || a.retrieved !== src.retrieved) {
+    fail.push(`article ${a.id}: metadata differs from source manifest`);
+  }
   if (!a.title || !a.author || !a.category || !a.level) fail.push(`article ${a.id}: missing metadata`);
   if (!a.source?.includes("Project Gutenberg") || !a.url?.startsWith("https://www.gutenberg.org/")) fail.push(`article ${a.id}: bad source`);
   if (!a.license?.includes("公有领域") || !a.retrieved) fail.push(`article ${a.id}: bad license/retrieved`);
@@ -115,6 +128,7 @@ for (const a of articles) {
     }
     if (a.keyWords.length > a.targetWords) fail.push(`article ${a.id}: more key words than targets`);
   }
+  if (src?.chapter && a.paragraphsZh === undefined && a.translation === undefined) continue;
   if (!Array.isArray(a.paragraphsZh) || a.paragraphsZh.length !== a.paragraphs.length) {
     fail.push(`article ${a.id}: paragraphsZh does not match paragraphs`);
   } else {

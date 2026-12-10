@@ -1,8 +1,8 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { BOOK_DIR, ARTICLE_MANIFEST, readJson, sha256File } from "./lib/sources.mjs";
+import { BOOK_DIR, ARTICLE_MANIFEST, ARTICLE_EXTENSION_MANIFEST, readJson, sha256File } from "./lib/sources.mjs";
 
 const OUT = new URL("../public/data/", import.meta.url);
-const sources = readJson(ARTICLE_MANIFEST);
+const sources = [...readJson(ARTICLE_MANIFEST), ...readJson(ARTICLE_EXTENSION_MANIFEST)];
 const words = JSON.parse(readFileSync(new URL("words.json", OUT), "utf8"));
 const forms = JSON.parse(readFileSync(new URL("forms.json", OUT), "utf8"));
 const sentences = JSON.parse(readFileSync(new URL("sentences.json", OUT), "utf8"));
@@ -18,6 +18,10 @@ const keyTarget = (wordCount) => Math.min(KEY_MAX, Math.max(KEY_MIN, Math.round(
 const KEY_CANDIDATE = /^[a-z][a-z'-]*$/;
 const HEADER = /\*\*\* ?START OF (THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i;
 const FOOTER = /\*\*\* ?END OF (THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i;
+const NUMBERED_HEADING = /^(?:chapter|stave|book|part|section)\s+(?:\d+|[ivxlcdm]+)\b/i;
+const SHORT_HEADING = /^(?:[IVXLCDM]+\.?|0\d\s+[A-Z].*)$/;
+const MAX_PARAGRAPH_WORDS = 320;
+const sentenceSegmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 
 function body(text) {
   const start = text.search(HEADER);
@@ -44,6 +48,51 @@ function paragraphs(text) {
       return nonSpace > 0 && letters / nonSpace >= 0.58;
     })
     .filter((p) => !/^[A-Z\s.,;:'"()-]+$/.test(p));
+}
+
+// Extension ranges are inclusive, one-based lines of the pinned UTF-8 text.
+// Keep the contiguous prose, including short dialogue, between those boundaries.
+function chapterParagraphs(lines, src, first, last) {
+  const start = src.startLine - 1;
+  const end = src.endLine;
+  const heading = src.headingLine - 1;
+  if (![start, end, heading].every(Number.isInteger) ||
+      first < 0 || last < 0 || heading <= first || heading >= start ||
+      start >= end || end > last || lines[heading]?.trim() !== src.heading ||
+      (src.subtitle && lines.slice(heading + 1, start).find((line) => line.trim())?.trim() !== src.subtitle) ||
+      !lines[start]?.trim() || !lines[end - 1]?.trim() ||
+      lines[start - 1]?.trim() || lines[end]?.trim()) {
+    throw new Error("invalid chapter heading or excerpt boundaries");
+  }
+  const shortHeadings = SHORT_HEADING.test(src.heading);
+  for (let i = heading + 1; i < end; i++) {
+    const line = lines[i].trim();
+    if (!lines[i - 1].trim() && !lines[i + 1].trim() && (NUMBERED_HEADING.test(line) || (shortHeadings && SHORT_HEADING.test(line)))) {
+      throw new Error(`excerpt crosses another chapter heading at line ${i + 1}`);
+    }
+  }
+  return lines.slice(start, end).join("\n").split(/\n\s*\n/)
+    .map((p) => p.replace(/\s*\n\s*/g, " ").trim().replace(/_([^_]+)_/g, "$1"))
+    .flatMap(splitLongProse);
+}
+
+function splitLongProse(paragraph) {
+  if (tokens(paragraph).length <= MAX_PARAGRAPH_WORDS) return [paragraph];
+  const chunks = [];
+  let chunk = "";
+  let count = 0;
+  for (const { segment } of sentenceSegmenter.segment(paragraph)) {
+    const words = tokens(segment).length;
+    if (count && count + words > MAX_PARAGRAPH_WORDS) {
+      chunks.push(chunk.trim());
+      chunk = "";
+      count = 0;
+    }
+    chunk += segment;
+    count += words;
+  }
+  if (chunk) chunks.push(chunk.trim());
+  return chunks;
 }
 
 function tokens(p) {
@@ -105,49 +154,65 @@ try {
 } catch {
   // First build: no previous output to preserve translations from.
 }
+let book;
 for (const src of sources) {
-  const path = new URL(`pg${src.gid}.txt`, BOOK_DIR);
+  const title = src.chapter ? `${src.bookTitle} · ${src.chapter}` : src.title;
+  let picked;
   try {
-    if (statSync(path).size !== src.bytes) throw new Error("byte length mismatch");
-    if ((await sha256File(path)) !== src.sha256) throw new Error("sha256 mismatch");
+    if (book?.gid !== src.gid || book.sha256 !== src.sha256 || book.bytes !== src.bytes) {
+      const path = new URL(`pg${src.gid}.txt`, BOOK_DIR);
+      if (statSync(path).size !== src.bytes) throw new Error("byte length mismatch");
+      if ((await sha256File(path)) !== src.sha256) throw new Error("sha256 mismatch");
+      const text = readFileSync(path, "utf8");
+      if (src.chapter) {
+        const lines = text.replace(/\r\n/g, "\n").split("\n");
+        book = { gid: src.gid, sha256: src.sha256, bytes: src.bytes, lines,
+          first: lines.findIndex((line) => HEADER.test(line)),
+          last: lines.findIndex((line) => FOOTER.test(line)) };
+      } else {
+        book = { gid: src.gid, sha256: src.sha256, bytes: src.bytes, paragraphs: paragraphs(body(text)) };
+      }
+    }
+    if (src.chapter) {
+      picked = chapterParagraphs(book.lines, src, book.first, book.last);
+    } else {
+      if (src.end >= book.paragraphs.length) {
+        throw new Error(`end=${src.end} but only ${book.paragraphs.length} paragraphs`);
+      }
+      picked = book.paragraphs.slice(src.start, src.end + 1);
+    }
   } catch (err) {
-    fail.push(`${src.title}: ${err.message}; run npm run data:fetch -- --force`);
+    fail.push(`${title}: ${err.message}`);
     continue;
   }
-
-  const text = readFileSync(path, "utf8");
-  const all = paragraphs(body(text));
-  if (src.end >= all.length) {
-    fail.push(`${src.title}: end=${src.end} but only ${all.length} paragraphs`);
-    continue;
-  }
-  const picked = all.slice(src.start, src.end + 1);
   const wordCount = picked.reduce((n, p) => n + tokens(p).length, 0);
-  if (picked.length < 3) fail.push(`${src.title}: only ${picked.length} paragraphs`);
-  if (wordCount < 380 || wordCount > 980) fail.push(`${src.title}: ${wordCount} words outside 380-980`);
-  if (picked.some((p) => tokens(p).length > 320)) fail.push(`${src.title}: paragraph over 320 words`);
+  if (picked.length < 3) fail.push(`${title}: only ${picked.length} paragraphs`);
+  if (wordCount < 380 || wordCount > 980) fail.push(`${title}: ${wordCount} words outside 380-980`);
+  if (picked.some((p) => tokens(p).length > MAX_PARAGRAPH_WORDS)) fail.push(`${title}: paragraph over ${MAX_PARAGRAPH_WORDS} words`);
   const found = new Set(picked.flatMap((p) => tokens(p)).filter((w) => targets.has(w)));
   const keyLimit = keyTarget(wordCount);
   const keys = keyWords(picked, found, keyLimit);
   // Every selection must expose at least 7 current target words. A few legacy
   // short works stay available after the gk filter and are intentionally kept
   // for reading continuity.
-  if (found.size < 7) fail.push(`${src.title}: only ${found.size} target words`);
-  if (keys.length < Math.min(keyLimit, found.size)) fail.push(`${src.title}: only ${keys.length}/${keyLimit} key words`);
-  if (!src.category || !src.level) fail.push(`${src.title}: category/level missing`);
+  if (found.size < 7) fail.push(`${title}: only ${found.size} target words`);
+  if (keys.length < keyLimit) fail.push(`${title}: only ${keys.length}/${keyLimit} key words`);
+  if (!src.category || !src.level) fail.push(`${title}: category/level missing`);
 
   const id = src.id ?? String(src.gid);
   const previous = previousById.get(id);
   const preserved =
-    previous?.paragraphsZh &&
-    previous.translation &&
+    previous?.paragraphsZh?.length === picked.length &&
+    previous.paragraphsZh.every((p) => /[\u4e00-\u9fa5]/.test(p)) &&
+    previous.translation?.kind === "machine" && previous.translation.provider && previous.translation.retrieved &&
     previous.paragraphs?.length === picked.length &&
     previous.paragraphs.every((p, i) => p === picked[i])
       ? { paragraphsZh: previous.paragraphsZh, translation: previous.translation }
       : {};
   articles.push({
     id,
-    title: src.title,
+    title,
+    ...(src.chapter ? { chapter: src.chapter } : {}),
     author: src.author,
     source: `Project Gutenberg · ${src.author}`,
     url: src.sourceUrl,
@@ -161,7 +226,7 @@ for (const src of sources) {
     paragraphs: picked,
     ...preserved,
   });
-  console.log(`${src.category}/${src.level} ${src.title}: ${picked.length} paragraphs, ${wordCount} words, ${found.size} targets, ${keys.length} key words`);
+  console.log(`${src.category}/${src.level} ${title}: ${picked.length} paragraphs, ${wordCount} words, ${found.size} targets, ${keys.length} key words`);
 }
 
 if (fail.length) {

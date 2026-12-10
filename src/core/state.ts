@@ -1,4 +1,6 @@
 import type { Goal, Msg, State, WordState } from "./types";
+import { freshStory, sanitizeStory } from "./story-model";
+import { BOOK_IDS, isBookId } from "./wordbooks";
 
 export const STORAGE_KEY = "cet6.state.v1";
 
@@ -9,6 +11,7 @@ export function defaultState(): State {
     chat: { day: "", msgs: [], idx: 0 },
     storySeen: 0,
     storySceneId: "",
+    story: freshStory(),
     goals: [{ id: "cet6", name: "六级笔试", date: "2026-12-12T15:00:00+08:00" }],
     settings: { quota: 12, newCap: 8, sound: true },
     reads: {},
@@ -49,6 +52,7 @@ function sanitizeMsg(value: unknown, index: number): Msg | null {
     correct,
   };
   if (typeof value.ph === "string") msg.ph = value.ph;
+  if (msg.en && typeof value.exampleZh === "string" && value.exampleZh.trim()) msg.exampleZh = value.exampleZh;
   if (typeof value.picked === "number" && Number.isInteger(value.picked) && value.picked >= 0 && value.picked < msg.opts.length) {
     msg.picked = value.picked;
   }
@@ -77,10 +81,23 @@ function sanitizeGoal(value: unknown, index: number): Goal | null {
   };
 }
 
+function sanitizeChat(chat: Record<string, unknown> & { msgs: unknown[] }, fallbackDay: string): State["chat"] {
+  const msgs = chat.msgs.map(sanitizeMsg).filter((msg): msg is Msg => msg !== null);
+  return {
+    day: typeof chat.day === "string" ? chat.day : fallbackDay,
+    msgs,
+    idx: numberIn(chat.idx, 0, msgs.length, 0),
+  };
+}
+
+function hasChat(value: unknown): value is Record<string, unknown> & { msgs: unknown[] } {
+  return isRecord(value) && Array.isArray(value.msgs);
+}
+
 export function sanitizeState(value: unknown, fallback = defaultState()): State {
   if (!isRecord(value) || value.v !== 1) throw new Error("版本不匹配，需要 v1 数据");
   if (!isRecord(value.words)) throw new Error("words 字段缺失");
-  if (!isRecord(value.chat) || !Array.isArray(value.chat.msgs)) throw new Error("chat 字段缺失");
+  if (!hasChat(value.chat)) throw new Error("chat 字段缺失");
   if (!Array.isArray(value.goals)) throw new Error("goals 字段缺失");
   if (!isRecord(value.settings) || typeof value.settings.quota !== "number") throw new Error("settings 字段缺失");
 
@@ -90,9 +107,8 @@ export function sanitizeState(value: unknown, fallback = defaultState()): State 
     if (state) words[key] = state;
   }
 
-  const msgs = value.chat.msgs.map((msg, index) => sanitizeMsg(msg, index)).filter((msg): msg is Msg => msg !== null);
-  if (value.chat.msgs.length > 0 && msgs.length === 0) throw new Error("chat.msgs 没有有效记录");
-  const idx = numberIn(value.chat.idx, 0, msgs.length, 0);
+  const chat = sanitizeChat(value.chat, fallback.chat.day);
+  if (value.chat.msgs.length > 0 && chat.msgs.length === 0) throw new Error("chat.msgs 没有有效记录");
   const goals = value.goals.map((goal, index) => sanitizeGoal(goal, index)).filter((goal): goal is Goal => goal !== null);
 
   const reads: Record<string, number> = {};
@@ -124,17 +140,26 @@ export function sanitizeState(value: unknown, fallback = defaultState()): State 
     newCap: numberIn(value.settings.newCap, 1, 20, fallback.settings.newCap),
     sound: typeof value.settings.sound === "boolean" ? value.settings.sound : fallback.settings.sound,
   } as State["settings"];
+  if (isBookId(value.settings.book)) settings.book = value.settings.book;
+
+  const bookChats: NonNullable<State["bookChats"]> = {};
+  if (isRecord(value.bookChats)) {
+    for (const id of BOOK_IDS) {
+      const saved = value.bookChats[id];
+      if (!isRecord(saved) || !hasChat(saved.chat) || saved.chat.day !== chat.day || id === settings.book) continue;
+      const savedChat = sanitizeChat(saved.chat, "");
+      bookChats[id] = { chat: savedChat, storySeen: numberIn(saved.storySeen, 0, savedChat.msgs.length, 0) };
+    }
+  }
 
   return {
     v: 1,
     words,
-    chat: {
-      day: typeof value.chat.day === "string" ? value.chat.day : fallback.chat.day,
-      msgs,
-      idx,
-    },
-    storySeen: numberIn(value.storySeen, 0, msgs.length, 0),
+    chat,
+    ...(Object.keys(bookChats).length > 0 ? { bookChats } : {}),
+    storySeen: numberIn(value.storySeen, 0, chat.msgs.length, 0),
     storySceneId: typeof value.storySceneId === "string" ? value.storySceneId : "",
+    story: sanitizeStory(value.story),
     goals,
     settings,
     reads,
@@ -146,6 +171,9 @@ export function sanitizeState(value: unknown, fallback = defaultState()): State 
 export function ensureDay(state: State, day: string, gen: () => Msg[]): void {
   if (state.chat.day === day) return;
   state.chat = { day, msgs: gen(), idx: 0 };
+  for (const id of BOOK_IDS) {
+    if (state.bookChats?.[id]?.chat.day !== day) delete state.bookChats?.[id];
+  }
   state.storySeen = 0;
 }
 

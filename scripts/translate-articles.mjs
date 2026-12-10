@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-// Adds a paragraph-aligned Chinese translation to every reading article.
+// Adds paragraph-aligned Chinese translations to the original bilingual corpus.
 //
 // This is deliberately a build-time, cached step: the reading app never calls
 // a translation service at runtime. Machine translation is labelled as such in
@@ -38,7 +38,9 @@ const sha = (text) => createHash("sha256").update(text).digest("hex");
 
 const allArticles = JSON.parse(readFileSync(new URL("articles.json", OUT), "utf8"));
 const only = process.env.TRANSLATE_ONLY;
-const articles = only ? allArticles.filter((a) => a.id === only) : allArticles;
+// Chapter additions ship as English originals and require no translation service.
+const articles = allArticles.filter((a) => !a.chapter && (!only || a.id === only));
+if (only && articles.length === 0) throw new Error(`No bilingual article with ID ${only}`);
 const cache = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 
 function sourceHash(article) {
@@ -266,6 +268,7 @@ async function translateParagraphs(article, recovered = null) {
 
 const pending = [];
 for (const article of articles) {
+  if (article.paragraphsZh?.length === article.paragraphs.length && article.translation) continue;
   const hash = sourceHash(article);
   const hit = cache[article.id];
   if (hit?.hash === hash && hit.paragraphsZh?.length === article.paragraphs.length) {
@@ -318,6 +321,7 @@ await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 writeFileSync(CACHE, JSON.stringify(cache));
 
 for (const article of articles) {
+  if (article.paragraphsZh?.length === article.paragraphs.length && article.translation) continue;
   const hit = cache[article.id];
   if (!hit || hit.hash !== sourceHash(article)) continue;
   article.paragraphsZh = hit.paragraphsZh;

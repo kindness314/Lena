@@ -38,6 +38,8 @@ function makeCtx(msgs: Msg[], idx = 0, list: Word[] = words): Ctx {
     sentences,
     articles: [],
     targets: new Set(list.map((x) => x.w)),
+    books: [],
+    selectBook: () => {},
     save: () => {},
     regen: () => {},
   };

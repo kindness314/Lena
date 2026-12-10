@@ -53,6 +53,8 @@ export interface RoundOptions {
   /** 用户从小说点进来的词，优先出题。 */
   priority?: string[];
   now?: number;
+  /** 新玩法也可使用已编入剧情的词。 */
+  includeSceneWords?: boolean;
 }
 
 const TIERS = ["foundation", "core", "advanced"] as const;
@@ -109,9 +111,10 @@ export function nextRound(
   size = 5,
   options: RoundOptions = {},
 ): Word[] {
+  if (size <= 0) return [];
   const now = options.now ?? Date.now();
   const blocked = new Set(options.exclude ?? []);
-  const pool = gamePool(words);
+  const pool = options.includeSceneWords ? words.slice().sort((a, b) => a.freq - b.freq) : gamePool(words);
   const byWord = new Map(pool.map((w) => [w.w, w]));
   const free = (w: Word): boolean => {
     if (blocked.has(w.w)) return false;
