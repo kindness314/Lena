@@ -227,4 +227,3 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, string>)
   root.classList.add("chat-shell");
   return root;
 }
-
