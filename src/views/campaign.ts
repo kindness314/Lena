@@ -1,20 +1,136 @@
 import type { Ctx } from "../app";
 import { annotate, normalizeForm, resolveWord } from "../core/annotate";
-import { chapterVocabulary } from "../core/campaign-journal";
-import { advanceBook, bookPath, readBookCampaign, rewindBook, sameBookPath, writeBookCampaign, type BookCampaign, type BookPath } from "../core/book-campaign";
-import { bookScene } from "../core/book-story";
+import {
+  advanceBook,
+  bookPath,
+  endingStats,
+  hasReadChapterCommon,
+  markChapterCommonRead,
+  readBookCampaign,
+  rewindBook,
+  sameBookPath,
+  writeBookCampaign,
+  type BookCampaign,
+  type BookPath,
+} from "../core/book-campaign";
+import { bookScene, hasLoadedBookChapters, loadBookChapters } from "../core/book-story";
 import type { BookStory } from "../core/book-story-types";
 import { h } from "../core/dom";
+import {
+  buildGalScript,
+  GAL_SECTION_SIZE,
+  sectionInfo,
+  skipReadTarget,
+  type GalBeat,
+} from "../core/galgame";
+import {
+  CHARACTER_META,
+  DEFAULT_SPRITE_PREFS,
+  LENA_OUTFITS,
+  resolveBeatSprite,
+  SPRITE_CATALOG,
+  spriteById,
+  spritesForChar,
+  type LenaOutfitId,
+  type LenaPoseId,
+  type SpriteCharId,
+  type SpritePrefs,
+} from "../core/sprites";
+import { wordHome } from "../core/game";
+import { describeProgress, isTouched, stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
-import { activeBookId, isBookId, type BookId } from "../core/wordbooks";
+import { enqueueGame, enqueueWord } from "../core/session";
+import { activeBookId, DEFAULT_BOOK, isBookId, type BookId } from "../core/wordbooks";
 import { render as renderRoute } from "../router";
 import { chapterArt } from "./campaign-art";
 import { renderCampaignJournal } from "./campaign-journal";
 import { shell } from "./shell";
 import "./campaign.css";
 
+const ART_BASE = `${import.meta.env.BASE_URL}art/story/`;
+const SPRITE_PREF_KEY = "lena.gal.sprite";
+const SPRITE_WARDROBE_KEY = "lena.gal.wardrobe";
+const TOTAL_ENDINGS = 12;
+const TOTAL_ROUTES = 24;
+const LOG_WINDOW = 60;
+
+function readSpritePref(): boolean {
+  try {
+    return localStorage.getItem(SPRITE_PREF_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function writeSpritePref(enabled: boolean): void {
+  try {
+    localStorage.setItem(SPRITE_PREF_KEY, enabled ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+function readWardrobePrefs(): SpritePrefs {
+  try {
+    const raw = localStorage.getItem(SPRITE_WARDROBE_KEY);
+    if (!raw) return { ...DEFAULT_SPRITE_PREFS };
+    const parsed = JSON.parse(raw) as Partial<SpritePrefs>;
+    const cast = parsed.cast === "auto" || (typeof parsed.cast === "string" && Object.hasOwn(CHARACTER_META, parsed.cast))
+      ? parsed.cast
+      : "auto";
+    const lenaOutfit: "auto" | LenaOutfitId =
+      parsed.lenaOutfit === "auto" || (typeof parsed.lenaOutfit === "string" && LENA_OUTFITS.some((o) => o.id === parsed.lenaOutfit))
+        ? (parsed.lenaOutfit as "auto" | LenaOutfitId)
+        : "auto";
+    const lenaPose = parsed.lenaPose === "auto" || parsed.lenaPose === "up" || parsed.lenaPose === "down"
+      ? parsed.lenaPose
+      : "auto";
+    const pinnedId = typeof parsed.pinnedId === "string" && spriteById(parsed.pinnedId) ? parsed.pinnedId : null;
+    return { cast, lenaOutfit, lenaPose, pinnedId };
+  } catch {
+    return { ...DEFAULT_SPRITE_PREFS };
+  }
+}
+
+function writeWardrobePrefs(prefs: SpritePrefs): void {
+  try {
+    localStorage.setItem(SPRITE_WARDROBE_KEY, JSON.stringify(prefs));
+  } catch {
+    /* ignore */
+  }
+}
+
 function translation<K extends "span" | "p">(tag: K, text: string): HTMLElementTagNameMap[K] {
   return h(tag, { class: "campaign-translation", text, attrs: { lang: "zh-CN" } });
+}
+
+function openDialog(dialog: HTMLDialogElement): void {
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeDialog(dialog: HTMLDialogElement): void {
+  if (typeof dialog.close === "function") {
+    if (dialog.open) dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+  }
+}
+
+function speakText(text: string, onEnd?: () => void): boolean {
+  if (typeof speechSynthesis === "undefined") return false;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  if (onEnd) {
+    u.onend = onEnd;
+    u.onerror = onEnd;
+  }
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+  return true;
 }
 
 const comparisonStages = [{ depth: 1, label: "任务" }, { depth: 2, label: "行动方式" }, { depth: 4, label: "最终决定" }];
@@ -59,27 +175,35 @@ function routeComparison(story: BookStory, path: BookPath, completed: readonly B
   return h("details", { class: "campaign-comparison" }, h("summary", { text: "路线对照" }), body);
 }
 
-function renderNovel(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
-  const body = h("article", { class: "campaign-sheet campaign-novel" });
+function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
+  const root = h("section", { class: "campaign-novel gal-viewport", attrs: { "aria-label": story.title[1] } });
   let snapshot = readBookCampaign();
-  const books = h("select", { attrs: { "aria-label": "全局学习词书", "aria-describedby": "campaign-book-help" } }, ...ctx.books.map(({ id, label }) =>
-    h("option", { text: label, attrs: { value: id, ...(id === book ? { selected: "" } : {}) } })));
-  books.addEventListener("change", () => {
-    if (!isBookId(books.value)) return;
-    ctx.selectBook(books.value);
-    renderRoute();
-    document.querySelector<HTMLSelectElement>(".campaign-toolbar select")?.focus();
-  });
+  let onlyUnmastered = true;
+  let showSprite = readSpritePref();
+  let wardrobe = readWardrobePrefs();
+  let autoPlay = false;
+  let autoTimer: number | undefined;
+  let transitioning = false;
 
-  const translate = h("button", { class: "chip quiet", text: "中文对照", attrs: { type: "button" }, on: {
-    click: () => {
-      const current = readBookCampaign();
-      const next = { ...current, translation: !current.translation };
-      persist(next);
-      syncTranslation();
-    },
-  } });
-  const status = h("p", { class: "campaign-save-status", attrs: { role: "status" } });
+  const events = new AbortController();
+  const stopAuto = (): void => {
+    autoPlay = false;
+    window.clearTimeout(autoTimer);
+    autoTimer = undefined;
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  };
+
+  window.addEventListener("route:before", () => {
+    stopAuto();
+    events.abort();
+  }, { once: true, signal: events.signal });
+
+  const status = h("p", { class: "gal-toast", attrs: { role: "status" } });
+  const stageSlot = h("div", { class: "gal-stage-root" });
+  const card = h("dialog", { class: "campaign-word-card", attrs: { "aria-labelledby": "chapter-word-title" } });
+  const logDialog = h("dialog", { class: "campaign-word-card gal-log-dialog", attrs: { "aria-labelledby": "gal-log-title" } });
+  const menuDialog = h("dialog", { class: "campaign-word-card gal-menu-dialog", attrs: { "aria-labelledby": "gal-menu-title" } });
+  const lookupDialog = h("dialog", { class: "campaign-word-card gal-lookup-dialog", attrs: { "aria-labelledby": "gal-lookup-title" } });
 
   function persist(next: BookCampaign): void {
     snapshot = next;
@@ -87,170 +211,883 @@ function renderNovel(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   }
 
   function syncTranslation(): void {
-    body.dataset.translation = String(snapshot.translation);
-    translate.setAttribute("aria-pressed", String(snapshot.translation));
+    root.dataset.translation = String(snapshot.translation);
   }
 
-  const storyPage = h("div", { class: "campaign-story-page" });
-  const readingEvents = new AbortController();
-  let readingKey: string | undefined;
-  let positioned = false;
+  root.append(stageSlot, status, card, logDialog, menuDialog, lookupDialog);
 
-  function saveReadingPosition(): void {
-    if (!positioned || !readingKey) return;
-    const position = Math.round(window.scrollY);
-    if ((ctx.state.reads[readingKey] ?? 0) === position) return;
-    ctx.state.reads[readingKey] = position;
-    ctx.save();
-  }
+  let currentHandler: {
+    advance: () => void;
+    retreat: () => void;
+    repaintLine: () => void;
+    syncSprite: () => void;
+    openLog: () => void;
+    openMenu: () => void;
+    openLookup: () => void;
+  } | null = null;
 
-  window.addEventListener("route:before", () => {
-    saveReadingPosition();
-    readingEvents.abort();
-  }, { once: true, signal: readingEvents.signal });
-  window.addEventListener("pagehide", saveReadingPosition, { signal: readingEvents.signal });
-  body.append(h("div", { class: "campaign-toolbar" }, books, translate),
-    h("p", { class: "campaign-meta", text: "更换词书也会切换词汇练习、游戏和复习的词汇范围。", attrs: { id: "campaign-book-help" } }), status, storyPage);
-
-  function render(focus: boolean): void {
-    const path = bookPath(snapshot, book);
-    const key = `story:${book}:${path.join(".")}`;
-    positioned = false;
-    readingKey = key;
-    const scene = bookScene(story, path);
-    const chapters = chapterVocabulary(scene.text, ctx.words, ctx.forms, ctx.lookup);
-    const card = h("dialog", { class: "campaign-word-card", attrs: { "aria-labelledby": "chapter-word-title" } });
-    const input = h("input", { attrs: { type: "search", lang: "en", autocapitalize: "off", spellcheck: "false", placeholder: "输入英文单词", "aria-label": "输入要查询的单词" } });
-    const lookupForm = h("form", { class: "campaign-lookup", on: { submit: event => {
+  window.addEventListener("keydown", (event) => {
+    if (!root.isConnected || card.open || logDialog.open || menuDialog.open || lookupDialog.open) return;
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return;
+    if (event.key === "ArrowRight" || event.key === " " || event.key === "Enter") {
       event.preventDefault();
-      const word = input.value.trim();
-      if (word) openWord(resolveWord(word, ctx.forms, ctx.lookup) ?? normalizeForm(word), word);
-    } } }, input, h("button", { class: "chip quiet", text: "查词", attrs: { type: "submit" } }));
+      stopAuto();
+      currentHandler?.advance();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      stopAuto();
+      currentHandler?.retreat();
+    }
+  }, { signal: events.signal });
 
-    function openWord(word: string, surface: string): void {
+  function renderChapter(focusDialogue: boolean): void {
+    stopAuto();
+    const path = bookPath(snapshot, book);
+    const depth = path.length;
+    const scene = bookScene(story, path);
+    const art = chapterArt(book, path);
+    const backdrops = [...(art.cover ? [art.cover] : []), ...art.scenes];
+    const script = buildGalScript(story, path, backdrops.length);
+    const readKey = `gal:${book}:${path.join(".")}`;
+    const savedBeat = ctx.state.reads[readKey] ?? 0;
+    let beatIdx = Math.min(Math.max(0, savedBeat), Math.max(0, script.beats.length - 1));
+
+    const saveBeatPos = (): void => {
+      if (ctx.state.reads[readKey] === beatIdx) return;
+      ctx.state.reads[readKey] = beatIdx;
+      ctx.save();
+    };
+
+    const markCommonIfFinished = (): void => {
+      if (script.commonBeatEnd > 0 && beatIdx >= script.commonBeatEnd - 1 && !hasReadChapterCommon(snapshot, book, depth)) {
+        persist(markChapterCommonRead(readBookCampaign(), book, depth));
+      }
+    };
+
+    // 背景与立绘
+    const progressFill = h("i", { class: "gal-progress-fill" });
+    const bgImg = h("img", { class: "gal-bg", attrs: { alt: "", decoding: "async" } });
+    const spriteImg = h("img", { class: "gal-sprite", attrs: { alt: "", decoding: "async" } });
+
+    // 悬浮极简顶栏
+    const chapterPill = h("button", {
+      class: "gal-hud-pill",
+      attrs: { type: "button", "aria-label": "打开章节、词书与回档菜单" },
+      on: { click: (e) => { e.stopPropagation(); stopAuto(); openMenu(); } },
+    });
+    const translateBtn = h("button", {
+      class: "gal-hud-btn",
+      text: "中译",
+      attrs: { type: "button", "aria-pressed": String(snapshot.translation) },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          const current = readBookCampaign();
+          persist({ ...current, translation: !current.translation });
+          syncTranslation();
+          translateBtn.setAttribute("aria-pressed", String(snapshot.translation));
+        },
+      },
+    });
+    const vocabBtn = h("button", {
+      class: "gal-hud-btn",
+      text: onlyUnmastered ? "生词" : "全词",
+      attrs: { type: "button", "aria-pressed": String(onlyUnmastered), "aria-label": "切换高亮范围" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          onlyUnmastered = !onlyUnmastered;
+          vocabBtn.textContent = onlyUnmastered ? "生词" : "全词";
+          vocabBtn.setAttribute("aria-pressed", String(onlyUnmastered));
+          const beat = script.beats[beatIdx];
+          if (beat) paintLine(beat);
+        },
+      },
+    });
+    const lookupBtn = h("button", {
+      class: "gal-hud-btn",
+      text: "查词",
+      attrs: { type: "button" },
+      on: { click: (e) => { e.stopPropagation(); stopAuto(); openLookup(); } },
+    });
+    const logBtn = h("button", {
+      class: "gal-hud-btn",
+      text: "记录",
+      attrs: { type: "button" },
+      on: { click: (e) => { e.stopPropagation(); stopAuto(); openLog(); } },
+    });
+
+    const topbar = h(
+      "header",
+      { class: "gal-topbar" },
+      chapterPill,
+      h("div", { class: "gal-topbar-actions" }, translateBtn, vocabBtn, lookupBtn, logBtn),
+    );
+
+    // 章节标题浮印（第 0 拍轻展示，推进后自动隐去，不遮挡视野）
+    const previous = comparisonStages.some(({ depth: d }) => d === depth - 1) ? choiceAt(story, path, depth - 1) : undefined;
+    const titleBanner = h(
+      "div",
+      { class: "gal-title-banner" },
+      h("div", { class: "gal-title-chapter", text: `第 ${depth + 1} 章` }),
+      h("h2", { text: scene.title[0], attrs: { lang: "en" } }),
+      translation("p", scene.title[1]),
+      previous
+        ? h("p", { class: "gal-prev-note", text: `上章选择：${previous.label[1]}` })
+        : null,
+    );
+
+    // 居中抉择 / 结局浮层（推至末拍显现）
+    const climaxOverlay = h("div", { class: "gal-climax-overlay", attrs: { hidden: "" } });
+    const climaxCard = h("div", { class: "gal-climax-card" });
+    if (scene.choices.length) {
+      climaxCard.append(
+        h("p", { class: "gal-climax-kicker", text: scene.choices.length === 1 ? "故事继续" : "做出你的选择" }),
+        h(
+          "div",
+          { class: "gal-choices" },
+          ...scene.choices.map((choice, index) =>
+            h(
+              "button",
+              {
+                class: "gal-choice",
+                attrs: { type: "button" },
+                on: {
+                  click: (e) => {
+                    e.stopPropagation();
+                    stopAuto();
+                    void changeChapter(path, current => advanceBook(current, book, index));
+                  },
+                },
+              },
+              h("strong", { text: choice.label[0], attrs: { lang: "en" } }),
+              translation("span", choice.label[1]),
+              h("small", { class: "gal-choice-note", text: choice.consequence[0], attrs: { lang: "en" } }),
+              translation("span", choice.consequence[1]),
+            ),
+          ),
+        ),
+      );
+    } else {
+      const stats = endingStats(snapshot, book);
+      const rewindBtn = depth || snapshot.books[book]?.forks.length
+        ? h("button", {
+            class: "chip",
+            text: "回档探索其他结局",
+            attrs: { type: "button" },
+            on: { click: (e) => { e.stopPropagation(); openMenu(); } },
+          })
+        : null;
+      climaxCard.append(
+        h("div", { class: "gal-ending-head" },
+          h("span", { class: "gal-ending-badge", text: "结局达成" }),
+          h("h3", { text: scene.title[0], attrs: { lang: "en" } }),
+          translation("p", scene.title[1]),
+          h("p", {
+            class: "gal-ending-stats",
+            text: `已解锁 ${stats.endings} / ${TOTAL_ENDINGS} 个结局 · ${stats.routes} / ${TOTAL_ROUTES} 条路线`,
+          }),
+        ),
+        routeComparison(story, path, snapshot.books[book]?.completed ?? []),
+        h("div", { class: "campaign-links gal-ending-actions" },
+          rewindBtn,
+          h("a", { class: "chip quiet", text: "练本章词汇", attrs: { href: "#/story/journal" } }),
+        ),
+      );
+    }
+    climaxOverlay.append(climaxCard);
+
+    // 底部贴底半透明磨砂对话框
+    const nameplate = h("div", { class: "gal-nameplate" });
+    const commonPill = h("span", { class: "gal-common-pill", text: "共通篇", attrs: { hidden: "" } });
+    const counterEl = h("span", { class: "gal-counter" });
+
+    const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
+    const readBtn = canSpeak
+      ? h("button", {
+          class: "gal-mini-btn",
+          text: "朗读",
+          attrs: { type: "button", "aria-label": "朗读当前台词" },
+          on: {
+            click: (e) => {
+              e.stopPropagation();
+              stopAuto();
+              syncAutoBtn();
+              const beat = script.beats[beatIdx];
+              if (beat) speakText(beat.en);
+            },
+          },
+        })
+      : null;
+
+    const autoBtn = h("button", {
+      class: "gal-mini-btn",
+      text: "自动",
+      attrs: { type: "button", "aria-pressed": "false", "aria-label": "开启或关闭自动推进" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          if (autoPlay) {
+            stopAuto();
+            syncAutoBtn();
+            return;
+          }
+          autoPlay = true;
+          syncAutoBtn();
+          runAutoStep();
+        },
+      },
+    });
+
+    function syncAutoBtn(): void {
+      autoBtn.setAttribute("aria-pressed", String(autoPlay));
+      autoBtn.textContent = autoPlay ? "停止" : "自动";
+    }
+
+    function runAutoStep(): void {
+      if (!autoPlay || !root.isConnected) return;
+      const beat = script.beats[beatIdx];
+      if (!beat || beatIdx >= script.beats.length - 1) {
+        stopAuto();
+        syncAutoBtn();
+        return;
+      }
+      const scheduleNext = (delayMs: number) => {
+        window.clearTimeout(autoTimer);
+        autoTimer = window.setTimeout(() => {
+          if (!autoPlay || !root.isConnected) return;
+          if (beatIdx < script.beats.length - 1) {
+            goTo(beatIdx + 1, false);
+            runAutoStep();
+          } else {
+            stopAuto();
+            syncAutoBtn();
+          }
+        }, delayMs);
+      };
+      if (canSpeak) {
+        speakText(beat.en, () => scheduleNext(650));
+      } else {
+        const readMs = Math.min(8000, Math.max(2600, beat.en.length * 42));
+        scheduleNext(readMs);
+      }
+    }
+
+    const enBox = h("p", { class: "gal-en", attrs: { lang: "en", tabindex: "-1" } });
+    const zhBox = translation("p", "");
+    zhBox.classList.add("gal-zh");
+    const zhNote = h("span", { class: "gal-zh-note", text: "整段对照", attrs: { hidden: "" } });
+
+    const prevBtn = h("button", {
+      class: "gal-ctrl-btn",
+      text: "‹ 上一句",
+      attrs: { type: "button" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          stopAuto();
+          syncAutoBtn();
+          retreat();
+        },
+      },
+    });
+
+    const skipBtn = h("button", {
+      class: "gal-ctrl-btn gal-ctrl-accent",
+      text: "跳过已读",
+      attrs: { type: "button", hidden: "" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          stopAuto();
+          syncAutoBtn();
+          const target = skipReadTarget(script, beatIdx, hasReadChapterCommon(snapshot, book, depth));
+          if (target !== null) goTo(target, true);
+        },
+      },
+    });
+
+    const jumpBtn = scene.choices.length
+      ? h("button", {
+          class: "gal-ctrl-btn gal-ctrl-subtle",
+          text: "跳至抉择",
+          attrs: { type: "button" },
+          on: {
+            click: (e) => {
+              e.stopPropagation();
+              stopAuto();
+              syncAutoBtn();
+              goTo(script.beats.length - 1, true);
+            },
+          },
+        })
+      : null;
+
+    const nextBtn = h("button", {
+      class: "gal-ctrl-btn gal-ctrl-primary gal-next-btn",
+      text: "下一句 ›",
+      attrs: { type: "button" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          stopAuto();
+          syncAutoBtn();
+          advance();
+        },
+      },
+    });
+
+    const dialoguePanel = h(
+      "div",
+      { class: "gal-panel", attrs: { role: "region", "aria-label": "剧情对话" } },
+      h("div", { class: "gal-panel-top" },
+        h("div", { class: "gal-panel-identity" }, nameplate, commonPill),
+        h("div", { class: "gal-panel-tools" }, readBtn, autoBtn, counterEl),
+      ),
+      h("div", { class: "gal-lines" }, enBox, h("div", { class: "gal-zh-wrap campaign-translation" }, zhNote, zhBox)),
+      h("div", { class: "gal-controls" }, prevBtn, h("div", { class: "gal-controls-mid" }, skipBtn, jumpBtn), nextBtn),
+    );
+
+    const canvas = h(
+      "div",
+      { class: "gal-canvas" },
+      h("div", { class: "gal-progress", attrs: { "aria-hidden": "true" } }, progressFill),
+      bgImg,
+      h("div", { class: "gal-scrim", attrs: { "aria-hidden": "true" } }),
+      spriteImg,
+      topbar,
+      titleBanner,
+      climaxOverlay,
+      dialoguePanel,
+    );
+
+    // 点击舞台画面或对话框空白处推进下一句
+    canvas.addEventListener("click", (event) => {
+      const target = event.target as Element | null;
+      if (!target) return;
+      if (target.closest("[data-word], button, a, input, select, details, .gal-climax-card")) return;
+      if (beatIdx < script.beats.length - 1) {
+        stopAuto();
+        syncAutoBtn();
+        advance();
+      }
+    });
+
+    // 容器级事件委托：点词弹词卡
+    enBox.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-word]") : null;
+      if (!target || !enBox.contains(target)) return;
+      event.stopPropagation();
+      stopAuto();
+      syncAutoBtn();
+      const word = target.dataset.word;
+      const beat = script.beats[beatIdx];
+      if (word) openWord(word, target.textContent ?? word, beat?.en);
+    });
+    enBox.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".campaign-word-hit[data-word]") : null;
+      if (!target || !enBox.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      stopAuto();
+      syncAutoBtn();
+      const word = target.dataset.word;
+      const beat = script.beats[beatIdx];
+      if (word) openWord(word, target.textContent ?? word, beat?.en);
+    });
+
+    stageSlot.replaceChildren(canvas);
+
+    function openWord(word: string, surface: string, contextSentence?: string): void {
       const entry = Object.hasOwn(ctx.lookup, word) ? ctx.lookup[word] : undefined;
-      const example = chapters.get(word);
-      const close = h("button", { class: "chip quiet", text: "关闭", attrs: { type: "button", autofocus: "" }, on: { click: () => card.close() } });
+      const isTarget = ctx.targets.has(word);
+      const wordObj = ctx.words.find(w => w.w === word);
+      const wordState = Object.hasOwn(ctx.state.words, word) ? ctx.state.words[word] : undefined;
+      const known = isTouched(wordState);
+      const home = book === DEFAULT_BOOK ? wordHome(word) : "story";
+      const inQueue = ctx.state.chat.msgs.some(m => m.w === word);
+      const inGame = ctx.state.gameQueue.includes(word);
+      let queued = home === "game" ? inGame : inQueue;
+
+      const close = h("button", {
+        class: "chip quiet",
+        text: "关闭",
+        attrs: { type: "button", autofocus: "" },
+        on: { click: () => closeDialog(card) },
+      });
+      const audioBtn = canSpeak
+        ? h("button", {
+            class: "chip quiet",
+            text: "发音",
+            attrs: { type: "button" },
+            on: { click: () => speakText(word) },
+          })
+        : null;
+      const addBtn = isTarget && wordObj
+        ? h("button", {
+            class: "chip",
+            text: home === "game"
+              ? inGame ? "小游戏里已有" : "加进小游戏"
+              : inQueue ? "今天聊天里已有" : known ? "放进聊天" : "加进聊天",
+            attrs: { type: "button" },
+            on: {
+              click: () => {
+                if (queued) return;
+                queued = true;
+                if (home === "game") {
+                  addBtn!.textContent = enqueueGame(ctx, wordObj) ? "已加进小游戏" : "小游戏里已有";
+                  return;
+                }
+                addBtn!.textContent = enqueueWord(ctx, wordObj) ? "已加进聊天" : "今天聊天里已有";
+              },
+            },
+          })
+        : null;
+
       card.replaceChildren(
         h("h3", { text: word, attrs: { id: "chapter-word-title", lang: "en" } }),
-        ...(surface.toLowerCase() !== word.toLowerCase() ? [h("p", { class: "campaign-meta", text: `正文词形：${surface}` })] : []),
+        ...(surface.toLowerCase() !== word.toLowerCase() ? [h("p", { class: "campaign-meta", text: `台词词形：${surface}` })] : []),
         h("p", { text: entry ? [entry.pos, entry.zh].filter(Boolean).join(" ") : "词典暂未收录这个词。" }),
         ...(entry?.ph ? [h("p", { class: "campaign-meta", text: `/${entry.ph}/` })] : []),
-        ...(example ? [h("p", { class: "campaign-clue", text: example.english, attrs: { lang: "en" } })] : []),
-        h("div", { class: "campaign-links" }, close, example ? h("a", { text: "用本章原句练习", attrs: { href: `#/story/journal?${new URLSearchParams({ word })}` } }) : null),
+        h("p", { class: "campaign-meta", text: describeProgress(wordState) }),
+        ...(contextSentence ? [h("p", { class: "campaign-clue", text: contextSentence, attrs: { lang: "en" } })] : []),
+        h(
+          "div",
+          { class: "campaign-links" },
+          audioBtn,
+          addBtn,
+          isTarget ? h("a", { text: "去任务簿拼写", attrs: { href: `#/story/journal?${new URLSearchParams({ word })}` } }) : null,
+          close,
+        ),
       );
-      card.showModal();
+      openDialog(card);
     }
 
-    const markedWords = new Set<string>();
-    const prose: HTMLElement[] = scene.text.map(([en, zh]) => h("div", { class: "campaign-passage" },
-      h("p", { attrs: { lang: "en" } }, ...annotate(en, ctx.forms, ctx.lookup, ctx.targets).map(token => {
-        const word = token.word;
-        if (!word) return token.text;
-        const inChapter = chapters.has(word) && !markedWords.has(word);
-        if (inChapter) markedWords.add(word);
-        return h("span", { class: inChapter ? "campaign-word-hit" : "campaign-word-lookup", text: token.text,
-          attrs: inChapter ? { role: "button", tabindex: "0", "aria-label": `${token.text}，查看释义` } : {},
-          on: { click: () => openWord(word, token.text), keydown: event => {
-            if (inChapter && event instanceof KeyboardEvent && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault();
-              openWord(word, token.text);
-            }
-          } } });
-      })), translation("p", zh)));
-    const heading = h("h2", { text: scene.title[0], attrs: { lang: "en", tabindex: "-1" } });
-    const choices = h("div", { class: "campaign-options" }, ...scene.choices.map((choice, index) =>
-      h("button", { class: "campaign-choice", attrs: { type: "button" }, on: {
-        click: () => change(path, current => advanceBook(current, book, index)),
-      } }, h("strong", { text: choice.label[0], attrs: { lang: "en" } }), translation("span", choice.label[1]),
-      h("small", { class: "campaign-consequence", text: choice.consequence[0], attrs: { lang: "en" } }),
-      translation("span", choice.consequence[1]))));
-    const previous = comparisonStages.some(({ depth }) => depth === path.length - 1) ? choiceAt(story, path, path.length - 1) : undefined;
-    const art = chapterArt(book, path);
-    const artwork = art.cover ? h("img", {
-      class: "campaign-scene-art", attrs: { src: `${import.meta.env.BASE_URL}art/story/${art.cover.file}`, alt: art.cover.description, decoding: "async" },
-    }) : null;
-    const paragraphCount = prose.length;
-    art.scenes.forEach(({ file, description }, index) => {
-      const position = Math.floor(paragraphCount * (index + 1) / (art.scenes.length + 1));
-      prose.splice(position + index, 0, h("figure", { class: "campaign-inline-art" }, h("img", {
-        attrs: { src: `${import.meta.env.BASE_URL}art/story/${file}`, alt: description, loading: "lazy", decoding: "async" },
-      })));
-    });
-    const checkpoints = path.length || snapshot.books[book]?.forks.length ? rewindMenu(path) : null;
-    const endingRewind = checkpoints && !scene.choices.length ? h("button", {
-      class: "chip quiet", text: "回档重选", attrs: { type: "button" }, on: { click: () => {
-        checkpoints.open = true;
-        checkpoints.querySelector("summary")?.focus();
-      } },
-    }) : null;
+    function openLookup(): void {
+      const input = h("input", {
+        attrs: { type: "search", lang: "en", autocapitalize: "off", spellcheck: "false", placeholder: "输入英文单词", "aria-label": "输入要查询的单词", autofocus: "" },
+      });
+      const form = h("form", {
+        class: "campaign-lookup",
+        on: {
+          submit: (event) => {
+            event.preventDefault();
+            const raw = input.value.trim();
+            if (!raw) return;
+            closeDialog(lookupDialog);
+            openWord(resolveWord(raw, ctx.forms, ctx.lookup) ?? normalizeForm(raw), raw, script.beats[beatIdx]?.en);
+          },
+        },
+      }, input, h("button", { class: "chip", text: "查词", attrs: { type: "submit" } }));
+      lookupDialog.replaceChildren(
+        h("div", { class: "gal-log-head" },
+          h("h3", { text: "查词", attrs: { id: "gal-lookup-title" } }),
+          h("button", { class: "chip quiet", text: "关闭", attrs: { type: "button" }, on: { click: () => closeDialog(lookupDialog) } }),
+        ),
+        form,
+      );
+      openDialog(lookupDialog);
+      input.focus();
+    }
 
-    storyPage.replaceChildren(
-      ...(checkpoints ? [checkpoints] : []),
-      h("header", { class: "campaign-scene-header" },
-        h("p", { class: "campaign-act" }, h("span", { text: story.title[0], attrs: { lang: "en" } }), ` · 第 ${path.length + 1} 章`),
-        heading, translation("p", scene.title[1]), artwork,
-      ),
-      ...(previous ? [h("aside", { class: "campaign-previous-choice", attrs: { "aria-label": "上一章的选择" } },
-        h("p", { class: "campaign-meta", text: "刚才的选择" }),
-        h("strong", { text: previous.label[0], attrs: { lang: "en" } }), translation("p", previous.label[1]),
-        h("p", { text: previous.consequence[0], attrs: { lang: "en" } }), translation("p", previous.consequence[1]),
-      )] : []),
-      ...(scene.choices.length ? [] : [routeComparison(story, path, snapshot.books[book]?.completed ?? [])]),
-      lookupForm,
-      ...(scene.choices.length ? [h("button", {
-        class: "chip quiet", text: "跳到本章选择", attrs: { type: "button" },
-        on: { click: () => choices.querySelector("button")?.focus() },
-      })] : []),
-      h("div", { class: "campaign-prose" }, ...prose),
-      card,
-      scene.choices.length ? choices : h("p", { class: "campaign-close", text: "本路线完" }),
-      h("footer", { class: "campaign-links" }, endingRewind,
-        h("a", { text: "练本章词汇", attrs: { href: "#/story/journal" } }),
-        art.cover || art.scenes.length ? h("a", { text: "美术署名", attrs: { href: `${import.meta.env.BASE_URL}art/story/CREDITS.md` } }) : null,
-      ),
-    );
+    function openLog(): void {
+      const start = Math.max(0, beatIdx - LOG_WINDOW + 1);
+      const slice = script.beats.slice(start, beatIdx + 1);
+      const list = h(
+        "ol",
+        { class: "gal-log-list", attrs: { start: String(start + 1) } },
+        ...slice.map((beat) =>
+          h(
+            "li",
+            { class: beat.index === beatIdx ? "gal-log-item current" : "gal-log-item" },
+            h("p", { text: beat.en, attrs: { lang: "en" } }),
+            translation("p", beat.zh),
+            beat.index !== beatIdx
+              ? h("button", {
+                  class: "plain tiny",
+                  text: "跳回这一句",
+                  attrs: { type: "button" },
+                  on: {
+                    click: () => {
+                      closeDialog(logDialog);
+                      goTo(beat.index, true);
+                    },
+                  },
+                })
+              : null,
+          ),
+        ),
+      );
+      logDialog.replaceChildren(
+        h("div", { class: "gal-log-head" },
+          h("h3", { text: `对话记录（第 ${start + 1}–${beatIdx + 1} / ${script.beats.length} 句）`, attrs: { id: "gal-log-title" } }),
+          h("button", { class: "chip quiet", text: "关闭", attrs: { type: "button", autofocus: "" }, on: { click: () => closeDialog(logDialog) } }),
+        ),
+        list,
+      );
+      openDialog(logDialog);
+      requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+    }
+
+    function openMenu(): void {
+      const info = sectionInfo(script, beatIdx);
+      const bookSelect = h("select", { attrs: { "aria-label": "切换全局学习词书" } }, ...ctx.books.map(({ id, label }) =>
+        h("option", { text: label, attrs: { value: id, ...(id === book ? { selected: "" } : {}) } })));
+      bookSelect.addEventListener("change", () => {
+        if (!isBookId(bookSelect.value)) return;
+        closeDialog(menuDialog);
+        ctx.selectBook(bookSelect.value);
+        renderRoute();
+      });
+
+      const secSelect = h("select", { attrs: { "aria-label": "跳转到本章小节" } },
+        ...Array.from({ length: script.totalSections }, (_, s) =>
+          h("option", { text: `第 ${s + 1} / ${script.totalSections} 节`, attrs: { value: String(s), ...(s === info.section ? { selected: "" } : {}) } }),
+        ));
+      secSelect.addEventListener("change", () => {
+        const targetSection = Number(secSelect.value);
+        if (!Number.isInteger(targetSection)) return;
+        closeDialog(menuDialog);
+        goTo(targetSection * GAL_SECTION_SIZE, true);
+      });
+
+      const spriteCheck = h("input", {
+        attrs: { type: "checkbox", ...(showSprite ? { checked: "" } : {}) },
+        on: {
+          change: () => {
+            showSprite = (spriteCheck as HTMLInputElement).checked;
+            writeSpritePref(showSprite);
+            syncSprite();
+          },
+        },
+      });
+
+      const currentBeat = script.beats[beatIdx];
+      const currentBackdrop = currentBeat ? (backdrops[currentBeat.artSlot] ?? backdrops[0]) : backdrops[0];
+      const previewImg = h("img", { class: "gal-wardrobe-thumb", attrs: { alt: "", decoding: "async" } });
+      const previewMeta = h("span", { class: "campaign-meta" });
+
+      const castSelect = h(
+        "select",
+        { attrs: { "aria-label": "切换舞台角色演出模式" } },
+        h("option", { text: "自动群像（随台词换人换装）", attrs: { value: "auto", ...(wardrobe.cast === "auto" ? { selected: "" } : {}) } }),
+        ...(Object.keys(CHARACTER_META) as SpriteCharId[]).map((cid) =>
+          h("option", {
+            text: `${CHARACTER_META[cid].label}（${spritesForChar(cid).length} 种）`,
+            attrs: { value: cid, ...(wardrobe.cast === cid ? { selected: "" } : {}) },
+          }),
+        ),
+      );
+
+      const outfitSelect = h(
+        "select",
+        { attrs: { "aria-label": "切换 Lena 服装" } },
+        h("option", { text: "随词书与场景自动换装", attrs: { value: "auto", ...(wardrobe.lenaOutfit === "auto" ? { selected: "" } : {}) } }),
+        ...LENA_OUTFITS.map((o) =>
+          h("option", { text: o.label, attrs: { value: o.id, ...(wardrobe.lenaOutfit === o.id ? { selected: "" } : {}) } }),
+        ),
+      );
+
+      const poseSelect = h(
+        "select",
+        { attrs: { "aria-label": "切换 Lena 姿态" } },
+        h("option", { text: "随台词自动抬头/低头", attrs: { value: "auto", ...(wardrobe.lenaPose === "auto" ? { selected: "" } : {}) } }),
+        h("option", { text: "抬头注视", attrs: { value: "up", ...(wardrobe.lenaPose === "up" ? { selected: "" } : {}) } }),
+        h("option", { text: "低头读本", attrs: { value: "down", ...(wardrobe.lenaPose === "down" ? { selected: "" } : {}) } }),
+      );
+
+      const comboSelect = h("select", { attrs: { "aria-label": "按组合浏览并锁定立绘" } });
+      const rebuildComboOptions = (): void => {
+        const pool = wardrobe.cast === "auto" ? SPRITE_CATALOG : spritesForChar(wardrobe.cast);
+        comboSelect.replaceChildren(
+          h("option", { text: `随台词情绪自动切换（共 ${pool.length} 种）`, attrs: { value: "" } }),
+          ...pool.map((item) =>
+            h("option", {
+              text: `${item.charLabel} · ${item.outfitLabel} · ${item.poseLabel} · ${item.exprLabel}`,
+              attrs: { value: item.id, ...(wardrobe.pinnedId === item.id ? { selected: "" } : {}) },
+            }),
+          ),
+        );
+      };
+
+      const refreshWardrobePreview = (): void => {
+        const entry = resolveBeatSprite({
+          book,
+          backdropFile: currentBackdrop?.file,
+          speakerName: currentBeat?.speakerName,
+          en: currentBeat?.en ?? "",
+          zh: currentBeat?.zh ?? "",
+          beatIdx,
+          prefs: wardrobe,
+        });
+        previewImg.src = `${ART_BASE}${entry.file}`;
+        previewMeta.textContent = `当前：${entry.charLabel} · ${entry.outfitLabel} · ${entry.poseLabel} · ${entry.exprLabel}`;
+        syncSprite();
+      };
+
+      const saveWardrobe = (next: SpritePrefs): void => {
+        wardrobe = next;
+        writeWardrobePrefs(wardrobe);
+        rebuildComboOptions();
+        refreshWardrobePreview();
+      };
+
+      castSelect.addEventListener("change", () => {
+        const val = castSelect.value;
+        const nextCast = val === "auto" || Object.hasOwn(CHARACTER_META, val) ? (val as SpritePrefs["cast"]) : "auto";
+        saveWardrobe({ ...wardrobe, cast: nextCast, pinnedId: null });
+      });
+      outfitSelect.addEventListener("change", () => {
+        saveWardrobe({ ...wardrobe, lenaOutfit: outfitSelect.value as "auto" | LenaOutfitId, pinnedId: null });
+      });
+      poseSelect.addEventListener("change", () => {
+        saveWardrobe({ ...wardrobe, lenaPose: poseSelect.value as "auto" | LenaPoseId, pinnedId: null });
+      });
+      comboSelect.addEventListener("change", () => {
+        saveWardrobe({ ...wardrobe, pinnedId: comboSelect.value || null });
+      });
+
+      const randomBtn = h("button", {
+        class: "chip quiet",
+        text: "随机换一组",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            const pool = wardrobe.cast === "auto" ? SPRITE_CATALOG : spritesForChar(wardrobe.cast);
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            if (pick) saveWardrobe({ ...wardrobe, pinnedId: pick.id });
+          },
+        },
+      });
+      const resetWardrobeBtn = h("button", {
+        class: "chip quiet",
+        text: "恢复自动",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            castSelect.value = "auto";
+            outfitSelect.value = "auto";
+            poseSelect.value = "auto";
+            saveWardrobe({ ...DEFAULT_SPRITE_PREFS });
+          },
+        },
+      });
+
+      rebuildComboOptions();
+      refreshWardrobePreview();
+
+      const wardrobeBox = h(
+        "details",
+        { class: "gal-wardrobe" },
+        h("summary", { text: `人物衣橱与动作组合（8 位角色 · ${SPRITE_CATALOG.length} 种）` }),
+        h(
+          "div",
+          { class: "gal-wardrobe-body stack" },
+          h("div", { class: "gal-wardrobe-preview" }, previewImg, h("div", { class: "stack" }, previewMeta, h("div", { class: "row" }, randomBtn, resetWardrobeBtn))),
+          h("label", { class: "field" }, h("span", { text: "舞台角色" }), castSelect),
+          h("label", { class: "field" }, h("span", { text: "Lena 服装（6 套）" }), outfitSelect),
+          h("label", { class: "field" }, h("span", { text: "Lena 姿态" }), poseSelect),
+          h("label", { class: "field" }, h("span", { text: "直接浏览 / 锁定组合" }), comboSelect),
+        ),
+      );
+
+      const points = [[], ...(snapshot.books[book]?.forks ?? [])].filter(point => !sameBookPath(point, path));
+      const rewindList = points.length
+        ? h("div", { class: "stack" },
+            h("h4", { class: "gal-menu-sub", text: "回档重选" }),
+            h("ul", { class: "campaign-checkpoints" }, ...points.map(point => {
+              const ptScene = bookScene(story, point);
+              const trail = point.flatMap((choice, at) => at === 1 || at === 2
+                ? [bookScene(story, point.slice(0, at)).choices[choice]!.label] : []);
+              const label = point.length ? `回到第 ${point.length + 1} 章` : "从第一章重读";
+              return h("li", {}, h("button", {
+                class: "campaign-choice",
+                attrs: { type: "button" },
+                on: {
+                  click: () => {
+                    closeDialog(menuDialog);
+                    void changeChapter(path, current => rewindBook(current, book, point));
+                  },
+                },
+              },
+              h("strong", { text: label }),
+              h("small", { class: "campaign-consequence", text: `${ptScene.title[0]} · ${ptScene.title[1]}` }),
+              trail.length ? h("small", { class: "campaign-consequence", text: trail.map(([, zh]) => zh).join(" / ") }) : null));
+            })),
+          )
+        : null;
+
+      const stats = endingStats(snapshot, book);
+      menuDialog.replaceChildren(
+        h("div", { class: "gal-log-head" },
+          h("h3", { text: `${story.title[1]} · 第 ${depth + 1} 章`, attrs: { id: "gal-menu-title" } }),
+          h("button", { class: "chip quiet", text: "关闭", attrs: { type: "button", autofocus: "" }, on: { click: () => closeDialog(menuDialog) } }),
+        ),
+        h("div", { class: "stack gal-menu-body" },
+          h("p", { class: "campaign-meta", text: `本册收集：已解锁 ${stats.endings}/${TOTAL_ENDINGS} 结局 · ${stats.routes}/${TOTAL_ROUTES} 路线` }),
+          h("label", { class: "field" }, h("span", { text: "学习词书" }), bookSelect),
+          h("label", { class: "field" }, h("span", { text: "本章小节" }), secSelect),
+          h("label", { class: "switch-row" }, spriteCheck, h("span", {}, h("strong", { text: "显示人物立绘" }), h("small", { class: "muted", text: "关闭后呈现纯场景画幅" }))),
+          wardrobeBox,
+          rewindList,
+          h("div", { class: "campaign-links" },
+            h("a", { class: "chip quiet", text: "任务簿", attrs: { href: "#/story/journal" } }),
+            h("a", { class: "plain", text: "美术署名", attrs: { href: `${ART_BASE}CREDITS.md` } }),
+          ),
+        ),
+      );
+      openDialog(menuDialog);
+    }
+
+    function syncSprite(): void {
+      const beat = script.beats[beatIdx];
+      if (!showSprite || !beat || (!beat.expression && !wardrobe.pinnedId && wardrobe.cast === "auto")) {
+        spriteImg.classList.add("is-hidden");
+        return;
+      }
+      const backdrop = backdrops[beat.artSlot] ?? backdrops[0];
+      const entry = resolveBeatSprite({
+        book,
+        backdropFile: backdrop?.file,
+        speakerName: beat.speakerName,
+        en: beat.en,
+        zh: beat.zh,
+        beatIdx,
+        prefs: wardrobe,
+      });
+      const nextSprite = `${ART_BASE}${entry.file}`;
+      if (spriteImg.getAttribute("src") !== nextSprite) {
+        spriteImg.src = nextSprite;
+        spriteImg.dataset.char = entry.char;
+      }
+      spriteImg.classList.remove("is-hidden");
+    }
+
+    function paintLine(beat: GalBeat): void {
+      enBox.replaceChildren(
+        ...annotate(beat.en, ctx.forms, ctx.lookup, ctx.targets).map((token) => {
+          const word = token.word;
+          if (!word) return token.text;
+          const isTarget = Boolean(token.target);
+          const srs = Object.hasOwn(ctx.state.words, word) ? ctx.state.words[word] : undefined;
+          const highlight = isTarget && (!onlyUnmastered || stageOf(srs) !== "mastered");
+          return h("span", {
+            class: highlight ? "campaign-word-hit" : "campaign-word-lookup",
+            text: token.text,
+            attrs: highlight
+              ? { role: "button", tabindex: "0", "aria-label": `${token.text}，查看释义`, "data-word": word }
+              : { "data-word": word },
+          });
+        }),
+      );
+      zhBox.textContent = beat.zh;
+      zhNote.hidden = !beat.zhIsParagraph;
+      // 触发温和淡入过渡
+      enBox.classList.remove("is-fresh");
+      void enBox.offsetWidth;
+      enBox.classList.add("is-fresh");
+    }
+
+    function paintBeat(moveFocus: boolean): void {
+      const beat = script.beats[beatIdx];
+      if (!beat) return;
+      const info = sectionInfo(script, beatIdx);
+      const pct = script.beats.length > 1 ? Math.round((beatIdx / (script.beats.length - 1)) * 100) : 100;
+      progressFill.style.width = `${pct}%`;
+
+      const backdrop = backdrops[beat.artSlot] ?? backdrops[0];
+      if (backdrop) {
+        const nextBg = `${ART_BASE}${backdrop.file}`;
+        if (bgImg.getAttribute("src") !== nextBg) {
+          bgImg.src = nextBg;
+          bgImg.alt = backdrop.description;
+        }
+      }
+      syncSprite();
+
+      chapterPill.textContent = `第 ${depth + 1} 章 · ${info.section + 1}/${info.totalSections} 节 · ${pct}% ▾`;
+      titleBanner.hidden = beatIdx > 0;
+      nameplate.textContent = beat.speakerName ?? (beat.speaker === "dialogue" ? "对话" : "旁白");
+      nameplate.dataset.kind = beat.speaker;
+      commonPill.hidden = !beat.isCommon;
+      counterEl.textContent = `${info.inSection}/${info.sectionLength}`;
+
+      const skipTarget = skipReadTarget(script, beatIdx, hasReadChapterCommon(snapshot, book, depth));
+      skipBtn.hidden = skipTarget === null;
+
+      paintLine(beat);
+
+      const isLast = beatIdx >= script.beats.length - 1;
+      prevBtn.disabled = beatIdx === 0;
+      nextBtn.hidden = isLast;
+      nextBtn.textContent = info.isSectionEnd ? "下一节 ›" : "下一句 ›";
+      if (jumpBtn) jumpBtn.hidden = isLast || skipTarget !== null;
+      climaxOverlay.hidden = !isLast;
+      canvas.classList.toggle("is-climax", isLast);
+
+      markCommonIfFinished();
+      saveBeatPos();
+      if (moveFocus) enBox.focus({ preventScroll: true });
+    }
+
+    function goTo(index: number, moveFocus: boolean): void {
+      beatIdx = Math.min(Math.max(0, index), Math.max(0, script.beats.length - 1));
+      paintBeat(moveFocus);
+    }
+
+    function advance(): void {
+      if (beatIdx < script.beats.length - 1) goTo(beatIdx + 1, false);
+    }
+
+    function retreat(): void {
+      if (beatIdx > 0) goTo(beatIdx - 1, false);
+    }
+
+    currentHandler = {
+      advance,
+      retreat,
+      repaintLine: () => {
+        const beat = script.beats[beatIdx];
+        if (beat) paintLine(beat);
+      },
+      syncSprite,
+      openLog,
+      openMenu,
+      openLookup,
+    };
+
     syncTranslation();
-    if (focus) heading.focus({ preventScroll: true });
-    requestAnimationFrame(() => {
-      if (!storyPage.isConnected || readingKey !== key) return;
-      window.scrollTo(0, ctx.state.reads[key] ?? 0);
-      positioned = true;
-    });
+    paintBeat(focusDialogue);
   }
 
-  function change(expected: BookPath, update: (current: BookCampaign) => BookCampaign): void {
-    saveReadingPosition();
+  async function changeChapter(expected: BookPath, update: (current: BookCampaign) => BookCampaign): Promise<void> {
+    if (transitioning) return;
     const current = readBookCampaign();
     snapshot = current;
-    if (sameBookPath(expected, bookPath(current, book))) {
-      const next = update(current);
-      if (next !== current) persist(next);
+    const next = sameBookPath(expected, bookPath(current, book)) ? update(current) : current;
+    const targetDepth = bookPath(next, book).length;
+    if (!hasLoadedBookChapters(book, [targetDepth])) {
+      transitioning = true;
+      status.textContent = `正在加载第 ${targetDepth + 1} 章…`;
+      try {
+        await loadBookChapters(book, [targetDepth]);
+      } catch {
+        transitioning = false;
+        status.textContent = "加载本章失败，请检查网络后重试。";
+        return;
+      }
+      transitioning = false;
+      status.textContent = "";
+      if (events.signal.aborted || !stageSlot.isConnected) return;
     }
-    render(true);
+    if (next !== current) persist(next);
+    renderChapter(true);
   }
 
-  function rewindMenu(path: BookPath): HTMLDetailsElement {
-    const points = [[], ...(snapshot.books[book]?.forks ?? [])];
-    const list = h("ul", { class: "campaign-checkpoints" });
-    for (const point of points) {
-      if (sameBookPath(point, path)) continue;
-      const scene = bookScene(story, point);
-      const trail = point.flatMap((choice, at) => at === 1 || at === 2
-        ? [bookScene(story, point.slice(0, at)).choices[choice]!.label] : []);
-      const label = point.length ? `回到第 ${point.length + 1} 章` : "从第一章重读";
-      list.append(h("li", {}, h("button", { class: "campaign-choice", attrs: { type: "button" }, on: {
-        click: () => change(path, current => rewindBook(current, book, point)),
-      } }, h("strong", { text: label }), h("small", { class: "campaign-consequence", text: scene.title[0], attrs: { lang: "en" } }),
-      translation("span", scene.title[1]),
-      trail.length ? h("small", { class: "campaign-consequence", text: trail.map(([en]) => en).join(" / "), attrs: { lang: "en" } }) : null,
-      trail.length ? translation("span", trail.map(([, zh]) => zh).join(" / ")) : null)));
-    }
-    return h("details", { class: "campaign-rewind" }, h("summary", { text: "回档" }), list);
-  }
-
-  render(false);
-  return body;
+  renderChapter(false);
+  return root;
 }
 
 export function renderCampaign(ctx: Ctx, story: BookStory, param?: string): HTMLElement {
@@ -261,8 +1098,10 @@ export function renderCampaign(ctx: Ctx, story: BookStory, param?: string): HTML
   return shell({
     title: journal ? "任务簿" : story.title[1],
     action: h("a", { class: "chip quiet", text: journal ? "返回主线" : "任务簿", attrs: { href: journal ? "#/story" : "#/story/journal" } }),
-    tab: "story", localHref: journal ? "#/story/journal" : undefined,
+    tab: "story",
+    flush: !journal,
+    localHref: journal ? "#/story/journal" : undefined,
     due: dueCount(ctx),
-    body: journal ? renderCampaignJournal(ctx, story, selectedWord) : renderNovel(ctx, book, story),
+    body: journal ? renderCampaignJournal(ctx, story, selectedWord) : renderGalgame(ctx, book, story),
   });
 }

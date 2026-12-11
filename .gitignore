@@ -11,6 +11,8 @@ dist/
 *.log
 .DS_Store
 coverage/
+__pycache__/
+*.pyc
 
 !public/data/
 !public/data/**

@@ -85,7 +85,12 @@ export function routeVocabulary(story: BookStory, path: BookPath, words: readonl
 }
 
 export function journalExample(word: Word, sentences: Sentences) {
-  const pairs = sentences[word.w.toLowerCase()] ?? sentences[word.id];
+  const lower = word.w.toLowerCase();
+  const pairs = Object.hasOwn(sentences, lower)
+    ? sentences[lower]
+    : Object.hasOwn(sentences, word.id)
+      ? sentences[word.id]
+      : undefined;
   return Array.isArray(pairs) ? pairs.find(([text]) => !!text.trim()) : undefined;
 }
 

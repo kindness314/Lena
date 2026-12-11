@@ -1,14 +1,7 @@
-import type { BookStory } from '../book-story-types';
-import openingExpansion from "./expansions/ielts/1";
-import crossingExpansion from "./expansions/ielts/2";
-import missionExpansion from "./expansions/ielts/3";
-import hearingExpansion from "./expansions/ielts/4";
-import plansExpansion from "./expansions/ielts/5";
-import endingExpansion from "./expansions/ielts/6";
+import type { BookStoryCore } from '../book-story-types';
 
 export default {
   title: ["The 6:20 from Bell Quay", "贝尔码头六点二十的渡轮"],
-  expansion: [openingExpansion, crossingExpansion, missionExpansion, hearingExpansion, plansExpansion, endingExpansion],
   aftermathPosition: "after",
   opening: {
     title: ["Two strips of white tape", "两条白胶带"],
@@ -760,4 +753,4 @@ export default {
       },
     ],
   ],
-} satisfies BookStory;
+} satisfies BookStoryCore;

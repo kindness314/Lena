@@ -1,49 +1,653 @@
+/* 微信风格聊天界面（兼容亮色 / 暗色模式） */
 .chat-shell {
-  --chat-canvas: #eeedf3;
-  --chat-in: #fffdfd;
-  --chat-out: #e3d9f3;
-  --chat-accent: #573e77;
+  --wx-bg: #ededed;
+  --wx-bar: #f7f7f7;
+  --wx-line: #dedede;
+  --wx-in: #ffffff;
+  --wx-in-border: #e5e5e5;
+  --wx-out: #95ec69;
+  --wx-out-fg: #111111;
+  --wx-green: #07c160;
+  --wx-green-hover: #06ad56;
+  --wx-green-soft: #e7f8ee;
+  --wx-muted: #767676;
+  --wx-time: #999999;
+  --wx-input: #ffffff;
+  --wx-chip: #ffffff;
+  --wx-link: #576b95;
 }
+
 @media (prefers-color-scheme: dark) {
   .chat-shell {
-    --chat-canvas: #16141d;
-    --chat-in: #25212d;
-    --chat-out: #3a2b50;
-    --chat-accent: #d6bfef;
+    --wx-bg: #111111;
+    --wx-bar: #1e1e1e;
+    --wx-line: #2c2c2c;
+    --wx-in: #2c2c2c;
+    --wx-in-border: #363636;
+    --wx-out: #3eb575;
+    --wx-out-fg: #0b1911;
+    --wx-green: #07c160;
+    --wx-green-hover: #06ad56;
+    --wx-green-soft: rgb(7 193 96 / 16%);
+    --wx-muted: #8e8e8e;
+    --wx-time: #6e6e6e;
+    --wx-input: #2a2a2a;
+    --wx-chip: #292929;
+    --wx-link: #7d98c6;
   }
 }
-.chat-shell .appbar { background: var(--panel); backdrop-filter: none; }
-.chat-shell .appbar h1 { font-family: inherit; font-size: 18px; font-weight: 730; }
-.chat-shell .appbar .avatar, .chat-shell .mini { border-radius: 8px; }
-.chat-portrait { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 14%; background: var(--chat-out); }
-.chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--chat-canvas); }
-.chat-body .flow { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px clamp(11px, 3.5vw, 30px) 10px; scrollbar-width: thin; }
-.chat-body .msgs { width: min(100%, 46rem); margin-inline: auto; display: flex; flex-direction: column; gap: 11px; }
-.chat-date { align-self: center; color: var(--muted); font-size: 12px; line-height: 1.4; padding: 2px 10px; margin: 0 0 5px; border-radius: 5px; background: var(--panel); }
-.chat-body .mrow { display: flex; align-items: flex-start; gap: 11px; margin: 0; }
-.chat-body .mrow.me { justify-content: flex-end; }
-.chat-body .mini { align-self: flex-start; width: 34px; height: 34px; }
-.chat-body .chat-self { color: var(--fg); background: var(--bubble); font-size: 13px; font-weight: 700; }
-.chat-body .bub { position: relative; max-width: min(calc(100% - 52px), 32rem); padding: 8px 12px; border-radius: 8px; background: var(--chat-in); color: var(--fg); line-height: 1.5; overflow-wrap: anywhere; }
-.chat-body .bub::before { content: ""; position: absolute; inset: 13px auto auto -4px; width: 8px; height: 8px; transform: rotate(45deg); background: inherit; }
-.chat-body .bub.me { background: var(--chat-out); }
-.chat-body .bub.me::before { inset: 13px -4px auto auto; }
-.chat-body .chat-note .bub { color: var(--muted); font-size: 14px; }
-.chat-body .chat-note + .lena { margin-top: -5px; }
-.chat-body .chat-note + .lena .mini { visibility: hidden; }
-.chat-example-translation { margin: 0.35em 0 0; }
-.chat-body .chat-note + .lena .bub::before { display: none; }
-.chat-en { font-size: 16px; }
-.chat-question { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
-.chat-word-link { display: inline; border: 0; padding: 0; background: transparent; color: var(--chat-accent); font-size: inherit; font-weight: 750; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-.chat-word-link:hover, .chat-word-link[aria-expanded="true"] { background: var(--chat-out); }
-.chat-meaning:not([hidden]) { display: flex; gap: 4px 9px; flex-wrap: wrap; align-items: baseline; border-top: 1px solid var(--line); margin-top: 7px; padding-top: 7px; font-size: 13px; }
-.chat-definition { flex-basis: 100%; }
-.chat-composer { flex: none; padding: 6px clamp(11px, 3.5vw, 30px) 8px; border-top: 1px solid var(--line); background: var(--panel); }
-.chat-reply-label { max-width: 46rem; margin: 0 auto 5px; font-size: 12px; color: var(--muted); }
-.chat-replies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; max-width: calc(46rem + 12px); max-height: 34dvh; margin: -6px auto; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
-.chat-body .chat-replies .choice { min-height: 44px; padding: 6px 9px; background: var(--bg); border-color: transparent; border-radius: 7px; overflow-wrap: anywhere; box-shadow: none; justify-content: center; text-align: center; }
-.chat-body .chat-replies .choice:hover, .chat-body .chat-replies .choice:active { background: var(--chat-out); }
-.chat-end-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.chat-end-actions .chip { min-height: 44px; }
-.chat-body .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+
+/* 微信风格顶栏 */
+.chat-shell .appbar {
+  background: var(--wx-bar);
+  border-bottom: 1px solid var(--wx-line);
+  backdrop-filter: none;
+}
+.chat-shell .appbar h1 {
+  font-family: inherit;
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.chat-shell .appbar .shell-subtitle {
+  color: var(--wx-muted);
+  font-size: 11.5px;
+}
+.chat-shell .appbar .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+}
+.wx-progress-pill {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--wx-muted);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wx-line) 45%, transparent);
+}
+
+.chat-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  background: var(--wx-green-soft);
+}
+
+/* 聊天画布与消息流 */
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--wx-bg);
+}
+
+.chat-body .flow {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px clamp(12px, 3.5vw, 28px) 16px;
+  scrollbar-width: thin;
+}
+
+.chat-body .msgs {
+  width: min(100%, 44rem);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.chat-date {
+  align-self: center;
+  color: var(--wx-time);
+  font-size: 11.5px;
+  line-height: 1.4;
+  padding: 2px 6px;
+  margin: 2px 0 4px;
+  background: transparent;
+}
+
+.chat-body .mrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+
+.chat-body .mrow.wx-fresh {
+  animation: wx-pop 170ms ease-out both;
+}
+
+@keyframes wx-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-body .mrow.wx-fresh {
+    animation: none;
+  }
+}
+
+.chat-body .mrow.me {
+  justify-content: flex-end;
+}
+
+/* 经典微信圆角方形头像 */
+.chat-body .mini {
+  flex: none;
+  align-self: flex-start;
+  width: 38px;
+  height: 38px;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.chat-body .chat-self {
+  display: grid;
+  place-items: center;
+  background: var(--wx-green);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* 微信经典白 / 绿消息气泡与小三角 */
+.chat-body .bub {
+  position: relative;
+  max-width: min(calc(100% - 58px), 30rem);
+  padding: 9px 13px;
+  border-radius: 6px;
+  background: var(--wx-in);
+  border: 1px solid var(--wx-in-border);
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 3%);
+}
+
+.chat-body .bub::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: var(--wx-in);
+  border-left: 1px solid var(--wx-in-border);
+  border-bottom: 1px solid var(--wx-in-border);
+}
+
+.chat-body .bub.me {
+  background: var(--wx-out);
+  border-color: transparent;
+  color: var(--wx-out-fg);
+  box-shadow: none;
+}
+
+.chat-body .bub.me::before {
+  left: auto;
+  right: -4px;
+  background: var(--wx-out);
+  border: 0;
+}
+
+.chat-body .chat-note .bub {
+  font-size: 14.5px;
+}
+
+.chat-body .wx-greeting .bub {
+  font-size: 14.5px;
+  color: var(--fg);
+}
+
+.chat-en {
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.chat-question {
+  margin: 7px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--wx-line) 65%, transparent);
+  color: var(--wx-muted);
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-word-link {
+  display: inline;
+  border: 0;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--wx-link);
+  font-size: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.chat-word-link:hover,
+.chat-word-link[aria-expanded="true"] {
+  background: var(--wx-green-soft);
+}
+
+.chat-meaning:not([hidden]) {
+  display: flex;
+  gap: 5px 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-top: 1px solid var(--wx-line);
+  margin-top: 8px;
+  padding-top: 8px;
+  font-size: 13px;
+}
+
+.chat-definition {
+  flex-basis: 100%;
+  color: var(--fg);
+}
+
+.chat-example-translation {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--wx-line) 60%, transparent);
+  color: var(--wx-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* 可展开/折叠的结构化词典卡片（词性多义 · 常见搭配与短语 · 词形 · 例句） */
+.wx-detail-fold {
+  margin-top: 8px;
+  border: 1px solid color-mix(in srgb, var(--wx-line) 85%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wx-bg) 52%, var(--wx-in));
+  overflow: hidden;
+}
+
+.wx-detail-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--wx-link);
+  cursor: pointer;
+  user-select: none;
+}
+
+.wx-detail-summary::-webkit-details-marker {
+  display: none;
+}
+
+.wx-detail-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.wx-detail-title::before {
+  content: "▸";
+  display: inline-block;
+  font-size: 11px;
+  transition: transform 140ms ease;
+}
+
+.wx-detail-fold[open] .wx-detail-title::before {
+  transform: rotate(90deg);
+}
+
+.wx-detail-meta {
+  font-size: 11.5px;
+  color: var(--wx-muted);
+  white-space: nowrap;
+}
+
+.wx-detail-body {
+  padding: 8px 10px 9px;
+  border-top: 1px solid color-mix(in srgb, var(--wx-line) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.wx-detail-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wx-detail-sec-hd {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--wx-muted);
+  letter-spacing: 0.03em;
+}
+
+.wx-sense-list,
+.wx-phrase-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wx-sense-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: var(--fg);
+}
+
+.wx-pos-tag {
+  flex: none;
+  display: inline-block;
+  min-width: 28px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.55;
+}
+
+.wx-phrase-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  font-size: 13px;
+  line-height: 1.48;
+}
+
+.wx-phrase-en {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--wx-link);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wx-phrase-en:hover {
+  text-decoration: underline;
+}
+
+.wx-phrase-zh {
+  color: var(--wx-muted);
+}
+
+.wx-form-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.wx-form-tag {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--wx-line) 48%, transparent);
+  color: var(--wx-muted);
+  font-size: 11.5px;
+}
+
+.chat-speak,
+.wx-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 8px;
+  min-height: 26px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--wx-green);
+  background: var(--wx-green-soft);
+  cursor: pointer;
+}
+
+.chat-speak:hover,
+.wx-audio-btn:hover {
+  background: color-mix(in srgb, var(--wx-green) 22%, transparent);
+}
+
+.wx-lookup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wx-lookup-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.wx-lookup-example {
+  margin: 3px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--wx-line) 65%, transparent);
+  font-size: 13.5px;
+  color: var(--wx-muted);
+}
+
+.wx-lookup-example p {
+  margin: 2px 0;
+}
+
+.wx-inline-add {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 4px 10px;
+  min-height: 30px;
+  border: 1px solid color-mix(in srgb, var(--wx-green) 40%, var(--wx-line));
+  border-radius: 4px;
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wx-inline-add:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* 微信底部操作区：快捷回复托盘 + 真实输入栏 */
+.chat-composer {
+  flex: none;
+  background: var(--wx-bar);
+  border-top: 1px solid var(--wx-line);
+  padding: 8px clamp(10px, 3.5vw, 28px) max(8px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wx-quick-shelf {
+  width: min(100%, 44rem);
+  margin-inline: auto;
+}
+
+.chat-reply-label {
+  margin: 0 0 5px;
+  font-size: 11.5px;
+  color: var(--wx-muted);
+}
+
+.chat-replies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 28dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-body .chat-replies .choice {
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--wx-line);
+  border-radius: 6px;
+  background: var(--wx-chip);
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+  justify-content: center;
+  text-align: center;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.chat-body .chat-replies .choice:hover,
+.chat-body .chat-replies .choice:active {
+  background: var(--wx-green-soft);
+  border-color: color-mix(in srgb, var(--wx-green) 45%, var(--wx-line));
+}
+
+.chat-end-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.chat-end-actions .chip,
+.chat-end-actions button {
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.chat-end-actions .wx-primary-btn {
+  background: var(--wx-green);
+  border-color: var(--wx-green);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.chat-end-actions .wx-primary-btn:hover {
+  background: var(--wx-green-hover);
+}
+
+/* 微信经典底部输入条 */
+.wx-input-bar {
+  width: min(100%, 44rem);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wx-tool-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--wx-line);
+  background: var(--wx-input);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wx-tool-btn:hover {
+  border-color: var(--wx-green);
+  color: var(--wx-green);
+}
+
+.wx-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--wx-line);
+  border-radius: 6px;
+  background: var(--wx-input);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+.wx-input::placeholder {
+  color: var(--wx-time);
+}
+
+.wx-input:focus {
+  outline: none;
+  border-color: var(--wx-green);
+}
+
+.wx-send-btn {
+  flex: none;
+  height: 38px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wx-green);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.wx-send-btn:hover:not(:disabled) {
+  background: var(--wx-green-hover);
+}
+
+.wx-send-btn:disabled {
+  background: color-mix(in srgb, var(--wx-line) 80%, var(--wx-bar));
+  color: var(--wx-muted);
+  cursor: default;
+}
+
+.chat-body .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}

@@ -2,7 +2,13 @@ import { BOOK_IDS, type BookId } from "./wordbooks";
 
 export type JournalResult = [wordId: string, attempts: number, correct: number];
 export type BookPath = readonly number[];
-interface BookProgress { path: BookPath; forks: readonly BookPath[]; completed?: readonly BookPath[] }
+interface BookProgress {
+  path: BookPath;
+  forks: readonly BookPath[];
+  completed?: readonly BookPath[];
+  /** 已读完共通扩张段的章节索引（0..5），用于二周目「跳过已读」 */
+  readChapters?: readonly number[];
+}
 export interface BookCampaign {
   version: 2;
   books: Partial<Record<BookId, BookProgress>>;
@@ -44,6 +50,24 @@ function withBook(save: BookCampaign, book: BookId, progress: BookProgress): Boo
 function rememberEnding(progress: BookProgress): BookProgress {
   if (progress.path.length !== choiceCounts.length || progress.completed?.some(path => sameBookPath(path, progress.path))) return progress;
   return { ...progress, completed: [...(progress.completed ?? []), progress.path] };
+}
+
+export function hasReadChapterCommon(save: BookCampaign, book: BookId, depth: number): boolean {
+  return Boolean(save.books[book]?.readChapters?.includes(depth));
+}
+
+export function markChapterCommonRead(save: BookCampaign, book: BookId, depth: number): BookCampaign {
+  if (!Number.isInteger(depth) || depth < 0 || depth > choiceCounts.length) return save;
+  const current = save.books[book] ?? { path: emptyPath, forks: [] };
+  if (current.readChapters?.includes(depth)) return save;
+  const readChapters = [...(current.readChapters ?? []), depth].sort((a, b) => a - b);
+  return withBook(save, book, { ...current, readChapters });
+}
+
+export function endingStats(save: BookCampaign, book: BookId): { routes: number; endings: number } {
+  const completed = save.books[book]?.completed ?? [];
+  const uniqueEndings = new Set(completed.map(route => `${route[1]}:${route[4]}`));
+  return { routes: completed.length, endings: uniqueEndings.size };
 }
 
 export function advanceBook(save: BookCampaign, book: BookId, choice: number): BookCampaign {
@@ -133,7 +157,21 @@ export function sanitizeBookCampaign(raw: unknown): BookCampaign {
         if (ending.length === choiceCounts.length && !completed.some(saved => sameBookPath(saved, ending))) completed.push(ending);
       }
     }
-    clean.books[id] = rememberEnding({ path, forks, ...(completed.length ? { completed } : {}) });
+    const readChapters: number[] = [];
+    if ("readChapters" in data && Array.isArray(data.readChapters)) {
+      for (const rawDepth of data.readChapters) {
+        if (typeof rawDepth === "number" && Number.isInteger(rawDepth) && rawDepth >= 0 && rawDepth <= choiceCounts.length && !readChapters.includes(rawDepth)) {
+          readChapters.push(rawDepth);
+        }
+      }
+      readChapters.sort((a, b) => a - b);
+    }
+    clean.books[id] = rememberEnding({
+      path,
+      forks,
+      ...(completed.length ? { completed } : {}),
+      ...(readChapters.length ? { readChapters } : {}),
+    });
   }
   return clean;
 }

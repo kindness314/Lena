@@ -1,11 +1,11 @@
 .workspace { display: flex; min-height: 100dvh; position: relative; }
 .workspace > :is(.app-root,.flush-root) { min-width: 0; }
 .workspace .flush-root { height: 100dvh; }
-.workspace .appbar { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); gap: 8px; }
-.shell-subtitle { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.shell-action { flex: 0 1 auto; min-width: 0; max-width: 40%; }
-.shell-action > :is(button, a) { max-width: 100%; min-height: 44px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.appbar :is(.shell-menu, .shell-back) { align-self: flex-start; }
+.workspace .appbar { min-height: 58px; align-items: center; padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); gap: 10px; }
+.title-wrap { display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.shell-subtitle { color: var(--muted); font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+.shell-action { flex: 0 1 auto; min-width: 0; max-width: 40%; display: flex; align-items: center; }
+.shell-action > :is(button, a) { max-width: 100%; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .shell-menu .nav-icon { transform: scaleX(-1); }
 .shell-rail { display: none; }
 .shell-control { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--fg); text-decoration: none; }

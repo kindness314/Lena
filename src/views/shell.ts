@@ -8,9 +8,9 @@ import "./shell.css";
 export type Tab = Section;
 
 const navigationGroups: readonly { label: string; items: readonly Section[] }[] = [
-  { label: "学习", items: ["chat", "review", "game", "goals"] },
-  { label: "阅读", items: ["story", "read", "feed"] },
-  { label: "个人设置", items: ["books", "settings"] },
+  { label: "学习", items: ["chat", "review", "game"] },
+  { label: "阅读", items: ["story", "read"] },
+  { label: "个人", items: ["me"] },
 ];
 
 if (typeof window !== "undefined") window.addEventListener(STATE_SAVE_STATUS, () => {

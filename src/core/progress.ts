@@ -57,7 +57,7 @@ export function progressStats(
     accuracy: null,
   };
   for (const word of words) {
-    const state = wordsState[word.w];
+    const state = Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined;
     if (!isTouched(state)) continue;
     stats.touched += 1;
     const stage = stageOf(state);

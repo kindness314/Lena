@@ -1,14 +1,37 @@
-# 《雨夜来信》美术署名
+# 《雨夜来信》与剧情模式美术署名
 
-以下图像由 LisadiKaprio 创作，均依据 [Creative Commons Attribution 4.0 International（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/) 分享。此许可允许复制和再分发原始图像，包括作为公开网页和离线 PWA 的可直接访问文件，保留作者、来源和许可署名即可。本项目仅重命名文件，PNG 内容未改动。页面使用 CSS 裁切构图。
+## 人物立绘（8 位角色 · 143 种动作/服装/表情组合）
 
-| 文件 | 作者与原作 | 原文件 |
-| --- | --- | --- |
-| `night.png` | LisadiKaprio，《[Hallway (day+night) Background for visual novels](https://opengameart.org/content/hallway-daynight-background-for-visual-novels)》 | `entrance_-_dark_night.png` |
-| `day.png` | LisadiKaprio，《[Hallway (day+night) Background for visual novels](https://opengameart.org/content/hallway-daynight-background-for-visual-novels)》 | `entrance_-_brightly_lit_0.png` |
-| `lena-calm.png` | LisadiKaprio，《[Kuudere VIsual novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)》 | `KUUDERE LisadiKaprio/HEAD UP/jacket pants/neutral.png` |
-| `lena-down.png` | LisadiKaprio，《[Kuudere VIsual novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)》 | `KUUDERE LisadiKaprio/HEAD DOWN/jacket pants/neutral.png` |
-| `lena-smile.png` | LisadiKaprio，《[Kuudere VIsual novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)》 | `KUUDERE LisadiKaprio/HEAD UP/jacket pants/smile.png` |
+所有新增立绘统一裁去多余透明边并按比例缩至高度上限 720px 后转为 WebP，存放于 `chars/` 目录。
+
+### 1. LisadiKaprio — CC BY 4.0（75 种）
+
+以下人物立绘与背景由 LisadiKaprio 创作，依据 [Creative Commons Attribution 4.0 International（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/) 分享（允许复制、格式转换、裁切与再分发，保留作者、来源、许可与修改说明）。本项目将原始 PNG 转为 WebP（并从 `lena-calm` 头部裁切 128×128 方形作为聊天头像 `lena-avatar.webp`）。
+
+| 目录 / 文件 | 作者与原作 | 许可 | 收录内容 |
+| --- | --- | --- | --- |
+| `night.webp`、`day.webp` | LisadiKaprio，《[Hallway (day+night) Background for visual novels](https://opengameart.org/content/hallway-daynight-background-for-visual-novels)》 | CC BY 4.0 | 走廊日景与夜景背景 |
+| `lena-calm.webp`、`lena-down.webp`、`lena-smile.webp`、`lena-avatar.webp` | LisadiKaprio，《[Kuudere VIsual novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)》 | CC BY 4.0 | 基础 3 态立绘与头像 |
+| `chars/lena/*.webp`（60 张） | LisadiKaprio，《[Kuudere VIsual novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)》 | CC BY 4.0 | 6 套服装（日常休闲、连衣裙、夹克长裤、夹克校服、夹克短裙、水手校服）× 2 种姿态（抬头/低头读本）× 5 种表情 |
+| `chars/codel/*.webp`（12 张） | LisadiKaprio，《[Codel visual novel sprite](https://opengameart.org/content/codel-visual-novel-sprite)》 | CC BY 4.0 | 高领毛衣短裙角色 12 种表情姿态（`Codel1`–`Codel12`） |
+| `chars/mustafa/*.webp`（3 张） | LisadiKaprio，《[Male sprite for visual novels](https://opengameart.org/content/male-sprite-for-visual-novels)》 | CC BY 4.0 | 着装完整 3 种动作表情（`mustafa0`、`mustafa1`、`mustafa2`） |
+
+### 2. Aeihu — CC BY 3.0（48 种）
+
+| 目录 / 文件 | 作者与原作 | 许可 | 收录内容 |
+| --- | --- | --- | --- |
+| `chars/sora/*.webp`（48 张） | Aeihu，《[boy](https://opengameart.org/content/boy)》 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | 由 `Boy/body.png` 与 `Boy/face/se*`（8 眼态）× `sm*`（6 嘴型）按像素对齐合成七分身立绘并转 WebP |
+
+### 3. YunaRoe（Kyuu）— CC BY（20 种）
+
+以下立绘来自 OpenGameArt 整理的《[Lemmasoft Assets - Portraits](https://opengameart.org/content/lemmasoft-assets-portraits)》合集中的 `Kyuu - Sprite packs - painterly anime`，原作者署名要求为 **YunaRoe**（Free for both Commercial and Non-Commercial games, must be credited as "YunaRoe"）。
+
+| 目录 / 文件 | 角色与收录内容 |
+| --- | --- |
+| `chars/ayano/*.webp`（5 张） | Ayano（围裙店员/前辈，5 种表情） |
+| `chars/manager/*.webp`（5 张） | Manager（衬衫眼镜主管/编辑，5 种表情） |
+| `chars/ken/*.webp`（5 张） | Ken（休闲围裙青年，5 种表情） |
+| `chars/minako/*.webp`（5 张） | Minako（和服优雅女性/长辈，5 种表情） |
 
 ## 词书剧情场景美术
 

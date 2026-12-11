@@ -265,3 +265,38 @@ describe("source manifests", () => {
     }
   });
 });
+
+describe("supplemental wordbook sentences", () => {
+  const wordbooks = read<{ books: Record<string, string[]> }>("../public/data/wordbooks.json");
+  const thresholds: [string, number][] = [
+    ["zk", 0.95],
+    ["gk", 0.95],
+    ["cet4", 0.95],
+    ["ielts", 0.90],
+    ["toefl", 0.80],
+  ];
+
+  it.each(thresholds)("provides high-coverage attributed sentences for %s", (book, minRatio) => {
+    const extra = read<Record<string, [string, string, string][]>>(`../public/data/sentences/${book}.json`);
+    const list = wordbooks.books[book];
+    const allowedSources = new Set(["tatoeba", "unpc", "wikimatrix"]);
+    let covered = 0;
+    for (const w of list) {
+      if (Object.hasOwn(sentences, w)) {
+        covered++;
+        continue;
+      }
+      if (!Object.hasOwn(extra, w)) continue;
+      const pairs = extra[w];
+      expect(pairs.length).toBeGreaterThanOrEqual(1);
+      expect(pairs.length).toBeLessThanOrEqual(2);
+      for (const [en, zh, source] of pairs) {
+        expect(en.trim().length).toBeGreaterThanOrEqual(12);
+        expect(zh).toMatch(/[\u4e00-\u9fa5]/);
+        expect(allowedSources.has(source)).toBe(true);
+      }
+      covered++;
+    }
+    expect(covered / list.length).toBeGreaterThanOrEqual(minRatio);
+  });
+});

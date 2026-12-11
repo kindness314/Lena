@@ -36,6 +36,7 @@ function makeCtx(msgs: Msg[], idx = 0, list: Word[] = words): Ctx {
     lookup: {},
     forms: {},
     sentences,
+    details: {},
     articles: [],
     targets: new Set(list.map((x) => x.w)),
     books: [],
@@ -131,6 +132,14 @@ describe("queue mapping", () => {
     const ctx = makeCtx([], 0, [...words, picked]);
     expect(enqueueGame(ctx, picked)).toBe(false);
     expect(ctx.state.gameQueue).toEqual([]);
+  });
+
+  it("allows any active word into chat for non-CET6 wordbooks", () => {
+    const outsider = w("outside-word", 5);
+    const ctx = makeCtx([msg(words[0])], 0, [...words, outsider]);
+    ctx.state.settings.book = "toefl";
+    expect(enqueueWord(ctx, outsider)).toBe(true);
+    expect(ctx.state.chat.msgs.at(-1)?.w).toBe("outside-word");
   });
 
   it("adds five unseen words from the day's scene pool only", () => {

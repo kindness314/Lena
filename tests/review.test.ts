@@ -5,10 +5,15 @@ import {
   dueCount,
   dueWords,
   formatDue,
+  mistakeWords,
   nextDueAt,
   pendingChatWords,
+  rateReview,
+  recentWords,
+  requeuePosition,
   REVIEW_BATCH,
   reviewQueue,
+  reviewQueueForMode,
 } from "../src/core/review";
 import { defaultState } from "../src/core/state";
 import type { Msg, Word } from "../src/core/types";
@@ -49,6 +54,7 @@ function context(): Ctx {
     lookup: {},
     forms: {},
     sentences: {},
+    details: {},
     articles: [],
     targets: new Set(words.map((w) => w.w)),
     books: [],
@@ -149,5 +155,42 @@ describe("review timing", () => {
     expect(formatDue(now + 2 * 3_600_000, now)).toBe("2 小时后");
     expect(formatDue(now + 2 * 86_400_000, now)).toBe("2 天后");
     expect(formatDue(now + 40 * 86_400_000, now)).toMatch(/\d/);
+  });
+});
+
+describe("review queues and 4-grade active recall", () => {
+  it("builds mistakes and recent queues separately from due words", () => {
+    const ctx = context();
+    ctx.state.words = {
+      alpha: { box: 2, due: 10_000, seen: 2, wrong: 3 },
+      beta: { box: 0, due: 1_000, seen: 1, wrong: 1 },
+      gamma: { box: 1, due: 8_000, seen: 2, wrong: 0 },
+      delta: { box: 0, due: 9_000, seen: 0, wrong: 0 },
+    };
+    expect(mistakeWords(ctx.words, ctx.state.words).map((w) => w.w)).toEqual(["alpha", "beta"]);
+    expect(recentWords(ctx.words, ctx.state.words, 2_000).map((w) => w.w)).toEqual(["gamma", "alpha"]);
+    expect(reviewQueueForMode(ctx, "mistakes", 2_000).map((m) => m.w)).toEqual(["alpha", "beta"]);
+    expect(reviewQueueForMode(ctx, "recent", 2_000).map((m) => m.w)).toEqual(["gamma", "alpha"]);
+  });
+
+  it("rates review cards with 4-grade SRS and removes pending chat duplicates", () => {
+    const ctx = context();
+    const [beta] = reviewQueueForMode(ctx, "due", 2_000);
+    const easy = rateReview(ctx, beta, "easy", 2_000);
+    expect(easy.correct).toBe(true);
+    expect(easy.state.box).toBe(3);
+    expect(ctx.state.chat.msgs.some((m) => m.w === "beta")).toBe(false);
+
+    const again = rateReview(ctx, beta, "again", 2_000);
+    expect(again.correct).toBe(false);
+    expect(again.state.box).toBe(0);
+    expect(again.state.wrong).toBe(1);
+    expect(ctx.save).toHaveBeenCalledTimes(2);
+  });
+
+  it("requeues missed cards 2-3 slots ahead without exceeding queue length", () => {
+    expect(requeuePosition(0, 10)).toBe(3);
+    expect(requeuePosition(4, 6)).toBe(6);
+    expect(requeuePosition(2, 2)).toBe(2);
   });
 });

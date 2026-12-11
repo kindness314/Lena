@@ -17,7 +17,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["icon-192.png", "icon-512.png", "art/story/CREDITS.md"],
+      includeAssets: ["icon-192.png", "icon-512.png", "art/story/CREDITS.md", "art/covers/CREDITS.md"],
       manifest: {
         name: "Lena",
         short_name: "Lena",
@@ -35,10 +35,57 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,webp,json}"],
-        globIgnores: ["art/lena-*.png"],
-        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
+        // 仅预缓存应用壳与冷启动必需词库；全量查词词典、小说、资讯、剧情分章、多词书例句包与大插画走按需缓存
+        globPatterns: [
+          "index.html",
+          "assets/index-*.{js,css}",
+          "art/story/lena-avatar.webp",
+          "data/{words,forms,sentences,wordbooks}.json",
+        ],
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /\/assets\/[^/]+\.(?:js|css)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "lena-chunks-v1",
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|chat-examples\/[a-z0-9]+\.json|sentences\/[a-z0-9]+\.json|(?:articles|feed)\.json|wordbooks-sources\.md)$/.test(url.pathname),
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "lena-corpus-v1",
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /\/art\/story\/(?:.+)\.(?:webp|md)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "lena-art-v1",
+              expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /\/art\/covers\/[^/]+\.(?:webp|md)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "lena-covers-v1",
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],

@@ -1,13 +1,15 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
+import { loadBookStory } from "../core/book-story";
 import { STORAGE_KEY } from "../core/state";
 import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
 import { exportWorkspaceBackup, parseWorkspaceBackup } from "../core/workspace-backup";
 import { localDay } from "../core/random";
+import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
 import { shell } from "./shell";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource } from "../core/types";
-import { activeBookId, BOOK_LABELS } from "../core/wordbooks";
+import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
 
 function sourceRow(name: string, detail: string, href: string): HTMLElement {
   return h(
@@ -31,10 +33,12 @@ function sourceRow(name: string, detail: string, href: string): HTMLElement {
 }
 
 function examSummary(goals: Ctx["state"]["goals"]): { date: string; time: string; name: string } | null {
-  const exam = goals
-    .filter((goal) => goal.name.includes("六级") && !Number.isNaN(+new Date(goal.date)))
-    .sort((a, b) => +new Date(a.date) - +new Date(b.date))[0];
-  if (!exam) return null;
+  const valid = goals
+    .filter((goal) => !Number.isNaN(+new Date(goal.date)))
+    .sort((a, b) => +new Date(a.date) - +new Date(b.date));
+  if (!valid.length) return null;
+  const now = Date.now();
+  const exam = valid.find((goal) => +new Date(goal.date) >= now) ?? valid.at(-1)!;
   const when = new Date(exam.date);
   return {
     date: when.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }),
@@ -43,10 +47,130 @@ function examSummary(goals: Ctx["state"]["goals"]): { date: string; time: string
   };
 }
 
+function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
+  const base = import.meta.env.BASE_URL;
+  const status = h("p", { class: "muted", attrs: { role: "status" } });
+  const cacheName = "lena-corpus-v1";
+  const supported = typeof caches !== "undefined";
+
+  const dataUrl = (file: string): string => new URL(`${base}data/${file}`, location.href).href;
+  const coreBookFiles = [
+    "lookup.json",
+    `chat-examples/${book}.json`,
+    ...(book === DEFAULT_BOOK ? [] : [`sentences/${book}.json`]),
+  ];
+
+  async function hasAll(files: string[]): Promise<boolean> {
+    if (!supported) return false;
+    try {
+      for (const file of files) {
+        if (!(await caches.match(dataUrl(file)))) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function cacheFiles(files: string[], extra?: () => Promise<unknown>): Promise<void> {
+    const cache = supported ? await caches.open(cacheName) : null;
+    for (const file of files) {
+      const url = dataUrl(file);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (cache) await cache.put(url, res.clone());
+    }
+    if (extra) await extra();
+  }
+
+  function makePackRow(title: string, detail: string, files: string[], extra?: () => Promise<unknown>): HTMLElement {
+    const stateText = h("small", { class: "muted", text: supported ? "检测缓存中…" : "当前环境不支持离线缓存" });
+    const btn = h("button", {
+      class: "chip quiet",
+      text: "离线缓存",
+      attrs: { type: "button" },
+      on: {
+        click: async () => {
+          btn.disabled = true;
+          stateText.textContent = "正在缓存…";
+          status.textContent = `正在下载「${title}」…`;
+          try {
+            await cacheFiles(files, extra);
+            stateText.textContent = "已离线可用";
+            btn.textContent = "更新缓存";
+            status.textContent = `「${title}」已缓存，断网也可访问。`;
+          } catch {
+            stateText.textContent = "缓存失败，请检查网络";
+            status.textContent = `「${title}」缓存失败，请稍后重试。`;
+          } finally {
+            btn.disabled = false;
+          }
+        },
+      },
+    });
+    if (!supported) btn.disabled = true;
+    else {
+      void hasAll(files).then((cached) => {
+        if (!stateText.isConnected) return;
+        stateText.textContent = cached ? "已离线可用" : "尚未缓存（访问后也会自动缓存）";
+        if (cached) btn.textContent = "更新缓存";
+      });
+    }
+    return h(
+      "div",
+      { class: "source-row" },
+      h("div", {}, h("div", { class: "source-name", text: title }), h("div", { class: "muted", text: detail }), stateText),
+      btn,
+    );
+  }
+
+  return h(
+    "section",
+    { class: "card stack source-card" },
+    h("h2", { text: "离线资源包" }),
+    h("p", { class: "muted", text: "基础词库已随应用缓存。需要断网读小说、看资讯或完整推完当前词书剧情时，可提前按需缓存。" }),
+    makePackRow(
+      `${BOOK_LABELS[book]}完整学习包`,
+      "查词词典 + 当前词书例句与聊天语境 + 全部六章剧情",
+      coreBookFiles,
+      () => loadBookStory(book),
+    ),
+    makePackRow("小说书架（720 篇）", "约 5.5 MB，含 600 篇中英对照译文", ["articles.json"]),
+    makePackRow("英文资讯库（1,083 篇）", "约 2.2 MB，NASA 科学报道与论坛原帖", ["feed.json"]),
+    status,
+  );
+}
+
 export function renderSettings(ctx: Ctx): HTMLElement {
   const st = ctx.state;
   const exam = examSummary(st.goals);
   const note = h("div", { class: "muted", attrs: { role: "status" } });
+  const activeBook = activeBookId(st);
+  const newCap = h("select", {
+    attrs: { "aria-label": "每天最多几条新词" },
+    on: {
+      change: () => {
+        st.settings.newCap = Number(newCap.value);
+        ctx.save();
+        note.textContent = "已保存，明天生效；多余名额会优先留给到期复习词。";
+      },
+    },
+  });
+  const syncNewCapOptions = (): void => {
+    const cap = Math.min(st.settings.newCap, st.settings.quota);
+    if (st.settings.newCap !== cap) st.settings.newCap = cap;
+    newCap.replaceChildren(
+      ...Array.from({ length: st.settings.quota }, (_, i) => i + 1).map((n) =>
+        h("option", {
+          text: n === st.settings.quota ? `${n} 条（全部新词）` : `${n} 条（留 ${st.settings.quota - n} 条给复习）`,
+          attrs: { value: String(n), ...(cap === n ? { selected: "" } : {}) },
+        }),
+      ),
+    );
+    newCap.value = String(cap);
+  };
+  syncNewCapOptions();
+
   const quota = h(
     "select",
     {
@@ -54,8 +178,9 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       on: {
         change: () => {
           st.settings.quota = Number((quota as HTMLSelectElement).value) as 5 | 8 | 12;
+          syncNewCapOptions();
           ctx.save();
-          note.textContent = "已保存，明天生效；今天想多聊可以点「再来 5 条」。";
+          note.textContent = "已保存，明天生效；今天想多聊可以点「再练 5 个词」。";
         },
       },
     },
@@ -229,17 +354,16 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack" },
-      h("div", { class: "kicker", text: "DAILY" }),
       h("h2", { text: "每天几句就好" }),
       h("p", { class: "muted", text: "不追连续天数，也不扣分。哪天没来，第二天照常开始。" }),
       h("label", { class: "field" }, h("span", { text: "默认条数" }), quota),
-      h("label", { class: "field" }, h("span", { text: "六级聊天主题" }), theme),
+      h("label", { class: "field" }, h("span", { text: "每日新词上限" }), newCap),
+      activeBook === DEFAULT_BOOK ? h("label", { class: "field" }, h("span", { text: "六级聊天主题" }), theme) : null,
       note,
     ),
     h(
       "section",
       { class: "card" },
-      h("div", { class: "kicker", text: "SOUND" }),
       h(
         "label",
         { class: "switch-row" },
@@ -255,12 +379,13 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack" },
-      h("div", { class: "kicker", text: "EXAM" }),
+      h("h2", { text: "考试日期" }),
       exam
         ? h("div", { class: "exam-line" }, h("strong", { text: exam.date }), h("span", { text: `${exam.time} · ${exam.name}` }))
-        : h("div", { class: "exam-line" }, h("strong", { text: "还没设日期" }), h("span", { text: "去「目标」里加一个" })),
-      h("p", { class: "muted", text: exam ? "日期只是提醒，不是倒计时压力。可以在「目标」里增删。" : "日期只是提醒。加不加、什么时候加，都由你决定。" }),
+        : h("div", { class: "exam-line" }, h("strong", { text: "还没设日期" }), h("span", { text: "去「学习进度」里加一个" })),
+      h("p", { class: "muted", text: exam ? "日期只是提醒，不是倒计时压力。可以在「学习进度」里增删。" : "日期只是提醒。加不加、什么时候加，都由你决定。" }),
     ),
+    offlineCard(activeBook),
     h(
       "section",
       { class: "card stack" },
@@ -274,11 +399,11 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack source-card" },
-      h("div", { class: "kicker", text: "SOURCES" }),
+      h("h2", { text: "内容与语料来源" }),
       h("p", { class: "muted", text: "下面是这座小书房里每样东西的来处。" }),
       sourceRow(
         "2016 四、六级大纲",
-        "官方词表 5418 个词目，分四级和六级，六级词带 ★；这是累计词表。本项目只取高频子集，不复制官方表。",
+        "官方词表 5418 个词目，分四级和六级，六级词带星标；这是累计词表。本项目只取高频子集，不复制官方表。",
         "https://cet.neea.edu.cn/res/Home/1704/55b02330ac17274664f06d9d3db8249d.pdf",
       ),
       sourceRow(
@@ -318,10 +443,11 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       ),
       sourceRow("英文资讯 · 科学报道", "NASA Earth Observatory 英文原文与逐篇来源链接。", "https://science.nasa.gov/earth/earth-observatory/"),
       sourceRow("英文资讯 · 论坛", "Stack Exchange 英文问题原帖，逐条署名并标注 CC BY-SA 版本。", "https://stackoverflow.com/help/licensing"),
-      sourceRow("《雨夜来信》人物和背景", "LisadiKaprio 创作，CC BY 4.0。", `${import.meta.env.BASE_URL}art/story/CREDITS.md`),
+      sourceRow("剧情立绘与场景美术", "收录 8 位角色 143 种动作/服装/表情组合（LisadiKaprio CC BY 4.0、Aeihu CC BY 3.0、YunaRoe CC BY）及场景插画。", `${import.meta.env.BASE_URL}art/story/CREDITS.md`),
+      sourceRow("书架原著历史封面", "86 本公有领域经典原著封面，源自 Project Gutenberg 与 Wikimedia Commons。", `${import.meta.env.BASE_URL}art/covers/CREDITS.md`),
     ),
     h("p", { class: "muted center tiny", text: "Lena · 无账号 · 无追踪" }),
   );
 
-  return shell({ title: "设置", eyebrow: "PREFERENCES", back: "#/chat", body });
+  return shell({ title: "设置", body, tab: "me", localHref: "#/settings", due: dueCount(ctx) });
 }

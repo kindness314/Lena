@@ -61,11 +61,11 @@ function novel(ctx: Ctx): HTMLElement {
     const progress = ctx.state.story;
     const { scene, line, expression, choices, ending } = currentStory(progress);
     const [speaker, text] = line;
-    const backdropUrl = `${art}${scene.backdrop}.png`;
+    const backdropUrl = `${art}${scene.backdrop}.webp`;
     if (backdrop.getAttribute("src") !== backdropUrl) backdrop.src = backdropUrl;
     sprite.hidden = expression === null;
     if (expression) {
-      const spriteUrl = `${art}lena-${expression}.png`;
+      const spriteUrl = `${art}lena-${expression}.webp`;
       if (sprite.getAttribute("src") !== spriteUrl) sprite.src = spriteUrl;
     }
     chapter.textContent = scene.chapter === CHAPTERS.length - 1

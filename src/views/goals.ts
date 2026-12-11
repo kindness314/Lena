@@ -4,7 +4,7 @@ import { coverage } from "../core/game";
 import { progressStats } from "../core/progress";
 import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
-import { activeBookId } from "../core/wordbooks";
+import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
 import { shell } from "./shell";
 
 function when(iso: string): string {
@@ -81,8 +81,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
     h(
       "section",
       { class: "card stack" },
-      h("div", { class: "kicker", text: "VOCAB" }),
-      h("h2", { text: `学过 ${cov.learned} / ${cov.total} 个词。` }),
+      h("h2", { text: `学过 ${cov.learned} / ${cov.total} 个词` }),
       h(
         "div",
         {
@@ -100,10 +99,15 @@ export function renderGoals(ctx: Ctx): HTMLElement {
         h("span", { text: `熟悉 ${prog.familiar}` }),
         h("span", { text: `已掌握 ${prog.mastered}` }),
       ),
-      h("p", {
-        class: "muted",
-        text: `剧情池 ${cov.story.total}（学过 ${cov.story.learned}）· 小游戏 ${cov.game.total}（学过 ${cov.game.learned}）`,
-      }),
+      activeBook === DEFAULT_BOOK
+        ? h("p", {
+            class: "muted",
+            text: `剧情池 ${cov.story.total}（学过 ${cov.story.learned}）· 小游戏 ${cov.game.total}（学过 ${cov.game.learned}）`,
+          })
+        : h("p", {
+            class: "muted",
+            text: `当前词书：${BOOK_LABELS[activeBook]}（共 ${cov.total} 词）`,
+          }),
       h("p", {
         class: "muted",
         text: `答对 ${prog.correct} / 答错 ${prog.wrong}${
@@ -205,7 +209,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
     h("p", { class: "muted center tiny", text: "目标不是打卡，是给未来的自己留一张便签。" }),
   );
 
-  return shell({ title: "目标", eyebrow: "A LITTLE PLAN", body, tab: "goals", due });
+  return shell({ title: "学习进度", body, tab: "me", localHref: "#/goals", due });
 }
 
 function rerender(ctx: Ctx): void {

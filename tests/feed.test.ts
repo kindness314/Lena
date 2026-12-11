@@ -48,6 +48,12 @@ describe("feed source-text search", () => {
     expect(searchFeed([entry], "santarém", "all", localForms, localLookup)[0]?.match?.surface).toBe("Santarém");
     expect(searchFeed([entry], "santar", "all", localForms, localLookup)).toEqual([]);
   });
+  it("handles prototype property names safely during search and scanning", () => {
+    const entry = { ...articles[0], paragraphs: ["The constructor built a wooden bridge and toString stayed unused."] };
+    expect(searchFeed([entry], "constructor", "all", forms, lookup)[0]?.match?.surface).toBe("constructor");
+    expect(searchFeed([entry], "toString", "all", forms, lookup)[0]?.match?.surface).toBe("toString");
+    expect(searchFeed([entry], "valueOf", "all", forms, lookup)).toEqual([]);
+  });
 });
 
 describe("live cooking feed eligibility", () => {

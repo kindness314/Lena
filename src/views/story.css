@@ -1,29 +1,18 @@
 .vn {
-  --vn-paper: #f7f2e6;
-  --vn-ink: #242d2c;
-  --vn-muted: #4d605d;
-  --vn-rule: #c7c9b9;
-  --vn-link: #24594f;
-  --vn-focus: #17756b;
+  --vn-paper: var(--panel);
+  --vn-ink: var(--fg);
+  --vn-muted: var(--muted);
+  --vn-rule: var(--line);
+  --vn-link: var(--accent);
+  --vn-focus: var(--accent);
   min-width: 0;
   max-width: 42rem;
   margin-inline: auto;
   color: var(--vn-ink);
   background: var(--vn-paper);
   border: 1px solid var(--vn-rule);
-  border-radius: 1rem;
+  border-radius: var(--radius);
   overflow: clip;
-}
-
-@media (prefers-color-scheme: dark) {
-  .vn {
-    --vn-paper: #202a2c;
-    --vn-ink: #f3eddf;
-    --vn-muted: #bfcdc7;
-    --vn-rule: #566a66;
-    --vn-link: #a9e3ce;
-    --vn-focus: #a9e3ce;
-  }
 }
 
 .vn-scene-info {

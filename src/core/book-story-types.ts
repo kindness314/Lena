@@ -31,3 +31,5 @@ export type BookStory = {
   aftermathPosition?: "after";
   expansion: readonly [Chapter["text"], Chapter["text"], Chapter["text"], Chapter["text"], Chapter["text"], Chapter["text"]];
 };
+
+export type BookStoryCore = Omit<BookStory, "expansion">;

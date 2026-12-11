@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildDay, cleanZh, makeMsg, refreshPendingChatExamples } from "../src/core/messages";
+import {
+  buildDay,
+  cleanZh,
+  extraWordSenses,
+  findSenseMatchedExample,
+  makeMsg,
+  parseWordSenses,
+  refreshPendingChatExamples,
+  wordAllSenses,
+} from "../src/core/messages";
 import { exportJson, importJson, defaultState } from "../src/core/state";
 import type { Word, WordState } from "../src/core/types";
 
@@ -219,5 +228,33 @@ describe("buildDay", () => {
 describe("cleanZh", () => {
   it("keeps the first sense and drops the part-of-speech prefix", () => {
     expect(cleanZh("n. 学习；学问\nv. 学习")).toBe("学习");
+  });
+});
+
+describe("multi-sense helpers", () => {
+  it("parses and deduplicates multi-sense definitions and excludes the primary sense in extras", () => {
+    expect(parseWordSenses("n. 刻度，衡量；依比例决定，攀登；剥落，生水垢；刻度，衡量")).toEqual([
+      "刻度，衡量",
+      "依比例决定，攀登",
+      "剥落，生水垢",
+    ]);
+    const lookup = {
+      scale: { ph: "skeil", pos: "n", zh: "刻度，衡量；依比例决定，攀登；剥落，生水垢" },
+    };
+    expect(wordAllSenses("scale", lookup)).toEqual(["刻度，衡量", "依比例决定，攀登", "剥落，生水垢"]);
+    expect(extraWordSenses("scale", "刻度，衡量", lookup)).toEqual(["依比例决定，攀登", "剥落，生水垢"]);
+  });
+
+  it("picks a corpus example whose Chinese matches a multi-character gloss of the target sense", () => {
+    const picked = findSenseMatchedExample("current", "涌流，趋势", {
+      current: [
+        ["Look at the current list.", "看看当前的名单。"],
+        ["The current trend favors clean energy.", "这一趋势有利于清洁能源。"],
+      ],
+    });
+    expect(picked).toEqual({
+      en: "The current trend favors clean energy.",
+      zh: "这一趋势有利于清洁能源。",
+    });
   });
 });

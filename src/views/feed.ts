@@ -66,7 +66,7 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
     }
     readingPosition = undefined;
     const body = h("p", { text: "这篇原文已不在本机的资讯库中。" });
-    return shell({ title: TITLES.all, back, body, tab: "feed", due: dueCount(ctx) });
+    return shell({ title: TITLES.all, back, body, tab: "read", localHref: "#/feed", due: dueCount(ctx) });
   }
 
   const filter = param === "news" || param === "forum" ? param : "all";
@@ -222,9 +222,25 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
       window.scrollTo(0, previous.y);
     });
   }
+  const channelTabs = h(
+    "nav",
+    { class: "feed-channels", attrs: { "aria-label": "资讯栏目" } },
+    ...([
+      ["all", "全部", "#/feed"],
+      ["forum", "论坛", "#/feed/forum"],
+      ["news", "新闻", "#/feed/news"],
+    ] as const).map(([key, label, href]) =>
+      h("a", {
+        class: filter === key ? "filter-chip active" : "filter-chip",
+        text: label,
+        attrs: { href, ...(filter === key ? { "aria-current": "page" } : {}) },
+      }),
+    ),
+  );
   return shell({
-    title: TITLES[filter], action: refresh, tab: "feed", due: dueCount(ctx),
+    title: TITLES[filter], action: refresh, tab: "read", localHref: "#/feed", due: dueCount(ctx),
     body: h("section", { class: "feed-page", attrs: { "aria-label": "英文原文" } },
+      channelTabs,
       h("div", { class: "feed-tools" },
         h("label", { class: "feed-search" }, h("span", { text: "查找单词或短语" }), search),
         h("label", {}, h("span", { text: "按来源浏览" }), source),
@@ -298,7 +314,7 @@ function loadFeed(ctx: Ctx, param?: string): HTMLElement {
     status.textContent = "正在重试…";
     load();
   } } });
-  const root = shell({ title: TITLES.all, body: h("div", {}, status, retry), tab: "feed", due: dueCount(ctx) });
+  const root = shell({ title: TITLES.all, body: h("div", {}, status, retry), tab: "read", localHref: "#/feed", due: dueCount(ctx) });
   const load = () => {
     loading ??= fetchJson<FeedEntry[]>("feed.json").then((entries) => { corpus = entries; }).finally(() => { loading = undefined; });
     void loading.then(() => {

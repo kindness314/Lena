@@ -4,8 +4,21 @@
   --feed-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   background: var(--feed-paper);
   border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
   padding: clamp(12px, 3vw, 28px);
   min-width: 0;
+}
+
+.feed-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.feed-channels a {
+  text-decoration: none;
 }
 
 .feed-tools {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findLemmaMatch } from "../src/core/annotate";
 import { loadBookStory } from "../src/core/book-story";
-import { chatStoryExamples } from "../src/core/chat-context";
+import { chatStoryBilingualExamples, chatStoryExamples, packChatExamples, unpackChatContexts, unpackChatExamples, type PackedChatExamples } from "../src/core/chat-context";
 import { makeMsg } from "../src/core/messages";
 import type { Lookup, Sentences, Word } from "../src/core/types";
 import { addWordbookLookup, BOOK_IDS, bookWords, type Wordbooks } from "../src/core/wordbooks";
@@ -39,5 +39,16 @@ describe("chat across wordbooks", () => {
     expect(msg.en).toMatch(new RegExp(`\\b${term}\\b`, "i"));
     expect(msg.exampleZh).toBeTruthy();
     expect(msg.opts[msg.correct]).toBe(sense);
+  });
+
+  it.each(BOOK_IDS)("prebuilds a complete packed bilingual chat-examples index for %s", async book => {
+    const words = bookWords(book, legacy, packed);
+    const built = JSON.parse(readFileSync(`public/data/chat-examples/${book}.json`, "utf8")) as PackedChatExamples;
+    const unpacked = unpackChatExamples(built);
+    const contexts = unpackChatContexts(built);
+    const live = chatStoryBilingualExamples(await loadBookStory(book), words, forms, lookup);
+    expect(packChatExamples(live)).toEqual(built);
+    expect(words.filter(word => !unpacked.has(word.w))).toEqual([]);
+    expect(words.filter(word => !contexts.get(word.w)?.zh)).toEqual([]);
   });
 });

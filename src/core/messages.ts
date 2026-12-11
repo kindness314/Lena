@@ -1,9 +1,90 @@
-import type { Msg, Sentences, State, Word, WordState } from "./types";
+import type { Lookup, Msg, Sentences, State, Word, WordState } from "./types";
 import { shuffled } from "./random";
 
 export function cleanZh(zh: string): string {
   const first = zh.split(/[\n;；]/)[0].trim();
   return first.replace(/^[a-z]+\.\s*/i, "").trim() || zh.trim();
+}
+
+/** 将词典里的多义释义（以 ; / ； / 换行 分隔）解析为去重后的义项列表。 */
+export function parseWordSenses(rawZh?: string): string[] {
+  if (!rawZh) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of rawZh.split(/[\n;；]+/)) {
+    const cleaned = part.replace(/^[a-z]+\.\s*/i, "").trim();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+/** 返回某个单词的全部去重中文义项（融合 lookup 全量多义、人工校订释义与回退释义）。 */
+export function wordAllSenses(
+  word: string,
+  lookup: Record<string, Lookup>,
+  fallbackZh?: string,
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (raw?: string) => {
+    for (const sense of parseWordSenses(raw)) {
+      if (seen.has(sense)) continue;
+      seen.add(sense);
+      out.push(sense);
+    }
+  };
+  add(reviewedDefinitions.get(word));
+  if (Object.hasOwn(lookup, word)) add(lookup[word]?.zh);
+  add(fallbackZh);
+  return out;
+}
+
+/** 返回除当前考查主释义 `primaryZh` 之外的其他义项，用于在聊天反馈中展示“一词多义”。 */
+export function extraWordSenses(
+  word: string,
+  primaryZh: string,
+  lookup: Record<string, Lookup>,
+  fallbackZh?: string,
+): string[] {
+  const primaryParts = new Set(
+    primaryZh
+      .split(/[，、,；;\s]+/)
+      .map(s => s.trim())
+      .filter(Boolean),
+  );
+  const primaryClean = primaryZh.trim();
+  return wordAllSenses(word, lookup, fallbackZh).filter(sense => {
+    if (sense === primaryClean) return false;
+    const parts = sense.split(/[，、,]+/).map(s => s.trim()).filter(Boolean);
+    if (parts.length > 0 && parts.every(p => primaryParts.has(p))) return false;
+    return true;
+  });
+}
+
+/**
+ * 从真语料例句库中挑选一句“中文译文命中当前词书主释义（≥2 汉字）”的展示例句，
+ * 避免多义词在展示时优先落到语义完全不同的例句上。
+ */
+export function findSenseMatchedExample(
+  word: string,
+  targetZh: string,
+  sentences: Sentences,
+): { en: string; zh: string } | undefined {
+  if (!Object.hasOwn(sentences, word)) return undefined;
+  const list = sentences[word];
+  if (!list?.length) return undefined;
+  const glosses = targetZh
+    .split(/[，、,；;（(）)\s]+/)
+    .map(s => s.trim())
+    .filter(s => /^[\u4e00-\u9fa5]{2,}$/.test(s));
+  if (!glosses.length) return undefined;
+  for (const [en, zh] of list) {
+    if (!en || !zh) continue;
+    if (glosses.some(g => zh.includes(g))) return { en, zh };
+  }
+  return undefined;
 }
 
 function posKey(w: Word): string {
@@ -186,12 +267,13 @@ export interface BuildInput {
 
 export function buildDay(input: BuildInput): Msg[] {
   const { now, words, sentences, wordsState, quota, newCap, seed } = input;
+  const wordState = (key: string): WordState | undefined => (Object.hasOwn(wordsState, key) ? wordsState[key] : undefined);
   const due = words
     .filter((w) => {
-      const s = wordsState[w.w];
+      const s = wordState(w.w);
       return s !== undefined && s.due <= now;
     })
-    .sort((a, b) => wordsState[a.w].due - wordsState[b.w].due || a.w.localeCompare(b.w));
+    .sort((a, b) => wordState(a.w)!.due - wordState(b.w)!.due || a.w.localeCompare(b.w));
 
   const theme = input.themeWords;
   const wordMap = theme && new Map(words.map((w) => [w.w, w]));
@@ -199,7 +281,7 @@ export function buildDay(input: BuildInput): Msg[] {
   const fresh: Word[] = [];
   for (const w of candidates) {
     if (fresh.length >= newCap) break;
-    if (w && wordsState[w.w] === undefined && !fresh.includes(w)) fresh.push(w);
+    if (w && wordState(w.w) === undefined && !fresh.includes(w)) fresh.push(w);
   }
 
   // 新词先占住自己的名额，到期词只填剩下的位置；装不下的到期词交给复习页连刷。

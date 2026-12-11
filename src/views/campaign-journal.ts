@@ -3,8 +3,11 @@ import { bookPath, readBookCampaign, writeBookCampaign, type BookCampaign, type 
 import type { BookStory } from "../core/book-story-types";
 import { JOURNAL_PAGE_SIZE, journalContext, journalEntries, journalExample, journalPage, routeVocabulary, submitJournalAnswer } from "../core/campaign-journal";
 import { h } from "../core/dom";
+import { isTouched, STAGE_LABEL, stageOf } from "../core/progress";
+import { dueCount, removePendingChat } from "../core/review";
 import { SENTENCE_SOURCE_LABEL, type Word } from "../core/types";
 import { activeBookId, BOOK_LABELS } from "../core/wordbooks";
+import { updateReviewBadge } from "./shell";
 
 export function renderCampaignJournal(ctx: Ctx, story: BookStory, selectedWord?: string): HTMLElement {
   const initial = readBookCampaign();
@@ -85,7 +88,8 @@ export function renderCampaignJournal(ctx: Ctx, story: BookStory, selectedWord?:
     first.textContent = chapterOnly && !field.value.trim() ? "练一个本章词" : "练一个未答对的词";
     entries.replaceChildren(...visible.map(word => {
       const tried = records.get(word.id);
-      const status = tried?.[2] ? "答对过" : tried ? "已答" : "待练";
+      const srs = Object.hasOwn(ctx.state.words, word.w) ? ctx.state.words[word.w] : undefined;
+      const status = tried?.[2] ? "答对过" : tried ? "已答" : isTouched(srs) ? STAGE_LABEL[stageOf(srs)] : "待练";
       const assignment = vocabulary.get(word.id);
       const label = assignment ? `${assignment.english ? "本章原句" : "本章补充词汇"} · ${status}` : status;
       return h("li", {}, h("button", {
@@ -167,7 +171,9 @@ export function renderCampaignJournal(ctx: Ctx, story: BookStory, selectedWord?:
       }
       const saved = writeBookCampaign(result.progress);
       ctx.state.words[word.w] = result.wordState;
+      removePendingChat(ctx, word.w);
       ctx.save();
+      updateReviewBadge(dueCount(ctx));
       indexRecords(result.progress);
       updateStats();
       showAnswer(result.correct, saved);

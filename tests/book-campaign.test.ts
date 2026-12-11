@@ -3,6 +3,19 @@ import {
   advanceBook, bookPath, importLegacyCampaign, newBookCampaign, rewindBook, sanitizeBookCampaign, type BookCampaign,
 } from "../src/core/book-campaign";
 
+import { hasLoadedBookChapters, loadBookChapters } from "../src/core/book-story";
+
+describe("chapter-level story loading", () => {
+  it("loads only the requested chapter expansion before other chapters are needed", async () => {
+    const story = await loadBookChapters("zk", [0]);
+    expect(hasLoadedBookChapters("zk", [0])).toBe(true);
+    expect(story.expansion[0].length).toBeGreaterThan(0);
+    await loadBookChapters("zk", [1]);
+    expect(hasLoadedBookChapters("zk", [0, 1])).toBe(true);
+    expect(story.expansion[1].length).toBeGreaterThan(0);
+  });
+});
+
 describe("book campaign saves", () => {
   it("returns to a prior fork while preserving journal progress and other books", () => {
     let save: BookCampaign = { ...newBookCampaign(), journal: [["perch", 2, 1]] };

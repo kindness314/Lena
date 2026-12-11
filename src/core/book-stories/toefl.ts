@@ -1,14 +1,7 @@
-import type { BookStory } from '../book-story-types';
-import openingExpansion from "./expansions/toefl/1";
-import catalogExpansion from "./expansions/toefl/2";
-import missionExpansion from "./expansions/toefl/3";
-import hearingExpansion from "./expansions/toefl/4";
-import custodyExpansion from "./expansions/toefl/5";
-import endingExpansion from "./expansions/toefl/6";
+import type { BookStoryCore } from '../book-story-types';
 
 export default {
   title: ["Please Leave the Silence In", "请保留这段沉默"],
-  expansion: [openingExpansion, catalogExpansion, missionExpansion, hearingExpansion, custodyExpansion, endingExpansion],
   aftermathPosition: "after",
   opening: {
     title: ["The last minute on the reel", "盘带上的最后一分钟"],
@@ -764,4 +757,4 @@ export default {
       },
     ],
   ],
-} satisfies BookStory;
+} satisfies BookStoryCore;

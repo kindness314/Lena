@@ -34,7 +34,7 @@ export function answerCurrent(
 
   const now = Date.now();
   const correct = pick === msg.correct;
-  const prev = st.words[msg.w] ?? { box: 0, due: now, seen: 0, wrong: 0 };
+  const prev = Object.hasOwn(st.words, msg.w) ? st.words[msg.w] : { box: 0, due: now, seen: 0, wrong: 0 };
   st.words[msg.w] = answerBox(prev, correct, now);
 
   msg.picked = pick;
@@ -59,7 +59,7 @@ export function addMore(ctx: Ctx, count = 5): number {
   let added = 0;
   for (const word of ctx.words) {
     if (added >= count) break;
-    if (st.words[word.w] || seen.has(word.w) || (pool && !pool.has(word.w))) continue;
+    if (Object.hasOwn(st.words, word.w) || seen.has(word.w) || (pool && !pool.has(word.w))) continue;
     st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:more:${word.w}`));
     added++;
   }

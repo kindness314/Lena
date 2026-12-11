@@ -1,14 +1,7 @@
-import type { BookStory } from "../book-story-types";
-import openingExpansion from "./expansions/zk/1";
-import briefingExpansion from "./expansions/zk/2";
-import rehearsalExpansion from "./expansions/zk/3";
-import audienceExpansion from "./expansions/zk/4";
-import performanceExpansion from "./expansions/zk/5";
-import endingExpansion from "./expansions/zk/6";
+import type { BookStoryCore } from "../book-story-types";
 
 export default {
   title: ["Where the Moon Goes", "月亮去哪儿了"],
-  expansion: [openingExpansion, briefingExpansion, rehearsalExpansion, audienceExpansion, performanceExpansion, endingExpansion],
   aftermathPosition: "after",
   opening: {
     title: ["A Moon in a Schoolbag", "书包里的月亮"],
@@ -475,4 +468,4 @@ export default {
       },
     ],
   ],
-} satisfies BookStory;
+} satisfies BookStoryCore;

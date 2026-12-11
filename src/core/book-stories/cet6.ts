@@ -1,14 +1,7 @@
-import type { BookStory } from '../book-story-types';
-import openingExpansion from './expansions/cet6/1';
-import briefingExpansion from './expansions/cet6/2';
-import missionExpansion from './expansions/cet6/3';
-import hearingExpansion from './expansions/cet6/4';
-import voteExpansion from './expansions/cet6/5';
-import endingExpansion from './expansions/cet6/6';
+import type { BookStoryCore } from '../book-story-types';
 
 export default {
   title: ['North of the Salt Line', '盐线以北'],
-  expansion: [openingExpansion, briefingExpansion, missionExpansion, hearingExpansion, voteExpansion, endingExpansion],
   opening: {
     title: ['A Tide Mark Seven Years Late', '迟到七年的潮位'],
     text: [
@@ -473,4 +466,4 @@ export default {
       },
     ],
   ],
-} satisfies BookStory;
+} satisfies BookStoryCore;

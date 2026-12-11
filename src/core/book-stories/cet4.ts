@@ -1,14 +1,7 @@
-import type { BookStory } from '../book-story-types';
-import openingExpansion from './expansions/cet4/1';
-import briefingExpansion from './expansions/cet4/2';
-import missionExpansion from './expansions/cet4/3';
-import returnExpansion from './expansions/cet4/4';
-import rehearsalExpansion from './expansions/cet4/5';
-import endingExpansion from './expansions/cet4/6';
+import type { BookStoryCore } from '../book-story-types';
 
 export default {
   title: ['The Second Line', '第二行留给你'],
-  expansion: [openingExpansion, briefingExpansion, missionExpansion, returnExpansion, rehearsalExpansion, endingExpansion],
   aftermathPosition: 'after',
   opening: {
     title: ['Return to Sender', '退回寄件人'],
@@ -473,4 +466,4 @@ export default {
       },
     ],
   ],
-} satisfies BookStory;
+} satisfies BookStoryCore;

@@ -1,13 +1,15 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
-import { getImported, setImported } from "../app";
+import { addImported, getImportedList, removeImported } from "../app";
 import { annotate, normalizeForm, resolveWord } from "../core/annotate";
+import { articleCoverFile } from "../core/covers";
 import type { FeedMatch } from "../core/feed";
 import { wordHome } from "../core/game";
 import { describeProgress, isTouched } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueGame, enqueueWord } from "../core/session";
 import { SENTENCE_SOURCE_LABEL, type Article } from "../core/types";
+import { activeBookId, DEFAULT_BOOK } from "../core/wordbooks";
 import { shell } from "./shell";
 
 const ALL = "全部";
@@ -122,14 +124,15 @@ function openSheet(
   trigger: HTMLElement | null,
   close: () => void,
 ): { backdrop: HTMLElement; panel: HTMLElement; destroy: () => void } {
-  const entry = ctx.lookup[word];
+  const entry = Object.hasOwn(ctx.lookup, word) ? ctx.lookup[word] : undefined;
   const isTarget = ctx.targets.has(word);
   const wordObj = ctx.words.find((w) => w.w === word);
+  const wordState = Object.hasOwn(ctx.state.words, word) ? ctx.state.words[word] : undefined;
   const inQueue = ctx.state.chat.msgs.some((m) => m.w === word);
   // 排进队列但没答过不算“学过”，也不写空壳 WordState（否则它会立刻被当成到期词）
-  const known = isTouched(ctx.state.words[word]);
-  // 池外词不进剧情队列，改走小游戏的优先队列
-  const home = wordHome(word);
+  const known = isTouched(wordState);
+  // 只有六级词书按旧主题池分流剧情/小游戏；其他词书全部可直接加进聊天
+  const home = activeBookId(ctx.state) === DEFAULT_BOOK ? wordHome(word) : "story";
   const inGame = ctx.state.gameQueue.includes(word);
 
   const speak = () => {
@@ -139,6 +142,7 @@ function openSheet(
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   };
+  let queued = home === "game" ? inGame : inQueue;
   const add = h("button", {
     class: "chip",
     text:
@@ -148,20 +152,18 @@ function openSheet(
     attrs: { type: "button" },
     on: {
       click: () => {
-        if (!wordObj) return;
+        if (!wordObj || queued) return;
+        queued = true;
         if (home === "game") {
-          if (inGame) return;
           add.textContent = enqueueGame(ctx, wordObj) ? "已加进小游戏" : "小游戏里已有";
           return;
         }
-        if (inQueue) return;
         add.textContent = enqueueWord(ctx, wordObj) ? "已加进聊天" : "今天聊天里已有";
-        ctx.save();
       },
     },
   });
 
-  const example = ctx.sentences[word]?.[0];
+  const example = Object.hasOwn(ctx.sentences, word) ? ctx.sentences[word]?.[0] : undefined;
   const exampleSource = example ? SENTENCE_SOURCE_LABEL[example[2] ?? "tatoeba"] : null;
   const contextual = contextSentence(article, surface);
   const tier = wordObj?.tier === "advanced" ? "进阶" : wordObj?.tier === "foundation" ? "基础" : "核心";
@@ -192,7 +194,7 @@ function openSheet(
     ),
     entry?.ph ? h("div", { class: "sheet-ph", text: `/${entry.ph}/` }) : null,
     h("p", { class: "sheet-zh", text: entry?.zh ?? "未收录" }),
-    h("div", { class: "sheet-progress muted", text: describeProgress(ctx.state.words[word]) }),
+    h("div", { class: "sheet-progress muted", text: describeProgress(wordState) }),
     contextual
       ? h(
           "div",
@@ -375,6 +377,21 @@ export function reader(
     document.body.append(backdrop);
     closeSheet = close;
   };
+  // 容器级事件委托：避免给整篇文章数百上千个词逐一绑定事件监听器
+  container.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".w[data-word]") : null;
+    if (!target || !container.contains(target)) return;
+    const word = target.dataset.word;
+    if (word) open(word, target.textContent ?? word, target);
+  });
+  container.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".w.target[data-word]") : null;
+    if (!target || !container.contains(target)) return;
+    event.preventDefault();
+    const word = target.dataset.word;
+    if (word) open(word, target.textContent ?? word, target);
+  });
   let matchParagraph: HTMLElement | undefined;
   for (let index = 0; index < paras.length; index++) {
     const p = paras[index];
@@ -390,16 +407,12 @@ export function reader(
     let offset = 0;
     for (const t of tokens) {
       if (t.word || /^\p{L}/u.test(t.text)) {
+        const resolved = t.word ?? normalizeForm(t.text);
         const span = h("span", {
           class: "w" + (t.target ? " target" : ""),
-          attrs: t.target ? { role: "button", tabindex: "0", "aria-label": `${t.text}，查看释义` } : {},
-          on: { click: () => open(t.word ?? normalizeForm(t.text), t.text, span) },
-        });
-        if (t.target) span.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            span.click();
-          }
+          attrs: t.target
+            ? { role: "button", tabindex: "0", "aria-label": `${t.text}，查看释义`, "data-word": resolved }
+            : { "data-word": resolved },
         });
         const initial = !capDone ? /^\p{L}/u.exec(t.text)?.[0] : undefined;
         if (initial) {
@@ -591,9 +604,33 @@ export function reader(
       article.url
         ? h("a", { class: "plain", text: "原文链接", attrs: { href: article.url, target: "_blank", rel: "noreferrer" } })
         : null,
+      from === "read" && id.startsWith("own")
+        ? (() => {
+            let armed = false;
+            const del = h("button", {
+              class: "plain tiny danger-quiet",
+              text: "删除这篇文章",
+              attrs: { type: "button" },
+              on: {
+                click: () => {
+                  if (!armed) {
+                    armed = true;
+                    del.textContent = "再次点击确认删除";
+                    return;
+                  }
+                  removeImported(id);
+                  delete ctx.state.reads[id];
+                  ctx.save();
+                  location.hash = "#/read";
+                },
+              },
+            });
+            return del;
+          })()
+        : null,
     ),
   );
-  return shell({ title: article.title, eyebrow: article.category ?? "阅读", back: returnTo, body, tab: from, localHref: returnTo, due: dueCount(ctx) });
+  return shell({ title: article.title, eyebrow: article.category ?? "阅读", back: returnTo, body, tab: "read", localHref: returnTo, due: dueCount(ctx) });
 }
 
 function importer(ctx: Ctx): HTMLElement {
@@ -614,19 +651,9 @@ function importer(ctx: Ctx): HTMLElement {
           note.textContent = "先粘贴一段英文。";
           return;
         }
-        const article: Article = {
-          id: "own",
-          title: title.value.trim() || "我导入的文章",
-          source: "我的导入",
-          url: "",
-          license: "",
-          paragraphs,
-          category: OWN,
-          level: "自定",
-          wordCount: paragraphs.join(" ").split(/\s+/).filter(Boolean).length,
-        };
+        let article: Article;
         try {
-          setImported(article);
+          article = addImported(title.value, paragraphs);
         } catch {
           note.textContent = "文章保存失败。请检查浏览器的本机存储后重试，已输入的内容仍在这里。";
           return;
@@ -634,19 +661,18 @@ function importer(ctx: Ctx): HTMLElement {
         delete ctx.state.reads[article.id];
         writeProgress(article.id, 0);
         ctx.save();
-        location.hash = "#/read/own";
+        location.hash = `#/read/${article.id}`;
       },
     },
   });
   return shell({
     title: "导入文章",
-    eyebrow: "OWN TEXT",
     back: "#/read",
     body: h(
       "div",
       { class: "page" },
       h("div", { class: "card stack" }, title, text, note, h("div", { class: "row" }, save)),
-      h("p", { class: "muted", text: "文章只保存在这台设备上。导入会替换上一篇自定文章。" }),
+      h("p", { class: "muted", text: "文章只保存在这台设备上，可导入多篇（最多 30 篇），随时可在文章底部删除。" }),
     ),
     tab: "read",
     due: dueCount(ctx),
@@ -655,15 +681,15 @@ function importer(ctx: Ctx): HTMLElement {
 
 export function renderRead(ctx: Ctx, param?: string): HTMLElement {
   if (param === "import") return importer(ctx);
-  const imported = getImported();
-  const all = imported ? [imported, ...ctx.articles] : ctx.articles;
+  const imported = getImportedList();
+  const all = imported.length ? [...imported, ...ctx.articles] : ctx.articles;
   if (param) {
     const article = all.find((a) => a.id === param);
     if (article) return reader(ctx, article);
   }
 
   if (activeFilter !== ALL && activeFilter !== OWN && !all.some((a) => a.category === activeFilter)) activeFilter = ALL;
-  if (activeFilter === OWN && !imported) activeFilter = ALL;
+  if (activeFilter === OWN && imported.length === 0) activeFilter = ALL;
   const categories = new Map<string, number>();
   for (const article of ctx.articles) {
     if (article.category) categories.set(article.category, (categories.get(article.category) ?? 0) + 1);
@@ -700,7 +726,7 @@ export function renderRead(ctx: Ctx, param?: string): HTMLElement {
     tabs.append(button);
   };
   addTab(ALL, all.length);
-  if (imported) addTab(OWN, 1);
+  if (imported.length) addTab(OWN, imported.length);
   // 分类按篇数从多到少，常用分类不用横滑才找得到
   for (const [name, count] of [...categories.entries()].sort((a, b) => b[1] - a[1])) addTab(name, count);
 
@@ -799,14 +825,31 @@ export function renderRead(ctx: Ctx, param?: string): HTMLElement {
   });
 }
 
+const COVER_BASE = `${import.meta.env.BASE_URL}art/covers/`;
+
 function bookCover(article: Article): HTMLElement {
   const letter = (article.title.match(/[A-Za-z\u4e00-\u9fa5]/)?.[0] ?? "R").toUpperCase();
-  return h(
-    "div",
-    { class: "book-cover", attrs: { "aria-hidden": "true" } },
+  const makeFallback = () => [
     h("span", { text: letter }),
     h("i", { text: article.category ?? "READ" }),
-  );
+  ];
+  const file = articleCoverFile(article.url);
+  if (!file) {
+    return h("div", { class: "book-cover", attrs: { "aria-hidden": "true" } }, ...makeFallback());
+  }
+  const box = h("div", { class: "book-cover has-image", attrs: { "aria-hidden": "true" } });
+  const img = h("img", {
+    class: "book-cover-img",
+    attrs: { src: `${COVER_BASE}${file}`, alt: "", loading: "lazy", decoding: "async" },
+    on: {
+      error: () => {
+        box.classList.remove("has-image");
+        box.replaceChildren(...makeFallback());
+      },
+    },
+  });
+  box.append(img);
+  return box;
 }
 
 function shelfGroup(pct?: number): number {

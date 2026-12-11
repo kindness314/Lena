@@ -23,8 +23,11 @@ describe("resolveWord", () => {
     expect(normalizeForm("Student’s")).toBe("student");
   });
 
-  it("returns undefined for unknown words", () => {
+  it("returns undefined for unknown words and prototype property names", () => {
     expect(resolveWord("zzzz", forms, lookup)).toBeUndefined();
+    expect(resolveWord("constructor", forms, lookup)).toBeUndefined();
+    expect(resolveWord("toString", forms, lookup)).toBeUndefined();
+    expect(resolveWord("valueOf", forms, lookup)).toBeUndefined();
   });
 
   it("resolves capitalized dictionary keys both ways", () => {

@@ -116,9 +116,10 @@ export function nextRound(
   const blocked = new Set(options.exclude ?? []);
   const pool = options.includeSceneWords ? words.slice().sort((a, b) => a.freq - b.freq) : gamePool(words);
   const byWord = new Map(pool.map((w) => [w.w, w]));
+  const stateOf = (key: string): WordState | undefined => (Object.hasOwn(wordsState, key) ? wordsState[key] : undefined);
   const free = (w: Word): boolean => {
     if (blocked.has(w.w)) return false;
-    const st = wordsState[w.w];
+    const st = stateOf(w.w);
     return st === undefined || st.due > now;
   };
 
@@ -141,7 +142,7 @@ export function nextRound(
 
   const fresh: Record<Tier, Word[]> = { foundation: [], core: [], advanced: [] };
   for (const word of pool) {
-    if (wordsState[word.w] !== undefined || taken.has(word.w) || blocked.has(word.w)) continue;
+    if (stateOf(word.w) !== undefined || taken.has(word.w) || blocked.has(word.w)) continue;
     fresh[tierOf(word)].push(word);
   }
   const quotas = tierQuotas(
@@ -157,14 +158,14 @@ export function nextRound(
   // 释义撞车浪费了名额时，从剩下的未学词里补满
   for (const word of pool) {
     if (picked.length >= size) break;
-    if (wordsState[word.w] !== undefined || !free(word)) continue;
+    if (stateOf(word.w) !== undefined || !free(word)) continue;
     add(word);
   }
   if (picked.length >= size) return picked;
 
   const learned = pool
-    .filter((w) => wordsState[w.w] !== undefined && !taken.has(w.w) && free(w))
-    .sort((a, b) => wordsState[a.w].due - wordsState[b.w].due || a.freq - b.freq);
+    .filter((w) => stateOf(w.w) !== undefined && !taken.has(w.w) && free(w))
+    .sort((a, b) => stateOf(a.w)!.due - stateOf(b.w)!.due || a.freq - b.freq);
   for (const word of learned) {
     if (picked.length >= size) break;
     add(word);
@@ -190,7 +191,7 @@ export function coverage(words: Word[], wordsState: Record<string, WordState>): 
   };
   for (const word of words) {
     // 只是排进了队列、还没答过，不算学过（口径统一在 progress.isTouched）
-    const learned = isTouched(wordsState[word.w]);
+    const learned = isTouched(Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined);
     if (learned) result.learned += 1;
     if (themed.has(word.w)) {
       result.story.total += 1;

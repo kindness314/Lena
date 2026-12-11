@@ -12,7 +12,7 @@ export function defaultState(): State {
     storySeen: 0,
     storySceneId: "",
     story: freshStory(),
-    goals: [{ id: "cet6", name: "六级笔试", date: "2026-12-12T15:00:00+08:00" }],
+    goals: [],
     settings: { quota: 12, newCap: 8, sound: true },
     reads: {},
     tasks: {},

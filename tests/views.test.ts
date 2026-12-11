@@ -1,0 +1,462 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { addImported, getImportedList, makeCtx, removeImported } from "../src/app";
+import { newBookCampaign, writeBookCampaign } from "../src/core/book-campaign";
+import type { BookStory } from "../src/core/book-story-types";
+import { makeMsg } from "../src/core/messages";
+import { localDay } from "../src/core/random";
+import { defaultState } from "../src/core/state";
+import type { Article, Sentences, Word } from "../src/core/types";
+import { renderCampaign } from "../src/views/campaign";
+import { renderCampaignJournal } from "../src/views/campaign-journal";
+import { renderChat } from "../src/views/chat";
+import { renderGame } from "../src/views/game";
+import { renderGoals } from "../src/views/goals";
+import { renderRead } from "../src/views/read";
+import { renderReview } from "../src/views/review";
+import { renderSettings } from "../src/views/settings";
+import { renderWordbooks } from "../src/views/wordbooks";
+
+const makeWord = (w: string, zh: string, freq: number): Word => ({
+  id: w,
+  w,
+  ph: "test",
+  pos: "n",
+  zh,
+  freq,
+});
+
+const baseWords: Word[] = [
+  makeWord("harbor", "港口", 1),
+  makeWord("lantern", "灯笼", 2),
+  makeWord("compass", "指南针", 3),
+  makeWord("anchor", "锚", 4),
+];
+
+const sampleSentences: Sentences = {
+  harbor: [["The boat entered the quiet harbor.", "小船驶进了安静的港口。", "tatoeba"]],
+};
+
+const sampleArticles: Article[] = [
+  {
+    id: "a1",
+    title: "Harbor Walk",
+    source: "Test",
+    url: "",
+    license: "PD",
+    paragraphs: ["The lantern hung near the harbor."],
+    category: "文学",
+    level: "轻松",
+    wordCount: 6,
+  },
+];
+
+function createTestCtx(book: "cet6" | "toefl" = "cet6") {
+  const state = defaultState();
+  state.settings.book = book;
+  const books = {
+    source: { url: "", sha256: "", license: "MIT" },
+    books: {
+      zk: ["harbor"],
+      gk: ["harbor"],
+      cet4: ["harbor", "lantern"],
+      ielts: ["harbor", "lantern"],
+      toefl: ["harbor", "lantern", "compass", "anchor"],
+    },
+    entries: {
+      harbor: ["ˈhɑːrbər", "n", "港口", 100] as [string, string, string, number],
+      lantern: ["ˈlæntərn", "n", "灯笼", 200] as [string, string, string, number],
+      compass: ["ˈkʌmpəs", "n", "指南针", 300] as [string, string, string, number],
+      anchor: ["ˈæŋkər", "n", "锚", 400] as [string, string, string, number],
+    },
+  };
+  const ctx = makeCtx(state, baseWords, {}, {}, { ...sampleSentences }, [...sampleArticles], books);
+  return ctx;
+}
+
+describe("view interactions", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.body.innerHTML = '<div id="app"></div>';
+    location.hash = "#/chat";
+  });
+
+  it("shows bilingual story translation and speech button after answering in chat", () => {
+    const speak = vi.fn();
+    const cancel = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel });
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      text: string;
+      lang = "";
+      constructor(text: string) { this.text = text; }
+    });
+    try {
+      const ctx = createTestCtx("toefl");
+      const day = localDay(Date.now());
+      const msg = makeMsg(baseWords[0], baseWords, {}, "chat-view");
+      ctx.state.chat = { day, msgs: [msg], idx: 0 };
+      const contexts = new Map([["harbor", { en: "We walked down to the harbor at dusk.", zh: "黄昏时我们走到港口边。" }]]);
+
+      const el = renderChat(ctx, contexts);
+      document.body.append(el);
+      const choiceBtn = [...el.querySelectorAll<HTMLButtonElement>(".chat-replies .choice")][msg.correct]!;
+      choiceBtn.click();
+
+      expect(el.textContent).toContain("黄昏时我们走到港口边。");
+      const speakBtn = el.querySelector<HTMLButtonElement>(".chat-note .chat-speak");
+      expect(speakBtn).not.toBeNull();
+      speakBtn!.click();
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(speak).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("supports WeChat-style live word lookup and casual chat in the composer input", () => {
+    const ctx = createTestCtx("toefl");
+    const day = localDay(Date.now());
+    ctx.state.chat = { day, msgs: [], idx: 0 };
+    const el = renderChat(ctx, new Map());
+    document.body.append(el);
+
+    const form = el.querySelector<HTMLFormElement>(".wx-input-bar")!;
+    const input = el.querySelector<HTMLInputElement>(".wx-input")!;
+    expect(form).not.toBeNull();
+    expect(input).not.toBeNull();
+
+    // 发送英文词查义
+    input.value = "harbor";
+    input.dispatchEvent(new Event("input"));
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(el.textContent).toContain("港口");
+    expect(el.textContent).toContain("The boat entered the quiet harbor.");
+
+    // 发送日常寒暄
+    input.value = "在吗";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(el.textContent).toContain("在呢");
+  });
+
+  it("displays collapsible structured senses, collocations/phrases, and inflections in chat without misleading glosses", () => {
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2000);
+    try {
+      const ctx = createTestCtx("toefl");
+      const day = localDay(Date.now());
+      const currentWord = makeWord("current", "涌流，趋势", 5);
+      ctx.words = [currentWord, ...ctx.words];
+      ctx.lookup.current = { ph: "'kʌrənt", pos: "n", zh: "涌流，趋势；流通的，现在的" };
+      ctx.details.current = {
+        s: [["n.", "涌流，趋势，流"], ["adj.", "流通的，现在的，当前的"]],
+        p: [["current events", "时事"], ["electric current", "电流"]],
+        x: ["复数 currents"],
+      };
+      const msg = makeMsg(currentWord, ctx.words, {}, "polysemy-test");
+      ctx.state.chat = { day, msgs: [msg], idx: 0 };
+      const contexts = new Map([
+        ["current", { en: "She looked through her current list.", zh: "她翻看手里当前的名单。" }],
+      ]);
+
+      const el = renderChat(ctx, contexts);
+      document.body.append(el);
+      // 剧情句用的是“当前”而非“涌流，趋势”，提问必须明确提醒“一词多义 + 词书常考释义”
+      expect(el.textContent).toContain("一词多义");
+      expect(el.textContent).not.toContain("这句里的「current」是什么意思");
+
+      const choiceBtn = [...el.querySelectorAll<HTMLButtonElement>(".chat-replies .choice")][msg.correct]!;
+      choiceBtn.click();
+
+      // 答完后默认折叠展示结构化摘要，展开内容包含多义、常见短语搭配与词形变化
+      const answerFold = el.querySelector<HTMLDetailsElement>(".chat-note .wx-detail-fold")!;
+      expect(answerFold).not.toBeNull();
+      expect(answerFold.hasAttribute("open")).toBe(false);
+      expect(el.textContent).toContain("词书常考义");
+      expect(answerFold.textContent).toContain("流通的，现在的，当前的");
+      expect(answerFold.textContent).toContain("current events");
+      expect(answerFold.textContent).toContain("复数 currents");
+
+      // 底部输入框主动查词：默认展开且可折叠，展示分词性多义与常见搭配短语
+      const input = el.querySelector<HTMLInputElement>(".wx-input")!;
+      const form = el.querySelector<HTMLFormElement>(".wx-input-bar")!;
+      input.value = "current";
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      const lookupFold = el.querySelector<HTMLDetailsElement>(".wx-lookup-card .wx-detail-fold")!;
+      expect(lookupFold).not.toBeNull();
+      expect(lookupFold.hasAttribute("open")).toBe(true);
+      const senseRows = [...lookupFold.querySelectorAll(".wx-sense-row")].map((row) => row.textContent);
+      expect(senseRows).toHaveLength(2);
+      expect(senseRows[0]).toContain("n.");
+      expect(senseRows[1]).toContain("adj.");
+      const phrases = [...lookupFold.querySelectorAll(".wx-phrase-row")].map((row) => row.textContent);
+      expect(phrases.join(" ")).toContain("current events");
+      expect(phrases.join(" ")).toContain("electric current");
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("lets non-CET6 reader add any active word to chat via delegated click", () => {
+    const ctx = createTestCtx("toefl");
+    const day = localDay(Date.now());
+    ctx.state.chat = { day, msgs: [], idx: 0 };
+    const saveSpy = vi.spyOn(ctx, "save");
+
+    const view = renderRead(ctx, "a1");
+    document.body.append(view);
+    const wordSpan = [...view.querySelectorAll<HTMLElement>(".reader .w")].find(s => s.dataset.word === "harbor");
+    expect(wordSpan).toBeDefined();
+    wordSpan!.click();
+
+    const addBtn = [...document.querySelectorAll<HTMLButtonElement>(".sheet button")].find(b => b.textContent?.includes("加进聊天"));
+    expect(addBtn).toBeDefined();
+    addBtn!.click();
+    expect(addBtn!.textContent).toBe("已加进聊天");
+    expect(ctx.state.chat.msgs.some(m => m.w === "harbor")).toBe(true);
+    const savesAfterFirst = saveSpy.mock.calls.length;
+    addBtn!.click();
+    expect(saveSpy.mock.calls.length).toBe(savesAfterFirst);
+  });
+
+  it("supports multiple imported articles and two-step deletion", () => {
+    const ctx = createTestCtx("cet6");
+    const first = addImported("First Essay", ["The harbor is calm today."]);
+    const second = addImported("Second Essay", ["A bright lantern guides us."]);
+    expect(getImportedList()).toHaveLength(2);
+
+    const shelf = renderRead(ctx);
+    document.body.append(shelf);
+    const ownTab = [...shelf.querySelectorAll<HTMLButtonElement>(".shelf-tabs button")].find(b => b.textContent?.includes("我的导入"));
+    expect(ownTab?.textContent).toContain("2");
+
+    const readerView = renderRead(ctx, first.id);
+    document.body.replaceChildren(readerView);
+    const delBtn = [...readerView.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "删除这篇文章");
+    expect(delBtn).toBeDefined();
+    delBtn!.click();
+    expect(delBtn!.textContent).toBe("再次点击确认删除");
+    expect(getImportedList()).toHaveLength(2);
+    delBtn!.click();
+    expect(getImportedList().map(a => a.id)).toEqual([second.id]);
+    removeImported(second.id);
+    expect(getImportedList()).toHaveLength(0);
+  });
+
+  it("hides CET6 scene/game split on goals page for non-CET6 books", () => {
+    const cet6Goals = renderGoals(createTestCtx("cet6"));
+    expect(cet6Goals.textContent).toContain("剧情池");
+
+    const toeflGoals = renderGoals(createTestCtx("toefl"));
+    expect(toeflGoals.textContent).not.toContain("剧情池");
+    expect(toeflGoals.textContent).toContain("当前词书：托福");
+  });
+
+  it("clamps newCap when quota shrinks and shows non-CET6 exam in settings", () => {
+    const ctx = createTestCtx("toefl");
+    ctx.state.settings.quota = 12;
+    ctx.state.settings.newCap = 8;
+    ctx.state.goals = [{ id: "g1", name: "托福首考", date: "2027-06-15T09:00:00+08:00" }];
+
+    const view = renderSettings(ctx);
+    document.body.append(view);
+    expect(view.textContent).toContain("托福首考");
+    expect(view.textContent).not.toContain("六级聊天主题");
+    expect(view.textContent).toContain("离线资源包");
+
+    const quotaSelect = view.querySelector<HTMLSelectElement>('select[aria-label="每天默认几条"]')!;
+    quotaSelect.value = "5";
+    quotaSelect.dispatchEvent(new Event("change"));
+    expect(ctx.state.settings.quota).toBe(5);
+    expect(ctx.state.settings.newCap).toBeLessThanOrEqual(5);
+  });
+
+  it("supports flashcard recall with 4-grade rating, wrong-word requeue, and fallback corpus example in review", () => {
+    const ctx = createTestCtx("cet6");
+    ctx.state.words.harbor = { box: 0, due: Date.now() - 1000, seen: 1, wrong: 0 };
+    ctx.details.harbor = {
+      s: [["n.", "港，避难所"], ["v.", "庇护，停泊"]],
+      p: [["safe harbor", "安全港；避风港"]],
+    };
+    const view = renderReview(ctx);
+    document.body.append(view);
+
+    // 默认主动回忆闪卡：翻面后显示结构化多义、搭配与 Tatoeba 例句
+    const revealBtn = view.querySelector<HTMLButtonElement>(".review-reveal-btn")!;
+    expect(revealBtn).not.toBeNull();
+    revealBtn.click();
+    expect(view.textContent).toContain("safe harbor");
+    expect(view.textContent).toContain("The boat entered the quiet harbor.");
+    expect(view.textContent).toContain("Tatoeba");
+
+    // 点击“忘了”后本轮自动回流重考（队列长度增加，不会直接结束）
+    const againBtn = view.querySelector<HTMLButtonElement>(".rate-again")!;
+    againBtn.click();
+    expect(view.textContent).toContain("本轮错词重考");
+    expect(ctx.state.words.harbor.wrong).toBe(1);
+  });
+
+  it("renders all 4 upgraded arcade game modes without errors", () => {
+    const ctx = createTestCtx("cet6");
+    ctx.details.harbor = { p: [["safe harbor", "避风港"]] };
+    for (const mode of ["match", "spell", "context", "sprint"] as const) {
+      const view = renderGame(ctx, mode);
+      expect(view.querySelector(".game-page")).not.toBeNull();
+    }
+  });
+
+  it("removes answered journal word from today's pending chat and updates review badge", () => {
+    const ctx = createTestCtx("toefl");
+    const day = localDay(Date.now());
+    const msg = makeMsg(baseWords[0], baseWords, {}, "journal-sync");
+    ctx.state.chat = { day, msgs: [msg], idx: 0 };
+    ctx.state.words.harbor = { box: 0, due: Date.now() - 1000, seen: 1, wrong: 0 };
+    writeBookCampaign(newBookCampaign());
+
+    const stubChoice = { label: ["Go", "走"] as const, consequence: ["Done", "完成"] as const };
+    const stubChapter = { title: ["Ch", "章"] as const, text: [["We saw the harbor.", "我们看见了港口。"]] as const };
+    const stubApproach = {
+      choice: stubChoice,
+      hearing: stubChapter.text,
+      proceed: stubChoice,
+      decisionLead: stubChapter.text[0],
+      aftermath: stubChapter.text[0],
+      outcomes: [
+        [stubChapter.text[0], stubChapter.text[0]],
+        [stubChapter.text[0], stubChapter.text[0]],
+        [stubChapter.text[0], stubChapter.text[0]],
+      ] as const,
+    };
+    const stubMission = { choice: stubChoice, chapter: stubChapter, approaches: [stubApproach, stubApproach] as const };
+    const stubStory: BookStory = {
+      title: ["Test", "测试"],
+      opening: stubChapter,
+      openingChoice: stubChoice,
+      briefing: stubChapter,
+      missions: [stubMission, stubMission, stubMission, stubMission],
+      hearingTitle: ["H", "听证"],
+      decision: stubChapter,
+      resolutions: [stubChoice, stubChoice, stubChoice],
+      endings: [
+        [stubChapter, stubChapter, stubChapter],
+        [stubChapter, stubChapter, stubChapter],
+        [stubChapter, stubChapter, stubChapter],
+        [stubChapter, stubChapter, stubChapter],
+      ],
+      expansion: [[], [], [], [], [], []],
+    };
+
+    const nav = document.createElement("nav");
+    nav.className = "shell-links";
+    const reviewLink = document.createElement("a");
+    reviewLink.setAttribute("data-review", "");
+    nav.append(reviewLink);
+    document.body.append(nav);
+
+    const journal = renderCampaignJournal(ctx, stubStory);
+    document.body.append(journal);
+    const wordBtn = [...journal.querySelectorAll<HTMLButtonElement>(".campaign-word")].find(b => b.textContent?.includes("harbor"));
+    expect(wordBtn).toBeDefined();
+    wordBtn!.click();
+
+    const input = journal.querySelector<HTMLInputElement>("#campaign-answer")!;
+    input.value = "harbor";
+    journal.querySelector<HTMLFormElement>("form.campaign-answer")!.dispatchEvent(new Event("submit", { cancelable: true }));
+
+    expect(ctx.state.chat.msgs.some(m => m.w === "harbor")).toBe(false);
+    expect(reviewLink.getAttribute("aria-label")).toBe("复习");
+  });
+
+  it("updates review badge when switching wordbooks", () => {
+    const ctx = createTestCtx("cet6");
+    ctx.state.words.anchor = { box: 0, due: Date.now() - 1000, seen: 1, wrong: 0 };
+    const view = renderWordbooks(ctx);
+    document.body.append(view);
+
+    const zkRadio = view.querySelector<HTMLInputElement>('input[value="zk"]')!;
+    zkRadio.checked = true;
+    zkRadio.dispatchEvent(new Event("change"));
+    const reviewLink = view.querySelector<HTMLAnchorElement>(".shell-links [data-review]")!;
+    expect(reviewLink.getAttribute("aria-label")).toBe("复习");
+
+    const toeflRadio = view.querySelector<HTMLInputElement>('input[value="toefl"]')!;
+    toeflRadio.checked = true;
+    toeflRadio.dispatchEvent(new Event("change"));
+    expect(reviewLink.getAttribute("aria-label")).toBe("复习（1 个到期）");
+  });
+
+  it("drives Galgame stage beats, filters mastered highlights, adds word to chat, and advances choices", () => {
+    const ctx = createTestCtx("toefl");
+    const day = localDay(Date.now());
+    ctx.state.chat = { day, msgs: [], idx: 0 };
+    // 将 lantern 设为已掌握（box 4），harbor 为新词
+    ctx.state.words.lantern = { box: 4, due: Date.now() + 86_400_000, seen: 5, wrong: 0 };
+    writeBookCampaign(newBookCampaign());
+
+    const stubChoice = { label: ["Continue", "继续"] as const, consequence: ["Move on.", "继续前进。"] as const };
+    const stubChapter = {
+      title: ["First Light", "初光"] as const,
+      text: [
+        ["The lantern glowed beside the harbor. Nobody spoke yet.", "灯笼在港口旁亮着。还没人说话。"],
+        ["She smiled and handed over the compass.", "她笑着递过指南针。"],
+      ] as const,
+    };
+    const stubApproach = {
+      choice: stubChoice,
+      hearing: stubChapter.text,
+      proceed: stubChoice,
+      decisionLead: stubChapter.text[0],
+      aftermath: stubChapter.text[0],
+      outcomes: [
+        [stubChapter.text[0], stubChapter.text[0]],
+        [stubChapter.text[0], stubChapter.text[0]],
+        [stubChapter.text[0], stubChapter.text[0]],
+      ] as const,
+    };
+    const stubMission = { choice: stubChoice, chapter: stubChapter, approaches: [stubApproach, stubApproach] as const };
+    const stubStory: BookStory = {
+      title: ["Salt Tale", "盐线物语"],
+      opening: stubChapter,
+      openingChoice: stubChoice,
+      briefing: stubChapter,
+      missions: [stubMission, stubMission, stubMission, stubMission],
+      hearingTitle: ["Hearing", "听证"],
+      decision: stubChapter,
+      resolutions: [stubChoice, stubChoice, stubChoice],
+      endings: [
+        [stubChapter, stubChapter, stubChapter],
+        [stubChapter, stubChapter, stubChapter],
+        [stubChapter, stubChapter, stubChapter],
+        [stubChapter, stubChapter, stubChapter],
+      ],
+      expansion: [
+        [["An anchor rested on the pier.", "一只锚搁在码头上。"]],
+        [],
+        [],
+        [],
+        [],
+        [],
+      ],
+    };
+
+    const view = renderCampaign(ctx, stubStory);
+    document.body.append(view);
+
+    // 默认仅标生词：harbor 高亮，已掌握的 lantern 不高亮
+    const harborSpan = [...view.querySelectorAll<HTMLElement>(".gal-en [data-word]")].find(s => s.dataset.word === "harbor")!;
+    const lanternSpan = [...view.querySelectorAll<HTMLElement>(".gal-en [data-word]")].find(s => s.dataset.word === "lantern")!;
+    expect(harborSpan.classList.contains("campaign-word-hit")).toBe(true);
+    expect(lanternSpan.classList.contains("campaign-word-hit")).toBe(false);
+
+    // 点台词中单词弹词卡并加进聊天
+    harborSpan.click();
+    const addBtn = [...view.querySelectorAll<HTMLButtonElement>(".campaign-word-card button")].find(b => b.textContent?.includes("加进聊天"));
+    expect(addBtn).toBeDefined();
+    addBtn!.click();
+    expect(ctx.state.chat.msgs.some(m => m.w === "harbor")).toBe(true);
+
+    // 推进到末拍，浮现分支选项
+    const nextBtn = view.querySelector<HTMLButtonElement>(".gal-next-btn")!;
+    while (!nextBtn.hidden) nextBtn.click();
+    expect(view.querySelector<HTMLElement>(".gal-climax-overlay")?.hidden).toBe(false);
+    expect(view.querySelectorAll(".gal-choice").length).toBeGreaterThan(0);
+  });
+});

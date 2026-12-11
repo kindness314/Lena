@@ -61,6 +61,39 @@ export function allowsEarthArticle(
 
 const ENGLISH_WORD = /\p{L}+(?:['’\-]\p{L}+)*/gu;
 
+interface EntryIndexCache {
+  forms: Record<string, string>;
+  lookup: Record<string, Lookup>;
+  tokens: WeakMap<FeedEntry, Set<string>>;
+}
+
+let entryIndexCache: EntryIndexCache | undefined;
+
+function entryTokenSet(
+  entry: FeedEntry,
+  forms: Record<string, string>,
+  lookup: Record<string, Lookup>,
+): Set<string> {
+  if (!entryIndexCache || entryIndexCache.forms !== forms || entryIndexCache.lookup !== lookup) {
+    entryIndexCache = { forms, lookup, tokens: new WeakMap() };
+  }
+  let set = entryIndexCache.tokens.get(entry);
+  if (!set) {
+    set = new Set<string>();
+    for (const paragraph of entry.paragraphs) {
+      for (const token of paragraph.matchAll(ENGLISH_WORD)) {
+        const normalized = normalizeForm(token[0]);
+        set.add(normalized);
+        const formLemma = Object.hasOwn(forms, normalized) ? forms[normalized] : undefined;
+        const root = (formLemma ?? resolveWord(token[0], forms, lookup))?.toLowerCase();
+        if (root) set.add(root);
+      }
+    }
+    entryIndexCache.tokens.set(entry, set);
+  }
+  return set;
+}
+
 export function searchFeed(
   entries: readonly FeedEntry[],
   input: string,
@@ -71,7 +104,8 @@ export function searchFeed(
   const query = input.trim();
   const singleWord = /^\p{L}+(?:['’\-]\p{L}+)*$/u.test(query);
   const rawQuery = normalizeForm(query);
-  const lemma = singleWord ? (forms[rawQuery] ?? resolveWord(query, forms, lookup) ?? rawQuery).toLowerCase() : "";
+  const rawLemma = Object.hasOwn(forms, rawQuery) ? forms[rawQuery] : undefined;
+  const lemma = singleWord ? (rawLemma ?? resolveWord(query, forms, lookup) ?? rawQuery).toLowerCase() : "";
   const phrase = query && !singleWord ? new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : undefined;
   const hits: FeedHit[] = [];
   for (const entry of entries) {
@@ -80,6 +114,7 @@ export function searchFeed(
       hits.push({ entry });
       continue;
     }
+    if (singleWord && !entryTokenSet(entry, forms, lookup).has(lemma)) continue;
     const match = findExcerpt(entry, lemma, phrase, forms, lookup);
     if (match) hits.push({ entry, match });
     else if (phrase?.test(entry.title)) hits.push({ entry });
@@ -106,7 +141,8 @@ function findExcerpt(
       if (!phrase) {
         for (const token of excerpt.matchAll(ENGLISH_WORD)) {
           const normalized = normalizeForm(token[0]);
-          const root = (forms[normalized] ?? resolveWord(token[0], forms, lookup))?.toLowerCase();
+          const formLemma = Object.hasOwn(forms, normalized) ? forms[normalized] : undefined;
+          const root = (formLemma ?? resolveWord(token[0], forms, lookup))?.toLowerCase();
           if (normalized === lemma || root === lemma) {
             match = token;
             break;

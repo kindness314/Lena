@@ -1,14 +1,7 @@
-import type { BookStory } from "../book-story-types";
-import openingExpansion from "./expansions/gk/1";
-import briefingExpansion from "./expansions/gk/2";
-import missionExpansion from "./expansions/gk/3";
-import testimonyExpansion from "./expansions/gk/4";
-import decisionExpansion from "./expansions/gk/5";
-import endingExpansion from "./expansions/gk/6";
+import type { BookStoryCore } from "../book-story-types";
 
 export default {
   title: ["After the Last Bell", "下班铃响之后"],
-  expansion: [openingExpansion, briefingExpansion, missionExpansion, testimonyExpansion, decisionExpansion, endingExpansion],
   aftermathPosition: "after",
   opening: {
     title: ["A Word in Large Type", "印得很大的一个词"],
@@ -475,4 +468,4 @@ export default {
       },
     ],
   ],
-} satisfies BookStory;
+} satisfies BookStoryCore;

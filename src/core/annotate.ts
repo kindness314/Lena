@@ -14,12 +14,12 @@ export function normalizeForm(raw: string): string {
 }
 
 function lookupKey(word: string, lookup: Record<string, Lookup>): string | undefined {
-  if (lookup[word]) return word;
+  if (Object.hasOwn(lookup, word)) return word;
   const cap = word.charAt(0).toUpperCase() + word.slice(1);
-  if (lookup[cap]) return cap;
+  if (Object.hasOwn(lookup, cap)) return cap;
   if (word.length <= 3) {
     const upper = word.toUpperCase();
-    if (lookup[upper]) return upper;
+    if (Object.hasOwn(lookup, upper)) return upper;
   }
   return undefined;
 }
@@ -37,25 +37,25 @@ export function resolveWord(raw: string, forms: Record<string, string>, lookup: 
   const direct = lookupKey(lower, lookup);
   if (direct) return direct;
 
-  const lemma = forms[lower];
+  const lemma = Object.hasOwn(forms, lower) ? forms[lower] : undefined;
   if (lemma) {
     const key = lookupKey(lemma, lookup);
     if (key) return key;
   }
 
-  const contraction = CONTRACTIONS[lower];
-  if (contraction && lookup[contraction]) return contraction;
+  const contraction = Object.hasOwn(CONTRACTIONS, lower) ? CONTRACTIONS[lower] : undefined;
+  if (contraction && Object.hasOwn(lookup, contraction)) return contraction;
 
   const nope = /^(.+)n't$/.exec(lower);
   if (nope) {
-    const stem = forms[nope[1]] ?? nope[1];
+    const stem = Object.hasOwn(forms, nope[1]) ? forms[nope[1]] : nope[1];
     const key = lookupKey(stem, lookup);
     if (key) return key;
   }
 
   const clitic = /^(.+?)'(?:re|ve|ll|d|m)$/.exec(lower);
   if (clitic) {
-    const stem = forms[clitic[1]] ?? clitic[1];
+    const stem = Object.hasOwn(forms, clitic[1]) ? forms[clitic[1]] : clitic[1];
     const key = lookupKey(stem, lookup);
     if (key) return key;
   }

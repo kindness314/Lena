@@ -12,7 +12,7 @@ export interface ContextQuestion {
 }
 
 export function contextQuestion(word: Word, sentences: Sentences): ContextQuestion | undefined {
-  const examples = sentences[word.w];
+  const examples = Object.hasOwn(sentences, word.w) ? sentences[word.w] : undefined;
   if (!examples?.length) return;
   const forms = [word.w, ...(word.forms ?? [])]
     .filter((form) => form.trim())
