@@ -6,41 +6,46 @@ import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
-
-enum class SfxKind { TAP, GOOD, BAD, COMBO, WIN }
 
 /**
  * 零外部音频依赖的轻量五声音阶合成音效（纯原生 AudioTrack PCM），
  * 让设置页「游戏音效」开关真正生效，清脆柔和不刺耳。
  */
 class SfxManager {
+    enum class Kind { TAP, GOOD, BAD, COMBO, WIN }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleRate = 22050
     private val pentatonic = doubleArrayOf(523.25, 587.33, 659.25, 783.99, 880.00, 1046.50)
 
-    fun play(kind: SfxKind, enabled: Boolean, streak: Int = 0) {
+    fun play(kind: Kind, enabled: Boolean, streak: Int = 0) {
         if (!enabled) return
         scope.launch {
             runCatching {
                 when (kind) {
-                    SfxKind.TAP -> emitNotes(listOf(420.0 to 35))
-                    SfxKind.GOOD -> {
+                    Kind.TAP -> emitNotes(listOf(420.0 to 35))
+                    Kind.GOOD -> {
                         val idx = streak.coerceIn(0, pentatonic.lastIndex)
                         emitNotes(listOf(pentatonic[idx] to 80))
                     }
-                    SfxKind.COMBO -> {
+                    Kind.COMBO -> {
                         val base = pentatonic[streak.coerceIn(0, pentatonic.lastIndex - 1)]
                         emitNotes(listOf(base to 70, (base * 1.25) to 110))
                     }
-                    SfxKind.BAD -> emitNotes(listOf(230.0 to 75, 185.0 to 110))
-                    SfxKind.WIN -> emitNotes(listOf(523.25 to 75, 659.25 to 75, 783.99 to 80, 1046.50 to 150))
+                    Kind.BAD -> emitNotes(listOf(230.0 to 75, 185.0 to 110))
+                    Kind.WIN -> emitNotes(listOf(523.25 to 75, 659.25 to 75, 783.99 to 80, 1046.50 to 150))
                 }
             }
         }
+    }
+
+    fun release() {
+        scope.cancel()
     }
 
     private fun emitNotes(notes: List<Pair<Double, Int>>) {
