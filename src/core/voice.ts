@@ -176,7 +176,10 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
         referrerPolicy: "no-referrer",
         signal,
       });
-    } catch {
+    } catch (error) {
+      if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+        throw error;
+      }
       throw new Error("无法连接供应商。请检查网络和 API 基础地址，并确认该地址允许浏览器跨域访问（CORS）且无需跳转。");
     }
     if (!response.ok) throw requestError(response.status);
@@ -207,7 +210,10 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
       await chat([{ role: "user", content: voiceChatTestText }], signal);
     },
     async transcribe(recording, signal, hint) {
-      const extension = recordingExtensions[recording.type.split(";")[0]];
+      const mime = (recording.type || "").split(";")[0].trim().toLowerCase();
+      const extension = mime
+        ? (Object.hasOwn(recordingExtensions, mime) ? recordingExtensions[mime] : undefined)
+        : "webm";
       if (!extension) throw new Error("当前浏览器的录音格式无法上传。");
       const form = new FormData();
       form.set("file", recording, `recording.${extension}`);

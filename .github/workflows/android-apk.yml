@@ -1,0 +1,53 @@
+name: Build Native Android APK
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies & export Android assets
+        run: |
+          npm ci
+          npm run android:assets
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+          gradle-home-cache-cleanup: true
+
+      - name: Run Kotlin unit tests & assemble native Debug APK
+        working-directory: android
+        run: gradle testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Upload native Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lena-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

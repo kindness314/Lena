@@ -25,6 +25,8 @@ export interface Ctx {
 export const IMPORT_KEY = "cet6.import.v1";
 export const IMPORTS_KEY = "cet6.imports.v2";
 const MAX_IMPORTS = 30;
+const MAX_IMPORT_CHARS = 50_000;
+const MAX_IMPORTS_TOTAL_CHARS = 900_000;
 
 function sanitizeImportedArticle(raw: unknown, fallbackId: string): Article | null {
   if (!raw || typeof raw !== "object") return null;
@@ -78,10 +80,26 @@ export function getImported(): Article | null {
 }
 
 export function setImported(article: Article): void {
+  const totalArticleChars = article.paragraphs.join("\n").length;
+  if (totalArticleChars > MAX_IMPORT_CHARS) {
+    throw new Error(`单篇文章上限 ${MAX_IMPORT_CHARS.toLocaleString("zh-CN")} 字符，请拆分后导入。`);
+  }
   const existing = getImportedList().filter(item => item.id !== article.id);
   const next = [article, ...existing].slice(0, MAX_IMPORTS);
-  localStorage.setItem(IMPORTS_KEY, JSON.stringify(next));
-  if (article.id === "own") localStorage.setItem(IMPORT_KEY, JSON.stringify(article));
+  let sum = 0;
+  const bounded: Article[] = [];
+  for (const item of next) {
+    const len = item.paragraphs.join("\n").length;
+    if (bounded.length > 0 && sum + len > MAX_IMPORTS_TOTAL_CHARS) break;
+    sum += len;
+    bounded.push(item);
+  }
+  try {
+    localStorage.setItem(IMPORTS_KEY, JSON.stringify(bounded));
+    if (article.id === "own") localStorage.setItem(IMPORT_KEY, JSON.stringify(article));
+  } catch {
+    throw new Error("本机存储空间不足，请先删除几篇旧导入文章再试。");
+  }
 }
 
 let importSeq = 0;
@@ -112,8 +130,12 @@ export function removeImported(id: string): boolean {
   const current = getImportedList();
   const next = current.filter(item => item.id !== id);
   if (next.length === current.length) return false;
-  localStorage.setItem(IMPORTS_KEY, JSON.stringify(next));
-  if (id === "own") localStorage.removeItem(IMPORT_KEY);
+  try {
+    localStorage.setItem(IMPORTS_KEY, JSON.stringify(next));
+    if (id === "own") localStorage.removeItem(IMPORT_KEY);
+  } catch {
+    return false;
+  }
   return true;
 }
 
@@ -178,7 +200,7 @@ export function makeCtx(
       ctx.targets = new Set(ctx.words.map((w) => w.id));
       state.chat = saved?.chat.day === day ? saved.chat : { day: "", msgs: [], idx: 0 };
       state.storySeen = saved?.chat.day === day ? saved.storySeen : 0;
-      ctx.regen(day);
+      saveState(state);
     },
     save: () => saveState(state),
     regen: (day?: string) => {
@@ -190,8 +212,11 @@ export function makeCtx(
   return ctx;
 }
 
-export async function fetchJson<T>(file: string): Promise<T> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`);
+export async function fetchJson<T>(file: string, timeoutMs = 8_000): Promise<T> {
+  const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, signal ? { signal } : undefined);
   if (!res.ok) throw new Error(`加载 ${file} 失败 (${res.status})`);
   return (await res.json()) as T;
 }

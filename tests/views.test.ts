@@ -446,12 +446,15 @@ describe("view interactions", () => {
     expect(harborSpan.classList.contains("campaign-word-hit")).toBe(true);
     expect(lanternSpan.classList.contains("campaign-word-hit")).toBe(false);
 
-    // 点台词中单词弹词卡并加进聊天
+    // 点台词中单词弹统一词卡弹窗并加进聊天
     harborSpan.click();
-    const addBtn = [...view.querySelectorAll<HTMLButtonElement>(".campaign-word-card button")].find(b => b.textContent?.includes("加进聊天"));
+    const modal = document.querySelector<HTMLDialogElement>("dialog.word-modal");
+    expect(modal).not.toBeNull();
+    const addBtn = [...modal!.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("加进聊天"));
     expect(addBtn).toBeDefined();
     addBtn!.click();
     expect(ctx.state.chat.msgs.some(m => m.w === "harbor")).toBe(true);
+    modal?.remove();
 
     // 推进到末拍，浮现分支选项
     const nextBtn = view.querySelector<HTMLButtonElement>(".gal-next-btn")!;

@@ -36,15 +36,15 @@ import {
   type SpriteCharId,
   type SpritePrefs,
 } from "../core/sprites";
-import { wordHome } from "../core/game";
-import { describeProgress, isTouched, stageOf } from "../core/progress";
+import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
-import { enqueueGame, enqueueWord } from "../core/session";
-import { activeBookId, DEFAULT_BOOK, isBookId, type BookId } from "../core/wordbooks";
+import { enqueueWord } from "../core/session";
+import { activeBookId, isBookId, type BookId } from "../core/wordbooks";
 import { render as renderRoute } from "../router";
 import { chapterArt } from "./campaign-art";
 import { renderCampaignJournal } from "./campaign-journal";
 import { shell } from "./shell";
+import { openWordModal } from "./word-modal";
 import "./campaign.css";
 
 const ART_BASE = `${import.meta.env.BASE_URL}art/story/`;
@@ -125,8 +125,24 @@ function speakText(text: string, onEnd?: () => void): boolean {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
   if (onEnd) {
-    u.onend = onEnd;
-    u.onerror = onEnd;
+    let fired = false;
+    const finish = () => {
+      if (fired) return;
+      fired = true;
+      window.clearTimeout(fallbackTimer);
+      onEnd();
+    };
+    const estMs = Math.min(24_000, Math.max(4_000, text.length * 95));
+    const fallbackTimer = window.setTimeout(finish, estMs);
+    u.onend = finish;
+    u.onerror = (ev) => {
+      if ((ev as SpeechSynthesisErrorEvent).error === "canceled" || (ev as SpeechSynthesisErrorEvent).error === "interrupted") {
+        fired = true;
+        window.clearTimeout(fallbackTimer);
+        return;
+      }
+      finish();
+    };
   }
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
@@ -193,17 +209,23 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   };
 
-  window.addEventListener("route:before", () => {
-    stopAuto();
-    events.abort();
-  }, { once: true, signal: events.signal });
-
   const status = h("p", { class: "gal-toast", attrs: { role: "status" } });
   const stageSlot = h("div", { class: "gal-stage-root" });
-  const card = h("dialog", { class: "campaign-word-card", attrs: { "aria-labelledby": "chapter-word-title" } });
   const logDialog = h("dialog", { class: "campaign-word-card gal-log-dialog", attrs: { "aria-labelledby": "gal-log-title" } });
   const menuDialog = h("dialog", { class: "campaign-word-card gal-menu-dialog", attrs: { "aria-labelledby": "gal-menu-title" } });
   const lookupDialog = h("dialog", { class: "campaign-word-card gal-lookup-dialog", attrs: { "aria-labelledby": "gal-lookup-title" } });
+
+  for (const dlg of [logDialog, menuDialog, lookupDialog]) {
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) closeDialog(dlg);
+    });
+  }
+
+  window.addEventListener("route:before", () => {
+    stopAuto();
+    for (const dlg of [logDialog, menuDialog, lookupDialog]) closeDialog(dlg);
+    events.abort();
+  }, { once: true, signal: events.signal });
 
   function persist(next: BookCampaign): void {
     snapshot = next;
@@ -214,7 +236,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     root.dataset.translation = String(snapshot.translation);
   }
 
-  root.append(stageSlot, status, card, logDialog, menuDialog, lookupDialog);
+  root.append(stageSlot, status, logDialog, menuDialog, lookupDialog);
 
   let currentHandler: {
     advance: () => void;
@@ -227,7 +249,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   } | null = null;
 
   window.addEventListener("keydown", (event) => {
-    if (!root.isConnected || card.open || logDialog.open || menuDialog.open || lookupDialog.open) return;
+    if (!root.isConnected || logDialog.open || menuDialog.open || lookupDialog.open || document.querySelector("dialog[open]")) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return;
     if (event.key === "ArrowRight" || event.key === " " || event.key === "Enter") {
@@ -317,12 +339,24 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       attrs: { type: "button" },
       on: { click: (e) => { e.stopPropagation(); stopAuto(); openLog(); } },
     });
+    const hideUiBtn = h("button", {
+      class: "gal-hud-btn",
+      text: "赏图",
+      attrs: { type: "button", title: "隐藏界面欣赏立绘与场景（点击画面恢复）" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          stopAuto();
+          canvas.classList.add("is-ui-hidden");
+        },
+      },
+    });
 
     const topbar = h(
       "header",
       { class: "gal-topbar" },
       chapterPill,
-      h("div", { class: "gal-topbar-actions" }, translateBtn, vocabBtn, lookupBtn, logBtn),
+      h("div", { class: "gal-topbar-actions" }, translateBtn, vocabBtn, lookupBtn, logBtn, hideUiBtn),
     );
 
     // 章节标题浮印（第 0 拍轻展示，推进后自动隐去，不遮挡视野）
@@ -338,9 +372,26 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         : null,
     );
 
-    // 居中抉择 / 结局浮层（推至末拍显现）
+    // 居中抉择 / 结局浮层（推至末拍显现，支持随时暂时收起回看最后一句并点查生词）
     const climaxOverlay = h("div", { class: "gal-climax-overlay", attrs: { hidden: "" } });
     const climaxCard = h("div", { class: "gal-climax-card" });
+    let climaxDismissed = false;
+    const hideClimaxBtn = h("button", {
+      class: "gal-climax-back",
+      text: "回看最后一句 / 查生词",
+      attrs: { type: "button" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          climaxDismissed = true;
+          climaxOverlay.hidden = true;
+          canvas.classList.remove("is-climax");
+          nextBtn.hidden = false;
+          nextBtn.textContent = scene.choices.length ? "回到抉择 ›" : "查看结局 ›";
+        },
+      },
+    });
+    climaxCard.append(hideClimaxBtn);
     if (scene.choices.length) {
       climaxCard.append(
         h("p", { class: "gal-climax-kicker", text: scene.choices.length === 1 ? "故事继续" : "做出你的选择" }),
@@ -562,8 +613,12 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       dialoguePanel,
     );
 
-    // 点击舞台画面或对话框空白处推进下一句
+    // 点击舞台画面或对话框空白处推进下一句；赏图隐藏态下任意点击（含末拍）立即恢复界面
     canvas.addEventListener("click", (event) => {
+      if (canvas.classList.contains("is-ui-hidden")) {
+        canvas.classList.remove("is-ui-hidden");
+        return;
+      }
       const target = event.target as Element | null;
       if (!target) return;
       if (target.closest("[data-word], button, a, input, select, details, .gal-climax-card")) return;
@@ -601,68 +656,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     stageSlot.replaceChildren(canvas);
 
     function openWord(word: string, surface: string, contextSentence?: string): void {
-      const entry = Object.hasOwn(ctx.lookup, word) ? ctx.lookup[word] : undefined;
-      const isTarget = ctx.targets.has(word);
-      const wordObj = ctx.words.find(w => w.w === word);
-      const wordState = Object.hasOwn(ctx.state.words, word) ? ctx.state.words[word] : undefined;
-      const known = isTouched(wordState);
-      const home = book === DEFAULT_BOOK ? wordHome(word) : "story";
-      const inQueue = ctx.state.chat.msgs.some(m => m.w === word);
-      const inGame = ctx.state.gameQueue.includes(word);
-      let queued = home === "game" ? inGame : inQueue;
-
-      const close = h("button", {
-        class: "chip quiet",
-        text: "关闭",
-        attrs: { type: "button", autofocus: "" },
-        on: { click: () => closeDialog(card) },
-      });
-      const audioBtn = canSpeak
-        ? h("button", {
-            class: "chip quiet",
-            text: "发音",
-            attrs: { type: "button" },
-            on: { click: () => speakText(word) },
-          })
-        : null;
-      const addBtn = isTarget && wordObj
-        ? h("button", {
-            class: "chip",
-            text: home === "game"
-              ? inGame ? "小游戏里已有" : "加进小游戏"
-              : inQueue ? "今天聊天里已有" : known ? "放进聊天" : "加进聊天",
-            attrs: { type: "button" },
-            on: {
-              click: () => {
-                if (queued) return;
-                queued = true;
-                if (home === "game") {
-                  addBtn!.textContent = enqueueGame(ctx, wordObj) ? "已加进小游戏" : "小游戏里已有";
-                  return;
-                }
-                addBtn!.textContent = enqueueWord(ctx, wordObj) ? "已加进聊天" : "今天聊天里已有";
-              },
-            },
-          })
-        : null;
-
-      card.replaceChildren(
-        h("h3", { text: word, attrs: { id: "chapter-word-title", lang: "en" } }),
-        ...(surface.toLowerCase() !== word.toLowerCase() ? [h("p", { class: "campaign-meta", text: `台词词形：${surface}` })] : []),
-        h("p", { text: entry ? [entry.pos, entry.zh].filter(Boolean).join(" ") : "词典暂未收录这个词。" }),
-        ...(entry?.ph ? [h("p", { class: "campaign-meta", text: `/${entry.ph}/` })] : []),
-        h("p", { class: "campaign-meta", text: describeProgress(wordState) }),
-        ...(contextSentence ? [h("p", { class: "campaign-clue", text: contextSentence, attrs: { lang: "en" } })] : []),
-        h(
-          "div",
-          { class: "campaign-links" },
-          audioBtn,
-          addBtn,
-          isTarget ? h("a", { text: "去任务簿拼写", attrs: { href: `#/story/journal?${new URLSearchParams({ word })}` } }) : null,
-          close,
-        ),
-      );
-      openDialog(card);
+      openWordModal(ctx, { word, surface, contextEn: contextSentence });
     }
 
     function openLookup(): void {
@@ -875,8 +869,19 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         },
       });
 
+      const outfitRow = h("label", { class: "field" }, h("span", { text: "Lena 服装（6 套）" }), outfitSelect);
+      const poseRow = h("label", { class: "field" }, h("span", { text: "Lena 姿态" }), poseSelect);
+      const syncLenaOnly = () => {
+        const showLena = wardrobe.cast === "auto" || wardrobe.cast === "lena";
+        outfitRow.hidden = !showLena;
+        poseRow.hidden = !showLena;
+      };
+      castSelect.addEventListener("change", syncLenaOnly);
+      resetWardrobeBtn.addEventListener("click", syncLenaOnly);
+
       rebuildComboOptions();
       refreshWardrobePreview();
+      syncLenaOnly();
 
       const wardrobeBox = h(
         "details",
@@ -887,8 +892,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           { class: "gal-wardrobe-body stack" },
           h("div", { class: "gal-wardrobe-preview" }, previewImg, h("div", { class: "stack" }, previewMeta, h("div", { class: "row" }, randomBtn, resetWardrobeBtn))),
           h("label", { class: "field" }, h("span", { text: "舞台角色" }), castSelect),
-          h("label", { class: "field" }, h("span", { text: "Lena 服装（6 套）" }), outfitSelect),
-          h("label", { class: "field" }, h("span", { text: "Lena 姿态" }), poseSelect),
+          outfitRow,
+          poseRow,
           h("label", { class: "field" }, h("span", { text: "直接浏览 / 锁定组合" }), comboSelect),
         ),
       );
@@ -908,6 +913,12 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
                 on: {
                   click: () => {
                     closeDialog(menuDialog);
+                    // 重读或回档到指定章时，重置该章已存拍数，确保从第 1 句开始
+                    const targetKey = `gal:${book}:${point.join(".")}`;
+                    if (Object.hasOwn(ctx.state.reads, targetKey)) {
+                      delete ctx.state.reads[targetKey];
+                      ctx.save();
+                    }
                     void changeChapter(path, current => rewindBook(current, book, point));
                   },
                 },
@@ -918,6 +929,34 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
             })),
           )
         : null;
+
+      const collectChapterWordsBtn = h("button", {
+        class: "chip quiet",
+        text: "收进本章生词（最多 8 个）",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            const seen = new Set<string>();
+            let added = 0;
+            for (const b of script.beats) {
+              for (const tok of annotate(b.en, ctx.forms, ctx.lookup, ctx.targets)) {
+                if (!tok.target || !tok.word || seen.has(tok.word)) continue;
+                seen.add(tok.word);
+                const srs = Object.hasOwn(ctx.state.words, tok.word) ? ctx.state.words[tok.word] : undefined;
+                if (stageOf(srs) === "mastered") continue;
+                const wObj = ctx.words.find((w) => w.w === tok.word);
+                if (wObj && enqueueWord(ctx, wObj, true)) {
+                  added++;
+                  if (added >= 8) break;
+                }
+              }
+              if (added >= 8) break;
+            }
+            collectChapterWordsBtn.textContent = added > 0 ? `已收进 ${added} 个生词到今天聊天` : "本章生词已都在列表或已掌握";
+            collectChapterWordsBtn.disabled = true;
+          },
+        },
+      });
 
       const stats = endingStats(snapshot, book);
       menuDialog.replaceChildren(
@@ -933,8 +972,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           wardrobeBox,
           rewindList,
           h("div", { class: "campaign-links" },
-            h("a", { class: "chip quiet", text: "任务簿", attrs: { href: "#/story/journal" } }),
-            h("a", { class: "plain", text: "美术署名", attrs: { href: `${ART_BASE}CREDITS.md` } }),
+            collectChapterWordsBtn,
+            h("a", { class: "plain", text: "美术署名", attrs: { href: `${ART_BASE}CREDITS.md`, target: "_blank", rel: "noreferrer" } }),
           ),
         ),
       );
@@ -1020,12 +1059,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       paintLine(beat);
 
       const isLast = beatIdx >= script.beats.length - 1;
+      if (!isLast) climaxDismissed = false;
+      const showClimax = isLast && !climaxDismissed;
       prevBtn.disabled = beatIdx === 0;
-      nextBtn.hidden = isLast;
-      nextBtn.textContent = info.isSectionEnd ? "下一节 ›" : "下一句 ›";
+      nextBtn.hidden = showClimax;
+      nextBtn.textContent = isLast
+        ? (scene.choices.length ? "回到抉择 ›" : "查看结局 ›")
+        : info.isSectionEnd ? "下一节 ›" : "下一句 ›";
       if (jumpBtn) jumpBtn.hidden = isLast || skipTarget !== null;
-      climaxOverlay.hidden = !isLast;
-      canvas.classList.toggle("is-climax", isLast);
+      climaxOverlay.hidden = !showClimax;
+      canvas.classList.toggle("is-climax", showClimax);
 
       markCommonIfFinished();
       saveBeatPos();
@@ -1038,7 +1081,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     }
 
     function advance(): void {
-      if (beatIdx < script.beats.length - 1) goTo(beatIdx + 1, false);
+      if (canvas.classList.contains("is-ui-hidden")) {
+        canvas.classList.remove("is-ui-hidden");
+        return;
+      }
+      if (beatIdx < script.beats.length - 1) {
+        goTo(beatIdx + 1, false);
+      } else if (climaxDismissed) {
+        climaxDismissed = false;
+        paintBeat(false);
+      }
     }
 
     function retreat(): void {
@@ -1097,7 +1149,7 @@ export function renderCampaign(ctx: Ctx, story: BookStory, param?: string): HTML
   const book = activeBookId(ctx.state);
   return shell({
     title: journal ? "任务簿" : story.title[1],
-    action: h("a", { class: "chip quiet", text: journal ? "返回主线" : "任务簿", attrs: { href: journal ? "#/story" : "#/story/journal" } }),
+    action: journal ? h("a", { class: "chip quiet", text: "返回主线", attrs: { href: "#/story" } }) : undefined,
     tab: "story",
     flush: !journal,
     localHref: journal ? "#/story/journal" : undefined,

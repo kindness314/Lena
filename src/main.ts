@@ -1,48 +1,66 @@
 import "./style.css";
 import { fetchJson, getImportedList, makeCtx, mergeLookup, type Ctx } from "./app";
+import { cachedArticle, cachedArticleIndex, loadArticleById, loadArticleIndex } from "./core/articles";
 import { bookPath, readBookCampaign } from "./core/book-campaign";
 import { cachedBookStory, hasLoadedBookChapters, loadBookChapters } from "./core/book-story";
 import { unpackChatContexts, type ChatContextExample, type PackedChatExamples } from "./core/chat-context";
 import { h } from "./core/dom";
+import { refreshPendingChatExamples } from "./core/messages";
+import { applyTheme } from "./core/prefs";
+import { localDay } from "./core/random";
 import { loadState } from "./core/storage";
-import type { Article, Lookup, Sentences, Word } from "./core/types";
+import type { Lookup, Sentences, Word } from "./core/types";
 import type { WordDetails } from "./core/word-details";
 import { activeBookId, DEFAULT_BOOK, loadWordbooks, type BookId, type Wordbooks } from "./core/wordbooks";
 import { replacePendingView, route, start } from "./router";
 import type { renderCampaign } from "./views/campaign";
 import { renderChat } from "./views/chat";
-import { renderFeed } from "./views/feed";
-import { renderGame } from "./views/game";
-import { renderGoals } from "./views/goals";
-import { renderRead } from "./views/read";
-import { renderReview } from "./views/review";
-import { renderSettings } from "./views/settings";
 import { shell } from "./views/shell";
-import { renderStory } from "./views/story";
-import { renderVoice } from "./views/voice";
-import { renderWordbooks } from "./views/wordbooks";
 
 let campaignView: typeof renderCampaign | undefined;
+let feedView: typeof import("./views/feed").renderFeed | undefined;
+let gameView: typeof import("./views/game").renderGame | undefined;
+let goalsView: typeof import("./views/goals").renderGoals | undefined;
+let readView: typeof import("./views/read").renderRead | undefined;
+let reviewView: typeof import("./views/review").renderReview | undefined;
+let settingsView: typeof import("./views/settings").renderSettings | undefined;
+let storyView: typeof import("./views/story").renderStory | undefined;
+let voiceView: typeof import("./views/voice").renderVoice | undefined;
+let wordbooksView: typeof import("./views/wordbooks").renderWordbooks | undefined;
+
 const chatExamples = new Map<BookId, ReadonlyMap<string, ChatContextExample>>();
 const chatExampleRequests = new Map<BookId, Promise<ReadonlyMap<string, ChatContextExample>>>();
-let novels: Promise<Article[]> | undefined;
 let fullLookupLoaded = false;
+let fullLookupCooldownUntil = 0;
 let fullLookupRequest: Promise<void> | undefined;
 let wordDetailsLoaded = false;
+let wordDetailsCooldownUntil = 0;
 let wordDetailsRequest: Promise<void> | undefined;
 const loadedBookSentences = new Set<BookId>([DEFAULT_BOOK]);
+const sentenceCooldown = new Map<BookId, number>();
 const sentenceRequests = new Map<BookId, Promise<void>>();
+const FAIL_COOLDOWN_MS = 30_000;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    fullLookupCooldownUntil = 0;
+    wordDetailsCooldownUntil = 0;
+    sentenceCooldown.clear();
+  });
+}
 
 function ensureFullLookup(ctx: Ctx, baseWords: Word[], books?: Wordbooks): Promise<void> {
-  if (fullLookupLoaded) return Promise.resolve();
+  if (fullLookupLoaded || Date.now() < fullLookupCooldownUntil) return Promise.resolve();
   fullLookupRequest ??= fetchJson<Record<string, Lookup>>("lookup.json")
     .then(full => {
-      Object.assign(ctx.lookup, full);
-      mergeLookup(ctx.lookup, baseWords, books, ctx.forms);
+      // 替换引用，确保 feed / campaign-journal 中的 WeakMap 缓存自动失效并重建
+      const merged: Record<string, Lookup> = { ...ctx.lookup, ...full };
+      mergeLookup(merged, baseWords, books, ctx.forms);
+      ctx.lookup = merged;
       fullLookupLoaded = true;
     })
     .catch(() => {
-      // 离线且未缓存全量词典时，保留已内置的 ~11,000 条词书词典，不阻断页面打开
+      fullLookupCooldownUntil = Date.now() + FAIL_COOLDOWN_MS;
     })
     .finally(() => {
       fullLookupRequest = undefined;
@@ -51,14 +69,14 @@ function ensureFullLookup(ctx: Ctx, baseWords: Word[], books?: Wordbooks): Promi
 }
 
 function ensureWordDetails(ctx: Ctx): Promise<void> {
-  if (wordDetailsLoaded) return Promise.resolve();
+  if (wordDetailsLoaded || Date.now() < wordDetailsCooldownUntil) return Promise.resolve();
   wordDetailsRequest ??= fetchJson<WordDetails>("word-details.json")
     .then(data => {
       Object.assign(ctx.details, data);
       wordDetailsLoaded = true;
     })
     .catch(() => {
-      // 离线且未缓存详表时静默回退到 lookup.json 多义展示
+      wordDetailsCooldownUntil = Date.now() + FAIL_COOLDOWN_MS;
     })
     .finally(() => {
       wordDetailsRequest = undefined;
@@ -67,7 +85,7 @@ function ensureWordDetails(ctx: Ctx): Promise<void> {
 }
 
 function ensureBookSentences(ctx: Ctx, book: BookId): Promise<void> {
-  if (loadedBookSentences.has(book)) return Promise.resolve();
+  if (loadedBookSentences.has(book) || Date.now() < (sentenceCooldown.get(book) ?? 0)) return Promise.resolve();
   let pending = sentenceRequests.get(book);
   if (!pending) {
     pending = fetchJson<Sentences>(`sentences/${book}.json`)
@@ -77,9 +95,13 @@ function ensureBookSentences(ctx: Ctx, book: BookId): Promise<void> {
           if (!Object.hasOwn(ctx.sentences, word)) ctx.sentences[word] = extra[word];
         }
         loadedBookSentences.add(book);
+        // 新书例句到达后，同步补全当日尚未作答的聊天例句
+        if (activeBookId(ctx.state) === book && ctx.state.chat.day === localDay(Date.now())) {
+          if (refreshPendingChatExamples(ctx.state.chat, ctx.words, ctx.sentences)) ctx.save();
+        }
       })
       .catch(() => {
-        // 离线未缓存增量例句包时静默降级，不阻断页面打开
+        sentenceCooldown.set(book, Date.now() + FAIL_COOLDOWN_MS);
       })
       .finally(() => {
         sentenceRequests.delete(book);
@@ -100,6 +122,7 @@ function loadChatExamples(book: BookId): Promise<ReadonlyMap<string, ChatContext
         chatExamples.set(book, map);
         return map;
       })
+      .catch(() => new Map<string, ChatContextExample>())
       .finally(() => {
         chatExampleRequests.delete(book);
       });
@@ -108,106 +131,131 @@ function loadChatExamples(book: BookId): Promise<ReadonlyMap<string, ChatContext
   return pending;
 }
 
+function showLazyView(
+  title: string,
+  tab: "chat" | "review" | "game" | "story" | "read" | "me",
+  loadFn: () => Promise<HTMLElement>,
+  localHref?: string,
+): HTMLElement {
+  const status = h("p", { class: "muted", text: `正在打开${title}…`, attrs: { role: "status", tabindex: "-1" } });
+  const pending = shell({ title, body: status, tab, localHref });
+  const run = () => {
+    void loadFn().then(
+      (next) => { if (pending.isConnected) replacePendingView(pending, next); },
+      () => {
+        if (!pending.isConnected) return;
+        status.textContent = `暂时无法打开${title}。 `;
+        status.append(h("button", { class: "chip", text: "重试", attrs: { type: "button" }, on: { click: run } }));
+      },
+    );
+  };
+  run();
+  return pending;
+}
+
 function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?: string): HTMLElement {
   const book = activeBookId(ctx.state);
-  const importedHit = id ? getImportedList().some(item => item.id === id) : false;
-  if ((ctx.articles.length || id === "import" || importedHit) && fullLookupLoaded && loadedBookSentences.has(book)) {
-    return renderRead(ctx, id);
+  const importedHit = id ? getImportedList().find(item => item.id === id) : undefined;
+  void ensureFullLookup(ctx, baseWords, books);
+  void ensureWordDetails(ctx);
+  void ensureBookSentences(ctx, book);
+
+  if (readView) {
+    if (id === "import") return readView(ctx, "import");
+    if (importedHit) return readView(ctx, id);
+    if (id) {
+      const hit = cachedArticle(id) ?? ctx.articles.find(a => a.id === id);
+      if (hit) {
+        if (!ctx.articles.some(a => a.id === hit.id)) ctx.articles.push(hit);
+        return readView(ctx, id);
+      }
+    } else {
+      const idx = cachedArticleIndex();
+      if (idx) return readView(ctx, undefined, idx);
+    }
   }
-  if (id === "import" && fullLookupLoaded) return renderRead(ctx, id);
-  const status = h("p", { class: "muted", attrs: { role: "status", tabindex: "-1" } });
-  const pending = shell({ title: "书架", body: status, tab: "read" });
-  const load = () => {
-    const retrying = status.contains(document.activeElement);
-    status.textContent = "正在打开书架…";
-    if (retrying) status.focus({ preventScroll: true });
-    const needArticles = !ctx.articles.length && id !== "import" && !importedHit;
-    const articlesPromise = needArticles
-      ? (novels ??= fetchJson<Article[]>("articles.json").catch(error => {
-          novels = undefined;
-          throw error;
-        }))
-      : Promise.resolve(ctx.articles);
-    void Promise.all([articlesPromise, ensureFullLookup(ctx, baseWords, books), ensureBookSentences(ctx, book)]).then(([articles]) => {
-      if (articles.length) ctx.articles = articles;
-      if (pending.isConnected) replacePendingView(pending, renderRead(ctx, id));
-    }, () => {
-      if (!pending.isConnected) return;
-      status.textContent = "暂时无法读取小说库。 ";
-      status.append(h("button", { class: "chip", text: "重试", attrs: { type: "button" }, on: { click: load } }));
-    });
-  };
-  load();
-  return pending;
+
+  return showLazyView("书架", "read", async () => {
+    const view = readView ?? (readView = (await import("./views/read")).renderRead);
+    if (id === "import" || importedHit) return view(ctx, id);
+    if (id) {
+      const loaded = await loadArticleById(id);
+      if (loaded && !ctx.articles.some(a => a.id === loaded.id)) ctx.articles.push(loaded);
+      const idx = cachedArticleIndex() ?? await loadArticleIndex();
+      return view(ctx, id, idx);
+    }
+    const idx = await loadArticleIndex();
+    return view(ctx, undefined, idx);
+  }, id === "import" ? "#/read/import" : "#/read");
 }
 
 function showFeed(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?: string): HTMLElement {
   const book = activeBookId(ctx.state);
-  if (fullLookupLoaded && loadedBookSentences.has(book)) return renderFeed(ctx, id);
-  const status = h("p", { class: "muted", text: "正在准备英文资讯…", attrs: { role: "status", tabindex: "-1" } });
-  const pending = shell({ title: "英文资讯", body: status, tab: "read", localHref: "#/feed" });
-  void Promise.all([ensureFullLookup(ctx, baseWords, books), ensureBookSentences(ctx, book)]).then(() => {
-    if (pending.isConnected) replacePendingView(pending, renderFeed(ctx, id));
-  });
-  return pending;
+  void ensureFullLookup(ctx, baseWords, books);
+  void ensureWordDetails(ctx);
+  void ensureBookSentences(ctx, book);
+  if (feedView) return feedView(ctx, id);
+  return showLazyView("英文资讯", "read", async () => {
+    const view = feedView ?? (feedView = (await import("./views/feed")).renderFeed);
+    return view(ctx, id);
+  }, "#/feed");
 }
 
 function showChat(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined): HTMLElement {
   const book = activeBookId(ctx.state);
+  // 后台异步预热全量词典与结构化短语详表，绝不因 3.85 MB JSON 阻塞聊天首屏秒开
+  void ensureFullLookup(ctx, baseWords, books);
+  void ensureWordDetails(ctx);
+  void ensureBookSentences(ctx, book);
+
   const examples = chatExamples.get(book);
-  if (examples && fullLookupLoaded && wordDetailsLoaded && loadedBookSentences.has(book)) return renderChat(ctx, examples);
-  const status = h("p", { class: "page muted", attrs: { role: "status", tabindex: "-1" } });
+  if (examples) return renderChat(ctx, examples);
+
+  const status = h("p", { class: "muted", text: "正在打开聊天…", attrs: { role: "status", tabindex: "-1" } });
   const pending = shell({ title: "Lena", body: status, tab: "chat" });
-  const load = () => {
-    const restoreFocus = status.contains(document.activeElement);
-    status.textContent = "正在打开聊天…";
-    if (restoreFocus) status.focus({ preventScroll: true });
-    void Promise.all([
-      loadChatExamples(book),
-      ensureFullLookup(ctx, baseWords, books),
-      ensureWordDetails(ctx),
-      ensureBookSentences(ctx, book),
-    ]).then(([contexts]) => {
-      if (!pending.isConnected) return;
-      replacePendingView(pending, renderChat(ctx, contexts));
-    }).catch(() => {
-      if (!pending.isConnected) return;
-      status.textContent = "暂时无法读取聊天语境。 ";
-      status.append(h("button", { class: "chip", text: "重试", attrs: { type: "button" }, on: { click: load } }));
-    });
-  };
-  load();
+  const waitDetails = Promise.race([
+    ensureWordDetails(ctx),
+    new Promise<void>((r) => window.setTimeout(r, 450)),
+  ]);
+  void Promise.all([
+    loadChatExamples(book),
+    ensureBookSentences(ctx, book),
+    waitDetails,
+  ]).then(([contexts]) => {
+    if (!pending.isConnected) return;
+    replacePendingView(pending, renderChat(ctx, contexts));
+  });
   return pending;
 }
 
 function showGame(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, mode?: string): HTMLElement {
   const book = activeBookId(ctx.state);
-  if (fullLookupLoaded && wordDetailsLoaded && loadedBookSentences.has(book)) return renderGame(ctx, mode);
-  const status = h("p", { class: "page muted", text: "正在准备词汇游戏…", attrs: { role: "status", tabindex: "-1" } });
-  const pending = shell({ title: "小游戏", body: status, tab: "game" });
-  void Promise.all([
-    ensureFullLookup(ctx, baseWords, books),
-    ensureWordDetails(ctx),
-    ensureBookSentences(ctx, book),
-  ]).then(() => {
-    if (pending.isConnected) replacePendingView(pending, renderGame(ctx, mode));
+  void ensureFullLookup(ctx, baseWords, books);
+  void ensureBookSentences(ctx, book);
+  if (gameView && wordDetailsLoaded) return gameView(ctx, mode);
+  return showLazyView("词汇游乐场", "game", async () => {
+    const [mod] = await Promise.all([
+      gameView ? Promise.resolve({ renderGame: gameView }) : import("./views/game"),
+      ensureWordDetails(ctx),
+    ]);
+    gameView = mod.renderGame;
+    return gameView(ctx, mode);
   });
-  return pending;
 }
 
 function showReview(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined): HTMLElement {
   const book = activeBookId(ctx.state);
-  if (fullLookupLoaded && wordDetailsLoaded && loadedBookSentences.has(book)) return renderReview(ctx);
-  const status = h("p", { class: "page muted", text: "正在打开复习…", attrs: { role: "status", tabindex: "-1" } });
-  const pending = shell({ title: "复习", body: status, tab: "review" });
-  void Promise.all([
-    ensureFullLookup(ctx, baseWords, books),
-    ensureWordDetails(ctx),
-    ensureBookSentences(ctx, book),
-  ]).then(() => {
-    if (pending.isConnected) replacePendingView(pending, renderReview(ctx));
+  void ensureFullLookup(ctx, baseWords, books);
+  void ensureBookSentences(ctx, book);
+  if (reviewView && wordDetailsLoaded) return reviewView(ctx);
+  return showLazyView("复习", "review", async () => {
+    const [mod] = await Promise.all([
+      reviewView ? Promise.resolve({ renderReview: reviewView }) : import("./views/review"),
+      ensureWordDetails(ctx),
+    ]);
+    reviewView = mod.renderReview;
+    return reviewView(ctx);
   });
-  return pending;
 }
 
 function showCampaign(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, part?: string): HTMLElement {
@@ -217,60 +265,101 @@ function showCampaign(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined,
   const depth = bookPath(readBookCampaign(), book).length;
   const requiredDepths = journal ? Array.from({ length: depth + 1 }, (_, i) => i) : [depth];
   const cached = cachedBookStory(book);
-  if (campaignView && cached && hasLoadedBookChapters(book, requiredDepths) && fullLookupLoaded && loadedBookSentences.has(book)) {
+  void ensureFullLookup(ctx, baseWords, books);
+  void ensureWordDetails(ctx);
+  void ensureBookSentences(ctx, book);
+
+  if (campaignView && cached && hasLoadedBookChapters(book, requiredDepths)) {
     return campaignView(ctx, cached, part);
   }
-  const status = h("p", { class: "muted", attrs: { role: "status", tabindex: "-1" } });
-  const pending = shell({ title: journal ? "任务簿" : "剧情", body: status, tab: "story" });
-  const load = () => {
-    const restoreFocus = status.contains(document.activeElement);
-    status.textContent = "正在打开剧情…";
-    if (restoreFocus) status.focus({ preventScroll: true });
-    const viewPromise = campaignView ? Promise.resolve(campaignView) : import("./views/campaign").then(module => module.renderCampaign);
-    void Promise.all([
-      viewPromise,
+  return showLazyView(journal ? "任务簿" : "剧情", "story", async () => {
+    const [render, story] = await Promise.all([
+      campaignView ? Promise.resolve(campaignView) : import("./views/campaign").then(m => m.renderCampaign),
       loadBookChapters(book, requiredDepths),
-      ensureFullLookup(ctx, baseWords, books),
-      ensureBookSentences(ctx, book),
-    ]).then(([render, story]) => {
-      campaignView = render;
-      if (pending.isConnected) replacePendingView(pending, render(ctx, story, part));
-    }).catch(() => {
-      if (!pending.isConnected) return;
-      status.textContent = "剧情加载失败，请重试。 ";
-      status.append(h("button", { class: "chip", text: "重试", attrs: { type: "button" }, on: { click: load } }));
-    });
-  };
-  load();
-  return pending;
+    ]);
+    campaignView = render;
+    return render(ctx, story, part);
+  }, journal ? "#/story/journal" : "#/story");
 }
 
 async function boot(): Promise<void> {
   const app = document.getElementById("app");
   if (!app) return;
   try {
+    const state = loadState();
+    applyTheme(state.settings.theme);
+    if (typeof window !== "undefined" && window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if ((state.settings.theme ?? "auto") === "auto") applyTheme("auto");
+      });
+    }
+
     const [words, forms, sentences, books] = await Promise.all([
       fetchJson<Word[]>("words.json"),
       fetchJson<Record<string, string>>("forms.json"),
       fetchJson<Sentences>("sentences.json"),
       loadWordbooks(),
     ]);
-    const state = loadState();
     const ctx = makeCtx(state, words, {}, forms, sentences, [], books);
     const active = activeBookId(state);
     if (active !== DEFAULT_BOOK) void ensureBookSentences(ctx, active);
 
     route("chat", () => showChat(ctx, words, books));
-    route("voice", () => renderVoice(ctx));
-    route("story", (part) => part === "letters" ? renderStory(ctx) : showCampaign(ctx, words, books, part));
-    route("books", () => renderWordbooks(ctx));
+    route("voice", () => {
+      const book = activeBookId(ctx.state);
+      void ensureFullLookup(ctx, words, books);
+      void ensureWordDetails(ctx);
+      void ensureBookSentences(ctx, book);
+      return voiceView
+        ? voiceView(ctx)
+        : showLazyView("英语口语", "chat", async () => {
+            voiceView ??= (await import("./views/voice")).renderVoice;
+            return voiceView(ctx);
+          }, "#/voice");
+    });
+    route("story", (part) => {
+      if (part === "letters") {
+        const book = activeBookId(ctx.state);
+        void ensureFullLookup(ctx, words, books);
+        void ensureWordDetails(ctx);
+        void ensureBookSentences(ctx, book);
+        return storyView
+          ? storyView(ctx)
+          : showLazyView("雨夜来信", "story", async () => {
+              storyView ??= (await import("./views/story")).renderStory;
+              return storyView(ctx);
+            }, "#/story/letters");
+      }
+      return showCampaign(ctx, words, books, part);
+    });
+    route("books", () => wordbooksView
+      ? wordbooksView(ctx)
+      : showLazyView("词书", "me", async () => {
+          wordbooksView ??= (await import("./views/wordbooks")).renderWordbooks;
+          return wordbooksView(ctx);
+        }, "#/books"));
     route("read", (id) => showRead(ctx, words, books, id));
     route("feed", (id) => showFeed(ctx, words, books, id));
     route("game", (mode) => showGame(ctx, words, books, mode));
     route("review", () => showReview(ctx, words, books));
-    route("goals", () => renderGoals(ctx));
-    route("me", () => renderGoals(ctx));
-    route("settings", () => renderSettings(ctx));
+    route("goals", () => goalsView
+      ? goalsView(ctx)
+      : showLazyView("学习进度", "me", async () => {
+          goalsView ??= (await import("./views/goals")).renderGoals;
+          return goalsView(ctx);
+        }, "#/goals"));
+    route("me", () => goalsView
+      ? goalsView(ctx)
+      : showLazyView("学习进度", "me", async () => {
+          goalsView ??= (await import("./views/goals")).renderGoals;
+          return goalsView(ctx);
+        }, "#/goals"));
+    route("settings", () => settingsView
+      ? settingsView(ctx)
+      : showLazyView("设置", "me", async () => {
+          settingsView ??= (await import("./views/settings")).renderSettings;
+          return settingsView(ctx);
+        }, "#/settings"));
     start();
   } catch {
     app.replaceChildren(h("main", { class: "page" }, h("section", { class: "card stack" },

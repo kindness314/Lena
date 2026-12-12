@@ -9,6 +9,8 @@ export default defineConfig({
         manualChunks(id) {
           const chapter = /\/book-stories\/expansions\/([a-z0-9]+)\/([1-6])[a-z]?\.ts$/.exec(id);
           if (chapter) return `story-${chapter[1]}-${chapter[2]}`;
+          const view = /\/src\/views\/(campaign|feed|game|goals|read|review|settings|story|voice|wordbooks)\.ts$/.exec(id);
+          if (view) return `view-${view[1]}`;
         },
       },
     },
@@ -17,7 +19,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["icon-192.png", "icon-512.png", "art/story/CREDITS.md", "art/covers/CREDITS.md"],
+      includeAssets: ["icon-192.png", "icon-512.png", "art/story/CREDITS.md", "art/covers/CREDITS.md", "data/wordbooks-sources.md"],
       manifest: {
         name: "Lena",
         short_name: "Lena",
@@ -35,33 +37,34 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // 仅预缓存应用壳与冷启动必需词库；全量查词词典、小说、资讯、剧情分章、多词书例句包与大插画走按需缓存
+        // 预缓存应用壳、全部轻量路由视图 chunk（含 campaign，确保首次断网进剧情不失败）与冷启动必需词库；大语料、分章正文与美术图走按需缓存
         globPatterns: [
           "index.html",
-          "assets/index-*.{js,css}",
+          "assets/{index,view}-*.{js,css}",
           "art/story/lena-avatar.webp",
           "data/{words,forms,sentences,wordbooks}.json",
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
+        navigateFallbackDenylist: [/\/data\//, /\/art\//],
         runtimeCaching: [
           {
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && /\/assets\/[^/]+\.(?:js|css)$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
-              cacheName: "lena-chunks-v1",
-              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheName: "lena-chunks-v2",
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|chat-examples\/[a-z0-9]+\.json|sentences\/[a-z0-9]+\.json|(?:articles|feed)\.json|wordbooks-sources\.md)$/.test(url.pathname),
+              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z]+\.json|chat-examples\/[a-z0-9]+\.json|sentences\/[a-z0-9]+\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
             handler: "StaleWhileRevalidate",
             options: {
               cacheName: "lena-corpus-v1",
-              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 48, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -71,7 +74,7 @@ export default defineConfig({
             handler: "CacheFirst",
             options: {
               cacheName: "lena-art-v1",
-              expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 260, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -81,7 +84,7 @@ export default defineConfig({
             handler: "CacheFirst",
             options: {
               cacheName: "lena-covers-v1",
-              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 140, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

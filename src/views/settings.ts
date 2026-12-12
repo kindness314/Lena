@@ -1,15 +1,39 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
+import { ARTICLE_CAT_FILES } from "../core/articles";
 import { loadBookStory } from "../core/book-story";
-import { STORAGE_KEY } from "../core/state";
 import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
-import { exportWorkspaceBackup, parseWorkspaceBackup } from "../core/workspace-backup";
+import { applyTheme, writeWorkspacePrefs } from "../core/prefs";
 import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
-import { shell } from "./shell";
-import { SENTENCE_SOURCE_LABEL, type SentenceSource } from "../core/types";
+import { STORAGE_KEY } from "../core/state";
+import { SENTENCE_SOURCE_LABEL, type SentenceSource, type ThemeMode } from "../core/types";
 import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
+import { exportWorkspaceBackup, parseWorkspaceBackup } from "../core/workspace-backup";
+import { shell } from "./shell";
+
+const OFFLINE_MARKS_KEY = "lena.offline.packs.v2";
+
+function readOfflineMarks(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(OFFLINE_MARKS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeOfflineMark(id: string): void {
+  try {
+    const marks = readOfflineMarks();
+    marks[id] = true;
+    localStorage.setItem(OFFLINE_MARKS_KEY, JSON.stringify(marks));
+  } catch {
+    /* ignore */
+  }
+}
 
 function sourceRow(name: string, detail: string, href: string): HTMLElement {
   return h(
@@ -24,26 +48,23 @@ function sourceRow(name: string, detail: string, href: string): HTMLElement {
     h("a", {
       class: "plain source-link",
       text: "来源",
-      attrs: {
-        href, target: "_blank", rel: "noreferrer", "aria-label": `来源：${name}`,
-        style: "min-width: 44px; justify-content: center",
-      },
+      attrs: { href, target: "_blank", rel: "noreferrer" },
     }),
   );
 }
 
 function examSummary(goals: Ctx["state"]["goals"]): { date: string; time: string; name: string } | null {
-  const valid = goals
-    .filter((goal) => !Number.isNaN(+new Date(goal.date)))
-    .sort((a, b) => +new Date(a.date) - +new Date(b.date));
-  if (!valid.length) return null;
-  const now = Date.now();
-  const exam = valid.find((goal) => +new Date(goal.date) >= now) ?? valid.at(-1)!;
-  const when = new Date(exam.date);
+  const upcoming = goals
+    .map((g) => ({ ...g, ms: +new Date(g.date) }))
+    .filter((g) => !Number.isNaN(g.ms))
+    .sort((a, b) => a.ms - b.ms);
+  const next = upcoming.find((g) => g.ms >= Date.now()) ?? upcoming[upcoming.length - 1];
+  if (!next) return null;
+  const when = new Date(next.ms);
   return {
-    date: when.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }),
+    date: when.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" }),
     time: when.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }),
-    name: exam.name,
+    name: next.name,
   };
 }
 
@@ -56,15 +77,28 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
   const dataUrl = (file: string): string => new URL(`${base}data/${file}`, location.href).href;
   const coreBookFiles = [
     "lookup.json",
+    "word-details.json",
     `chat-examples/${book}.json`,
     ...(book === DEFAULT_BOOK ? [] : [`sentences/${book}.json`]),
   ];
+  const novelFiles = [
+    "articles-index.json",
+    ...ARTICLE_CAT_FILES.map((slug) => `articles/${slug}.json`),
+  ];
 
-  async function hasAll(files: string[]): Promise<boolean> {
+  async function hasAll(packId: string, files: string[], needsExtra: boolean): Promise<boolean> {
     if (!supported) return false;
     try {
       for (const file of files) {
         if (!(await caches.match(dataUrl(file)))) return false;
+      }
+      if (needsExtra) {
+        if (!readOfflineMarks()[packId]) return false;
+        // 同时核验真实 CacheStorage 中存在动态剧情 chunk（而非仅凭 localStorage 标记误报）
+        const chunkCache = await caches.open("lena-chunks-v2");
+        const keys = await chunkCache.keys();
+        const hasStoryChunk = keys.some((req) => req.url.includes(`story-${book}-`) || req.url.includes("view-campaign"));
+        if (!hasStoryChunk) return false;
       }
       return true;
     } catch {
@@ -72,18 +106,26 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     }
   }
 
-  async function cacheFiles(files: string[], extra?: () => Promise<unknown>): Promise<void> {
+  async function cacheFiles(packId: string, files: string[], extra?: () => Promise<unknown>): Promise<void> {
     const cache = supported ? await caches.open(cacheName) : null;
     for (const file of files) {
       const url = dataUrl(file);
-      const res = await fetch(url);
+      // 强制绕过浏览器 HTTP/SWR 过期缓存，拿到新鲜副本再写入 CacheStorage
+      const res = await fetch(url, { cache: "no-cache" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (cache) await cache.put(url, res.clone());
     }
     if (extra) await extra();
+    writeOfflineMark(packId);
   }
 
-  function makePackRow(title: string, detail: string, files: string[], extra?: () => Promise<unknown>): HTMLElement {
+  function makePackRow(
+    packId: string,
+    title: string,
+    detail: string,
+    files: string[],
+    extra?: () => Promise<unknown>,
+  ): HTMLElement {
     const stateText = h("small", { class: "muted", text: supported ? "检测缓存中…" : "当前环境不支持离线缓存" });
     const btn = h("button", {
       class: "chip quiet",
@@ -95,10 +137,10 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
           stateText.textContent = "正在缓存…";
           status.textContent = `正在下载「${title}」…`;
           try {
-            await cacheFiles(files, extra);
+            await cacheFiles(packId, files, extra);
             stateText.textContent = "已离线可用";
             btn.textContent = "更新缓存";
-            status.textContent = `「${title}」已缓存，断网也可访问。`;
+            status.textContent = `「${title}」已完整缓存，断网也可正常使用。`;
           } catch {
             stateText.textContent = "缓存失败，请检查网络";
             status.textContent = `「${title}」缓存失败，请稍后重试。`;
@@ -110,9 +152,9 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     });
     if (!supported) btn.disabled = true;
     else {
-      void hasAll(files).then((cached) => {
+      void hasAll(packId, files, Boolean(extra)).then((cached) => {
         if (!stateText.isConnected) return;
-        stateText.textContent = cached ? "已离线可用" : "尚未缓存（访问后也会自动缓存）";
+        stateText.textContent = cached ? "已离线可用" : "尚未完整缓存（访问对应页面也会逐步缓存）";
         if (cached) btn.textContent = "更新缓存";
       });
     }
@@ -128,15 +170,23 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     "section",
     { class: "card stack source-card" },
     h("h2", { text: "离线资源包" }),
-    h("p", { class: "muted", text: "基础词库已随应用缓存。需要断网读小说、看资讯或完整推完当前词书剧情时，可提前按需缓存。" }),
+    h("p", { class: "muted", text: "基础词库已随应用缓存。需要断网读小说、看资讯或推完当前词书全部六章剧情时，可提前一键缓存。" }),
     makePackRow(
+      `book:${book}`,
       `${BOOK_LABELS[book]}完整学习包`,
-      "查词词典 + 当前词书例句与聊天语境 + 全部六章剧情",
+      "全量查词 + 10,875 词结构化搭配 + 例句语境 + 剧情视图与六章正文",
       coreBookFiles,
-      () => loadBookStory(book),
+      async () => {
+        await Promise.all([import("./campaign"), loadBookStory(book)]);
+      },
     ),
-    makePackRow("小说书架（720 篇）", "约 5.5 MB，含 600 篇中英对照译文", ["articles.json"]),
-    makePackRow("英文资讯库（1,083 篇）", "约 2.2 MB，NASA 科学报道与论坛原帖", ["feed.json"]),
+    makePackRow(
+      "novels:all",
+      "小说书架（720 篇）",
+      "索引 + 10 个分类正文分包（约 5.5 MB，含 600 篇中英译文）",
+      novelFiles,
+    ),
+    makePackRow("feed:all", "英文资讯库（1,083 篇）", "约 2.2 MB，NASA 科学报道与论坛原帖", ["feed.json"]),
     status,
   );
 }
@@ -158,7 +208,6 @@ export function renderSettings(ctx: Ctx): HTMLElement {
   });
   const syncNewCapOptions = (): void => {
     const cap = Math.min(st.settings.newCap, st.settings.quota);
-    if (st.settings.newCap !== cap) st.settings.newCap = cap;
     newCap.replaceChildren(
       ...Array.from({ length: st.settings.quota }, (_, i) => i + 1).map((n) =>
         h("option", {
@@ -178,9 +227,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       on: {
         change: () => {
           st.settings.quota = Number((quota as HTMLSelectElement).value) as 5 | 8 | 12;
+          st.settings.newCap = Math.min(st.settings.newCap, st.settings.quota);
           syncNewCapOptions();
           ctx.save();
-          note.textContent = "已保存，明天生效；今天想多聊可以点「再练 5 个词」。";
+          note.textContent = "已保存，明天生效；今天想多聊可以点「再聊 5 个词」。";
         },
       },
     },
@@ -189,14 +239,48 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     ),
   );
 
-  const theme = h("select", { on: { change: () => {
-    st.storySceneId = theme.value;
-    ctx.save();
-    note.textContent = "已保存主题，下次选新词时生效。";
-  } } },
-  h("option", { text: "自动轮换", attrs: { value: "" } }),
-  ...SCENES.map((scene) => h("option", { text: scene.title, attrs: { value: scene.id } })));
-  theme.value = SCENES.some((scene) => scene.id === st.storySceneId) ? st.storySceneId : "";
+  const sceneSelect = h(
+    "select",
+    {
+      attrs: { "aria-label": "六级聊天主题" },
+      on: {
+        change: () => {
+          st.storySceneId = sceneSelect.value;
+          ctx.save();
+          note.textContent = "已保存主题，下次选新词时生效。";
+        },
+      },
+    },
+    h("option", { text: "自动轮换", attrs: { value: "" } }),
+    ...SCENES.map((scene) => h("option", { text: scene.title, attrs: { value: scene.id } })),
+  );
+  sceneSelect.value = SCENES.some((scene) => scene.id === st.storySceneId) ? st.storySceneId : "";
+
+  const appearanceStatus = h("div", { class: "muted tiny", attrs: { role: "status" } });
+  const themeMode = h(
+    "select",
+    {
+      attrs: { "aria-label": "外观主题" },
+      on: {
+        change: () => {
+          const val = themeMode.value as ThemeMode;
+          st.settings.theme = val;
+          applyTheme(val);
+          ctx.save();
+          appearanceStatus.textContent = val === "auto" ? "已切换为跟随系统外观。" : val === "dark" ? "已切换为深色模式。" : "已切换为浅色模式。";
+        },
+      },
+    },
+    ...(
+      [
+        ["auto", "跟随系统"],
+        ["light", "浅色暖纸"],
+        ["dark", "深色护眼"],
+      ] as const
+    ).map(([v, label]) =>
+      h("option", { text: label, attrs: { value: v, ...((st.settings.theme ?? "auto") === v ? { selected: "" } : {}) } }),
+    ),
+  );
 
   const sound = h("input", {
     attrs: { type: "checkbox", ...(st.settings.sound ? { checked: "" } : {}) },
@@ -204,6 +288,19 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       change: () => {
         st.settings.sound = (sound as HTMLInputElement).checked;
         ctx.save();
+        appearanceStatus.textContent = st.settings.sound ? "已开启单词朗读发音。" : "已关闭单词朗读发音。";
+      },
+    },
+  });
+
+  const sfxChecked = st.settings.sfx ?? st.settings.sound;
+  const sfxToggle = h("input", {
+    attrs: { type: "checkbox", ...(sfxChecked ? { checked: "" } : {}) },
+    on: {
+      change: () => {
+        st.settings.sfx = (sfxToggle as HTMLInputElement).checked;
+        ctx.save();
+        appearanceStatus.textContent = st.settings.sfx ? "已开启游戏交互音效。" : "已关闭游戏交互音效。";
       },
     },
   });
@@ -229,6 +326,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     if (!chosen) return;
     file.value = "";
     clearPreview();
+    if (chosen.size > 6 * 1024 * 1024) {
+      backupStatus.textContent = "备份文件超过 6 MB 上限，无法读取。";
+      return;
+    }
     const request = selection;
     backupStatus.textContent = "正在读取备份…";
 
@@ -236,60 +337,70 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       const raw = await chosen.text();
       if (request !== selection || !file.isConnected) return;
       const backup = parseWorkspaceBackup(raw);
-      const { state, campaign, campaignMode } = backup;
-      const campaignSummary = campaignMode === "retain"
-        ? "此文件没有可恢复的主线数据，会保留本机的主线和任务簿。"
-        : campaignMode === "legacy"
-          ? `旧版备份会替换六级主线路线和任务簿（${campaign.journal.length} 个词），保留其他词书的路线和主线翻译设置。`
-          : `会替换所有词书的主线路线、主线翻译设置和任务簿（${Object.keys(campaign.books).length} 本词书有主线存档，任务簿有 ${campaign.journal.length} 个词）。`;
+      const { state, campaign, campaignMode, prefs, warning } = backup;
+      const campaignSummary =
+        warning ??
+        (campaignMode === "retain"
+          ? "此文件没有可恢复的主线数据，会保留本机的主线和任务簿。"
+          : campaignMode === "legacy"
+            ? `旧版备份会替换六级主线路线和任务簿（${campaign.journal.length} 个词），保留其他词书的路线和主线翻译设置。`
+            : `会替换所有词书的主线路线、主线翻译设置和任务簿（${Object.keys(campaign.books).length} 本词书有主线存档，任务簿有 ${campaign.journal.length} 个词）。`);
+      const prefCount = prefs ? Object.keys(prefs).length : 0;
       const heading = h("h3", { text: "导入预览", attrs: { tabindex: "-1" } });
       const cancel = h("button", {
         class: "chip quiet",
         text: "取消导入",
         attrs: { type: "button" },
-        on: { click: () => {
-          clearPreview();
-          backupStatus.textContent = "已取消导入。";
-          importBtn.focus();
-        } },
+        on: {
+          click: () => {
+            clearPreview();
+            backupStatus.textContent = "已取消导入。";
+            importBtn.focus();
+          },
+        },
       });
       const confirm = h("button", {
         class: "chip",
         text: "确认导入并替换",
         attrs: { type: "button" },
-        on: { click: () => {
-          if (request !== selection || !preview.isConnected || confirm.disabled) return;
-          confirm.disabled = true;
-          try {
-            const current = campaign ? readBookCampaign() : undefined;
-            const nextCampaign = campaignMode === "legacy" ? parseWorkspaceBackup(raw, current).campaign : campaign;
-            const previous = localStorage.getItem(STORAGE_KEY);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            if (nextCampaign && current && !writeBookCampaign(nextCampaign)) {
-              try {
-                if (previous === null) localStorage.removeItem(STORAGE_KEY);
-                else localStorage.setItem(STORAGE_KEY, previous);
-              } catch {
-                throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
-              } finally {
-                writeBookCampaign(current);
+        on: {
+          click: () => {
+            if (request !== selection || !preview.isConnected || confirm.disabled) return;
+            confirm.disabled = true;
+            try {
+              const current = campaign ? readBookCampaign() : undefined;
+              const nextCampaign = campaignMode === "legacy" ? parseWorkspaceBackup(raw, current).campaign : campaign;
+              const previous = localStorage.getItem(STORAGE_KEY);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              if (nextCampaign && current && !writeBookCampaign(nextCampaign)) {
+                try {
+                  if (previous === null) localStorage.removeItem(STORAGE_KEY);
+                  else localStorage.setItem(STORAGE_KEY, previous);
+                } catch {
+                  throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
+                } finally {
+                  writeBookCampaign(current);
+                }
+                throw new Error("无法写入主线和任务簿，已恢复原有学习数据。");
               }
-              throw new Error("无法写入主线和任务簿，已恢复原有学习数据。");
+              if (prefs) writeWorkspacePrefs(prefs);
+            } catch (err) {
+              backupStatus.textContent = `导入失败：${(err as Error).message}`;
+              confirm.disabled = false;
+              return;
             }
-          } catch (err) {
-            backupStatus.textContent = `导入失败：${(err as Error).message}`;
-            confirm.disabled = false;
-            return;
-          }
-          clearPreview();
-          backupStatus.textContent = "导入成功，正在重新打开。";
-          location.reload();
-        } },
+            clearPreview();
+            backupStatus.textContent = "导入成功，正在重新打开。";
+            location.reload();
+          },
+        },
       });
       preview.replaceChildren(
         heading,
         h("p", { text: chosen.name, attrs: { style: "overflow-wrap: anywhere" } }),
-        h("p", { text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录。` }),
+        h("p", {
+          text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录${prefCount > 0 ? `，以及 ${prefCount} 项界面与阅读偏好` : ""}。`,
+        }),
         h("p", { text: campaignSummary }),
         h("div", { class: "row" }, cancel, confirm),
       );
@@ -311,7 +422,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         const blob = new Blob([exportWorkspaceBackup(st, readBookCampaign())], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = `cet6-backup-${localDay(Date.now())}.json`;
+        a.download = `lena-backup-${localDay(Date.now())}.json`;
         document.body.append(a);
         a.click();
         a.remove();
@@ -337,6 +448,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     .sort((a, b) => b[1] - a[1])
     .map(([source, count]) => `${SENTENCE_SOURCE_LABEL[source]} ${count}`)
     .join(" · ");
+
   const body = h(
     "div",
     { class: "page settings-page" },
@@ -358,12 +470,14 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       h("p", { class: "muted", text: "不追连续天数，也不扣分。哪天没来，第二天照常开始。" }),
       h("label", { class: "field" }, h("span", { text: "默认条数" }), quota),
       h("label", { class: "field" }, h("span", { text: "每日新词上限" }), newCap),
-      activeBook === DEFAULT_BOOK ? h("label", { class: "field" }, h("span", { text: "六级聊天主题" }), theme) : null,
+      activeBook === DEFAULT_BOOK ? h("label", { class: "field" }, h("span", { text: "六级聊天主题" }), sceneSelect) : null,
       note,
     ),
     h(
       "section",
-      { class: "card" },
+      { class: "card stack" },
+      h("h2", { text: "外观与声音" }),
+      h("label", { class: "field" }, h("span", { text: "外观主题" }), themeMode),
       h(
         "label",
         { class: "switch-row" },
@@ -372,9 +486,21 @@ export function renderSettings(ctx: Ctx): HTMLElement {
           "span",
           {},
           h("strong", { text: "单词发音" }),
-          h("small", { class: "muted", text: "用浏览器自带的语音；能否离线取决于系统语音包。" }),
+          h("small", { class: "muted", text: "用浏览器自带语音朗读英文单词与例句；能否离线取决于系统语音包。" }),
         ),
       ),
+      h(
+        "label",
+        { class: "switch-row" },
+        sfxToggle,
+        h(
+          "span",
+          {},
+          h("strong", { text: "游戏音效" }),
+          h("small", { class: "muted", text: "词汇游乐场连击与结算轻音效（本地合成，零流量）。" }),
+        ),
+      ),
+      appearanceStatus,
     ),
     h(
       "section",
@@ -382,15 +508,15 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       h("h2", { text: "考试日期" }),
       exam
         ? h("div", { class: "exam-line" }, h("strong", { text: exam.date }), h("span", { text: `${exam.time} · ${exam.name}` }))
-        : h("div", { class: "exam-line" }, h("strong", { text: "还没设日期" }), h("span", { text: "去「学习进度」里加一个" })),
-      h("p", { class: "muted", text: exam ? "日期只是提醒，不是倒计时压力。可以在「学习进度」里增删。" : "日期只是提醒。加不加、什么时候加，都由你决定。" }),
+        : h("div", { class: "exam-line" }, h("strong", { text: "还没设日期" }), h("a", { class: "plain", text: "去「学习进度」里加一个", attrs: { href: "#/goals" } })),
+      h("p", { class: "muted", text: exam ? "日期只是提醒，不是倒计时压力。可在「学习进度」里随时增删。" : "日期只是提醒。加不加、什么时候加，都由你决定。" }),
     ),
     offlineCard(activeBook),
     h(
       "section",
       { class: "card stack" },
       h("h2", { text: "学习备份" }),
-      h("p", { class: "muted", text: "可手动下载 JSON，备份学习进度、设置、主线和任务簿。自行导入的文章正文和语音服务配置需在新设备上另行添加。" }),
+      h("p", { class: "muted", text: "可手动下载 JSON，无损备份学习进度、设置、主线、任务簿、书架阅读进度、复习偏好与游戏纪录。自导入正文和语音 API 凭据不入备份。" }),
       h("div", { class: "row" }, exportBtn, importBtn),
       file,
       preview,
@@ -416,31 +542,11 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         `${Object.keys(ctx.sentences).length} 个词有例句（${sentenceSummary}）；每条都标了来源。`,
         "https://tatoeba.org/",
       ),
-      sourceRow(
-        "Tatoeba",
-        "社区众包句对，CC BY 2.0 FR；优先作为生活化例句。",
-        "https://tatoeba.org/",
-      ),
-      sourceRow(
-        "UNPC",
-        "联合国平行语料，须注明联合国为来源并引用 Ziemski et al. (2016)。",
-        "https://opus.nlpl.eu/datasets/UNPC",
-      ),
-      sourceRow(
-        "WikiMatrix",
-        "维基百科句对，CC BY-SA 4.0；引用 Schwenk et al. (2019)，补正式与科普语境。",
-        "https://opus.nlpl.eu/datasets/WikiMatrix",
-      ),
-      sourceRow(
-        "OpenSubtitles",
-        "影视字幕句对，ODC-BY；只作最后兜底，口语和翻译质量波动较大。",
-        "https://opus.nlpl.eu/datasets/OpenSubtitles",
-      ),
-      sourceRow(
-        "Project Gutenberg 文章",
-        "书架收录来自 Project Gutenberg 的英文选段，按类别浏览；原作在美国属于公有领域，选段做了删节。",
-        "https://www.gutenberg.org/",
-      ),
+      sourceRow("Tatoeba", "社区众包句对，CC BY 2.0 FR；优先作为生活化例句与高频短语排序语料。", "https://tatoeba.org/"),
+      sourceRow("UNPC", "联合国平行语料，须注明联合国为来源并引用 Ziemski et al. (2016)。", "https://opus.nlpl.eu/datasets/UNPC"),
+      sourceRow("WikiMatrix", "维基百科句对，CC BY-SA 4.0；引用 Schwenk et al. (2019)，补正式与科普语境。", "https://opus.nlpl.eu/datasets/WikiMatrix"),
+      sourceRow("OpenSubtitles", "影视字幕句对，ODC-BY；只作最后兜底，口语和翻译质量波动较大。", "https://opus.nlpl.eu/datasets/OpenSubtitles"),
+      sourceRow("Project Gutenberg 文章", "书架收录来自 Project Gutenberg 的英文选段，按类别浏览；原作在美国属于公有领域，选段做了删节。", "https://www.gutenberg.org/"),
       sourceRow("英文资讯 · 科学报道", "NASA Earth Observatory 英文原文与逐篇来源链接。", "https://science.nasa.gov/earth/earth-observatory/"),
       sourceRow("英文资讯 · 论坛", "Stack Exchange 英文问题原帖，逐条署名并标注 CC BY-SA 版本。", "https://stackoverflow.com/help/licensing"),
       sourceRow("剧情立绘与场景美术", "收录 8 位角色 143 种动作/服装/表情组合（LisadiKaprio CC BY 4.0、Aeihu CC BY 3.0、YunaRoe CC BY）及场景插画。", `${import.meta.env.BASE_URL}art/story/CREDITS.md`),

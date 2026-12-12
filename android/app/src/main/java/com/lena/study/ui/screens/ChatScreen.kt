@@ -1,0 +1,432 @@
+package com.lena.study.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.lena.study.core.ChatMsg
+import com.lena.study.core.WordDetailsHelper
+import com.lena.study.ui.LenaUiState
+import com.lena.study.ui.LenaViewModel
+import com.lena.study.ui.MainTab
+import com.lena.study.ui.theme.*
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    vm: LenaViewModel,
+    ui: LenaUiState,
+    onJumpTab: (MainTab) -> Unit,
+) {
+    val chat = ui.state.chat
+    val dark = when (ui.state.settings.theme) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val canvasBg = if (dark) WxBgDark else WxBgLight
+    val selfBubbleBg = if (dark) WxBubbleSelfDark else WxBubbleSelfLight
+    val selfBubbleFg = if (dark) Color(0xFFF0F8F3) else Color(0xFF142014)
+    val wxGreen = if (dark) WxGreenDark else WxGreenLight
+
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var inputText by remember { mutableStateOf("") }
+    var extraNotes by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+    var challengeWord by remember { mutableStateOf<String?>(null) }
+    var blindRevealedId by remember { mutableStateOf<String?>(null) }
+
+    val currentMsg = chat.msgs.getOrNull(chat.idx)
+    val remaining = (chat.msgs.size - chat.idx).coerceAtLeast(0)
+
+    LaunchedEffect(chat.idx, ui.state.settings.blindChat) {
+        if (currentMsg != null && ui.state.settings.blindChat) {
+            vm.speak(currentMsg.en.ifBlank { currentMsg.w })
+        }
+        val target = (chat.idx * 2 + extraNotes.size + 2).coerceAtLeast(0)
+        scope.launch { listState.animateScrollToItem(target) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasBg),
+    ) {
+        TopAppBar(
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AsyncImage(
+                        model = "file:///android_asset/art/story/lena-avatar.webp",
+                        contentDescription = "Lena",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                    )
+                    Column {
+                        Text("Lena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (remaining > 0) "在线 · 今天还有 $remaining 条" else "在线 · 今日已完成",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            actions = {
+                FilterChip(
+                    selected = ui.state.settings.blindChat,
+                    onClick = {
+                        vm.updateSettings { it.copy(blindChat = !it.blindChat) }
+                    },
+                    label = { Text("盲听") },
+                    modifier = Modifier.padding(end = 10.dp),
+                )
+            },
+        )
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "greeting") {
+                LenaBubble {
+                    Text("嗨，挑了 ${chat.msgs.size} 个词发你，像平时聊天那样点下面回复就好，也可以直接发英文词问我。")
+                }
+            }
+
+            val visibleMsgs = chat.msgs.take((chat.idx + 1).coerceAtMost(chat.msgs.size))
+            itemsIndexed(visibleMsgs, key = { _, m -> m.id }) { idx, msg ->
+                val isCurrent = idx == chat.idx
+                val isBlindHidden = isCurrent && ui.state.settings.blindChat && blindRevealedId != msg.id
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LenaBubble {
+                        if (isBlindHidden) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.clickable { blindRevealedId = msg.id },
+                            ) {
+                                Text("盲听模式：先听发音选释义", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                Text("点击此处显示英文句子，或点右侧重播。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(onClick = { vm.speak(msg.en.ifBlank { msg.w }) }) {
+                                    Icon(Icons.Rounded.VolumeUp, contentDescription = "朗读", modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("播报")
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (msg.en.isNotBlank()) {
+                                    Text(
+                                        text = msg.en,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
+                                        modifier = Modifier.clickable { vm.openWordModal(msg.w, contextEn = msg.en, contextZh = msg.exampleZh) },
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "「${msg.w}」在这里是什么意思？",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { vm.openWordModal(msg.w, contextEn = msg.en.ifBlank { null }, contextZh = msg.exampleZh) },
+                                    )
+                                    if (ui.state.settings.sound) {
+                                        FilledTonalButton(
+                                            onClick = { vm.speak(msg.en.ifBlank { msg.w }) },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        ) {
+                                            Text("朗读", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (msg.picked != null) {
+                        val pickedText = msg.opts.getOrElse(msg.picked) { "?" }
+                        SelfBubble(bg = selfBubbleBg, fg = selfBubbleFg, text = pickedText)
+
+                        val right = msg.picked == msg.correct
+                        val info = WordDetailsHelper.getWordInfo(msg.w, ui.lookup, ui.details, msg.zh)
+                        var expanded by remember(msg.id) { mutableStateOf(false) }
+
+                        LenaBubble {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (right) "对，就是「${msg.zh}」。" else "这个词是「${msg.zh}」，「$pickedText」是别的意思。",
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                if (!msg.exampleZh.isNullOrBlank()) {
+                                    Text(msg.exampleZh, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (info.senses.size > 1 || info.phrases.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = { expanded = !expanded },
+                                        contentPadding = PaddingValues(0.dp),
+                                    ) {
+                                        Text(if (expanded) "收起多义与搭配" else "展开多义与搭配（${info.senses.size} 义 · ${info.phrases.size} 搭配）")
+                                    }
+                                    if (expanded) {
+                                        info.senses.take(4).forEach { (pos, zh) ->
+                                            Text("${if (pos.isNotBlank()) "$pos " else ""}$zh", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        info.phrases.take(4).forEach { (en, zh) ->
+                                            Text(
+                                                text = "$en — $zh",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.clickable { vm.speak(en) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            itemsIndexed(extraNotes, key = { i, _ -> "note_$i" }) { _, (isSelf, text) ->
+                if (isSelf) SelfBubble(bg = selfBubbleBg, fg = selfBubbleFg, text = text)
+                else LenaBubble { Text(text) }
+            }
+
+            if (currentMsg == null) {
+                item(key = "done_actions") {
+                    val lastAnswered = chat.msgs.lastOrNull()
+                    LenaBubble {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("今天的这组都聊完啦，随时可以停，或者挑个轻松的事接着玩。")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    challengeWord = null
+                                    val added = vm.addMoreChat(5)
+                                    if (added == 0) vm.showToast("当前词书新词已全部排完，去复习或小游戏吧")
+                                }) { Text("再聊 5 个词") }
+                                OutlinedButton(onClick = { onJumpTab(MainTab.REVIEW) }) { Text("去复习") }
+                            }
+                            if (lastAnswered != null) {
+                                OutlinedButton(onClick = {
+                                    challengeWord = lastAnswered.w
+                                    extraNotes = extraNotes + (false to "随便写一句包含「${lastAnswered.w}」的英文短句发给我，长短不限。")
+                                }) {
+                                    Text("用 ${lastAnswered.w} 造个短句")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 底部快速四选一选项区
+        if (currentMsg != null) {
+            Surface(tonalElevation = 2.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    currentMsg.opts.chunked(2).forEachIndexed { rowIdx, row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            row.forEachIndexed { colIdx, opt ->
+                                val optIndex = rowIdx * 2 + colIdx
+                                OutlinedButton(
+                                    onClick = {
+                                        blindRevealedId = null
+                                        vm.answerCurrentChat(optIndex)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                ) {
+                                    Text(opt, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 微信式底部输入栏
+        Surface(tonalElevation = 4.dp, modifier = Modifier.imePadding()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            if (challengeWord != null) "用 $challengeWord 写一句英文…"
+                            else "输入英文词/短语问 Lena…",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                )
+                Button(
+                    enabled = inputText.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = wxGreen),
+                    onClick = {
+                        val raw = inputText.trim()
+                        inputText = ""
+                        handleChatSubmit(
+                            raw = raw,
+                            challengeWord = challengeWord,
+                            currentMsg = currentMsg,
+                            ui = ui,
+                            vm = vm,
+                            onClearChallenge = { challengeWord = null },
+                            onAppend = { isSelf, msg -> extraNotes = extraNotes + (isSelf to msg) },
+                        )
+                    },
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+private fun handleChatSubmit(
+    raw: String,
+    challengeWord: String?,
+    currentMsg: ChatMsg?,
+    ui: LenaUiState,
+    vm: LenaViewModel,
+    onClearChallenge: () -> Unit,
+    onAppend: (Boolean, String) -> Unit,
+) {
+    // 1. 造句挑战
+    if (challengeWord != null && Regex("[A-Za-z]").containsMatchIn(raw) && raw.contains(' ')) {
+        val tokens = Regex("[a-z]+(?:[-'][a-z]+)*").findAll(raw.lowercase()).map { it.value }.toList()
+        val hit = tokens.any { tok ->
+            tok == challengeWord.lowercase() || ui.forms[tok]?.equals(challengeWord, ignoreCase = true) == true
+        }
+        onAppend(true, raw)
+        onClearChallenge()
+        onAppend(
+            false,
+            if (hit) "很自然！成功把「$challengeWord」用进句子里了，随手造句最容易形成长期记忆。"
+            else "句子不错，不过还没看到「$challengeWord」（或词形变化），现在也可以直接发词查义。",
+        )
+        return
+    }
+
+    // 2. 匹配当前题中文选项直接作答
+    if (currentMsg != null) {
+        val idx = currentMsg.opts.indexOfFirst { it == raw || (raw.length >= 2 && it.contains(raw)) }
+        if (idx >= 0) {
+            vm.answerCurrentChat(idx)
+            return
+        }
+    }
+
+    // 3. 英文查词/短语直接弹统一词卡
+    if (Regex("^[A-Za-z][A-Za-z\\s'-]{0,40}$").matches(raw)) {
+        onAppend(true, raw)
+        val firstToken = raw.trim().split(Regex("\\s+")).first()
+        val resolved = WordDetailsHelper.resolveWord(raw.trim(), ui.forms, ui.lookup)
+            ?: WordDetailsHelper.resolveWord(firstToken, ui.forms, ui.lookup)
+            ?: raw.trim()
+        val info = WordDetailsHelper.getWordInfo(resolved, ui.lookup, ui.details)
+        if (info.senses.isNotEmpty()) {
+            val summary = info.senses.take(2).joinToString("；") { (p, z) -> "${if (p.isNotBlank()) "$p " else ""}$z" }
+            onAppend(false, "$resolved：$summary（已为你打开完整词卡）")
+            vm.openWordModal(resolved)
+        } else {
+            onAppend(false, "词典里暂时没查到「$raw」，可以试试输入单词原形。")
+        }
+        return
+    }
+
+    onAppend(true, raw)
+    onAppend(false, "收到啦。发我任意英文单词可以直接查释义和搭配，或者点下方选项继续今天这组词。")
+}
+
+@Composable
+private fun LenaBubble(content: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        AsyncImage(
+            model = "file:///android_asset/art/story/lena-avatar.webp",
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(6.dp)),
+        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            modifier = Modifier.widthIn(max = 290.dp),
+        ) {
+            Box(modifier = Modifier.padding(12.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun SelfBubble(bg: Color, fg: Color, text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = bg,
+            modifier = Modifier.widthIn(max = 260.dp),
+        ) {
+            Text(
+                text = text,
+                color = fg,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            )
+        }
+    }
+}

@@ -139,10 +139,10 @@ describe("bilingual book campaigns", () => {
     expect(submitJournalAnswer(initial, word, " ", previous, 0)).toBeUndefined();
     const failed = submitJournalAnswer(initial, word, "ice roads", previous, 0)!;
     expect(failed.progress.journal).toEqual([[word.id, 1, 0]]);
-    expect(failed.wordState).toEqual({ box: 0, due: 86_400_000, seen: 2, wrong: 2 });
+    expect(failed.wordState).toMatchObject({ box: 1, due: 86_400_000, seen: 2, wrong: 2, lapses: 1 });
     const passed = submitJournalAnswer(failed.progress, word, "Ice road", failed.wordState, 86_400_000)!;
     expect(passed.progress.journal).toEqual([[word.id, 2, 1]]);
-    expect(passed.wordState).toEqual({ box: 1, due: 259_200_000, seen: 3, wrong: 2 });
+    expect(passed.wordState).toMatchObject({ box: 2, due: 86_400_000 + 4 * 86_400_000, seen: 3, wrong: 2 });
     expect(initial.journal).toEqual([]);
   });
 });

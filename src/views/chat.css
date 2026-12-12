@@ -2,39 +2,57 @@
 .chat-shell {
   --wx-bg: #ededed;
   --wx-bar: #f7f7f7;
-  --wx-line: #dedede;
+  --wx-line: #dadada;
   --wx-in: #ffffff;
-  --wx-in-border: #e5e5e5;
+  --wx-in-border: #e2e2e2;
   --wx-out: #95ec69;
   --wx-out-fg: #111111;
-  --wx-green: #07c160;
-  --wx-green-hover: #06ad56;
-  --wx-green-soft: #e7f8ee;
-  --wx-muted: #767676;
-  --wx-time: #999999;
+  --wx-green: #0a7d42;
+  --wx-green-hover: #086836;
+  --wx-green-soft: #e4f6ec;
+  --wx-muted: #5e5e5e;
+  --wx-time: #636363;
   --wx-input: #ffffff;
   --wx-chip: #ffffff;
-  --wx-link: #576b95;
+  --wx-link: #3f5885;
 }
 
 @media (prefers-color-scheme: dark) {
-  .chat-shell {
+  :root:not([data-theme="light"]) .chat-shell {
     --wx-bg: #111111;
     --wx-bar: #1e1e1e;
-    --wx-line: #2c2c2c;
-    --wx-in: #2c2c2c;
-    --wx-in-border: #363636;
+    --wx-line: #2e2e2e;
+    --wx-in: #2a2a2a;
+    --wx-in-border: #383838;
     --wx-out: #3eb575;
-    --wx-out-fg: #0b1911;
-    --wx-green: #07c160;
-    --wx-green-hover: #06ad56;
-    --wx-green-soft: rgb(7 193 96 / 16%);
-    --wx-muted: #8e8e8e;
-    --wx-time: #6e6e6e;
-    --wx-input: #2a2a2a;
+    --wx-out-fg: #091810;
+    --wx-green: #38c27a;
+    --wx-green-hover: #2eb06c;
+    --wx-green-soft: rgb(56 194 122 / 18%);
+    --wx-muted: #a8a8a8;
+    --wx-time: #969696;
+    --wx-input: #282828;
     --wx-chip: #292929;
-    --wx-link: #7d98c6;
+    --wx-link: #8fb0e3;
   }
+}
+
+:root[data-theme="dark"] .chat-shell {
+  --wx-bg: #111111;
+  --wx-bar: #1e1e1e;
+  --wx-line: #2e2e2e;
+  --wx-in: #2a2a2a;
+  --wx-in-border: #383838;
+  --wx-out: #3eb575;
+  --wx-out-fg: #091810;
+  --wx-green: #38c27a;
+  --wx-green-hover: #2eb06c;
+  --wx-green-soft: rgb(56 194 122 / 18%);
+  --wx-muted: #a8a8a8;
+  --wx-time: #969696;
+  --wx-input: #282828;
+  --wx-chip: #292929;
+  --wx-link: #8fb0e3;
 }
 
 /* 微信风格顶栏 */
@@ -162,6 +180,15 @@
   color: #ffffff;
   font-size: 14px;
   font-weight: 650;
+}
+
+:root[data-theme="dark"] .chat-body .chat-self {
+  color: #0e1a12;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chat-body .chat-self {
+    color: #0e1a12;
+  }
 }
 
 /* 微信经典白 / 绿消息气泡与小三角 */
@@ -430,15 +457,40 @@
   align-items: center;
   gap: 4px;
   flex: none;
-  padding: 2px 8px;
-  min-height: 26px;
+  padding: 4px 10px;
+  min-height: 32px;
   border: 0;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 560;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--wx-green);
   background: var(--wx-green-soft);
   cursor: pointer;
+}
+
+.wx-blind-veil {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px dashed var(--wx-line);
+  background: color-mix(in srgb, var(--wx-bg) 55%, var(--wx-in));
+  color: var(--wx-muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.wx-sentence-challenge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wx-sentence-challenge p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 .chat-speak:hover,
@@ -562,7 +614,17 @@
   background: var(--wx-green);
   border-color: var(--wx-green);
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 650;
+}
+:root[data-theme="dark"] .chat-end-actions .wx-primary-btn,
+:root[data-theme="dark"] .wx-send-btn {
+  color: #081c11;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chat-end-actions .wx-primary-btn,
+  :root:not([data-theme="light"]) .wx-send-btn {
+    color: #081c11;
+  }
 }
 
 .chat-end-actions .wx-primary-btn:hover {
@@ -580,16 +642,25 @@
 
 .wx-tool-btn {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 9px;
+  border-radius: 6px;
   border: 1px solid var(--wx-line);
   background: var(--wx-input);
-  color: var(--fg);
-  display: grid;
-  place-items: center;
-  padding: 0;
+  color: var(--wx-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+}
+
+.wx-tool-btn[aria-pressed="true"] {
+  border-color: var(--wx-green);
+  background: var(--wx-green-soft);
+  color: var(--wx-green);
 }
 
 .wx-tool-btn:hover {
@@ -600,7 +671,7 @@
 .wx-input {
   flex: 1;
   min-width: 0;
-  height: 38px;
+  height: 40px;
   padding: 0 12px;
   border: 1px solid var(--wx-line);
   border-radius: 6px;
@@ -615,20 +686,19 @@
 }
 
 .wx-input:focus {
-  outline: none;
   border-color: var(--wx-green);
 }
 
 .wx-send-btn {
   flex: none;
-  height: 38px;
+  height: 40px;
   padding: 0 15px;
   border: 0;
   border-radius: 6px;
   background: var(--wx-green);
   color: #ffffff;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 650;
   cursor: pointer;
   transition: background-color 140ms ease, opacity 140ms ease;
 }

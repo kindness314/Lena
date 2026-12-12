@@ -1,4 +1,5 @@
 import type { Lookup, Msg, Sentences, State, Word, WordState } from "./types";
+import { isTouched } from "./progress";
 import { shuffled } from "./random";
 
 export function cleanZh(zh: string): string {
@@ -93,6 +94,7 @@ function posKey(w: Word): string {
 
 function pickDistractors(word: Word, pool: Word[], count: number, seed: string, answer: string): string[] {
   const key = posKey(word);
+  const answerParts = new Set(answer.split(/[，、,；;]/).map(s => s.trim()).filter(Boolean));
   const same = pool.filter((w) => w.w !== word.w && posKey(w) === key && cleanZh(w.zh) !== answer);
   const others = pool.filter(
     (w) => w.w !== word.w && posKey(w) !== key && cleanZh(w.zh) !== answer,
@@ -102,7 +104,7 @@ function pickDistractors(word: Word, pool: Word[], count: number, seed: string, 
   const out: string[] = [];
   for (const w of ordered) {
     const zh = cleanZh(w.zh);
-    if (zh.split(/[，、,]/).some(part => part.trim() === answer)) continue;
+    if (zh.split(/[，、,；;]/).some(part => { const p = part.trim(); return p === answer || answerParts.has(p); })) continue;
     if (seen.has(zh)) continue;
     seen.add(zh);
     out.push(zh);
@@ -271,7 +273,7 @@ export function buildDay(input: BuildInput): Msg[] {
   const due = words
     .filter((w) => {
       const s = wordState(w.w);
-      return s !== undefined && s.due <= now;
+      return s !== undefined && isTouched(s) && s.due <= now;
     })
     .sort((a, b) => wordState(a.w)!.due - wordState(b.w)!.due || a.w.localeCompare(b.w));
 
@@ -281,7 +283,8 @@ export function buildDay(input: BuildInput): Msg[] {
   const fresh: Word[] = [];
   for (const w of candidates) {
     if (fresh.length >= newCap) break;
-    if (w && wordState(w.w) === undefined && !fresh.includes(w)) fresh.push(w);
+    const s = w ? wordState(w.w) : undefined;
+    if (w && (!s || !isTouched(s)) && !fresh.includes(w)) fresh.push(w);
   }
 
   // 新词先占住自己的名额，到期词只填剩下的位置；装不下的到期词交给复习页连刷。

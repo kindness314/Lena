@@ -1,8 +1,10 @@
 import { fetchJson, type Ctx } from "../app";
+import { annotate } from "../core/annotate";
 import { h } from "../core/dom";
 import { searchFeed, type FeedEntry, type FeedFilter, type FeedHit } from "../core/feed";
 import { onlineFeed, refreshOnlineFeed } from "../core/feed-online";
 import { dueCount } from "../core/review";
+import { safeExternalUrl } from "../core/url";
 import { replacePendingView } from "../router";
 import { reader } from "./read";
 import { shell } from "./shell";
@@ -65,7 +67,7 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
       return reader(ctx, { ...entry, category: TITLES[entry.kind] }, "feed", back, match);
     }
     readingPosition = undefined;
-    const body = h("p", { text: "这篇原文已不在本机的资讯库中。" });
+    const body = h("section", { class: "card stack" }, h("p", { text: "这篇原文已不在本机的资讯库中。" }), h("a", { class: "chip quiet", text: "返回资讯列表", attrs: { href: back } }));
     return shell({ title: TITLES.all, back, body, tab: "read", localHref: "#/feed", due: dueCount(ctx) });
   }
 
@@ -144,7 +146,8 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
     attrs: { type: "button", "aria-label": "联网更新科学资讯和英语论坛" },
     on: { click: async () => {
       if (Date.now() < onlineFeed().refreshAfter) {
-        status.textContent = "刚更新过，请稍后再试。";
+        const mins = Math.max(1, Math.ceil((onlineFeed().refreshAfter - Date.now()) / 60_000));
+        status.textContent = `刚更新过，请约 ${mins} 分钟后再试。`;
         return;
       }
       refresh.disabled = true;
@@ -182,11 +185,18 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
       const next = hit.entry.date.slice(0, 7);
       if (next !== month) {
         month = next;
+        let monthLabel = month;
+        try {
+          const parsed = new Date(`${month}-01T00:00:00Z`);
+          if (!Number.isNaN(parsed.getTime())) monthLabel = MONTH.format(parsed);
+        } catch {
+          monthLabel = month;
+        }
         content.append(h("h2", { class: "feed-month" },
-          h("time", { text: MONTH.format(new Date(`${month}-01T00:00:00Z`)), attrs: { datetime: month } }),
+          h("time", { text: monthLabel, attrs: { datetime: month } }),
         ));
       }
-      content.append(feedPost(hit, !searching && index === 0, filter, snapshot));
+      content.append(feedPost(ctx, hit, !searching && index === 0, filter, snapshot));
     }
     if (!results.length) content.append(h("p", { class: "feed-empty", text: "没有匹配的原文。试试其他单词或短语，也可以清除筛选。" }));
     list.replaceChildren(content);
@@ -254,6 +264,7 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
 }
 
 function feedPost(
+  ctx: Ctx,
   { entry, match }: FeedHit,
   lead: boolean,
   filter: FeedFilter,
@@ -261,6 +272,14 @@ function feedPost(
 ): HTMLElement {
   const params = match ? `?${new URLSearchParams({ q: snapshot.query, from: filter })}` : "";
   const href = `#/feed/${entry.id}${params}`;
+  const isRead = Object.hasOwn(ctx.state.reads, entry.id);
+  const sampleText = `${entry.title} ${entry.paragraphs[0] ?? ""}`;
+  const unseenHits = new Set(
+    annotate(sampleText, ctx.forms, ctx.lookup, ctx.targets)
+      .filter((t) => t.target && t.word && !Object.hasOwn(ctx.state.words, t.word))
+      .map((t) => t.word!),
+  ).size;
+  const safeHref = safeExternalUrl(entry.url);
   const title = h("a", {
     class: "feed-title", text: entry.title,
     attrs: { href, id: `feed-entry-${entry.id}`, lang: "en" },
@@ -289,12 +308,18 @@ function feedPost(
   return h("article", { class: lead ? "feed-post feed-lead" : "feed-post" },
     h("div", { class: "feed-attribution" },
       h("span", { class: "feed-source", text: entry.source, attrs: { lang: "en" } }),
-      h("time", { text: entry.date.slice(5), attrs: { datetime: entry.date } }),
+      h("span", { class: "feed-meta-right" },
+        isRead ? h("span", { class: "feed-read-pill", text: "已读" }) : null,
+        unseenHits > 0 ? h("span", { class: "feed-fit-pill", text: `含 ${unseenHits}+ 生词` }) : null,
+        h("time", { text: entry.date.slice(5), attrs: { datetime: entry.date } }),
+      ),
     ),
     h("h3", {}, title), snippet ? line : null,
     h("div", { class: "feed-post-foot" },
       h("span", { text: entry.topic, attrs: { lang: "en" } }),
-      h("a", { text: "访问原站", attrs: { href: entry.url, target: "_blank", rel: "noreferrer", "aria-label": `打开原站：${entry.title}` } }),
+      safeHref
+        ? h("a", { text: "访问原站", attrs: { href: safeHref, target: "_blank", rel: "noreferrer", "aria-label": `打开原站：${entry.title}` } })
+        : null,
     ),
   );
 }

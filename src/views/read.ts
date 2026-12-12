@@ -2,24 +2,27 @@ import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { addImported, getImportedList, removeImported } from "../app";
 import { annotate, normalizeForm, resolveWord } from "../core/annotate";
+import type { ArticleSummary } from "../core/articles";
 import { articleCoverFile } from "../core/covers";
 import type { FeedMatch } from "../core/feed";
-import { wordHome } from "../core/game";
-import { describeProgress, isTouched } from "../core/progress";
+import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
-import { enqueueGame, enqueueWord } from "../core/session";
-import { SENTENCE_SOURCE_LABEL, type Article } from "../core/types";
+import { enqueueWord } from "../core/session";
+import type { Article } from "../core/types";
+import { safeExternalUrl } from "../core/url";
 import { activeBookId, DEFAULT_BOOK } from "../core/wordbooks";
 import { shell } from "./shell";
+import { openWordModal } from "./word-modal";
 
 const ALL = "全部";
 const OWN = "我的导入";
 let activeFilter = ALL;
+let shelfSort: "default" | "fit" = "default";
 let shelfPage = 1;
 let shelfQuery = "";
 const SHELF_PAGE = 30;
 let showTranslation = false;
-const POS_LABEL: Record<string, string> = { n: "名词", v: "动词", a: "形容词", r: "副词", p: "介词", c: "连词" };
+let onlyUnmasteredHighlight = false;
 
 const READER_PREFS_KEY = "cet6.reader.prefs";
 const READER_PROGRESS_KEY = "cet6.reader.progress";
@@ -59,9 +62,22 @@ function readProgress(): Record<string, number> {
   try {
     const raw = localStorage.getItem(READER_PROGRESS_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, number>) : {};
   } catch {
     return {};
+  }
+}
+
+function clearProgress(id: string): void {
+  try {
+    const map = readProgress();
+    if (Object.hasOwn(map, id)) {
+      delete map[id];
+      localStorage.setItem(READER_PROGRESS_KEY, JSON.stringify(map));
+    }
+    if (localStorage.getItem(READER_LAST_KEY) === id) localStorage.removeItem(READER_LAST_KEY);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -84,24 +100,43 @@ function lastReadId(): string | null {
   }
 }
 
-function wordCount(article: Article): number {
+function wordCount(article: Article | ArticleSummary): number {
   if (typeof article.wordCount === "number") return article.wordCount;
-  return article.paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
+  return (article.paragraphs ?? []).join(" ").split(/\s+/).filter(Boolean).length;
 }
 
-function articleStats(article: Article): string {
+function articleStats(article: Article | ArticleSummary): string {
   const bits = [`${wordCount(article)} 词`];
   if (article.keyWords?.length) bits.push(`${article.keyWords.length} 个重点词`);
   else if (article.targetWords) bits.push(`${article.targetWords} 个学习词`);
   return bits.join(" · ");
 }
 
-function articleMeta(article: Article): string {
+function articleMeta(article: Article | ArticleSummary): string {
   const bits: string[] = [];
   if (article.category) bits.push(article.category);
   if (article.level) bits.push(article.level);
   bits.push(articleStats(article));
   return bits.join(" · ");
+}
+
+function fitScore(ctx: Ctx, article: Article | ArticleSummary): { unseen: number; due: number; score: number } {
+  const keys = article.keyWords ?? [];
+  const now = Date.now();
+  let unseen = 0;
+  let due = 0;
+  for (const w of keys) {
+    if (!ctx.targets.has(w)) continue;
+    const st = Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined;
+    if (!st || st.seen + st.wrong === 0) unseen++;
+    else if (st.due <= now) due++;
+  }
+  // 非六级词书下 keyWords（预计算为六级词）交集可能很少，回退按文章难度与词数给推荐权重
+  if (unseen === 0 && due === 0 && activeBookId(ctx.state) !== DEFAULT_BOOK) {
+    const base = keys.length || Math.min(16, Math.max(4, Math.round((article.wordCount ?? 600) / 80)));
+    return { unseen: base, due: 0, score: base };
+  }
+  return { unseen, due, score: due * 3 + unseen };
 }
 
 function contextSentence(article: Article, surface: string): string | null {
@@ -114,190 +149,6 @@ function contextSentence(article: Article, surface: string): string | null {
     if (sentence) return sentence.trim();
   }
   return null;
-}
-
-function openSheet(
-  ctx: Ctx,
-  article: Article,
-  word: string,
-  surface: string,
-  trigger: HTMLElement | null,
-  close: () => void,
-): { backdrop: HTMLElement; panel: HTMLElement; destroy: () => void } {
-  const entry = Object.hasOwn(ctx.lookup, word) ? ctx.lookup[word] : undefined;
-  const isTarget = ctx.targets.has(word);
-  const wordObj = ctx.words.find((w) => w.w === word);
-  const wordState = Object.hasOwn(ctx.state.words, word) ? ctx.state.words[word] : undefined;
-  const inQueue = ctx.state.chat.msgs.some((m) => m.w === word);
-  // 排进队列但没答过不算“学过”，也不写空壳 WordState（否则它会立刻被当成到期词）
-  const known = isTouched(wordState);
-  // 只有六级词书按旧主题池分流剧情/小游戏；其他词书全部可直接加进聊天
-  const home = activeBookId(ctx.state) === DEFAULT_BOOK ? wordHome(word) : "story";
-  const inGame = ctx.state.gameQueue.includes(word);
-
-  const speak = () => {
-    if (typeof speechSynthesis === "undefined") return;
-    const u = new SpeechSynthesisUtterance(word);
-    u.lang = "en-US";
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-  };
-  let queued = home === "game" ? inGame : inQueue;
-  const add = h("button", {
-    class: "chip",
-    text:
-      home === "game"
-        ? inGame ? "小游戏里已有" : "加进小游戏"
-        : inQueue ? "今天聊天里已有" : known ? "放进聊天" : "加进聊天",
-    attrs: { type: "button" },
-    on: {
-      click: () => {
-        if (!wordObj || queued) return;
-        queued = true;
-        if (home === "game") {
-          add.textContent = enqueueGame(ctx, wordObj) ? "已加进小游戏" : "小游戏里已有";
-          return;
-        }
-        add.textContent = enqueueWord(ctx, wordObj) ? "已加进聊天" : "今天聊天里已有";
-      },
-    },
-  });
-
-  const example = Object.hasOwn(ctx.sentences, word) ? ctx.sentences[word]?.[0] : undefined;
-  const exampleSource = example ? SENTENCE_SOURCE_LABEL[example[2] ?? "tatoeba"] : null;
-  const contextual = contextSentence(article, surface);
-  const tier = wordObj?.tier === "advanced" ? "进阶" : wordObj?.tier === "foundation" ? "基础" : "核心";
-  const panel = h(
-    "div",
-    {
-      class: "sheet",
-      attrs: { role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-word", tabindex: "-1" },
-    },
-    h("div", { class: "sheet-handle", attrs: { "aria-hidden": "true" } }),
-    h(
-      "div",
-      { class: "sheet-head" },
-      h(
-        "div",
-        {},
-        h("h4", { text: surface, attrs: { id: "sheet-word" } }),
-        surface.toLowerCase() !== word.toLowerCase()
-          ? h("div", { class: "muted", text: `原形：${word}` })
-          : null,
-      ),
-      h(
-        "div",
-        { class: "sheet-tags" },
-        isTarget ? h("span", { class: "tag", text: tier }) : null,
-        entry?.pos && POS_LABEL[entry.pos] ? h("span", { class: "tag quiet", text: POS_LABEL[entry.pos] }) : null,
-      ),
-    ),
-    entry?.ph ? h("div", { class: "sheet-ph", text: `/${entry.ph}/` }) : null,
-    h("p", { class: "sheet-zh", text: entry?.zh ?? "未收录" }),
-    h("div", { class: "sheet-progress muted", text: describeProgress(wordState) }),
-    contextual
-      ? h(
-          "div",
-          { class: "sheet-context" },
-          h("div", { class: "muted", text: "本文语境" }),
-          h("p", {}, ...highlightText(contextual, surface)),
-        )
-      : null,
-    example
-      ? h(
-          "div",
-          { class: "sheet-example" },
-          h("p", {}, ...highlightText(example[0], word)),
-          h("p", { class: "muted", text: example[1] }),
-        )
-      : null,
-    h(
-      "div",
-      { class: "row sheet-actions" },
-      ctx.state.settings.sound ? h("button", { class: "chip", text: "发音", attrs: { type: "button" }, on: { click: speak } }) : null,
-      isTarget ? add : h("span", { class: "muted", text: "不在学习词表" }),
-      h("button", { class: "chip quiet sheet-close", text: "关闭", attrs: { type: "button" }, on: { click: close } }),
-    ),
-    h(
-      "div",
-      {
-        class: "sheet-source muted",
-        text: example
-          ? `释义：ECDICT（第三方 MIT 词典）· 例句：${exampleSource}`
-          : "释义：ECDICT（第三方 MIT 词典）",
-      },
-    ),
-  );
-
-  const backdrop = h("div", { class: "sheet-backdrop" });
-  const closeOnKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusable = [...panel.querySelectorAll<HTMLElement>("button, [href], [tabindex]:not([tabindex='-1'])")];
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === panel) {
-      event.preventDefault();
-      last.focus();
-    } else if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-  const closeOnBackdrop = (event: Event) => {
-    if (event.target === backdrop) close();
-  };
-  backdrop.addEventListener("click", closeOnBackdrop);
-  document.addEventListener("keydown", closeOnKey);
-  const scrollY = window.scrollY;
-  const body = document.body;
-  const prevBody = {
-    position: body.style.position,
-    top: body.style.top,
-    left: body.style.left,
-    right: body.style.right,
-    width: body.style.width,
-    overflow: body.style.overflow,
-  };
-  body.style.position = "fixed";
-  body.style.top = `-${scrollY}px`;
-  body.style.left = "0";
-  body.style.right = "0";
-  body.style.width = "100%";
-  body.style.overflow = "hidden";
-  requestAnimationFrame(() => {
-    panel.focus();
-  });
-  return {
-    backdrop,
-    panel,
-    destroy: () => {
-      document.removeEventListener("keydown", closeOnKey);
-      backdrop.removeEventListener("click", closeOnBackdrop);
-      body.style.position = prevBody.position;
-      body.style.top = prevBody.top;
-      body.style.left = prevBody.left;
-      body.style.right = prevBody.right;
-      body.style.width = prevBody.width;
-      body.style.overflow = prevBody.overflow;
-      window.scrollTo(0, scrollY);
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-    },
-  };
-}
-
-function highlightText(text: string, word: string): (Node | string)[] {
-  const parts = text.split(new RegExp(`\\b(${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})\\b`, "i"));
-  if (parts.length < 3) return [text];
-  return parts.map((part, i) => (i % 2 === 1 ? h("b", { text: part }) : part));
 }
 
 function appendMatchText(parent: HTMLElement, text: string, offset: number, match?: FeedMatch): void {
@@ -323,15 +174,21 @@ export function reader(
   const id = article.id;
   const ac = new AbortController();
   let positioned = false;
-  let closeSheet = () => {};
   const pctOf = (): number => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
     if (max <= 0) return 100;
     return Math.min(100, Math.max(0, Math.round((window.scrollY / max) * 100)));
   };
   const savePos = () => {
-    // A search hit opens a temporary location. Keep ordinary resume progress.
-    if (!positioned || match) return;
+    if (!positioned) return;
+    // 搜索命中跳转不覆盖已有滚动进度，但仍记录已读状态以便资讯列表显示「已读」
+    if (match) {
+      if (!Object.hasOwn(ctx.state.reads, id)) {
+        ctx.state.reads[id] = 1;
+        ctx.save();
+      }
+      return;
+    }
     ctx.state.reads[id] = Math.round(window.scrollY);
     ctx.save();
     if (from === "read") writeProgress(id, pctOf());
@@ -339,15 +196,13 @@ export function reader(
   window.addEventListener(
     "route:before",
     () => {
-      closeSheet();
       savePos();
-      document.querySelectorAll(".sheet, .sheet-backdrop").forEach((el) => el.remove());
       ac.abort();
     },
     { signal: ac.signal },
   );
   window.addEventListener("pagehide", savePos, { signal: ac.signal });
-  const saved = ctx.state.reads[id] ?? 0;
+  const saved = Object.hasOwn(ctx.state.reads, id) ? ctx.state.reads[id]! : 0;
   const prefs = readPrefs();
   const container = h("div", { class: "reader" });
   const applyPrefs = (): void => {
@@ -357,25 +212,18 @@ export function reader(
   applyPrefs();
   const zhParas = article.paragraphsZh ?? [];
   const zhEls: HTMLElement[] = [];
-  const highlight = article.keyWords?.length ? new Set(article.keyWords) : ctx.targets;
+  const usePrecomputedKeys = activeBookId(ctx.state) === DEFAULT_BOOK && Boolean(article.keyWords?.length);
+  const baseHighlight = usePrecomputedKeys ? new Set(article.keyWords!) : ctx.targets;
+  const highlight = onlyUnmasteredHighlight
+    ? new Set([...baseHighlight].filter((w) => stageOf(Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined) !== "mastered"))
+    : baseHighlight;
   const open = (word: string, surface: string, trigger: HTMLElement | null) => {
-    closeSheet();
-    let panel: HTMLElement | null = null;
-    let backdrop: HTMLElement | null = null;
-    let destroy = () => {};
-    const close = () => {
-      panel?.remove();
-      backdrop?.remove();
-      destroy();
-      closeSheet = () => {};
-    };
-    const pack = openSheet(ctx, article, word, surface, trigger, close);
-    backdrop = pack.backdrop;
-    panel = pack.panel;
-    destroy = pack.destroy;
-    backdrop.append(panel);
-    document.body.append(backdrop);
-    closeSheet = close;
+    openWordModal(ctx, {
+      word,
+      surface,
+      contextEn: contextSentence(article, surface) ?? undefined,
+      opener: trigger,
+    });
   };
   // 容器级事件委托：避免给整篇文章数百上千个词逐一绑定事件监听器
   container.addEventListener("click", (event) => {
@@ -537,6 +385,69 @@ export function reader(
       },
     },
   });
+  const trackEl = h("div", {
+    class: "reader-bar-track",
+    attrs: { role: "progressbar", "aria-label": "阅读进度", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" },
+  }, fill);
+
+  // 本篇生词本快速收集按钮（一键把未掌握重点词收进今日聊天）
+  const vocabListBtn = h("button", {
+    class: "chip quiet",
+    text: "收生词",
+    attrs: { type: "button", title: "把本篇未掌握重点词加入今日聊天" },
+    on: {
+      click: () => {
+        const wordsInArticle = usePrecomputedKeys
+          ? article.keyWords!
+          : [...new Set(paras.flatMap((p) => annotate(p, ctx.forms, ctx.lookup, ctx.targets).filter((t) => t.target && t.word).map((t) => t.word!)))];
+        let added = 0;
+        for (const w of wordsInArticle) {
+          const st = Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined;
+          if (stageOf(st) === "mastered") continue;
+          const wObj = ctx.words.find((item) => item.w === w);
+          if (wObj && enqueueWord(ctx, wObj, true)) {
+            added++;
+            if (added >= 6) break;
+          }
+        }
+        vocabListBtn.textContent = added > 0 ? `已收 ${added} 词` : "都已收过";
+        vocabListBtn.disabled = true;
+      },
+    },
+  });
+
+  const filterUnmasteredBtn = h("button", {
+    class: onlyUnmasteredHighlight ? "filter-chip active" : "filter-chip",
+    text: onlyUnmasteredHighlight ? "只标生词：开" : "只标生词：关",
+    attrs: { type: "button", "aria-pressed": String(onlyUnmasteredHighlight) },
+    on: {
+      click: () => {
+        onlyUnmasteredHighlight = !onlyUnmasteredHighlight;
+        filterUnmasteredBtn.classList.toggle("active", onlyUnmasteredHighlight);
+        filterUnmasteredBtn.setAttribute("aria-pressed", String(onlyUnmasteredHighlight));
+        filterUnmasteredBtn.textContent = onlyUnmasteredHighlight ? "只标生词：开" : "只标生词：关";
+        container.querySelectorAll<HTMLElement>(".w[data-word]").forEach((el) => {
+          const w = el.dataset.word;
+          if (!w) return;
+          const isBase = baseHighlight.has(w);
+          const isMastered = stageOf(Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined) === "mastered";
+          const active = isBase && (!onlyUnmasteredHighlight || !isMastered);
+          el.classList.toggle("target", active);
+          if (active) {
+            el.setAttribute("role", "button");
+            el.setAttribute("tabindex", "0");
+            el.setAttribute("aria-label", `查看 ${el.textContent ?? w} 释义`);
+          } else {
+            el.removeAttribute("role");
+            el.removeAttribute("tabindex");
+            el.removeAttribute("aria-label");
+          }
+        });
+      },
+    },
+  });
+  typePanel.append(h("div", { class: "reader-type-row" }, h("span", { class: "muted", text: "高亮" }), filterUnmasteredBtn));
+
   const bar = h(
     "div",
     { class: "reader-bar" },
@@ -544,9 +455,10 @@ export function reader(
     h(
       "div",
       { class: "reader-bar-main" },
-      h("div", { class: "reader-bar-track", attrs: { role: "progressbar", "aria-label": "阅读进度" } }, fill),
+      trackEl,
       pct,
-      zhButton ?? h("span"),
+      ...(zhButton ? [zhButton] : []),
+      vocabListBtn,
       typeBtn,
     ),
   );
@@ -554,6 +466,7 @@ export function reader(
     const value = pctOf();
     fill.style.width = `${value}%`;
     pct.textContent = `${value}%`;
+    trackEl.setAttribute("aria-valuenow", String(value));
   };
   window.addEventListener(
     "scroll",
@@ -601,8 +514,8 @@ export function reader(
             text: `译文：${article.translation.provider} 机器翻译，仅作阅读辅助（${article.translation.retrieved}）`,
           })
         : null,
-      article.url
-        ? h("a", { class: "plain", text: "原文链接", attrs: { href: article.url, target: "_blank", rel: "noreferrer" } })
+      safeExternalUrl(article.url)
+        ? h("a", { class: "plain", text: "原文链接", attrs: { href: safeExternalUrl(article.url)!, target: "_blank", rel: "noreferrer" } })
         : null,
       from === "read" && id.startsWith("own")
         ? (() => {
@@ -618,8 +531,12 @@ export function reader(
                     del.textContent = "再次点击确认删除";
                     return;
                   }
+                  // 先停用保存回调再跳转，防止 route:before 的 savePos() 复活已删除文章的阅读记录
+                  positioned = false;
+                  ac.abort();
                   removeImported(id);
                   delete ctx.state.reads[id];
+                  clearProgress(id);
                   ctx.save();
                   location.hash = "#/read";
                 },
@@ -634,9 +551,47 @@ export function reader(
 }
 
 function importer(ctx: Ctx): HTMLElement {
-  const title = h("input", { attrs: { type: "text", placeholder: "标题（可选）" } });
-  const text = h("textarea", { attrs: { rows: "12", placeholder: "粘贴英文文章，段落之间空一行" } });
+  const title = h("input", { attrs: { id: "import-title", type: "text", placeholder: "标题（可选）" } });
+  const text = h("textarea", { attrs: { id: "import-body", rows: "12", placeholder: "粘贴英文文章，段落之间空一行；也可直接上传 .txt / .md 文件" } });
+  const statsPreview = h("p", { class: "muted tiny", attrs: { role: "status" } });
   const note = h("div", { class: "muted", attrs: { role: "status" } });
+
+  const updatePreview = () => {
+    const raw = text.value.trim();
+    if (!raw) { statsPreview.textContent = ""; return; }
+    const words = raw.split(/\s+/).filter(Boolean).length;
+    const hits = new Set(annotate(raw, ctx.forms, ctx.lookup, ctx.targets).filter((t) => t.target && t.word).map((t) => t.word!)).size;
+    statsPreview.textContent = `约 ${words} 词 · 命中当前词书 ${hits} 个学习词`;
+  };
+  text.addEventListener("input", updatePreview);
+
+  const fileInput = h("input", {
+    class: "file-input",
+    attrs: { type: "file", accept: ".txt,.md,text/plain,text/markdown" },
+    on: {
+      change: () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        if (f.size > 200_000) {
+          note.textContent = "文件超过 200 KB，建议截取章节后导入。";
+          return;
+        }
+        void f.text().then((content) => {
+          if (!title.value.trim()) title.value = f.name.replace(/\.(txt|md)$/i, "");
+          text.value = content.replace(/\r\n/g, "\n");
+          updatePreview();
+          note.textContent = `已读入「${f.name}」，确认后点击「保存并阅读」。`;
+        });
+      },
+    },
+  });
+  const uploadBtn = h("button", {
+    class: "chip quiet",
+    text: "导入 .txt / .md 文件",
+    attrs: { type: "button" },
+    on: { click: () => fileInput.click() },
+  });
+
   const save = h("button", {
     class: "chip",
     text: "保存并阅读",
@@ -654,8 +609,8 @@ function importer(ctx: Ctx): HTMLElement {
         let article: Article;
         try {
           article = addImported(title.value, paragraphs);
-        } catch {
-          note.textContent = "文章保存失败。请检查浏览器的本机存储后重试，已输入的内容仍在这里。";
+        } catch (err) {
+          note.textContent = err instanceof Error ? err.message : "文章保存失败。请检查浏览器的本机存储后重试。";
           return;
         }
         delete ctx.state.reads[article.id];
@@ -667,31 +622,44 @@ function importer(ctx: Ctx): HTMLElement {
   });
   return shell({
     title: "导入文章",
-    back: "#/read",
     body: h(
       "div",
-      { class: "page" },
-      h("div", { class: "card stack" }, title, text, note, h("div", { class: "row" }, save)),
-      h("p", { class: "muted", text: "文章只保存在这台设备上，可导入多篇（最多 30 篇），随时可在文章底部删除。" }),
+      { class: "stack" },
+      h(
+        "div",
+        { class: "card stack" },
+        h("label", { class: "muted tiny", text: "文章标题", attrs: { for: "import-title" } }),
+        title,
+        h("label", { class: "muted tiny", text: "英文正文", attrs: { for: "import-body" } }),
+        text,
+        statsPreview,
+        note,
+        h("div", { class: "row" }, save, uploadBtn, fileInput),
+      ),
+      h("p", { class: "muted", text: "文章只保存在这台设备上，可导入多篇（最多 30 篇，单篇上限 5 万字），随时可在文章底部删除。" }),
     ),
     tab: "read",
+    localHref: "#/read/import",
     due: dueCount(ctx),
   });
 }
 
-export function renderRead(ctx: Ctx, param?: string): HTMLElement {
+export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSummary[]): HTMLElement {
   if (param === "import") return importer(ctx);
   const imported = getImportedList();
-  const all = imported.length ? [...imported, ...ctx.articles] : ctx.articles;
+  const catalog: Array<Article | ArticleSummary> = articleIndex?.length ? articleIndex : ctx.articles;
+  const all: Array<Article | ArticleSummary> = imported.length ? [...imported, ...catalog] : catalog;
+  let missingNotice: string | null = null;
   if (param) {
-    const article = all.find((a) => a.id === param);
-    if (article) return reader(ctx, article);
+    const full = [...imported, ...ctx.articles].find((a) => a.id === param);
+    if (full) return reader(ctx, full);
+    missingNotice = `未找到编号为「${param}」的文章，已回到书架。`;
   }
 
   if (activeFilter !== ALL && activeFilter !== OWN && !all.some((a) => a.category === activeFilter)) activeFilter = ALL;
   if (activeFilter === OWN && imported.length === 0) activeFilter = ALL;
   const categories = new Map<string, number>();
-  for (const article of ctx.articles) {
+  for (const article of catalog) {
     if (article.category) categories.set(article.category, (categories.get(article.category) ?? 0) + 1);
   }
 
@@ -745,11 +713,14 @@ export function renderRead(ctx: Ctx, param?: string): HTMLElement {
     },
   });
   search.value = shelfQuery;
+  let searchTimer: number | undefined;
   search.addEventListener("input", () => {
     shelfQuery = search.value;
     shelfPage = 1;
-    paint();
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => { if (grid.isConnected) paint(); }, 150);
   });
+  if (missingNotice) list.append(h("p", { class: "muted tiny", text: missingNotice, attrs: { role: "status" } }));
   list.append(h("label", { class: "shelf-search" }, h("i", { attrs: { "aria-hidden": "true" } }), search));
 
   if (resume && (progress[resume.id] ?? 0) > 0) {
@@ -778,19 +749,36 @@ export function renderRead(ctx: Ctx, param?: string): HTMLElement {
   list.append(tabs);
 
   const count = h("span", { class: "shelf-count" });
+  const sortBtn = h("button", {
+    class: shelfSort === "fit" ? "filter-chip active" : "filter-chip",
+    text: shelfSort === "fit" ? "最适合我（生词适配）" : "在读 → 未读 → 读完",
+    attrs: { type: "button", "aria-pressed": String(shelfSort === "fit") },
+    on: {
+      click: () => {
+        shelfSort = shelfSort === "fit" ? "default" : "fit";
+        sortBtn.classList.toggle("active", shelfSort === "fit");
+        sortBtn.setAttribute("aria-pressed", String(shelfSort === "fit"));
+        sortBtn.textContent = shelfSort === "fit" ? "最适合我（生词适配）" : "在读 → 未读 → 读完";
+        shelfPage = 1;
+        paint();
+      },
+    },
+  });
   const grid = h("div", { class: "shelf-grid" });
-  const empty = h("p", { class: "muted empty-note", text: "没有匹配的文章。" });
+  const empty = h("p", { class: "muted empty-note", text: "没有匹配的文章。", attrs: { role: "status" } });
   const sentinel = h("div", { class: "shelf-sentinel", attrs: { "aria-hidden": "true" } });
   const more = h("button", { class: "chip quiet shelf-more", attrs: { type: "button" } });
-  list.append(h("div", { class: "shelf-section" }, count, h("span", { class: "muted", text: "在读 → 未读 → 读完" })), grid, empty, sentinel, more);
+  list.append(h("div", { class: "shelf-section" }, count, sortBtn), grid, empty, sentinel, more);
 
   function paint(): void {
     const pool = all.filter((article) => (activeFilter === ALL || article.category === activeFilter) && matchesQuery(article, shelfQuery));
-    const sorted = [...pool].sort((x, y) => shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]));
+    const sorted = shelfSort === "fit"
+      ? [...pool].sort((x, y) => fitScore(ctx, y).score - fitScore(ctx, x).score || shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]))
+      : [...pool].sort((x, y) => shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]));
     const pages = Math.max(1, Math.ceil(sorted.length / SHELF_PAGE));
     if (shelfPage > pages) shelfPage = pages;
     const shown = sorted.slice(0, shelfPage * SHELF_PAGE);
-    grid.replaceChildren(...shown.map((article) => shelfBook(article, progress[article.id])));
+    grid.replaceChildren(...shown.map((article) => shelfBook(ctx, article, progress[article.id])));
     grid.hidden = sorted.length === 0;
     empty.hidden = sorted.length > 0;
     const query = shelfQuery.trim();
@@ -810,24 +798,28 @@ export function renderRead(ctx: Ctx, param?: string): HTMLElement {
     paint();
   };
   window.addEventListener("scroll", maybeMore, { passive: true, signal: ac.signal });
-  window.addEventListener("route:before", () => ac.abort(), { signal: ac.signal });
-  more.addEventListener("click", maybeMore);
+  window.addEventListener("route:before", () => { window.clearTimeout(searchTimer); ac.abort(); }, { signal: ac.signal });
+  more.addEventListener("click", () => {
+    if (more.hidden || ac.signal.aborted) return;
+    shelfPage += 1;
+    paint();
+  });
 
   shelfPage = 1;
   paint();
   return shell({
     title: "书架",
     eyebrow: "阅读空间",
-    action: h("a", { class: "chip quiet", text: "导入文章", attrs: { href: "#/read/import" } }),
     body: list,
     tab: "read",
+    localHref: "#/read",
     due: dueCount(ctx),
   });
 }
 
 const COVER_BASE = `${import.meta.env.BASE_URL}art/covers/`;
 
-function bookCover(article: Article): HTMLElement {
+function bookCover(article: Article | ArticleSummary): HTMLElement {
   const letter = (article.title.match(/[A-Za-z\u4e00-\u9fa5]/)?.[0] ?? "R").toUpperCase();
   const makeFallback = () => [
     h("span", { text: letter }),
@@ -857,9 +849,11 @@ function shelfGroup(pct?: number): number {
   return pct >= 97 ? 2 : 0;
 }
 
-function shelfBook(article: Article, pct?: number): HTMLElement {
+function shelfBook(ctx: Ctx, article: Article | ArticleSummary, pct?: number): HTMLElement {
   const group = shelfGroup(pct);
   const state = group === 2 ? "读完" : group === 0 ? `${pct}%` : "未读";
+  const fit = fitScore(ctx, article);
+  const fitTag = fit.due > 0 ? ` · ${fit.due} 到期` : fit.unseen > 0 ? ` · ${fit.unseen} 生词` : "";
   return h(
     "a",
     {
@@ -868,11 +862,11 @@ function shelfBook(article: Article, pct?: number): HTMLElement {
     },
     bookCover(article),
     h("h3", { class: "shelf-title", text: article.title }),
-    h("p", { class: "shelf-meta", text: `${wordCount(article)} 词 · ${state}` }),
+    h("p", { class: "shelf-meta", text: `${wordCount(article)} 词 · ${state}${fitTag}` }),
   );
 }
 
-function matchesQuery(article: Article, query: string): boolean {
+function matchesQuery(article: Article | ArticleSummary, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
   return [article.title, article.author, article.category, article.level].some(

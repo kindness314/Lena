@@ -78,9 +78,18 @@ export interface WordState {
   due: number;
   seen: number;
   wrong: number;
+  /** 轻量 FSRS 稳定度（天），缺省时由 box 推导，完全向后兼容 v1 存档。 */
+  s?: number;
+  /** 轻量 FSRS 难度（1–10）。 */
+  d?: number;
+  /** 熟词遗忘次数（用于顽固词 Leech 识别与软衰减）。 */
+  lapses?: number;
+  /** 上次复习时间戳（毫秒）。 */
+  last?: number;
 }
 
 export type Quota = 5 | 8 | 12;
+export type ThemeMode = "auto" | "light" | "dark";
 
 export type StoryEnding = "exchange" | "archive" | "return";
 
@@ -101,9 +110,22 @@ export interface State {
   storySceneId: string;
   story: StoryProgress;
   goals: Goal[];
-  settings: { quota: Quota; newCap: number; sound: boolean; book?: BookId };
+  settings: {
+    quota: Quota;
+    newCap: number;
+    sound: boolean;
+    /** 游戏与交互合成音效开关（缺省时继承 sound）。 */
+    sfx?: boolean;
+    /** 外观主题：跟随系统 / 浅色 / 深色。 */
+    theme?: ThemeMode;
+    /** 聊天盲听气泡模式（先播音再揭晓英文）。 */
+    blindChat?: boolean;
+    book?: BookId;
+  };
   reads: Record<string, number>;
   tasks: Record<string, boolean>;
+  /** 近期来访足迹日期（YYYY-MM-DD，用于无压足迹点阵，只记录来过的日子）。 */
+  visitDays?: string[];
   /** 小说里点进小游戏的词，下一轮优先出题。 */
   gameQueue: string[];
 }

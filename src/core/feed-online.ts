@@ -128,6 +128,7 @@ function parseEarth(raw: unknown): FeedEntry | undefined {
   if (typeof article.id !== "number" || !Number.isSafeInteger(article.id) || article.id <= 0 ||
       typeof article.link !== "string" || !EARTH_URL_PATTERN.test(article.link) || typeof article.date !== "string" ||
       typeof article.title?.rendered !== "string" || typeof article.content?.rendered !== "string" ||
+      article.content.rendered.length > 80_000 ||
       typeof article.author !== "number" || !Array.isArray(article.categories)) return undefined;
   const date = article.date.slice(0, 10);
   const title = safeText(article.title.rendered).join(" ");
@@ -140,7 +141,10 @@ function parseEarth(raw: unknown): FeedEntry | undefined {
 }
 
 async function fetchPublicJson(url: string): Promise<unknown> {
-  const response = await fetch(url, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(12_000) });
+  const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+    ? AbortSignal.timeout(12_000)
+    : undefined;
+  const response = await fetch(url, { credentials: "omit", redirect: "error", ...(signal ? { signal } : {}) });
   if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("application/json")) {
     throw new Error(`来源返回 HTTP ${response.status}`);
   }

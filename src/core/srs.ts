@@ -1,52 +1,202 @@
 import type { WordState } from "./types";
 
-/** 0 号位留给答错的词：当天不再出现，明天再来。 */
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+/** 基准复习阶梯（毫秒）：0=1d, 1=2d, 2=4d, 3=7d, 4=15d, 5=30d。熟词连续掌握后可经稳定度突破 30 天上限。 */
 export const INTERVALS = [
-  86_400_000,
-  2 * 86_400_000,
-  4 * 86_400_000,
-  7 * 86_400_000,
-  15 * 86_400_000,
-  30 * 86_400_000,
+  DAY_MS,
+  2 * DAY_MS,
+  4 * DAY_MS,
+  7 * DAY_MS,
+  15 * DAY_MS,
+  30 * DAY_MS,
 ];
+
+const BOX_DAYS = [1, 2, 4, 7, 15, 30];
+const MAX_STABILITY_DAYS = 240;
 
 export type RecallRating = "again" | "hard" | "good" | "easy";
 
+export interface RateOptions {
+  /** 是否处于“提前巩固”（未到期词）：不跳盒，仅轻微加固稳定度，杜绝 5 分钟刷满 box 5。 */
+  early?: boolean;
+  /** 游戏失误/提示等轻惩罚场景：对熟词做软降档而不一刀清零。 */
+  softLapse?: boolean;
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}
+
+function deriveStability(s: WordState): number {
+  if (typeof s.s === "number" && Number.isFinite(s.s) && s.s > 0) return s.s;
+  const idx = clamp(Math.trunc(s.box), 0, BOX_DAYS.length - 1);
+  return BOX_DAYS[idx]!;
+}
+
+function deriveDifficulty(s: WordState): number {
+  if (typeof s.d === "number" && Number.isFinite(s.d)) return clamp(s.d, 1, 10);
+  const total = s.seen + s.wrong;
+  if (total === 0) return 5;
+  return clamp(Math.round((4.5 + (s.wrong / total) * 4.5) * 10) / 10, 1, 10);
+}
+
+/** 识别顽固词（Leech）：历史答错 >= 3 次且正确率低于 50%。 */
+export function isLeech(s: WordState | undefined): boolean {
+  if (!s || s.wrong < 3) return false;
+  const total = s.seen + s.wrong;
+  return total > 0 && s.seen / total < 0.5;
+}
+
+/**
+ * 兼容旧二元作答接口（聊天 / 任务簿 / 四选一）：
+ * - 对 box 0–2 答错回 0 盒（次日再来），对成熟词（box >= 3）按轻量 FSRS 软衰减降档而非一刀清零；
+ * - 对 box 5 熟词继续答对时，按稳定度平滑拉长至 60/120/240 天，避免长期雪球。
+ */
 export function answerBox(s: WordState, correct: boolean, now: number): WordState {
-  const box = correct ? Math.min(s.box + 1, INTERVALS.length - 1) : 0;
+  const prevS = deriveStability(s);
+  const prevD = deriveDifficulty(s);
+  const lapses = s.lapses ?? 0;
+
+  if (!correct) {
+    // 保留 box <= 2 直接回 0 盒；熟词 box >= 3 软衰减（box 5 -> 2, box 4 -> 1, box 3 -> 1），次日即复查不拖延
+    const box = s.box >= 5 ? 2 : s.box >= 3 ? 1 : 0;
+    const nextS = box === 0 ? 1 : clamp(Math.round(prevS * 0.35 * 10) / 10, 1.5, 6);
+    return {
+      box,
+      due: now + INTERVALS[0],
+      seen: s.seen,
+      wrong: s.wrong + 1,
+      s: nextS,
+      d: clamp(Math.round((prevD + 0.8) * 10) / 10, 1, 10),
+      lapses: lapses + 1,
+      last: now,
+    };
+  }
+
+  const nextBox = Math.min(s.box + 1, INTERVALS.length - 1);
+  // box 5 熟词继续答对：按稳定度倍增，突破 30 天上限最高至 240 天
+  if (s.box >= INTERVALS.length - 1) {
+    const factor = clamp(2.1 - (prevD - 5) * 0.08, 1.4, 2.3);
+    const nextS = clamp(Math.round(Math.max(30, prevS) * factor), 30, MAX_STABILITY_DAYS);
+    return {
+      box: nextBox,
+      due: now + nextS * DAY_MS,
+      seen: s.seen + 1,
+      wrong: s.wrong,
+      s: nextS,
+      d: clamp(Math.round((prevD - 0.15) * 10) / 10, 1, 10),
+      lapses,
+      last: now,
+    };
+  }
+
+  const baseDays = BOX_DAYS[nextBox]!;
   return {
-    box,
-    due: now + INTERVALS[box],
-    seen: s.seen + (correct ? 1 : 0),
-    wrong: s.wrong + (correct ? 0 : 1),
+    box: nextBox,
+    due: now + INTERVALS[nextBox],
+    seen: s.seen + 1,
+    wrong: s.wrong,
+    s: Math.max(baseDays, Math.round(prevS * 1.4)),
+    d: clamp(Math.round((prevD - 0.15) * 10) / 10, 1, 10),
+    lapses,
+    last: now,
   };
 }
 
-/** 四档主动回忆反馈：忘了（重置+本轮回流）/ 模糊（缩短间隔巩固）/ 认识（正常推进）/ 秒懂（跳级）。 */
-export function rateBox(s: WordState, rating: RecallRating, now: number): WordState {
-  if (rating === "again") return answerBox(s, false, now);
-  if (rating === "good") return answerBox(s, true, now);
-  if (rating === "easy") {
-    const box = Math.min(s.box + 2, INTERVALS.length - 1);
+/**
+ * 四档主动回忆反馈（轻量 FSRS + 单调间隔保证 + 提前巩固防刷盒）：
+ * - 严格保证任意盒位下：again < hard < good < easy；
+ * - 提前巩固（s.due > now）时，积极评分只加固记忆而不跳盒，防止 5 分钟内把新词刷成 box 5。
+ */
+export function rateBox(s: WordState, rating: RecallRating, now: number, opts?: RateOptions): WordState {
+  const prevS = deriveStability(s);
+  const prevD = deriveDifficulty(s);
+  const lapses = s.lapses ?? 0;
+  const isEarly = opts?.early ?? (s.seen + s.wrong > 0 && s.due > now);
+
+  if (rating === "again") {
+    // 软衰减：box 5 -> 2, box 4 -> 1, box 3 -> 1, box <= 2 -> 0；统一 12h 复查，确保任意盒位及提前巩固均严格满足 again < hard < good < easy
+    const box = opts?.softLapse
+      ? Math.max(0, s.box - 1)
+      : s.box >= 5 ? 2 : s.box >= 3 ? 1 : 0;
+    const nextS = box === 0 ? 0.5 : clamp(Math.round(prevS * 0.35 * 10) / 10, 1, 5);
+    const interval = 12 * HOUR_MS;
     return {
       box,
-      due: now + INTERVALS[box],
-      seen: s.seen + 1,
-      wrong: s.wrong,
+      due: now + interval,
+      seen: s.seen,
+      wrong: s.wrong + 1,
+      s: nextS,
+      d: clamp(Math.round((prevD + 1.0) * 10) / 10, 1, 10),
+      lapses: lapses + 1,
+      last: now,
     };
   }
-  // "hard" 模糊：保持当前盒位不跳级，缩短至约 60% 间隔（至少 12 小时）提前巩固
-  const box = Math.min(Math.max(0, s.box), INTERVALS.length - 1);
-  const interval = Math.max(12 * 3_600_000, Math.round(INTERVALS[box] * 0.6));
+
+  // 提前巩固（尚未到期的词在错词攻坚/今日巩固中复习）：不跳盒，只轻微巩固现有到期时间
+  if (isEarly) {
+    const keepDue = Math.max(s.due, now + 18 * HOUR_MS);
+    const bonusMs = rating === "easy" ? 12 * HOUR_MS : rating === "good" ? 4 * HOUR_MS : 0;
+    return {
+      box: s.box,
+      due: keepDue + bonusMs,
+      seen: s.seen + 1,
+      wrong: s.wrong,
+      s: clamp(Math.round((prevS + (rating === "easy" ? 0.5 : 0.2)) * 10) / 10, 0.5, MAX_STABILITY_DAYS),
+      d: clamp(Math.round((prevD - (rating === "easy" ? 0.2 : 0.05)) * 10) / 10, 1, 10),
+      lapses,
+      last: now,
+    };
+  }
+
+  if (rating === "hard") {
+    // 保证 box 0 时 18h（严格大于 again 的 12h，小于 good 的 2d/1d），高盒位保持盒位并缩短至 ~70%
+    const box = clamp(s.box, 0, INTERVALS.length - 1);
+    const interval = box === 0
+      ? 18 * HOUR_MS
+      : Math.max(DAY_MS, Math.round(INTERVALS[box]! * 0.7));
+    return {
+      box,
+      due: now + interval,
+      seen: s.seen + 1,
+      wrong: s.wrong,
+      s: clamp(Math.round((interval / DAY_MS) * 10) / 10, 0.75, MAX_STABILITY_DAYS),
+      d: clamp(Math.round((prevD + 0.3) * 10) / 10, 1, 10),
+      lapses,
+      last: now,
+    };
+  }
+
+  if (rating === "good") {
+    return answerBox(s, true, now);
+  }
+
+  // "easy" 秒懂：跳 2 级（熟词突破 30 天上限最高 240 天），且严格大于 good
+  const goodNext = answerBox(s, true, now);
+  const box = Math.min(s.box + 2, INTERVALS.length - 1);
+  let interval = INTERVALS[box]!;
+  if (s.box >= INTERVALS.length - 2) {
+    const factor = clamp(2.6 - (prevD - 5) * 0.08, 1.8, 2.8);
+    const days = clamp(Math.round(Math.max(15, prevS) * factor), 30, MAX_STABILITY_DAYS);
+    interval = Math.max(interval, days * DAY_MS);
+  }
+  interval = Math.max(interval, goodNext.due - now + DAY_MS);
   return {
     box,
     due: now + interval,
     seen: s.seen + 1,
     wrong: s.wrong,
+    s: clamp(Math.round(interval / DAY_MS), 2, MAX_STABILITY_DAYS),
+    d: clamp(Math.round((prevD - 0.4) * 10) / 10, 1, 10),
+    lapses,
+    last: now,
   };
 }
 
-export function previewRatingDue(s: WordState | undefined, rating: RecallRating, now: number): number {
+export function previewRatingDue(s: WordState | undefined, rating: RecallRating, now: number, opts?: RateOptions): number {
   const base: WordState = s ?? { box: 0, due: now, seen: 0, wrong: 0 };
-  return rateBox(base, rating, now).due;
+  return rateBox(base, rating, now, opts).due;
 }
+

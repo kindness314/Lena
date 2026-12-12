@@ -14,11 +14,11 @@ import {
   reviewQueueForMode,
   type ReviewMode,
 } from "../core/review";
-import { describeProgress, progressStats } from "../core/progress";
+import { describeProgress, isTouched, progressStats } from "../core/progress";
 import { feedbackText } from "../core/session";
-import { previewRatingDue, type RecallRating } from "../core/srs";
-import { SENTENCE_SOURCE_LABEL, type Msg } from "../core/types";
-import { getWordInfo } from "../core/word-details";
+import { isLeech, previewRatingDue, type RecallRating } from "../core/srs";
+import { SENTENCE_SOURCE_LABEL, type Msg, type WordState } from "../core/types";
+import { getWordInfo, pickAdvancedHook, resolveEntryKey } from "../core/word-details";
 import { highlight } from "./parts";
 import { shell, updateReviewBadge } from "./shell";
 import "./review.css";
@@ -27,6 +27,8 @@ type ReviewStyle = "flashcard" | "quiz";
 
 const STYLE_KEY = "lena.review.style";
 let activeMode: ReviewMode | null = null;
+let audioOnlyMode = false;
+let activeReviewAc: AbortController | null = null;
 
 function readStyle(): ReviewStyle {
   try {
@@ -55,6 +57,17 @@ function speakText(text: string): void {
 interface ReviewItem {
   msg: Msg;
   isRetry: boolean;
+}
+
+interface UndoEntry {
+  word: string;
+  prev?: WordState;
+  prevPos: number;
+  wasMastered: boolean;
+  wasMissed: boolean;
+  requeuedAt?: number;
+  prevChatMsgs: Msg[];
+  prevGameQueue: string[];
 }
 
 function renderStructuredBreakdown(ctx: Ctx, msg: Msg): HTMLElement {
@@ -93,18 +106,16 @@ function renderStructuredBreakdown(ctx: Ctx, msg: Msg): HTMLElement {
         h(
           "ul",
           { class: "review-phrase-list" },
-          ...info.phrases.map(([phrase, zh]) =>
+          ...info.phrases.map(([en, zh]) =>
             h(
               "li",
               { class: "review-phrase-item" },
-              canSpeak
-                ? h("button", {
-                    class: "review-phrase-btn",
-                    text: phrase,
-                    attrs: { type: "button", lang: "en", "aria-label": `朗读短语 ${phrase}` },
-                    on: { click: () => speakText(phrase) },
-                  })
-                : h("strong", { text: phrase, attrs: { lang: "en" } }),
+              h("button", {
+                class: "review-phrase-btn",
+                text: en,
+                attrs: { type: "button", lang: "en", title: canSpeak ? `朗读 ${en}` : en },
+                on: { click: () => { if (canSpeak) speakText(en); } },
+              }),
               h("span", { class: "muted", text: zh }),
             ),
           ),
@@ -119,28 +130,28 @@ function renderStructuredBreakdown(ctx: Ctx, msg: Msg): HTMLElement {
         "div",
         {},
         h("div", { class: "review-sec-hd", text: "词形变化" }),
-        h("div", { class: "review-forms" }, ...info.forms.map((f) => h("span", { class: "review-form-pill", text: f }))),
+        h(
+          "div",
+          { class: "review-forms" },
+          ...info.forms.map((f) => h("span", { class: "review-form-pill", text: f })),
+        ),
       ),
     );
   }
 
-  const fallbackExample = !msg.en && Object.hasOwn(ctx.sentences, msg.w) ? ctx.sentences[msg.w]?.[0] : undefined;
-  if (msg.en && msg.exampleZh) {
+  const sentKey = resolveEntryKey(ctx.sentences, msg.w);
+  const sentPair = sentKey ? ctx.sentences[sentKey]?.[0] : undefined;
+  const usesCorpusSent = !msg.en && Boolean(sentPair?.[0]);
+  const exEn = msg.en || sentPair?.[0];
+  const exZh = msg.en ? msg.exampleZh : sentPair?.[1];
+  const exSrc = usesCorpusSent && sentPair?.[2] ? SENTENCE_SOURCE_LABEL[sentPair[2]] : undefined;
+  if (exEn) {
     box.append(
       h(
         "div",
-        { class: "sheet-example" },
-        h("p", { attrs: { lang: "en" } }, ...highlight(ctx, msg.en, msg.w)),
-        h("p", { class: "muted", text: msg.exampleZh }),
-      ),
-    );
-  } else if (fallbackExample) {
-    box.append(
-      h(
-        "div",
-        { class: "sheet-example" },
-        h("p", { attrs: { lang: "en" } }, ...highlight(ctx, fallbackExample[0], msg.w)),
-        h("p", { class: "muted", text: `${fallbackExample[1]}（${SENTENCE_SOURCE_LABEL[fallbackExample[2] ?? "tatoeba"]}）` }),
+        { class: "chat-example" },
+        h("div", { class: "chat-ex-en", attrs: { lang: "en" } }, ...highlight(ctx, exEn, msg.w)),
+        exZh ? h("div", { class: "chat-ex-zh", text: exSrc ? `${exZh}（${exSrc}）` : exZh }) : null,
       ),
     );
   }
@@ -149,19 +160,23 @@ function renderStructuredBreakdown(ctx: Ctx, msg: Msg): HTMLElement {
 }
 
 const MODE_META: Record<ReviewMode, { label: string; desc: string }> = {
-  due: { label: "到期必刷", desc: "按遗忘曲线到期排程，答错会在本轮几题后回流巩固。" },
-  mistakes: { label: "错词攻坚", desc: "集中反复攻克历史上错过的顽固词，随时可刷。" },
-  recent: { label: "今日巩固", desc: "提前温习已学过但尚未到期的词，防止隔夜遗忘。" },
+  due: { label: "到期必刷", desc: "90 秒微批次到期复习，答错会在本轮几题后回流巩固。" },
+  mistakes: { label: "错词攻坚", desc: "按历史出错率排序，稳定掌握后自动毕业；未到期词仅加固不跳盒。" },
+  recent: { label: "今日巩固", desc: "趁热打铁巩固刚学新词，不额外跳级，随时可停。" },
 };
 
 export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
+  activeReviewAc?.abort();
+  const ac = new AbortController();
+  activeReviewAc = ac;
+  window.addEventListener("route:before", () => ac.abort(), { once: true, signal: ac.signal });
+
   const now = Date.now();
   const dueTotal = dueCount(ctx, now);
   const mistakeTotal = mistakeWords(ctx.words, ctx.state.words).length;
   const recentTotal = recentWords(ctx.words, ctx.state.words, now).length;
   const stats = progressStats(ctx.words, ctx.state.words, now);
 
-  // 智能默认入口：优先到期词；没到期词时自动切错词攻坚或今日巩固，永不死胡同
   let mode: ReviewMode = forcedMode ?? activeMode ?? (dueTotal > 0 ? "due" : mistakeTotal > 0 ? "mistakes" : recentTotal > 0 ? "recent" : "due");
   if (!forcedMode) {
     if (mode === "due" && dueTotal === 0) {
@@ -177,8 +192,8 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
 
   let style: ReviewStyle = readStyle();
   const body = h("div", { class: "page review-page" });
+  const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
 
-  // 三模式队列切换 + 闪卡/四选一模式切换
   const counts: Record<ReviewMode, number> = { due: dueTotal, mistakes: mistakeTotal, recent: recentTotal };
   const tabBar = h(
     "div",
@@ -226,7 +241,28 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
     ),
   );
 
-  body.append(h("div", { class: "review-controls" }, tabBar, styleSwitch));
+  const audioBtn = canSpeak && style === "flashcard"
+    ? h("button", {
+        class: audioOnlyMode ? "review-style-btn active" : "review-style-btn",
+        text: audioOnlyMode ? "听音闪卡：开" : "听音闪卡",
+        attrs: { type: "button", "aria-pressed": String(audioOnlyMode) },
+        on: {
+          click: () => {
+            audioOnlyMode = !audioOnlyMode;
+            rerender(ctx, mode);
+          },
+        },
+      })
+    : null;
+
+  body.append(
+    h(
+      "div",
+      { class: "review-controls" },
+      tabBar,
+      h("div", { class: "review-mode-right" }, styleSwitch, audioBtn ? h("div", { class: "review-style-switch" }, audioBtn) : null),
+    ),
+  );
 
   const initialMsgs = reviewQueueForMode(ctx, mode, now, REVIEW_BATCH);
   if (initialMsgs.length === 0) {
@@ -257,19 +293,19 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
           { class: "row" },
           h("a", { class: "chip", text: "去聊天", attrs: { href: "#/chat" } }),
           h("a", { class: "chip quiet", text: "去小游戏", attrs: { href: "#/game" } }),
-          h("a", { class: "chip quiet", text: "去小说", attrs: { href: "#/read" } }),
+          h("a", { class: "chip quiet", text: "去阅读", attrs: { href: "#/read" } }),
         ),
       ),
     );
     return shell({ title: "复习", eyebrow: dueTotal > 0 ? `${dueTotal} 个词到期` : MODE_META[mode].label, body, tab: "review", due: dueTotal });
   }
 
-  // 本轮工作队列：支持答错/忘了自动回流重考
   const queue: ReviewItem[] = initialMsgs.map((msg) => ({ msg, isRetry: false }));
   const totalUnique = initialMsgs.length;
   const masteredThisRound = new Set<string>();
   const missedThisRound = new Set<string>();
   const retryCount = new Map<string, number>();
+  let lastUndo: UndoEntry | null = null;
 
   const counter = h("span", { class: "review-count", text: `1 / ${queue.length}` });
   const fill = h("div", { class: "meter-fill", attrs: { style: "width:0%" } });
@@ -289,16 +325,61 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
   const slot = h("div", { class: "review-slot" });
   let pos = 0;
   const started = Date.now();
-  const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
+  let keyHandler: ((e: KeyboardEvent) => void) | null = null;
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      keyHandler?.(e);
+    },
+    { signal: ac.signal },
+  );
+
+  const undoLast = () => {
+    if (!lastUndo) return;
+    const u = lastUndo;
+    lastUndo = null;
+    if (u.prev) ctx.state.words[u.word] = u.prev;
+    else delete ctx.state.words[u.word];
+    if (!u.wasMastered) masteredThisRound.delete(u.word);
+    if (!u.wasMissed) missedThisRound.delete(u.word);
+    if (u.requeuedAt !== undefined && queue[u.requeuedAt]?.msg.w === u.word && queue[u.requeuedAt]?.isRetry) {
+      queue.splice(u.requeuedAt, 1);
+      retryCount.set(u.word, Math.max(0, (retryCount.get(u.word) ?? 1) - 1));
+    }
+    ctx.state.chat.msgs = u.prevChatMsgs;
+    ctx.state.gameQueue = u.prevGameQueue;
+    ctx.save();
+    updateReviewBadge(dueCount(ctx));
+    pos = u.prevPos;
+    counter.textContent = `${Math.min(pos + 1, queue.length)} / ${queue.length}`;
+    const pct = Math.min(100, Math.round((masteredThisRound.size / Math.max(1, totalUnique)) * 100));
+    fill.style.width = `${pct}%`;
+    drawOne(true);
+  };
 
   const drawSummary = () => {
+    keyHandler = (e) => {
+      if (e.key.toLowerCase() === "z" && lastUndo) {
+        e.preventDefault();
+        undoLast();
+      }
+    };
     const doneNow = Date.now();
     const leftDue = dueCount(ctx, doneNow);
     const nextDue = leftDue === 0 ? nextDueAt(ctx.words, ctx.state.words, doneNow) : null;
     const secs = Math.max(1, Math.round((doneNow - started) / 1000));
     const firstTryRight = totalUnique - missedThisRound.size;
     const rate = Math.round((firstTryRight / Math.max(1, totalUnique)) * 100);
-    const heading = h("h2", { text: `本轮 ${totalUnique} 个词全部巩固完成！`, attrs: { tabindex: "-1" } });
+    const unresolved = [...missedThisRound].filter((w) => !masteredThisRound.has(w)).length;
+    const heading = h("h2", {
+      text: unresolved > 0 ? `本轮 ${totalUnique} 个词已过完（${unresolved} 词留待明天继续）` : `本轮 ${totalUnique} 个词全部巩固完成！`,
+      attrs: { tabindex: "-1" },
+    });
     updateReviewBadge(leftDue);
     slot.replaceChildren(
       h(
@@ -332,6 +413,14 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
             attrs: { type: "button" },
             on: { click: () => rerender(ctx, mode) },
           }),
+          lastUndo
+            ? h("button", {
+                class: "chip quiet",
+                text: `撤销上一题「${lastUndo.word}」(Z)`,
+                attrs: { type: "button" },
+                on: { click: undoLast },
+              })
+            : null,
           h("a", { class: "chip quiet", text: "去玩游戏", attrs: { href: "#/game" } }),
           h("a", { class: "chip quiet", text: "回聊天", attrs: { href: "#/chat" } }),
         ),
@@ -343,8 +432,8 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
   const advance = () => {
     pos += 1;
     const pct = Math.min(100, Math.round((masteredThisRound.size / Math.max(1, totalUnique)) * 100));
-    fill.style.width = `${pct}%`;
     if (pos < queue.length) {
+      fill.style.width = `${pct}%`;
       counter.textContent = `${pos + 1} / ${queue.length}`;
       drawOne(true);
     } else {
@@ -353,21 +442,23 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
     }
   };
 
-  const maybeRequeue = (msg: Msg): boolean => {
+  const maybeRequeue = (msg: Msg): number | undefined => {
     const count = retryCount.get(msg.w) ?? 0;
-    // 最多本轮重考 2 次，避免极端死循环，同时保证当场真正记住
-    if (count >= 2) return false;
+    if (count >= 2) return undefined;
     retryCount.set(msg.w, count + 1);
     const insertAt = requeuePosition(pos, queue.length);
     queue.splice(insertAt, 0, { msg: { ...msg, picked: undefined }, isRetry: true });
-    return true;
+    return insertAt;
   };
 
   const drawOne = (focusWord = false) => {
     const item = queue[pos]!;
     const { msg, isRetry } = item;
-    const inChat = pendingChatWords(ctx).has(msg.w);
+    const nowCard = Date.now();
+    const inChat = pendingChatWords(ctx, nowCard).has(msg.w);
     const wordState = Object.hasOwn(ctx.state.words, msg.w) ? ctx.state.words[msg.w] : undefined;
+    const isEarly = Boolean(wordState && isTouched(wordState) && wordState.due > nowCard);
+    const wordInfo = getWordInfo(msg.w, ctx.lookup, ctx.details, msg.zh);
 
     const speakBtn = canSpeak
       ? h("button", {
@@ -378,14 +469,40 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
         })
       : null;
 
+    const undoBtn = lastUndo
+      ? h("button", {
+          class: "review-speak-btn",
+          text: "撤销",
+          attrs: { type: "button", title: "撤销上一条评分（快捷键 Z）" },
+          on: { click: undoLast },
+        })
+      : null;
+
     const topMeta = h(
       "div",
       { class: "review-card-top" },
       isRetry
         ? h("span", { class: "review-retry-badge", text: "本轮错词重考" })
-        : h("span", { class: "muted tiny", text: describeProgress(wordState) }),
-      speakBtn,
+        : h("span", { class: "muted tiny", text: isEarly ? `${describeProgress(wordState)} · 提前巩固` : describeProgress(wordState) }),
+      h("div", { class: "review-card-top-right" }, undoBtn, speakBtn),
     );
+
+    const isBlind = audioOnlyMode && style === "flashcard" && canSpeak;
+    const wordEl = h("div", {
+      class: isBlind ? "word is-blind" : "word",
+      text: isBlind ? "先听发音回忆拼写与意思（点击显示词形）" : msg.w,
+      attrs: { tabindex: "-1", lang: isBlind ? "zh-CN" : "en" },
+      on: isBlind
+        ? {
+            click: () => {
+              wordEl.classList.remove("is-blind");
+              wordEl.textContent = msg.w;
+              wordEl.setAttribute("lang", "en");
+            },
+          }
+        : undefined,
+    });
+    if (isBlind) speakText(msg.w);
 
     const card = h(
       "section",
@@ -394,114 +511,218 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       h(
         "div",
         { class: "word-line" },
-        h("div", { class: "word", text: msg.w, attrs: { tabindex: "-1", lang: "en" } }),
+        wordEl,
         msg.ph ? h("span", { class: "word-ph", text: `/${msg.ph}/` }) : null,
       ),
     );
 
-    const chatHint = inChat ? h("p", { class: "muted review-hint", text: "这个词也在今天的聊天里，复习完会自动从聊天队列移除。" }) : null;
-
-    if (style === "flashcard") {
-      // 主动回忆闪卡：正面先看词 + 可选语境提示，翻面后看结构化多义/搭配 + 四档评分
-      const corpusHint = msg.en || (Object.hasOwn(ctx.sentences, msg.w) ? ctx.sentences[msg.w]?.[0]?.[0] : undefined);
-      if (corpusHint) {
+    // 顽固词（Leech）无压破冰提示：直接给高频短语或词形钩子，帮用户打破“只背中文老忘”的僵局
+    if (isLeech(wordState)) {
+      const hook = pickAdvancedHook(wordInfo);
+      card.append(
+        h(
+          "div",
+          { class: "review-leech-box" },
+          h("strong", { text: "换个角度记：" }),
+          hook
+            ? `试试结合搭配「${hook.text}」来回想，不必死背单个中文义。`
+            : "这个词多见了几次，试着念出声并想象一个生活画面。",
+        ),
+      );
+    } else if (wordState && wordState.box >= 2 && style === "flashcard") {
+      // 熟词进阶考法：提醒回忆高频搭配或第二义项
+      const adv = pickAdvancedHook(wordInfo);
+      if (adv) {
         card.append(
           h(
-            "details",
-            { class: "review-clue-fold" },
-            h("summary", { text: "需要一点提示？点看英文语境句" }),
-            h("p", { attrs: { lang: "en" } }, ...highlight(ctx, corpusHint, msg.w)),
+            "div",
+            { class: "review-adv-hook" },
+            h("strong", { text: adv.kind === "phrase" ? "进阶抽查 · 常见搭配：" : "进阶抽查 · 多义延伸：" }),
+            adv.kind === "phrase" ? `还能想起「${adv.text}」怎么用吗？` : `除了第一义，还记得它的 ${adv.text} 释义吗？`,
           ),
         );
       }
+    }
+
+    const chatHint = inChat ? h("p", { class: "muted review-hint", text: "这个词也在今天的聊天里，复习完会自动从聊天队列移除。" }) : null;
+
+    if (style === "flashcard") {
+      const sentKey = resolveEntryKey(ctx.sentences, msg.w);
+      const corpusHint = msg.en || (sentKey ? ctx.sentences[sentKey]?.[0]?.[0] : undefined);
+      let clueFold: HTMLDetailsElement | null = null;
+      if (corpusHint) {
+        clueFold = h(
+          "details",
+          { class: "review-clue-fold" },
+          h("summary", { text: "需要一点提示？点看英文语境句" }),
+          h("p", { attrs: { lang: "en" } }, ...highlight(ctx, corpusHint, msg.w)),
+        ) as HTMLDetailsElement;
+        card.append(clueFold);
+      }
 
       const revealSlot = h("div", { class: "stack" });
+      let revealed = false;
+      const rateButtons: Partial<Record<RecallRating, HTMLButtonElement>> = {};
+
+      const reveal = () => {
+        if (revealed) return;
+        revealed = true;
+        if (wordEl.classList.contains("is-blind")) {
+          wordEl.classList.remove("is-blind");
+          wordEl.textContent = msg.w;
+          wordEl.setAttribute("lang", "en");
+        }
+        const evalNow = Date.now();
+        card.append(renderStructuredBreakdown(ctx, msg));
+
+        const ratingSpec: readonly { rating: RecallRating; label: string; cls: string; key: string }[] = [
+          { rating: "again", label: "忘了", cls: "rate-again", key: "1" },
+          { rating: "hard", label: "模糊", cls: "rate-hard", key: "2" },
+          { rating: "good", label: "认识", cls: "rate-good", key: "3" },
+          { rating: "easy", label: "秒懂", cls: "rate-easy", key: "4" },
+        ];
+
+        const ratings = h(
+          "div",
+          { class: "review-ratings", attrs: { role: "group", "aria-label": "记忆程度评分" } },
+          ...ratingSpec.map(({ rating, label, cls }) => {
+            const subtext = isRetry
+              ? rating === "again"
+                ? "稍后重考"
+                : "本轮巩固通过"
+              : rating === "again"
+                ? "稍后重考"
+                : isEarly
+                  ? "提前巩固"
+                  : formatDue(previewRatingDue(wordState, rating, evalNow, { early: isEarly }), evalNow);
+
+            const btn = h(
+              "button",
+              {
+                class: `review-rate ${cls}`,
+                attrs: { type: "button" },
+                on: {
+                  click: () => {
+                    const at = Date.now();
+                    const prevSnap = wordState ? { ...wordState } : undefined;
+                    const prevChatMsgs = ctx.state.chat.msgs.slice();
+                    const prevGameQueue = ctx.state.gameQueue.slice();
+                    const wasMastered = masteredThisRound.has(msg.w);
+                    const wasMissed = missedThisRound.has(msg.w);
+                    let requeuedAt: number | undefined;
+
+                    if (!isRetry) {
+                      rateReview(ctx, msg, rating, at);
+                    }
+                    if (rating === "again") {
+                      missedThisRound.add(msg.w);
+                      requeuedAt = maybeRequeue(msg);
+                    } else {
+                      masteredThisRound.add(msg.w);
+                    }
+                    lastUndo = {
+                      word: msg.w,
+                      prev: prevSnap,
+                      prevPos: pos,
+                      wasMastered,
+                      wasMissed,
+                      requeuedAt,
+                      prevChatMsgs,
+                      prevGameQueue,
+                    };
+                    updateReviewBadge(dueCount(ctx, at));
+                    advance();
+                  },
+                },
+              },
+              h("strong", { text: label }),
+              h("small", { text: subtext }),
+            );
+            rateButtons[rating] = btn;
+            return btn;
+          }),
+        );
+        revealSlot.replaceChildren(ratings);
+        ratings.querySelector<HTMLButtonElement>(".rate-good")?.focus({ preventScroll: true });
+      };
+
       const revealBtn = h("button", {
         class: "chip review-reveal-btn",
         text: "想好了，显示释义与搭配",
         attrs: { type: "button" },
-        on: {
-          click: () => {
-            const evalNow = Date.now();
-            card.append(renderStructuredBreakdown(ctx, msg));
-
-            const ratingSpec: readonly { rating: RecallRating; label: string; cls: string; hint?: string }[] = [
-              { rating: "again", label: "忘了", cls: "rate-again", hint: "稍后重考" },
-              { rating: "hard", label: "模糊", cls: "rate-hard" },
-              { rating: "good", label: "认识", cls: "rate-good" },
-              { rating: "easy", label: "秒懂", cls: "rate-easy" },
-            ];
-
-            const ratings = h(
-              "div",
-              { class: "review-ratings", attrs: { role: "group", "aria-label": "记忆程度评分" } },
-              ...ratingSpec.map(({ rating, label, cls, hint }) =>
-                h(
-                  "button",
-                  {
-                    class: `review-rate ${cls}`,
-                    attrs: { type: "button" },
-                    on: {
-                      click: () => {
-                        const at = Date.now();
-                        // 本轮重考题仅在通过时不再重复扣 wrong；首次作答正常写 SRS
-                        if (!isRetry) {
-                          rateReview(ctx, msg, rating, at);
-                        } else if (rating !== "again") {
-                          // 重考过关不再重复推高 box，保持明日巩固（box=0）
-                          ctx.save();
-                        }
-                        if (rating === "again") {
-                          missedThisRound.add(msg.w);
-                          maybeRequeue(msg);
-                        } else {
-                          masteredThisRound.add(msg.w);
-                        }
-                        updateReviewBadge(dueCount(ctx, at));
-                        advance();
-                      },
-                    },
-                  },
-                  h("strong", { text: label }),
-                  h("small", { text: hint ?? formatDue(previewRatingDue(wordState, rating, evalNow), evalNow) }),
-                ),
-              ),
-            );
-            revealSlot.replaceChildren(ratings);
-            ratings.querySelector<HTMLButtonElement>(".rate-good")?.focus({ preventScroll: true });
-          },
-        },
+        on: { click: reveal },
       });
       revealSlot.append(revealBtn);
-      slot.replaceChildren(card, revealSlot, ...(chatHint ? [chatHint] : []));
+
+      const kbdHint = h(
+        "div",
+        { class: "review-kbd-hint" },
+        h("span", { text: "快捷键：Space 翻面 · 1-4 评分 · R 朗读 · H 语境 · Z 撤销" }),
+      );
+
+      keyHandler = (e) => {
+        const k = e.key.toLowerCase();
+        if (k === "r" && canSpeak) { e.preventDefault(); speakText(msg.w); }
+        else if (k === "h" && clueFold) { e.preventDefault(); clueFold.open = !clueFold.open; }
+        else if (k === "z" && lastUndo) { e.preventDefault(); undoLast(); }
+        else if (!revealed && (e.key === " " || e.key === "Enter")) { e.preventDefault(); reveal(); }
+        else if (revealed && k === "1") { e.preventDefault(); rateButtons.again?.click(); }
+        else if (revealed && k === "2") { e.preventDefault(); rateButtons.hard?.click(); }
+        else if (revealed && k === "3") { e.preventDefault(); rateButtons.good?.click(); }
+        else if (revealed && k === "4") { e.preventDefault(); rateButtons.easy?.click(); }
+      };
+
+      slot.replaceChildren(card, revealSlot, ...(chatHint ? [chatHint] : []), kbdHint);
     } else {
-      // 四选一速刷模式（答错同样自动回流重考，答完展示完整结构化释义与搭配）
-      if (msg.en) card.append(h("div", { class: "en" }, ...highlight(ctx, msg.en, msg.w)));
+      if (msg.en) card.append(h("div", { class: "en", attrs: { lang: "en" } }, ...highlight(ctx, msg.en, msg.w)));
       card.append(h("div", { class: "ask", text: "它是什么意思？" }));
       const opts = h("div", { class: "opts" });
       const feedback = h("div", { class: "review-feedback", attrs: { id: "review-answer-feedback" } });
       let answered = false;
+      let nextBtn: HTMLButtonElement | null = null;
+      const choiceButtons: HTMLButtonElement[] = [];
 
       const choose = (pick: number) => {
         if (answered) return;
         answered = true;
         const answeredAt = Date.now();
         const isCorrect = pick === msg.correct;
+        const prevSnap = wordState ? { ...wordState } : undefined;
+        const prevChatMsgs = ctx.state.chat.msgs.slice();
+        const prevGameQueue = ctx.state.gameQueue.slice();
+        const wasMastered = masteredThisRound.has(msg.w);
+        const wasMissed = missedThisRound.has(msg.w);
+
         const result = !isRetry
           ? answerReview(ctx, msg, pick, answeredAt)
           : {
               correct: isCorrect,
-              state: ctx.state.words[msg.w] ?? { box: 0, due: answeredAt + 86_400_000, seen: 0, wrong: 1 },
+              state: (Object.hasOwn(ctx.state.words, msg.w) ? ctx.state.words[msg.w] : undefined) ?? {
+                box: 0,
+                due: answeredAt + 86_400_000,
+                seen: 0,
+                wrong: 1,
+              },
             };
         msg.picked = pick;
 
-        let requeued = false;
+        let requeuedAt: number | undefined;
         if (isCorrect) {
           masteredThisRound.add(msg.w);
         } else {
           missedThisRound.add(msg.w);
-          requeued = maybeRequeue(msg);
+          requeuedAt = maybeRequeue(msg);
         }
+        lastUndo = {
+          word: msg.w,
+          prev: prevSnap,
+          prevPos: pos,
+          wasMastered,
+          wasMissed,
+          requeuedAt,
+          prevChatMsgs,
+          prevGameQueue,
+        };
 
         opts.querySelectorAll<HTMLButtonElement>("button").forEach((button, index) => {
           button.disabled = true;
@@ -511,36 +732,62 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
 
         feedback.append(
           h("div", { class: isCorrect ? "review-result good" : "review-result bad", text: feedbackText(msg) }),
-          ...(requeued ? [h("div", { class: "review-requeue-note", text: "已加入本轮重考队列，几题后会再次出现帮你记牢。" })] : []),
+          ...(requeuedAt !== undefined ? [h("div", { class: "review-requeue-note", text: "已加入本轮重考队列，几题后会再次出现帮你记牢。" })] : []),
           renderStructuredBreakdown(ctx, msg),
-          h("div", { class: "muted tiny", text: `下次复习 · ${formatDue(result.state.due, answeredAt)}` }),
+          h("div", {
+            class: "muted tiny",
+            text: isRetry ? "本轮重考已记录，不重复改动长期排程" : `下次复习 · ${formatDue(result.state.due, answeredAt)}`,
+          }),
         );
         updateReviewBadge(dueCount(ctx, answeredAt));
         chatHint?.remove();
-        const next = h("button", {
+        nextBtn = h("button", {
           class: "chip",
           text: pos + 1 < queue.length ? "下一题" : "查看结果",
           attrs: { type: "button", "aria-describedby": feedback.id },
           on: { click: advance },
         });
-        slot.append(h("div", { class: "row" }, next));
-        next.focus();
+        const quizUndoBtn = h("button", {
+          class: "chip quiet",
+          text: "撤销重选 (Z)",
+          attrs: { type: "button" },
+          on: { click: undoLast },
+        });
+        slot.append(h("div", { class: "row" }, nextBtn, quizUndoBtn));
+        nextBtn.focus();
       };
 
       msg.opts.forEach((text, i) => {
-        opts.append(
-          h(
-            "button",
-            {
-              class: "choice",
-              attrs: { type: "button" },
-              on: { click: () => choose(i) },
-            },
-            h("span", { class: "num", text: "ABCD"[i] ?? String(i + 1), attrs: { "aria-hidden": "true" } }),
-            h("span", { class: "choice-text", text }),
-          ),
+        const btn = h(
+          "button",
+          {
+            class: "choice",
+            attrs: { type: "button" },
+            on: { click: () => choose(i) },
+          },
+          h("span", { class: "num", text: "ABCD"[i] ?? String(i + 1), attrs: { "aria-hidden": "true" } }),
+          h("span", { class: "choice-text", text }),
         );
+        choiceButtons.push(btn);
+        opts.append(btn);
       });
+
+      keyHandler = (e) => {
+        const k = e.key.toLowerCase();
+        if (k === "r" && canSpeak) { e.preventDefault(); speakText(msg.w); }
+        else if (k === "z" && lastUndo) { e.preventDefault(); undoLast(); }
+        else if (!answered) {
+          const map: Record<string, number> = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
+          if (k in map && choiceButtons[map[k]!]) {
+            e.preventDefault();
+            choose(map[k]!);
+          }
+        } else if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          nextBtn?.click();
+        }
+      };
+
       slot.replaceChildren(card, opts, feedback, ...(chatHint ? [chatHint] : []));
     }
 
@@ -560,8 +807,12 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
 }
 
 function rerender(ctx: Ctx, mode?: ReviewMode): void {
+  activeReviewAc?.abort();
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   const app = document.getElementById("app");
   if (!app) return;
   app.replaceChildren(renderReview(ctx, mode));
+  app.scrollTop = 0;
+  window.scrollTo(0, 0);
   (app.querySelector<HTMLElement>(".review-card .word") ?? app.querySelector<HTMLElement>(".review-page h2"))?.focus();
 }

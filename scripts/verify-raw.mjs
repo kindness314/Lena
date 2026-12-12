@@ -1,8 +1,8 @@
 import { statSync } from "node:fs";
-import { BOOK_DIR, ARTICLE_MANIFEST, RAW_DIR, RAW_MANIFEST, isSha256, readJson, sha256File } from "./lib/sources.mjs";
+import { BOOK_DIR, ARTICLE_EXTENSION_MANIFEST, ARTICLE_MANIFEST, RAW_DIR, RAW_MANIFEST, isSha256, readJson, sha256File } from "./lib/sources.mjs";
 
 const raw = readJson(RAW_MANIFEST);
-const articles = readJson(ARTICLE_MANIFEST);
+const articles = [...readJson(ARTICLE_MANIFEST), ...readJson(ARTICLE_EXTENSION_MANIFEST)];
 const fail = [];
 let checked = 0;
 

@@ -5,6 +5,7 @@ import { advanceStory, currentStory, restartStory, storyText } from "../core/sto
 import { CHAPTERS, ENDINGS, GLOSSARY, type GlossaryWord } from "../core/story-script";
 import type { StoryProgress } from "../core/types";
 import { shell } from "./shell";
+import { openWordModal } from "./word-modal";
 import "./story.css";
 
 const art = `${import.meta.env.BASE_URL}art/story/`;
@@ -13,20 +14,34 @@ function button(label: string, onClick: () => void, className = "vn-button"): HT
   return h("button", { class: className, text: label, attrs: { type: "button" }, on: { click: onClick } });
 }
 
-function renderLine(text: string, note: HTMLElement): (string | HTMLElement)[] {
+function renderLine(ctx: Ctx, text: string, note: HTMLElement): (string | HTMLElement)[] {
   let selected: HTMLButtonElement | undefined;
-  return storyText(text).map(({ text, word }) => {
-    if (!word) return text;
+  return storyText(text).map(({ text: chunk, word }) => {
+    if (!word) return chunk;
     const term: GlossaryWord = word;
-    const trigger = button(text, () => {
+    const trigger = button(chunk, () => {
       const alreadyOpen = selected === trigger;
       selected?.setAttribute("aria-expanded", "false");
       selected = alreadyOpen ? undefined : trigger;
-      note.hidden = alreadyOpen;
-      if (alreadyOpen) return;
+      if (alreadyOpen) {
+        note.replaceChildren();
+        note.hidden = true;
+        return;
+      }
       trigger.setAttribute("aria-expanded", "true");
       const [definition, usage] = GLOSSARY[term];
-      note.replaceChildren(h("strong", { text: term }), ` ${definition}`, h("p", { text: usage }));
+      note.hidden = false;
+      note.replaceChildren(
+        h("strong", { text: term, attrs: { lang: "en" } }),
+        ` ${definition}`,
+        h("p", { text: usage }),
+        h("button", {
+          class: "chip quiet",
+          text: "查看详表与加词",
+          attrs: { type: "button" },
+          on: { click: () => openWordModal(ctx, { word: term, contextEn: text, opener: trigger }) },
+        }),
+      );
     }, "vn-glossary-word");
     trigger.lang = "en";
     trigger.setAttribute("aria-controls", note.id);
@@ -45,10 +60,24 @@ function novel(ctx: Ctx): HTMLElement {
   const place = h("span", { class: "vn-place" });
   const sceneInfo = h("header", { class: "vn-scene-info" }, chapter, place);
   const content = h("section", { class: "vn-content", attrs: { "aria-labelledby": "vn-speaker" } });
+  const note = h("aside", { class: "vn-definition", attrs: { id: "vn-definition", hidden: "", "aria-live": "polite" } });
   const footer = h("footer", { class: "vn-footer" }, h("a", {
-    text: "素材署名", attrs: { href: `${art}CREDITS.md`, target: "_blank", rel: "noopener" },
+    text: "素材署名", attrs: { href: `${art}CREDITS.md`, target: "_blank", rel: "noreferrer" },
   }));
-  root.append(sceneInfo, stage, content, footer);
+  root.append(sceneInfo, stage, content, note, footer);
+
+  const ac = new AbortController();
+  window.addEventListener("route:before", () => ac.abort(), { once: true });
+  let nextAction: (() => void) | null = null;
+  let prevAction: (() => void) | null = null;
+
+  window.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return;
+    if ((e.key === "ArrowRight" || e.key === " ") && nextAction) { e.preventDefault(); nextAction(); }
+    else if (e.key === "ArrowLeft" && prevAction) { e.preventDefault(); prevAction(); }
+  }, { signal: ac.signal });
 
   function commit(progress: StoryProgress): void {
     if (ctx.state.story === progress) return;
@@ -73,18 +102,36 @@ function novel(ctx: Ctx): HTMLElement {
       : `第${"一二三四"[scene.chapter]}章 · ${CHAPTERS[scene.chapter]}`;
     place.textContent = scene.chapter === CHAPTERS.length - 1 && expression === null ? "后来" : scene.location;
 
-    const note = h("aside", { class: "vn-definition", attrs: { id: "vn-definition", hidden: "", "aria-live": "polite" } });
+    note.hidden = true;
+    note.replaceChildren();
+    const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
+    const speakLetterBtn = speaker === "信纸" && canSpeak
+      ? button("朗读英文信件", () => {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = "en-US";
+          speechSynthesis.cancel();
+          speechSynthesis.speak(u);
+        }, "chip quiet")
+      : null;
+
     const prose = h("p", {
       class: speaker === "信纸" ? "vn-prose vn-letter" : "vn-prose",
       attrs: { tabindex: "-1", ...(speaker === "信纸" ? { lang: "en" } : {}) },
-    }, ...renderLine(text, note));
-    const speakerLabel = h("h3", { class: "vn-speaker", text: speaker, attrs: { id: "vn-speaker" } });
-    content.replaceChildren(speakerLabel, prose, note);
+    }, ...renderLine(ctx, text, note));
+    const speakerLabel = h("div", { class: "row" },
+      h("h3", { class: "vn-speaker", text: speaker, attrs: { id: "vn-speaker" } }),
+      speakLetterBtn,
+    );
+    content.replaceChildren(speakerLabel, prose);
+
+    nextAction = null;
+    prevAction = progress.page > 0 ? () => commit({ ...progress, page: progress.page - 1 }) : null;
 
     if (choices) {
       const list = h("div", { class: "vn-decision-list", attrs: { role: "group", "aria-label": "决定接下来怎么做" } });
       choices.forEach(({ label }, index) => list.append(button(label, () => commit(advanceStory(progress, index)))));
       content.append(list);
+      if (prevAction) content.append(button("回看上一句", prevAction, "chip quiet"));
     } else if (ending) {
       const discovered = h("ul", { class: "vn-endings", attrs: { "aria-label": "已读结局" } });
       for (const [id, title] of Object.entries(ENDINGS)) {
@@ -97,7 +144,11 @@ function novel(ctx: Ctx): HTMLElement {
         button("从第一章重读", () => commit(restartStory(progress))),
       );
     } else {
-      content.append(button("继续阅读", () => commit(advanceStory(progress)), "vn-button vn-next"));
+      nextAction = () => commit(advanceStory(progress));
+      const row = h("div", { class: "row" });
+      if (prevAction) row.append(button("上一句", prevAction, "chip quiet"));
+      row.append(button("继续阅读", nextAction, "vn-button vn-next"));
+      content.append(row);
     }
     if (focus) prose.focus({ preventScroll: true });
   }
@@ -109,7 +160,6 @@ function novel(ctx: Ctx): HTMLElement {
 export function renderStory(ctx: Ctx): HTMLElement {
   return shell({
     title: "雨夜来信",
-    action: h("a", { class: "chip vn-chat", text: "去聊天", attrs: { href: "#/chat" } }),
     body: novel(ctx),
     tab: "story",
     due: dueCount(ctx),

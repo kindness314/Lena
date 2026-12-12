@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { ARTICLE_MANIFEST, ARTICLE_EXTENSION_MANIFEST, readJson } from "./lib/sources.mjs";
 
 const OUT = new URL("../public/data/", import.meta.url);
@@ -7,7 +7,12 @@ const words = read("words.json");
 const lookup = read("lookup.json");
 const forms = read("forms.json");
 const sentences = read("sentences.json");
-const articles = read("articles.json");
+const wordDetails = read("word-details.json");
+const articlesIndex = read("articles-index.json");
+const articles = readdirSync(new URL("articles/", OUT))
+  .filter((f) => f.endsWith(".json"))
+  .sort()
+  .flatMap((f) => read(`articles/${f}`));
 const original = readJson(ARTICLE_MANIFEST);
 const extension = readJson(ARTICLE_EXTENSION_MANIFEST);
 const articleSources = new Map([...original, ...extension].map((a) => [a.id ?? String(a.gid), a]));
@@ -142,6 +147,22 @@ for (const a of articles) {
 }
 for (const cat of ["童话", "成长", "冒险", "侦探", "文学", "科幻", "历史", "思想", "科学", "社会"]) {
   if ((categories.get(cat) ?? 0) < 2) fail.push(`category ${cat}: < 2 articles`);
+}
+if (!Array.isArray(articlesIndex) || articlesIndex.length !== articles.length) {
+  fail.push(`articles-index count ${articlesIndex?.length} != articles ${articles.length}`);
+}
+const detailCount = Object.keys(wordDetails).length;
+if (detailCount < 10_000) fail.push(`word-details count too low: ${detailCount}`);
+for (const [k, v] of Object.entries(wordDetails)) {
+  if (!v || typeof v !== "object") { fail.push(`word-details bad entry: ${k}`); continue; }
+  for (const [, zh] of v.s ?? []) {
+    if (!zh || /<[^>]+>/.test(zh)) fail.push(`word-details bad sense in ${k}: ${zh}`);
+  }
+}
+for (const orphan of ["salt-coast-night.webp", "salt-hearing.webp"]) {
+  if (existsSync(new URL(`../public/art/story/${orphan}`, import.meta.url))) {
+    fail.push(`orphan story art still present: ${orphan}`);
+  }
 }
 
 if (fail.length) {

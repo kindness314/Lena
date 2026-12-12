@@ -17,9 +17,12 @@ export function replacePendingView(pending: HTMLElement, next: HTMLElement): voi
 }
 
 export function render(): void {
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   window.dispatchEvent(new Event("route:before"));
   const raw = location.hash.replace(/^#\/?/, "");
-  const [name, param] = raw.split("/");
+  const [head, ...rest] = raw.split("/");
+  const name = (head ?? "").split("?", 1)[0];
+  const param = rest.length ? rest.join("/") : undefined;
   const view = routes.get(name || "chat") ?? routes.get("chat");
   const app = document.getElementById("app");
   if (!app || !view) return;

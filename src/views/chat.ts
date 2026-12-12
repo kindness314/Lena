@@ -10,7 +10,7 @@ import {
   isVerifiedChatExample,
 } from "../core/messages";
 import { getWordInfo } from "../core/word-details";
-import type { Msg } from "../core/types";
+import type { Msg, Word } from "../core/types";
 import { dueCount } from "../core/review";
 import { addMore, answerCurrent, answerTapAllowed, enqueueWord } from "../core/session";
 import { highlight } from "./parts";
@@ -56,30 +56,6 @@ function speakWord(term: string): void {
   u.lang = "en-US";
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
-}
-
-function speakerIcon(): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "18");
-  svg.setAttribute("height", "18");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.9");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  for (const d of [
-    "M11 5L6 9H3v6h3l5 4V5z",
-    "M15.5 8.5a5 5 0 0 1 0 7",
-    "M18.8 5.8a9 9 0 0 1 0 12.4",
-  ]) {
-    const p = document.createElementNS(ns, "path");
-    p.setAttribute("d", d);
-    svg.append(p);
-  }
-  return svg;
 }
 
 function normalizeContext(raw?: ChatContextExample | string): ChatContextExample | undefined {
@@ -359,13 +335,34 @@ function message(ctx: Ctx, msg: Msg, answered: boolean, storyContext?: ChatConte
   const parts = display.en ? highlight(ctx, display.en, msg.w) : [];
   const inline = parts.map((part) => (part instanceof HTMLElement ? showWord(part.textContent ?? msg.w) : part));
   const askLine = promptQuestion(msg, display.kind, hasMulti);
+  const blindActive = !answered && Boolean(ctx.state.settings.blindChat) && canSpeak;
+  const textSpan = h(
+    "span",
+    { class: "wx-en-text", attrs: blindActive ? { hidden: "" } : {} },
+    ...(display.en ? inline : [showWord(msg.w)]),
+  );
+  const veilBtn = blindActive
+    ? h("button", {
+        class: "wx-blind-veil",
+        text: "盲听中 · 点击揭晓英文原句",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            textSpan.hidden = false;
+            veilBtn?.remove();
+          },
+        },
+      })
+    : null;
+  if (blindActive) speakWord(display.en || msg.w);
 
   const row = lenaRow(
     h("span", { class: "sr-only", text: "Lena：" }),
     h(
       "div",
       { class: "chat-en", attrs: { lang: display.en ? "en" : "zh-CN", tabindex: "-1" } },
-      ...(display.en ? inline : [showWord(msg.w)]),
+      veilBtn,
+      textSpan,
       h(
         "p",
         { class: "chat-question", attrs: { lang: "zh-CN" } },
@@ -441,27 +438,70 @@ function smallTalkReply(raw: string): string | null {
   return null;
 }
 
-function lookupReplyRow(ctx: Ctx, raw: string, storyExamples: ReadonlyMap<string, ChatContextExample | string>): HTMLElement {
+function lookupReplyRow(
+  ctx: Ctx,
+  raw: string,
+  storyExamples: ReadonlyMap<string, ChatContextExample | string>,
+  onEnqueued?: () => void,
+): HTMLElement {
   const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
-  const resolved = resolveWord(raw, ctx.forms, ctx.lookup) ?? normalizeForm(raw);
-  const entry = Object.hasOwn(ctx.lookup, resolved) ? ctx.lookup[resolved] : undefined;
-  const wordObj = ctx.words.find((w) => w.w === resolved);
+  const cleaned = raw.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "").trim();
+  const targetInput = cleaned || raw;
+
+  // 若输入包含空格，先在 word-details 的短语库里模糊检索常见搭配
+  if (targetInput.includes(" ")) {
+    const lowPhrase = targetInput.toLowerCase();
+    for (const [lemma, det] of Object.entries(ctx.details)) {
+      const hit = det.p?.find(([en]) => en.toLowerCase() === lowPhrase || en.toLowerCase().includes(lowPhrase));
+      if (hit) {
+        const card = h(
+          "div",
+          { class: "wx-lookup-card" },
+          h(
+            "div",
+            { class: "wx-lookup-head" },
+            h("strong", { text: hit[0], attrs: { lang: "en" } }),
+            canSpeak
+              ? h("button", {
+                  class: "chat-speak",
+                  text: "发音",
+                  attrs: { type: "button" },
+                  on: { click: () => speakWord(hit[0]) },
+                })
+              : null,
+          ),
+          h("p", { class: "muted", text: `${hit[1]}（核心词：${lemma}）` }),
+        );
+        return noteRow(true, card);
+      }
+    }
+  }
+
+  const resolved = resolveWord(targetInput, ctx.forms, ctx.lookup) ?? normalizeForm(targetInput);
+  const lookupKey = Object.hasOwn(ctx.lookup, resolved)
+    ? resolved
+    : Object.hasOwn(ctx.lookup, targetInput)
+      ? targetInput
+      : resolved.toLowerCase();
+  const entry = Object.hasOwn(ctx.lookup, lookupKey) ? ctx.lookup[lookupKey] : undefined;
+  const wordObj = ctx.words.find((w) => w.w === resolved || w.w.toLowerCase() === lookupKey.toLowerCase());
 
   if (!entry && !wordObj) {
     return noteRow(true, `「${raw}」我手头词典里暂时没查到，看看是不是少打或多了字母？`);
   }
 
+  const displayWord = wordObj?.w ?? lookupKey;
   const ph = entry?.ph ?? wordObj?.ph ?? "";
-  const corpusPairs = Object.hasOwn(ctx.sentences, resolved) ? ctx.sentences[resolved] ?? [] : [];
-  const storyEx = normalizeContext(storyExamples.get(resolved));
+  const corpusPairs = Object.hasOwn(ctx.sentences, displayWord) ? ctx.sentences[displayWord] ?? [] : [];
+  const storyEx = normalizeContext(storyExamples.get(displayWord));
   const examples: Array<{ en: string; zh?: string }> = [];
   for (const [en, zh] of corpusPairs.slice(0, 2)) {
     if (en) examples.push({ en, zh });
   }
   if (!examples.length && storyEx?.en) examples.push({ en: storyEx.en, zh: storyEx.zh });
 
-  const isTarget = Boolean(wordObj && ctx.targets.has(resolved));
-  const alreadyQueued = ctx.state.chat.msgs.some((m) => m.w === resolved);
+  const isTarget = Boolean(wordObj && ctx.targets.has(wordObj.id));
+  const alreadyQueued = ctx.state.chat.msgs.some((m) => m.w === displayWord);
   const addBtn =
     isTarget && wordObj
       ? h("button", {
@@ -470,15 +510,16 @@ function lookupReplyRow(ctx: Ctx, raw: string, storyExamples: ReadonlyMap<string
           attrs: { type: "button", ...(alreadyQueued ? { disabled: "" } : {}) },
           on: {
             click: () => {
-              const added = enqueueWord(ctx, wordObj);
+              const added = enqueueWord(ctx, wordObj, true);
               addBtn!.textContent = added ? "已加进今天聊天" : "今天列表里已有";
               addBtn!.setAttribute("disabled", "");
+              if (added) onEnqueued?.();
             },
           },
         })
       : null;
 
-  const detailFold = renderStructuredDetail(ctx, resolved, wordObj?.zh, {
+  const detailFold = renderStructuredDetail(ctx, displayWord, wordObj?.zh, {
     defaultOpen: true,
     summaryTitle: "词条详情",
     examples,
@@ -490,14 +531,14 @@ function lookupReplyRow(ctx: Ctx, raw: string, storyExamples: ReadonlyMap<string
     h(
       "div",
       { class: "wx-lookup-head" },
-      h("strong", { text: resolved, attrs: { lang: "en" } }),
+      h("strong", { text: displayWord, attrs: { lang: "en" } }),
       ph ? h("span", { class: "word-ph", text: `/${ph}/` }) : null,
       canSpeak
         ? h("button", {
             class: "chat-speak",
             text: "发音",
-            attrs: { type: "button", "aria-label": `朗读 ${resolved}` },
-            on: { click: () => speakWord(resolved) },
+            attrs: { type: "button", "aria-label": `朗读 ${displayWord}` },
+            on: { click: () => speakWord(displayWord) },
           })
         : null,
     ),
@@ -540,12 +581,10 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
   let statusEl: HTMLElement | null = null;
   let typingTimer: number | undefined;
   let activeAnswerHandler: ((pick: number) => void) | null = null;
+  let activeCurrentMsg: Msg | undefined = msgs[st.chat.idx];
   let activeContinueHandler: (() => void) | null = null;
-  let activePromptSpeech = (): string => {
-    const m = msgs[st.chat.idx];
-    if (!m) return "";
-    return resolveDisplayExample(ctx, m, contextOf(m.w)).en || m.w;
-  };
+  let activeChallengeWord: Word | null = null;
+  const ac = new AbortController();
 
   function statusSummary(): string {
     const left = Math.max(0, msgs.length - st.chat.idx);
@@ -586,6 +625,7 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
       activeAnswerHandler = null;
       activeContinueHandler = null;
       const original = misses[cursor];
+      activeCurrentMsg = original;
       if (!original) {
         paintComposer(true);
         return;
@@ -596,7 +636,6 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
       const choices = h("div", { class: "chat-replies" });
       msgsWrap.append(prompt);
       quickShelf.replaceChildren(label, choices);
-      activePromptSpeech = () => resolveDisplayExample(ctx, original, storyContext).en || original.w;
 
       const submitMiss = (pick: number) => {
         if (refreshDay() || !prompt.isConnected) return;
@@ -648,8 +687,8 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
     syncHeader();
 
     const msg = msgs[st.chat.idx];
+    activeCurrentMsg = msg;
     if (msg) {
-      activePromptSpeech = () => resolveDisplayExample(ctx, msg, contextOf(msg.w)).en || msg.w;
       const replies = h("div", { class: "chat-replies" });
       quickShelf.append(replies);
 
@@ -734,6 +773,8 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
             on: {
               click: () => {
                 if (refreshDay() || !answerTapAllowed()) return;
+                activeChallengeWord = null;
+                input.placeholder = "输入英文词/短语问 Lena…";
                 if (addMore(ctx) === 0) {
                   actions.replaceChildren(
                     h("div", { class: "muted end-note", text: "今天这组已经全部聊完了。" }),
@@ -752,7 +793,42 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
           }),
         );
       }
-      actions.append(h("a", { class: "chip quiet", text: "去小说", attrs: { href: "#/read" } }));
+      actions.append(h("a", { class: "chip quiet", text: "去阅读", attrs: { href: "#/read" } }));
+      // 微输出：选一个今天聊过的词，邀请用户随便造一个短句/短语（完全可选，零压力）
+      const recentAnswered = msgs.slice(0, st.chat.idx);
+      const challengeMsg = recentAnswered[recentAnswered.length - 1];
+      const challengeWord = challengeMsg ? ctx.words.find((w) => w.w === challengeMsg.w) : undefined;
+      if (challengeWord) {
+        actions.append(
+          h("button", {
+            class: "chip quiet",
+            text: `用 ${challengeWord.w} 造个短句`,
+            attrs: { type: "button" },
+            on: {
+              click: () => {
+                activeChallengeWord = challengeWord;
+                const info = getWordInfo(challengeWord.w, ctx.lookup, ctx.details, challengeWord.zh);
+                const hintPhrase = info.phrases[0]?.[0];
+                msgsWrap.append(
+                  noteRow(
+                    true,
+                    h(
+                      "div",
+                      { class: "wx-sentence-challenge" },
+                      h("p", {
+                        text: `随便写一句包含「${challengeWord.w}」的英文短句发给我${hintPhrase ? `（也可以试试搭配 ${hintPhrase}）` : ""}，长短不限。`,
+                      }),
+                    ),
+                  ),
+                );
+                input.placeholder = `用 ${challengeWord.w} 写一句英文发给 Lena…`;
+                input.focus();
+                scrollBottom();
+              },
+            },
+          }),
+        );
+      }
       const due = dueCount(ctx);
       if (due > 0) {
         actions.append(h("a", { class: "chip quiet review-link", text: `去复习 · ${due} 个到期`, attrs: { href: "#/review" } }));
@@ -762,29 +838,41 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
     scrollBottom();
   }
 
-  // 微信底部输入栏：左听读键 + 真实输入框 + 右发送键
+  // 微信底部输入栏：左盲听开关 + 真实输入框 + 右发送键
   const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
-  const voiceBtn = h(
-    "button",
-    {
-      class: "wx-tool-btn",
-      attrs: { type: "button", "aria-label": "朗读当前英文句子", title: "朗读当前句子" },
-      on: {
-        click: () => {
-          const text = activePromptSpeech();
-          if (text && canSpeak) speakWord(text);
-        },
+  const blindBtn = h("button", {
+    class: "wx-tool-btn",
+    text: "盲听",
+    attrs: {
+      type: "button",
+      "aria-pressed": String(Boolean(ctx.state.settings.blindChat)),
+      "aria-label": "切换盲听气泡模式（先听英文再点开看原文）",
+      title: "盲听模式：新词先播音，点气泡揭晓英文",
+    },
+    on: {
+      click: () => {
+        ctx.state.settings.blindChat = !ctx.state.settings.blindChat;
+        ctx.save();
+        blindBtn.setAttribute("aria-pressed", String(Boolean(ctx.state.settings.blindChat)));
+        msgsWrap.append(
+          noteRow(
+            true,
+            ctx.state.settings.blindChat
+              ? "已开启盲听气泡：下一题起我会先读英文，点气泡即可揭晓原文。"
+              : "已关闭盲听气泡，恢复直接显示英文。",
+          ),
+        );
+        scrollBottom();
       },
     },
-    speakerIcon(),
-  );
-  if (!canSpeak) voiceBtn.hidden = true;
+  });
+  if (!canSpeak) blindBtn.hidden = true;
 
   const input = h("input", {
     class: "wx-input",
     attrs: {
       type: "text",
-      placeholder: "发个英文词问 Lena，或输入意思…",
+      placeholder: "输入英文词/短语问 Lena…",
       "aria-label": "给 Lena 发消息或查词",
       enterkeyhint: "send",
       autocomplete: "off",
@@ -801,6 +889,12 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
     sendBtn.disabled = input.value.trim().length === 0;
   };
   input.addEventListener("input", syncSendState);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing && input.value.trim().length === 0 && activeContinueHandler) {
+      event.preventDefault();
+      activeContinueHandler();
+    }
+  });
 
   const inputForm = h(
     "form",
@@ -817,8 +911,27 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
           input.value = "";
           syncSendState();
 
-          // 1. 若正好输入了当前题某个选项（支持中文释义），直接当作回复作答
-          const activeMsg = msgs[st.chat.idx];
+          // 0. 若正在微造句挑战，本地校验目标词（含连字符/词形）命中并给温和正反馈；未命中则自动退出以免劫持后续查短语
+          if (activeChallengeWord && /[A-Za-z]/.test(raw) && raw.includes(" ")) {
+            const target = activeChallengeWord;
+            const tokens = raw.toLowerCase().match(/[a-z]+(?:[-'][a-z]+)*/g) ?? [];
+            const forms = new Set<string>([target.w.toLowerCase(), ...(target.forms ?? []).map((f) => f.toLowerCase())]);
+            const hit = tokens.some((tok) => forms.has(tok) || ctx.forms[tok]?.toLowerCase() === target.w.toLowerCase());
+            msgsWrap.append(meRow(raw, true));
+            flashTyping();
+            activeChallengeWord = null;
+            input.placeholder = "输入英文词/短语问 Lena…";
+            if (hit) {
+              msgsWrap.append(noteRow(true, `很自然！成功把「${target.w}」用进句子里了，这种随手造句最容易形成长期记忆。`));
+            } else {
+              msgsWrap.append(noteRow(true, `句子不错，不过还没看到「${target.w}」（或它的词形变化）。如需再试可点上方造句按钮，现在也可以直接发词或短语查义。`));
+            }
+            scrollBottom();
+            return;
+          }
+
+          // 1. 若正好输入了当前题某个选项（支持常规与错词回炉模式），直接当作回复作答
+          const activeMsg = activeCurrentMsg ?? msgs[st.chat.idx];
           if (activeAnswerHandler && activeMsg) {
             const matchedIdx = activeMsg.opts.findIndex(
               (opt) => opt.trim() === raw || (raw.length >= 2 && opt.includes(raw)),
@@ -833,26 +946,59 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
           msgsWrap.append(meRow(raw, true));
           flashTyping();
 
-          // 3. 寒暄回应或查词回复
+          // 3. 寒暄回应或查词/短语回复
           const talk = smallTalkReply(raw);
           if (talk) {
             msgsWrap.append(noteRow(true, talk));
-          } else if (/^[A-Za-z][A-Za-z'-]*$/.test(raw)) {
-            msgsWrap.append(lookupReplyRow(ctx, raw, storyExamples));
+          } else if (/^[A-Za-z][A-Za-z'\s?!.,-]*$/.test(raw)) {
+            msgsWrap.append(
+              lookupReplyRow(ctx, raw, storyExamples, () => {
+                syncHeader();
+                // 如果原本今天已经聊完，加词后立刻把刚加的词推出来聊
+                if (!activeAnswerHandler && st.chat.idx < st.chat.msgs.length) {
+                  const next = st.chat.msgs[st.chat.idx]!;
+                  current = message(ctx, next, false, contextOf(next.w), true);
+                  msgsWrap.append(current);
+                  paintComposer(false);
+                }
+              }),
+            );
           } else {
-            msgsWrap.append(noteRow(true, "发一个英文单词给我，我立刻告诉你音标、意思和例句；想继续刷词点下面按钮就行。"));
+            msgsWrap.append(noteRow(true, "发一个英文单词或常见短语给我，我立刻告诉你音标、意思和搭配；想继续刷词点下面按钮就行。"));
           }
           scrollBottom();
         },
       },
     },
-    voiceBtn,
+    blindBtn,
     input,
     sendBtn,
   );
 
   composer.append(quickShelf, inputForm);
   paintComposer(false);
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (activeAnswerHandler && ["1", "2", "3", "4"].includes(e.key)) {
+        const idxPick = Number(e.key) - 1;
+        const buttons = quickShelf.querySelectorAll<HTMLButtonElement>(".choice");
+        if (buttons[idxPick]) {
+          e.preventDefault();
+          buttons[idxPick]!.click();
+        }
+      } else if (!activeAnswerHandler && activeContinueHandler && e.key === " ") {
+        e.preventDefault();
+        activeContinueHandler();
+      }
+    },
+    { signal: ac.signal },
+  );
 
   const body = h("div", { class: "chat-body" }, flow, composer);
   const root = shell({
@@ -873,6 +1019,7 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
     "route:before",
     () => {
       window.clearTimeout(typingTimer);
+      ac.abort();
     },
     { once: true },
   );

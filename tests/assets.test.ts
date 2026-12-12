@@ -114,7 +114,7 @@ describe("public-domain novel book covers", () => {
       expect(statSync(diskPath).size).toBeGreaterThan(500);
     }
 
-    const articles = JSON.parse(readFileSync("public/data/articles.json", "utf8")) as Article[];
+    const articles = JSON.parse(readFileSync("public/data/articles-index.json", "utf8")) as Article[];
     const coveredCount = articles.filter((a) => articleCoverFile(a.url) !== null).length;
     expect(coveredCount).toBeGreaterThan(680);
 

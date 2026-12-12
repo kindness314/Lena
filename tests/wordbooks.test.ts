@@ -69,6 +69,8 @@ describe("wordbook integration", () => {
     expect(ctx.state.chat.msgs[0]).toEqual(original);
 
     ctx.selectBook("ielts");
+    expect(ctx.state.chat.msgs).toEqual([]);
+    ctx.regen(day);
     const first = ctx.state.chat.msgs[0];
     expect(ctx.targets.has(first.w)).toBe(true);
     answerCurrent(ctx, first.correct, first.id);

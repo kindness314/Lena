@@ -73,7 +73,9 @@ describe("review queue", () => {
 
   it("builds messages for all due words, including ones pending in chat", () => {
     const ctx = context();
-    expect(pendingChatWords(ctx).has("beta")).toBe(true);
+    const sameDay = Date.parse("2026-10-24T12:00:00");
+    expect(pendingChatWords(ctx, sameDay).has("beta")).toBe(true);
+    expect(pendingChatWords(ctx, Date.parse("2026-10-25T12:00:00")).size).toBe(0);
     const queue = reviewQueue(ctx, 2_000, 1);
     expect(queue).toHaveLength(1);
     expect(queue[0].w).toBe("beta");
@@ -121,12 +123,12 @@ describe("review queue", () => {
     }));
     ctx.words = backlog;
     ctx.state.words = Object.fromEntries(backlog.map((word, i) => [word.w, { box: 1, due: i, seen: 1, wrong: 0 }]));
-    expect(REVIEW_BATCH).toBe(20);
+    expect(REVIEW_BATCH).toBe(8);
     expect(dueCount(ctx, 1_000)).toBe(25);
     const queue = reviewQueue(ctx, 1_000);
-    expect(queue).toHaveLength(20);
+    expect(queue).toHaveLength(8);
     expect(queue[0].w).toBe("w0");
-    expect(queue[19].w).toBe("w19");
+    expect(queue[7].w).toBe("w7");
   });
 
   it("does not remove words already answered earlier in chat", () => {
@@ -183,7 +185,8 @@ describe("review queues and 4-grade active recall", () => {
 
     const again = rateReview(ctx, beta, "again", 2_000);
     expect(again.correct).toBe(false);
-    expect(again.state.box).toBe(0);
+    // FSRS 软衰减：box 3 答错降到 box 1（而非一刀清零）
+    expect(again.state.box).toBe(1);
     expect(again.state.wrong).toBe(1);
     expect(ctx.save).toHaveBeenCalledTimes(2);
   });

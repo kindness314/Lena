@@ -1,0 +1,246 @@
+import type { Ctx } from "../app";
+import { resolveWord } from "../core/annotate";
+import { h } from "../core/dom";
+import { describeProgress } from "../core/progress";
+import { enqueueGame, enqueueWord } from "../core/session";
+import { isLeech } from "../core/srs";
+import { SENTENCE_SOURCE_LABEL, type Word } from "../core/types";
+import { getWordInfo, resolveEntryKey } from "../core/word-details";
+import { highlight } from "./parts";
+
+export interface WordModalOptions {
+  word: string;
+  surface?: string;
+  contextEn?: string;
+  contextZh?: string;
+  opener?: HTMLElement | null;
+}
+
+function speak(text: string): void {
+  if (typeof speechSynthesis === "undefined") return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+/**
+ * 全站统一的结构化词条抽屉（原生 <dialog>）：
+ * 供剧情、番外、小说、资讯、口语等全部模块共用，展示分词性多义、高频可点读短语、
+ * 词形变化、语料例句、学习进度，并支持一键加入今日聊天或小游戏。
+ */
+export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogElement {
+  document.querySelectorAll<HTMLDialogElement>("dialog.word-modal[open]").forEach((d) => d.close());
+
+  const resolvedLemma = resolveWord(opts.word, ctx.forms, ctx.lookup) ?? opts.word;
+  const lookupKey = resolveEntryKey(ctx.lookup, resolvedLemma) ?? resolveEntryKey(ctx.lookup, opts.word) ?? resolvedLemma.toLowerCase();
+  const entry = Object.hasOwn(ctx.lookup, lookupKey) ? ctx.lookup[lookupKey] : undefined;
+  const targetWord: Word | undefined =
+    ctx.words.find((w) => w.w === resolvedLemma || w.w === opts.word) ??
+    ctx.words.find((w) => w.w.toLowerCase() === resolvedLemma.toLowerCase() || w.w.toLowerCase() === opts.word.toLowerCase());
+  const headword = targetWord?.w ?? lookupKey;
+  const ph = targetWord?.ph || entry?.ph || "";
+  const info = getWordInfo(headword, ctx.lookup, ctx.details, targetWord?.zh ?? entry?.zh);
+  const wordState = Object.hasOwn(ctx.state.words, headword) ? ctx.state.words[headword] : undefined;
+  const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
+
+  const dlg = h("dialog", {
+    class: "word-modal sheet",
+    attrs: { "aria-label": `${headword} 词条详情` },
+  });
+
+  const closeBtn = h("button", {
+    class: "word-modal-close",
+    text: "关闭",
+    attrs: { type: "button" },
+    on: { click: () => dlg.close() },
+  });
+
+  const speakBtn = canSpeak
+    ? h("button", {
+        class: "chip quiet word-modal-speak",
+        text: "发音",
+        attrs: { type: "button", "aria-label": `朗读 ${headword}` },
+        on: { click: () => speak(headword) },
+      })
+    : null;
+
+  const header = h(
+    "div",
+    { class: "word-modal-head" },
+    h(
+      "div",
+      { class: "word-modal-title-wrap" },
+      h("h3", { class: "word-modal-word", text: headword, attrs: { lang: "en" } }),
+      ph ? h("span", { class: "word-ph", text: `/${ph}/` }) : null,
+      opts.surface && opts.surface.toLowerCase() !== headword.toLowerCase()
+        ? h("span", { class: "muted tiny", text: `文中形式：${opts.surface}` })
+        : null,
+    ),
+    h("div", { class: "word-modal-head-actions" }, speakBtn, closeBtn),
+  );
+
+  const body = h("div", { class: "word-modal-body stack" });
+
+  // 进度与顽固词温柔提示
+  const progRow = h("p", { class: "muted tiny word-modal-prog", text: describeProgress(wordState) });
+  body.append(progRow);
+  if (isLeech(wordState)) {
+    body.append(
+      h("p", {
+        class: "word-modal-leech",
+        text: "这个词已经多见了几回，试着先记下面一条常用搭配，比单背中文释义更容易留住。",
+      }),
+    );
+  }
+
+  // 分词性释义
+  if (info.senses.length) {
+    body.append(
+      h(
+        "div",
+        { class: "word-modal-sec" },
+        h("div", { class: "word-modal-sec-hd", text: "词性与释义" }),
+        h(
+          "ul",
+          { class: "word-modal-senses" },
+          ...info.senses.map(([pos, zh]) =>
+            h(
+              "li",
+              {},
+              pos ? h("span", { class: "word-modal-pos", text: pos, attrs: { lang: "en" } }) : null,
+              h("span", { text: zh }),
+            ),
+          ),
+        ),
+      ),
+    );
+  } else {
+    body.append(h("p", { class: "muted", text: "暂未收录该词的中文释义。" }));
+  }
+
+  // 高频短语与搭配
+  if (info.phrases.length) {
+    body.append(
+      h(
+        "div",
+        { class: "word-modal-sec" },
+        h("div", { class: "word-modal-sec-hd", text: "常见搭配与短语（点击朗读）" }),
+        h(
+          "ul",
+          { class: "word-modal-phrases" },
+          ...info.phrases.map(([en, zh]) =>
+            h(
+              "li",
+              {},
+              h("button", {
+                class: "word-modal-phrase-btn",
+                text: en,
+                attrs: { type: "button", lang: "en", title: canSpeak ? `朗读 ${en}` : en },
+                on: { click: () => { if (canSpeak) speak(en); } },
+              }),
+              h("span", { class: "muted", text: zh }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 词形变化
+  if (info.forms.length) {
+    body.append(
+      h(
+        "div",
+        { class: "word-modal-sec" },
+        h("div", { class: "word-modal-sec-hd", text: "词形变化" }),
+        h(
+          "div",
+          { class: "word-modal-forms" },
+          ...info.forms.map((f) => h("span", { class: "word-modal-form-chip", text: f })),
+        ),
+      ),
+    );
+  }
+
+  // 本文语境或真语料双语例句
+  const sentKey = resolveEntryKey(ctx.sentences, headword);
+  const sentPair = sentKey ? ctx.sentences[sentKey]?.[0] : undefined;
+  const exEn = opts.contextEn || sentPair?.[0];
+  const exZh = opts.contextZh || (!opts.contextEn ? sentPair?.[1] : undefined);
+  const exSrc = !opts.contextEn && sentPair?.[2] ? SENTENCE_SOURCE_LABEL[sentPair[2]] : opts.contextEn ? "本文语境" : undefined;
+
+  if (exEn) {
+    body.append(
+      h(
+        "div",
+        { class: "word-modal-ex" },
+        h("div", { class: "word-modal-ex-en", attrs: { lang: "en" } }, ...highlight(ctx, exEn, opts.surface || headword)),
+        exZh ? h("div", { class: "muted word-modal-ex-zh", text: exSrc ? `${exZh}（${exSrc}）` : exZh }) : null,
+      ),
+    );
+  }
+
+  // 操作按钮：统一支持一键加入今天聊天 / 小游戏
+  const statusEl = h("p", { class: "muted tiny", attrs: { role: "status" } });
+  const actions = h("div", { class: "row word-modal-actions" });
+  if (targetWord) {
+    const addChatBtn = h("button", {
+      class: "chip",
+      text: "加进聊天",
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          const ok = enqueueWord(ctx, targetWord, true);
+          addChatBtn.textContent = ok ? "已加进聊天" : "今天列表里已有";
+          addChatBtn.disabled = true;
+          statusEl.textContent = ok ? `已把 ${headword} 排进今天的聊天列表。` : `${headword} 已经在今天的聊天列表里。`;
+        },
+      },
+    });
+    const addGameBtn = h("button", {
+      class: "chip quiet",
+      text: "加进小游戏",
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          const ok = enqueueGame(ctx, targetWord, true);
+          addGameBtn.textContent = ok ? "已加进小游戏" : "小游戏队列里已有";
+          addGameBtn.disabled = true;
+          statusEl.textContent = ok ? `下一轮词汇游戏会优先考 ${headword}。` : `${headword} 已在小游戏优先队列里。`;
+        },
+      },
+    });
+    actions.append(addChatBtn, addGameBtn);
+  }
+
+  dlg.append(header, body);
+  if (actions.childElementCount) dlg.append(actions);
+  dlg.append(statusEl);
+  document.body.append(dlg);
+
+  const onRoute = () => {
+    if (dlg.open) dlg.close();
+  };
+  window.addEventListener("route:before", onRoute, { once: true });
+
+  let backdropDown = false;
+  dlg.addEventListener("pointerdown", (e) => {
+    backdropDown = e.target === dlg;
+  });
+  dlg.addEventListener("click", (e) => {
+    if (backdropDown && e.target === dlg) dlg.close();
+    backdropDown = false;
+  });
+  dlg.addEventListener("close", () => {
+    window.removeEventListener("route:before", onRoute);
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    dlg.remove();
+    if (opts.opener && opts.opener.isConnected) opts.opener.focus({ preventScroll: true });
+  });
+
+  if (typeof dlg.showModal === "function") dlg.showModal();
+  else dlg.setAttribute("open", "");
+  closeBtn.focus({ preventScroll: true });
+  return dlg;
+}

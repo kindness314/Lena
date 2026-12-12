@@ -135,9 +135,24 @@ describe("state sanitizing", () => {
     expect(restored.storySeen).toBe(1);
     expect(restored.storySceneId).toBe("");
     expect(restored.goals).toHaveLength(1);
-    expect(restored.settings).toEqual({ quota: 12, newCap: 20, sound: true });
+    expect(restored.settings).toEqual({ quota: 12, newCap: 12, sound: true });
     expect(restored.reads).toEqual({ b: 4 });
     expect(restored.tasks).toEqual({ done: true });
+  });
+
+  it("blocks prototype pollution keys during importJson", () => {
+    const raw = JSON.stringify({
+      v: 1,
+      words: {
+        safe: { box: 1, due: 10, seen: 1, wrong: 0 },
+      },
+      chat: { day: "", msgs: [], idx: 0 },
+      goals: [],
+      settings: { quota: 12, newCap: 6, sound: true },
+    }).replace('"safe":', '"__proto__":{"box":5,"due":0,"seen":9,"wrong":0},"constructor":{"box":5,"due":0,"seen":9,"wrong":0},"safe":');
+    const restored = importJson(raw);
+    expect(Object.keys(restored.words)).toEqual(["safe"]);
+    expect(({} as Record<string, unknown>).box).toBeUndefined();
   });
 
   it("falls back to a clean state when localStorage is corrupt", () => {

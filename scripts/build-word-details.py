@@ -78,7 +78,7 @@ def parse_senses(raw_tr: str) -> list[list[str]]:
     grouped: dict[str, list[str]] = {}
     order: list[str] = []
     for line in raw_tr.replace("\\n", "\n").splitlines():
-        line = line.strip()
+        line = re.sub(r"<[^>]{1,6}>", "", line).strip()
         if not line or BAD_DOMAIN.search(line) or SELF_FORM_RE.search(line):
             continue
         m = POS_RE.match(line)
@@ -173,14 +173,15 @@ def main() -> None:
             low = raw_w.lower()
             tr = (row.get("translation") or "").strip()
 
-            if low in active and raw_w == low:
+            if low in active and (raw_w == low or low not in senses_map):
                 s = parse_senses(tr)
-                if s:
+                if s and (raw_w == low or low not in senses_map):
                     senses_map[low] = s
                 ex = parse_exchange((row.get("exchange") or "").strip(), low)
-                if ex:
+                if ex and (raw_w == low or low not in exchange_map):
                     exchange_map[low] = ex
-                continue
+                if raw_w == low:
+                    continue
 
             # 收集 2-4 词小写常见短语与搭配
             if " " not in raw_w or raw_w != low or not PHRASE_OK.match(low):
@@ -231,7 +232,14 @@ def main() -> None:
     print(f"Scanned {sent_count} Tatoeba sentences | phrases attested in corpus: {len(freq)}")
 
     # 同时补充项目内置文章与故事里的短语频次，贴近本书真实阅读语境
-    for corpus_path in (ROOT / "public" / "data" / "articles.json", ROOT / "public" / "data" / "feed.json"):
+    corpus_paths = [ROOT / "public" / "data" / "feed.json"]
+    art_single = ROOT / "public" / "data" / "articles.json"
+    art_dir = ROOT / "public" / "data" / "articles"
+    if art_single.exists():
+        corpus_paths.append(art_single)
+    elif art_dir.exists():
+        corpus_paths.extend(sorted(art_dir.glob("*.json")))
+    for corpus_path in corpus_paths:
         if not corpus_path.exists():
             continue
         items = json.loads(corpus_path.read_text(encoding="utf-8"))

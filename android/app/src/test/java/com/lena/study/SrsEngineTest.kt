@@ -1,0 +1,50 @@
+package com.lena.study
+
+import com.lena.study.core.RecallRating
+import com.lena.study.core.SrsEngine
+import com.lena.study.core.WordState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SrsEngineTest {
+    @Test
+    fun rateBoxIsStrictlyMonotonicAcrossAllBoxes() {
+        val now = 1_000_000L
+        for (box in 0..5) {
+            val base = WordState(box = box, due = now, seen = box + 1, wrong = 0)
+            val again = SrsEngine.rateBox(base, RecallRating.AGAIN, now)
+            val hard = SrsEngine.rateBox(base, RecallRating.HARD, now)
+            val good = SrsEngine.rateBox(base, RecallRating.GOOD, now)
+            val easy = SrsEngine.rateBox(base, RecallRating.EASY, now)
+            assertTrue("box $box again < hard", again.due < hard.due)
+            assertTrue("box $box hard < good", hard.due < good.due)
+            assertTrue("box $box good < easy", good.due < easy.due)
+        }
+    }
+
+    @Test
+    fun earlyConsolidationPreventsFarmingAndStaysMonotonic() {
+        val now = 1_000_000L
+        val soon = WordState(box = 3, due = now + 2 * SrsEngine.HOUR_MS, seen = 5, wrong = 0, s = 7.0, d = 5.0)
+        val again = SrsEngine.rateBox(soon, RecallRating.AGAIN, now)
+        val hard = SrsEngine.rateBox(soon, RecallRating.HARD, now)
+        val good = SrsEngine.rateBox(soon, RecallRating.GOOD, now)
+        val easy = SrsEngine.rateBox(soon, RecallRating.EASY, now)
+        assertEquals(3, easy.box)
+        assertTrue(again.due < hard.due)
+        assertTrue(hard.due < good.due)
+        assertTrue(good.due < easy.due)
+    }
+
+    @Test
+    fun matureBox5GrowsBeyond30DaysAndLeechDetectionWorks() {
+        val now = 0L
+        val next = SrsEngine.answerBox(WordState(box = 5, due = 0L, seen = 9, wrong = 0), true, now)
+        assertEquals(5, next.box)
+        assertTrue(next.due > SrsEngine.INTERVALS[5])
+        assertTrue(SrsEngine.isLeech(WordState(box = 0, due = 0L, seen = 2, wrong = 3)))
+        assertFalse(SrsEngine.isLeech(WordState(box = 2, due = 0L, seen = 5, wrong = 3)))
+    }
+}

@@ -1,0 +1,251 @@
+package com.lena.study.core
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.round
+import kotlin.math.roundToLong
+
+enum class RecallRating { AGAIN, HARD, GOOD, EASY }
+
+enum class WordStage { NEW, LEARNING, FAMILIAR, MASTERED }
+
+object SrsEngine {
+    const val HOUR_MS = 3_600_000L
+    const val DAY_MS = 86_400_000L
+    const val REVIEW_BATCH = 8
+    private const val MAX_STABILITY_DAYS = 240.0
+
+    val INTERVALS = longArrayOf(
+        DAY_MS,
+        2 * DAY_MS,
+        4 * DAY_MS,
+        7 * DAY_MS,
+        15 * DAY_MS,
+        30 * DAY_MS,
+    )
+
+    private val BOX_DAYS = doubleArrayOf(1.0, 2.0, 4.0, 7.0, 15.0, 30.0)
+
+    private fun clamp(v: Double, lo: Double, hi: Double): Double = min(hi, max(lo, v))
+    private fun round1(v: Double): Double = round(v * 10.0) / 10.0
+
+    private fun deriveStability(s: WordState): Double {
+        val stored = s.s
+        if (stored != null && stored.isFinite() && stored > 0.0) return stored
+        return BOX_DAYS[s.box.coerceIn(0, BOX_DAYS.lastIndex)]
+    }
+
+    private fun deriveDifficulty(s: WordState): Double {
+        val stored = s.d
+        if (stored != null && stored.isFinite()) return clamp(stored, 1.0, 10.0)
+        val total = s.seen + s.wrong
+        if (total == 0) return 5.0
+        return clamp(round1(4.5 + (s.wrong.toDouble() / total) * 4.5), 1.0, 10.0)
+    }
+
+    fun isTouched(s: WordState?): Boolean = s != null && (s.seen + s.wrong > 0)
+
+    fun stageOf(s: WordState?): WordStage {
+        if (!isTouched(s) || s == null) return WordStage.NEW
+        return when {
+            s.box >= 4 -> WordStage.MASTERED
+            s.box >= 2 -> WordStage.FAMILIAR
+            else -> WordStage.LEARNING
+        }
+    }
+
+    fun isLeech(s: WordState?): Boolean {
+        if (s == null || s.wrong < 3) return false
+        val total = s.seen + s.wrong
+        return total > 0 && s.seen.toDouble() / total < 0.5
+    }
+
+    fun answerBox(s: WordState, correct: Boolean, now: Long): WordState {
+        val prevS = deriveStability(s)
+        val prevD = deriveDifficulty(s)
+        val lapses = s.lapses ?: 0
+
+        if (!correct) {
+            val box = when {
+                s.box >= 5 -> 2
+                s.box >= 3 -> 1
+                else -> 0
+            }
+            val nextS = if (box == 0) 1.0 else clamp(round1(prevS * 0.35), 1.5, 6.0)
+            return WordState(
+                box = box,
+                due = now + INTERVALS[0],
+                seen = s.seen,
+                wrong = s.wrong + 1,
+                s = nextS,
+                d = clamp(round1(prevD + 0.8), 1.0, 10.0),
+                lapses = lapses + 1,
+                last = now,
+            )
+        }
+
+        val nextBox = min(s.box + 1, INTERVALS.lastIndex)
+        if (s.box >= INTERVALS.lastIndex) {
+            val factor = clamp(2.1 - (prevD - 5.0) * 0.08, 1.4, 2.3)
+            val nextS = clamp(round(max(30.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
+            return WordState(
+                box = nextBox,
+                due = now + (nextS * DAY_MS).roundToLong(),
+                seen = s.seen + 1,
+                wrong = s.wrong,
+                s = nextS,
+                d = clamp(round1(prevD - 0.15), 1.0, 10.0),
+                lapses = lapses,
+                last = now,
+            )
+        }
+
+        val baseDays = BOX_DAYS[nextBox]
+        return WordState(
+            box = nextBox,
+            due = now + INTERVALS[nextBox],
+            seen = s.seen + 1,
+            wrong = s.wrong,
+            s = max(baseDays, round(prevS * 1.4)),
+            d = clamp(round1(prevD - 0.15), 1.0, 10.0),
+            lapses = lapses,
+            last = now,
+        )
+    }
+
+    /**
+     * 四档主动回忆（轻量 FSRS）：
+     * - 任意盒位及提前巩固下严格满足 again < hard < good < easy；
+     * - 提前巩固（s.due > now）不跳盒，仅平滑加固稳定度，防 5 分钟刷满 box 5。
+     */
+    fun rateBox(
+        s: WordState,
+        rating: RecallRating,
+        now: Long,
+        early: Boolean? = null,
+        softLapse: Boolean = false,
+    ): WordState {
+        val prevS = deriveStability(s)
+        val prevD = deriveDifficulty(s)
+        val lapses = s.lapses ?: 0
+        val isEarly = early ?: (s.seen + s.wrong > 0 && s.due > now)
+
+        if (rating == RecallRating.AGAIN) {
+            val box = if (softLapse) max(0, s.box - 1)
+            else when {
+                s.box >= 5 -> 2
+                s.box >= 3 -> 1
+                else -> 0
+            }
+            val nextS = if (box == 0) 0.5 else clamp(round1(prevS * 0.35), 1.0, 5.0)
+            return WordState(
+                box = box,
+                due = now + 12 * HOUR_MS,
+                seen = s.seen,
+                wrong = s.wrong + 1,
+                s = nextS,
+                d = clamp(round1(prevD + 1.0), 1.0, 10.0),
+                lapses = lapses + 1,
+                last = now,
+            )
+        }
+
+        if (isEarly) {
+            val keepDue = max(s.due, now + 18 * HOUR_MS)
+            val bonusMs = when (rating) {
+                RecallRating.EASY -> 12 * HOUR_MS
+                RecallRating.GOOD -> 4 * HOUR_MS
+                else -> 0L
+            }
+            return WordState(
+                box = s.box,
+                due = keepDue + bonusMs,
+                seen = s.seen + 1,
+                wrong = s.wrong,
+                s = clamp(round1(prevS + if (rating == RecallRating.EASY) 0.5 else 0.2), 0.5, MAX_STABILITY_DAYS),
+                d = clamp(round1(prevD - if (rating == RecallRating.EASY) 0.2 else 0.05), 1.0, 10.0),
+                lapses = lapses,
+                last = now,
+            )
+        }
+
+        if (rating == RecallRating.HARD) {
+            val box = s.box.coerceIn(0, INTERVALS.lastIndex)
+            val interval = if (box == 0) 18 * HOUR_MS else max(DAY_MS, (INTERVALS[box] * 0.7).roundToLong())
+            return WordState(
+                box = box,
+                due = now + interval,
+                seen = s.seen + 1,
+                wrong = s.wrong,
+                s = clamp(round1(interval.toDouble() / DAY_MS), 0.75, MAX_STABILITY_DAYS),
+                d = clamp(round1(prevD + 0.3), 1.0, 10.0),
+                lapses = lapses,
+                last = now,
+            )
+        }
+
+        if (rating == RecallRating.GOOD) {
+            return answerBox(s, true, now)
+        }
+
+        val goodNext = answerBox(s, true, now)
+        val box = min(s.box + 2, INTERVALS.lastIndex)
+        var interval = INTERVALS[box]
+        if (s.box >= INTERVALS.lastIndex - 1) {
+            val factor = clamp(2.6 - (prevD - 5.0) * 0.08, 1.8, 2.8)
+            val days = clamp(round(max(15.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
+            interval = max(interval, (days * DAY_MS).roundToLong())
+        }
+        interval = max(interval, goodNext.due - now + DAY_MS)
+        return WordState(
+            box = box,
+            due = now + interval,
+            seen = s.seen + 1,
+            wrong = s.wrong,
+            s = clamp(round(interval.toDouble() / DAY_MS), 2.0, MAX_STABILITY_DAYS),
+            d = clamp(round1(prevD - 0.4), 1.0, 10.0),
+            lapses = lapses,
+            last = now,
+        )
+    }
+
+    fun previewRatingDue(s: WordState?, rating: RecallRating, now: Long): Long {
+        val base = s ?: WordState(box = 0, due = now, seen = 0, wrong = 0)
+        return rateBox(base, rating, now).due
+    }
+
+    fun formatDue(due: Long, now: Long): String {
+        val diff = due - now
+        if (diff <= 0L) return "现在"
+        val mins = ((diff + 59_999L) / 60_000L).coerceAtLeast(1L)
+        if (mins < 60L) return "${mins} 分钟后"
+        val hours = (diff + HOUR_MS / 2) / HOUR_MS
+        if (hours < 24L) return "${hours} 小时后"
+        val days = (diff + DAY_MS / 2) / DAY_MS
+        return "${days} 天后"
+    }
+
+    fun describeProgress(s: WordState?): String {
+        if (!isTouched(s) || s == null) return "还没答过这个词。"
+        val label = when (stageOf(s)) {
+            WordStage.MASTERED -> "已掌握"
+            WordStage.FAMILIAR -> "熟悉"
+            else -> "学习中"
+        }
+        val total = s.seen + s.wrong
+        val acc = if (total > 0) " · 正确率 ${(s.seen * 100) / total}%" else ""
+        return "$label · 对 ${s.seen} 次 / 错 ${s.wrong} 次$acc"
+    }
+
+    fun localDay(epochMs: Long = System.currentTimeMillis()): String {
+        return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+    }
+
+    fun last30Days(epochMs: Long = System.currentTimeMillis()): List<LocalDate> {
+        val today = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        return (29 downTo 0).map { today.minusDays(it.toLong()) }
+    }
+}

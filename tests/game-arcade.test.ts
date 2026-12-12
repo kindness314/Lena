@@ -5,6 +5,7 @@ import {
   buildBlitzPairs,
   comboMultiplier,
   evaluateWordleGuess,
+  isValidEnglishGuess,
   pickWordleCandidate,
   scrambleWord,
 } from "../src/core/game-arcade";
@@ -79,5 +80,19 @@ describe("arcade word games engine", () => {
     expect(comboMultiplier(10)).toBe(4);
     expect(agentRank(0)).toBe("见习特工");
     expect(agentRank(20)).toBe("词海宗师");
+  });
+
+  it("supports deterministic Daily Wordle seeds and validates English guesses against the dictionary", () => {
+    const a = pickWordleCandidate(pool, new Set(), "daily:2026-12-12");
+    const b = pickWordleCandidate(pool, new Set(), "daily:2026-12-12");
+    expect(a?.w).toBeDefined();
+    expect(a?.w).toBe(b?.w);
+
+    const lookup = { scale: { ph: "", pos: "n", zh: "刻度" }, harbor: { ph: "", pos: "n", zh: "港口" } };
+    const forms = { scaled: "scale" };
+    expect(isValidEnglishGuess("scale", "harbor", lookup, forms, pool)).toBe(true);
+    expect(isValidEnglishGuess("scaled", "harbor", lookup, forms, pool)).toBe(true);
+    expect(isValidEnglishGuess("harbor", "harbor", lookup, forms, pool)).toBe(true);
+    expect(isValidEnglishGuess("qqqqq", "scale", lookup, forms, pool)).toBe(false);
   });
 });

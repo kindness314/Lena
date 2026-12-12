@@ -16,3 +16,12 @@ __pycache__/
 
 !public/data/
 !public/data/**
+
+# Android build artifacts & generated single-source assets
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/
+android/*.iml
+android/.idea/

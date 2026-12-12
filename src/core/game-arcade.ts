@@ -1,7 +1,8 @@
 import { contextQuestion } from "./game-modes";
 import { cleanZh } from "./messages";
+import { makeRng } from "./random";
 import type { Sentences, Word } from "./types";
-import type { WordDetails } from "./word-details";
+import { resolveEntryKey, type WordDetails } from "./word-details";
 
 export type WordleMark = "correct" | "present" | "absent";
 
@@ -38,11 +39,27 @@ export function evaluateWordleGuess(guess: string, target: string): WordleMark[]
 }
 
 /** 从词书中筛选适合 Wordle 猜词破译的纯英文单词（5–7 字母，避开连字符/空格）。 */
-export function pickWordleCandidate(words: readonly Word[], exclude: ReadonlySet<string>): Word | undefined {
+export function pickWordleCandidate(words: readonly Word[], exclude: ReadonlySet<string>, seed?: string): Word | undefined {
   const pool = words.filter((w) => /^[a-z]{5,7}$/i.test(w.w) && !exclude.has(w.w));
-  const list = pool.length ? pool : words.filter((w) => /^[a-z]{4,8}$/i.test(w.w));
+  const fallback = words.filter((w) => /^[a-z]{4,8}$/i.test(w.w) && !exclude.has(w.w));
+  const list = pool.length ? pool : fallback.length ? fallback : words.filter((w) => /^[a-z]{4,8}$/i.test(w.w));
   if (!list.length) return undefined;
-  return list[Math.floor(Math.random() * list.length)];
+  const rng = seed ? makeRng(seed) : Math.random;
+  return list[Math.floor(rng() * list.length)];
+}
+
+/** 校验 Wordle 输入是否为词典/词形表收录的合法英文词（防 "aaaaaa" 白嫖字母反馈）。 */
+export function isValidEnglishGuess(
+  guess: string,
+  targetWord: string,
+  lookup: Record<string, unknown>,
+  forms: Record<string, string>,
+  words: readonly Word[],
+): boolean {
+  const low = guess.toLowerCase();
+  if (low === targetWord.toLowerCase()) return true;
+  if (Object.hasOwn(lookup, low) || Object.hasOwn(forms, low)) return true;
+  return words.some((w) => w.w.toLowerCase() === low);
 }
 
 /** 将单词拆分为打乱顺序的字母瓷砖（保证当单词含 >=2 种不同字母时不会原样未打乱）。 */
@@ -75,9 +92,14 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function posKey(pos: string): string {
+  return (pos || "").split(":")[0].replace(/\.$/, "").trim().toLowerCase() || "?";
+}
+
 function buildDistractorWords(target: Word, pool: readonly Word[], answerText: string): string[] {
   const ansLow = answerText.toLowerCase();
-  const samePos = pool.filter((w) => w.w !== target.w && w.pos === target.pos && w.w.toLowerCase() !== ansLow && /^[a-zA-Z-]+$/.test(w.w));
+  const targetPos = posKey(target.pos);
+  const samePos = pool.filter((w) => w.w !== target.w && posKey(w.pos) === targetPos && w.w.toLowerCase() !== ansLow && /^[a-zA-Z-]+$/.test(w.w));
   const fallback = pool.filter((w) => w.w !== target.w && w.w.toLowerCase() !== ansLow && /^[a-zA-Z-]+$/.test(w.w));
   const source = samePos.length >= 3 ? samePos : fallback;
   const picks: string[] = [];
@@ -105,7 +127,8 @@ export function buildAgentQuestion(
   details: WordDetails,
 ): AgentQuestion | undefined {
   // 1. 优先尝试常见短语/搭配挖空
-  const detail = Object.hasOwn(details, word.w) ? details[word.w] : undefined;
+  const detailKey = resolveEntryKey(details, word.w);
+  const detail = detailKey ? details[detailKey] : undefined;
   const phrases = detail?.p ?? [];
   if (phrases.length) {
     const re = new RegExp(`(?<![A-Za-z])${escapeRegExp(word.w)}(?![A-Za-z])`, "i");
@@ -173,7 +196,8 @@ export function buildBlitzPairs(words: readonly Word[], details: WordDetails): B
   const pairs: BlitzPair[] = [];
   const usedZh = new Set<string>();
   for (const word of words) {
-    const detail = Object.hasOwn(details, word.w) ? details[word.w] : undefined;
+    const detailKey = resolveEntryKey(details, word.w);
+    const detail = detailKey ? details[detailKey] : undefined;
     const phrase = detail?.p?.[0];
     let en = word.w;
     let zh = cleanZh(word.zh);

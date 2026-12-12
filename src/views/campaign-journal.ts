@@ -4,8 +4,9 @@ import type { BookStory } from "../core/book-story-types";
 import { JOURNAL_PAGE_SIZE, journalContext, journalEntries, journalExample, journalPage, routeVocabulary, submitJournalAnswer } from "../core/campaign-journal";
 import { h } from "../core/dom";
 import { isTouched, STAGE_LABEL, stageOf } from "../core/progress";
-import { dueCount, removePendingChat } from "../core/review";
+import { dueCount, recordWordOutcome } from "../core/review";
 import { SENTENCE_SOURCE_LABEL, type Word } from "../core/types";
+import { getWordInfo } from "../core/word-details";
 import { activeBookId, BOOK_LABELS } from "../core/wordbooks";
 import { updateReviewBadge } from "./shell";
 
@@ -134,11 +135,36 @@ export function renderCampaignJournal(ctx: Ctx, story: BookStory, selectedWord?:
       form.hidden = true;
       const wordHeading = h("h3", { text: word.w, attrs: { lang: "en", tabindex: "-1" } });
       const forthcoming = nextWord(word);
+      const info = getWordInfo(word.w, ctx.lookup, ctx.details, word.zh);
+      const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
       status.textContent = correct === undefined ? "词卡 · 未计入复习" : correct ? "答对了" : "可以对照词卡再练一次";
       if (!saved) status.textContent += " · 任务簿暂存于本次会话";
-      response.replaceChildren(h("div", {},
-        wordHeading,
-        word.ph ? h("p", { class: "campaign-meta", text: word.ph }) : null,
+      response.replaceChildren(h("div", { class: "stack" },
+        h("div", { class: "row" },
+          wordHeading,
+          word.ph ? h("span", { class: "word-ph", text: `/${word.ph}/` }) : null,
+          canSpeak
+            ? h("button", {
+                class: "chip quiet",
+                text: "发音",
+                attrs: { type: "button" },
+                on: {
+                  click: () => {
+                    const u = new SpeechSynthesisUtterance(word.w);
+                    u.lang = "en-US";
+                    speechSynthesis.cancel();
+                    speechSynthesis.speak(u);
+                  },
+                },
+              })
+            : null,
+        ),
+        info.senses.length
+          ? h("div", { class: "stack" }, ...info.senses.slice(0, 3).map(([p, z]) => h("p", { class: "campaign-meta", text: p ? `${p} ${z}` : z })))
+          : null,
+        info.phrases.length
+          ? h("p", { class: "campaign-meta", text: `常见搭配：${info.phrases.slice(0, 3).map(([p, z]) => `${p}（${z}）`).join(" · ")}` })
+          : null,
         english ? h("figure", { class: "campaign-example" },
           h("blockquote", {}, h("p", { text: english, attrs: { lang: "en" } }), chinese ? h("p", { text: chinese }) : null),
           h("figcaption", { class: "campaign-meta", text: provenance }),
@@ -170,9 +196,8 @@ export function renderCampaignJournal(ctx: Ctx, story: BookStory, selectedWord?:
         return;
       }
       const saved = writeBookCampaign(result.progress);
-      ctx.state.words[word.w] = result.wordState;
-      removePendingChat(ctx, word.w);
-      ctx.save();
+      // 走统一 recordWordOutcome：同步提前巩固防刷盒保护、来访足迹、待答队列清理与落盘
+      recordWordOutcome(ctx, word.w, result.correct, Date.now());
       updateReviewBadge(dueCount(ctx));
       indexRecords(result.progress);
       updateStats();

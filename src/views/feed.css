@@ -19,6 +19,33 @@
 
 .feed-channels a {
   text-decoration: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.feed-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feed-read-pill,
+.feed-fit-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.feed-read-pill {
+  background: color-mix(in srgb, var(--ok) 15%, var(--panel));
+  color: var(--ok);
+}
+
+.feed-fit-pill {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .feed-tools {
@@ -89,6 +116,8 @@
 .feed-attribution time { flex: none; font-variant-numeric: tabular-nums; }
 .feed-post h3 { margin: 6px 0 7px; line-height: 1.17; }
 .feed-title {
+  display: inline-block;
+  padding-block: 4px;
   color: var(--fg);
   font-family: var(--feed-serif);
   font-size: clamp(1.23rem, 3.8vw, 1.65rem);

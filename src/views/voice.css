@@ -177,7 +177,7 @@
 
 .voice-provider-footer { grid-column: 1 / -1; }
 .voice-provider-footer .voice-meta:not(:empty) { margin-block: 8px; }
-.voice-provider-footer [role="alert"] { color: var(--fg); }
+.voice-provider-footer [role="alert"] { color: var(--bad); font-weight: 600; }
 
 .voice-provider-actions {
   display: flex;
@@ -243,8 +243,40 @@
 
 .voice-page :is(button, input, textarea, summary):focus-visible,
 .voice-settings-trigger:focus-visible {
-  outline: 2px solid var(--accent-2);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.voice-shadow-card {
+  width: 100%;
+  text-align: left;
+  margin-bottom: 12px;
+}
+
+.voice-shadow-card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.voice-shadow-en {
+  margin: 0;
+  font-family: Georgia, "Iowan Old Style", serif;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.voice-shadow-en .w,
+.voice-reply-text .w {
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.voice-shadow-en .w.target,
+.voice-reply-text .w.target {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent);
 }
 
 .voice-page summary {

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 interface Word {
@@ -70,7 +70,11 @@ const read = <T>(path: string): T =>
 const words = read<Word[]>("../public/data/words.json");
 const sentences = read<Record<string, [string, string, string?][]>>("../public/data/sentences.json");
 const forms = read<Record<string, string>>("../public/data/forms.json");
-const articles = read<Article[]>("../public/data/articles.json");
+const articlesIndex = read<Array<Article & { catFile: string }>>("../public/data/articles-index.json");
+const articles = readdirSync(new URL("../public/data/articles/", import.meta.url))
+  .filter((f) => f.endsWith(".json"))
+  .sort()
+  .flatMap((f) => read<Article[]>(`../public/data/articles/${f}`));
 const lookup = read<Record<string, { zh: string }>>("../public/data/lookup.json");
 const raw = read<RawSource[]>("../scripts/sources/raw.json");
 const articleSources = read<ArticleSource[]>("../scripts/sources/articles.json");
@@ -106,6 +110,7 @@ describe("word data", () => {
 
 describe("reading lookup", () => {
   it("keeps common inflected senses and article-only words", () => {
+    expect(articlesIndex).toHaveLength(articles.length);
     expect(lookup.saw.zh).toContain("see");
     expect(lookup.bore.zh).toContain("bear");
     expect(lookup.queer.zh).toContain("奇怪");

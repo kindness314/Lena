@@ -1,8 +1,8 @@
 import type { Ctx } from "../app";
 import { makeMsg } from "./messages";
 import { wordHome } from "./game";
+import { recordWordOutcome, removePendingChat } from "./review";
 import { sceneForState } from "./scenes";
-import { answerBox } from "./srs";
 import { localDay } from "./random";
 import type { Msg, Word } from "./types";
 import { activeBookId, DEFAULT_BOOK } from "./wordbooks";
@@ -34,14 +34,17 @@ export function answerCurrent(
 
   const now = Date.now();
   const correct = pick === msg.correct;
-  const prev = Object.hasOwn(st.words, msg.w) ? st.words[msg.w] : { box: 0, due: now, seen: 0, wrong: 0 };
-  st.words[msg.w] = answerBox(prev, correct, now);
-
   msg.picked = pick;
-
   st.chat.idx++;
   if (st.chat.idx >= st.chat.msgs.length) st.tasks[st.chat.day] = true;
-  ctx.save();
+  // 先同步清理其他词书暂存的同名待答词与 gameQueue，再由 recordWordOutcome 统一落盘
+  if (ctx.state.bookChats) {
+    removePendingChat({ ...ctx, state: { ...ctx.state, chat: { day: "", msgs: [], idx: 0 } } }, msg.w);
+  } else {
+    const qIdx = ctx.state.gameQueue.indexOf(msg.w);
+    if (qIdx >= 0) ctx.state.gameQueue.splice(qIdx, 1);
+  }
+  recordWordOutcome(ctx, msg.w, correct, now, { keepChat: true });
   return { msg, correct };
 }
 
@@ -67,10 +70,10 @@ export function addMore(ctx: Ctx, count = 5): number {
   return added;
 }
 
-export function enqueueWord(ctx: Ctx, word: Word): boolean {
+export function enqueueWord(ctx: Ctx, word: Word, forceAnyPool = false): boolean {
   const st = ctx.state;
   if (!ctx.targets.has(word.id)) return false;
-  if (activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "story") return false;
+  if (!forceAnyPool && activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "story") return false;
   if (st.chat.day !== localDay(Date.now())) ctx.regen();
   if (st.chat.msgs.some((m) => m.w === word.w)) return false;
   st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:read:${word.w}`));
@@ -78,10 +81,10 @@ export function enqueueWord(ctx: Ctx, word: Word): boolean {
   return true;
 }
 
-export function enqueueGame(ctx: Ctx, word: Word): boolean {
+export function enqueueGame(ctx: Ctx, word: Word, forceAnyPool = false): boolean {
   const st = ctx.state;
   if (!ctx.targets.has(word.id)) return false;
-  if (activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "game") return false;
+  if (!forceAnyPool && activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "game") return false;
   if (st.gameQueue.includes(word.w)) return false;
   st.gameQueue.push(word.w);
   if (st.gameQueue.length > 200) st.gameQueue.splice(0, st.gameQueue.length - 200);

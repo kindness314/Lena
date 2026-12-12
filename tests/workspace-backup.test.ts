@@ -33,11 +33,33 @@ describe("learning backup compatibility", () => {
     expect(bookPath(campaign!, "toefl")).toEqual([0]);
   });
 
-  it("retains campaign progress when the backup has an unknown campaign version", () => {
+  it("retains campaign progress with an explicit warning when the backup has an unknown campaign version", () => {
     const raw = JSON.stringify({ ...defaultState(), campaign: { version: 3, books: {} } });
     const restored = parseWorkspaceBackup(raw);
     expect(restored.campaignMode).toBe("retain");
     expect(restored.campaign).toBeUndefined();
+    expect(restored.warning).toContain("3");
+  });
+
+  it("round-trips v2.1 workspace prefs and rejects oversized backups", () => {
+    const raw = exportWorkspaceBackup(defaultState(), newBookCampaign(), {
+      readerPrefs: { size: 2, leading: 1 },
+      readerProgress: { "art-1": 68 },
+      readerLast: "art-1",
+      reviewStyle: "flashcard",
+      arcadeBest: { blitz: 42 },
+      galSprite: true,
+    });
+    const restored = parseWorkspaceBackup(raw);
+    expect(restored.prefs).toEqual({
+      readerPrefs: { size: 2, leading: 1 },
+      readerProgress: { "art-1": 68 },
+      readerLast: "art-1",
+      reviewStyle: "flashcard",
+      arcadeBest: { blitz: 42 },
+      galSprite: true,
+    });
+    expect(() => parseWorkspaceBackup("x".repeat(6 * 1024 * 1024 + 10))).toThrow();
   });
 
   it.each(["{", '{"v":1,"settings":{"quota":5}}'])("rejects invalid backup %s", (raw) => {

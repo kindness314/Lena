@@ -23,8 +23,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 5px 12px;
+  min-height: 44px;
+  padding: 6px 13px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -35,9 +35,9 @@
 }
 
 .review-tab small {
-  font-size: 11px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.78;
+  opacity: 0.85;
 }
 
 .review-tab.active {
@@ -46,10 +46,17 @@
   color: var(--bg);
 }
 
+.review-mode-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .review-style-switch {
   display: inline-flex;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--panel);
 }
@@ -58,10 +65,11 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 5px 10px;
-  border-radius: 6px;
+  min-height: 38px;
+  padding: 6px 11px;
+  border-radius: 8px;
   cursor: pointer;
 }
 
@@ -74,7 +82,7 @@
 .review-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .review-card-top {
@@ -84,29 +92,109 @@
   gap: 8px;
 }
 
+.review-card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.word-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 4px 0 2px;
+}
+
+.word-line .word {
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  font-size: clamp(28px, 6.5vw, 34px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.word-line .word.is-blind {
+  padding: 4px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: var(--bg);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.review-card .en {
+  font-family: Georgia, "Iowan Old Style", serif;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--fg);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.review-card .ask {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .review-retry-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bad, #c0392b) 14%, transparent);
-  color: var(--bad, #b53838);
-  font-size: 11.5px;
+  background: color-mix(in srgb, var(--bad) 15%, transparent);
+  color: var(--bad);
+  font-size: 12px;
   font-weight: 650;
+}
+
+.review-leech-box {
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--warn) 42%, var(--line));
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.review-leech-box strong {
+  color: var(--warn);
+}
+
+.review-adv-hook {
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.review-adv-hook strong {
+  color: var(--accent);
 }
 
 .review-speak-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
-  min-height: 32px;
+  padding: 6px 12px;
+  min-height: 40px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -119,14 +207,14 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
-  padding: 7px 11px;
-  font-size: 13.5px;
+  padding: 8px 12px;
+  font-size: 14px;
 }
 
 .review-clue-fold summary {
   cursor: pointer;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 560;
 }
 
@@ -153,7 +241,7 @@
 }
 
 .review-sec-hd {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 650;
   color: var(--muted);
   margin-bottom: 4px;
@@ -200,7 +288,7 @@
 
 .review-phrase-btn {
   border: 0;
-  padding: 0;
+  padding: 2px 0;
   background: transparent;
   color: var(--accent);
   font: inherit;
@@ -227,7 +315,7 @@
   font-size: 12px;
 }
 
-/* 四档主动回忆评分条 */
+/* 四档主动回忆评分条（亮暗均达 WCAG AA 对比度） */
 .review-ratings {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -256,7 +344,7 @@
 
 .review-rate strong {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 680;
 }
 
 .review-rate small {
@@ -265,33 +353,33 @@
 }
 
 .review-rate.rate-again {
-  border-color: color-mix(in srgb, #c0392b 35%, var(--line));
+  border-color: color-mix(in srgb, var(--bad) 42%, var(--line));
 }
 .review-rate.rate-again:hover {
-  background: color-mix(in srgb, #c0392b 12%, var(--panel));
+  background: color-mix(in srgb, var(--bad) 12%, var(--panel));
 }
 .review-rate.rate-again strong {
-  color: #b83b3b;
+  color: var(--bad);
 }
 
 .review-rate.rate-hard {
-  border-color: color-mix(in srgb, #c27803 35%, var(--line));
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 }
 .review-rate.rate-hard:hover {
-  background: color-mix(in srgb, #c27803 12%, var(--panel));
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel));
 }
 .review-rate.rate-hard strong {
-  color: #a66300;
+  color: var(--warn);
 }
 
 .review-rate.rate-good {
-  border-color: color-mix(in srgb, #1c8a56 40%, var(--line));
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
 }
 .review-rate.rate-good:hover {
-  background: color-mix(in srgb, #1c8a56 12%, var(--panel));
+  background: color-mix(in srgb, var(--ok) 12%, var(--panel));
 }
 .review-rate.rate-good strong {
-  color: #197a4b;
+  color: var(--ok);
 }
 
 .review-rate.rate-easy {
@@ -311,10 +399,20 @@
 }
 
 .review-requeue-note {
-  padding: 6px 10px;
+  padding: 7px 10px;
   border-radius: 8px;
-  background: color-mix(in srgb, #c0392b 10%, var(--bg));
-  color: #b83b3b;
+  background: color-mix(in srgb, var(--bad) 12%, var(--bg));
+  color: var(--bad);
   font-size: 12.5px;
   font-weight: 560;
+}
+
+.review-kbd-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }

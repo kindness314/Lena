@@ -273,7 +273,7 @@
 .campaign-sheet [hidden] { display: none; }
 .campaign-exercise h2 { margin-top: 1rem; }
 .campaign-definition { font-size: 1.08rem; }
-.campaign-answer .campaign-links { margin-block-top: .65rem; }
+.campaign-answer .campaign-links { margin-block-start: .65rem; }
 .campaign-exercise h3 { margin-block-start: .75rem; }
 
 .campaign-example {
@@ -411,25 +411,27 @@
 .gal-topbar {
   position: absolute;
   inset: 10px 12px auto 12px;
-  z-index: 5;
+  z-index: 6;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
 }
 
 .gal-hud-pill {
   display: inline-flex;
   align-items: center;
-  height: 34px;
-  max-width: 56%;
-  padding: 0 12px;
+  flex-shrink: 0;
+  height: 32px;
+  max-width: 100%;
+  padding: 0 11px;
   border: 1px solid rgb(255 255 255 / 22%);
   border-radius: 999px;
   background: rgb(16 14 24 / 62%);
   backdrop-filter: blur(10px);
   color: #f6f2eb;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 560;
   line-height: 1;
   white-space: nowrap;
@@ -439,8 +441,9 @@
 
 .gal-topbar-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -448,14 +451,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 9px;
   border: 1px solid rgb(255 255 255 / 20%);
   border-radius: 999px;
   background: rgb(16 14 24 / 58%);
   backdrop-filter: blur(10px);
   color: rgb(246 242 235 / 90%);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 560;
   line-height: 1;
   white-space: nowrap;
@@ -834,6 +837,27 @@
   pointer-events: none;
 }
 
+.gal-canvas.is-ui-hidden .gal-topbar,
+.gal-canvas.is-ui-hidden .gal-title-banner,
+.gal-canvas.is-ui-hidden .gal-panel,
+.gal-canvas.is-ui-hidden .gal-climax-overlay {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gal-climax-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 12px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: rgb(255 255 255 / 10%);
+  color: #f6f2eb;
+  font-size: 12.5px;
+}
+
 .gal-toast {
   position: absolute;
   left: 50%;
@@ -948,6 +972,9 @@
   .gal-topbar {
     inset: 8px 8px auto 8px;
   }
+  .gal-climax-overlay {
+    top: 88px;
+  }
   .gal-hud-pill {
     padding: 4px 9px;
     font-size: 11.5px;
@@ -965,5 +992,11 @@
     right: -4%;
     height: min(72%, 420px);
     max-width: 68%;
+  }
+}
+
+@media (min-width: 900px) {
+  #app:has(.gal-canvas) {
+    max-width: min(100%, 1040px);
   }
 }
