@@ -7,23 +7,55 @@ data class ResolvedScene(
     val choices: List<StoryChoice>,
 )
 
+data class BackdropInfo(
+    val file: String,
+    val label: String,
+)
+
 data class GalBeat(
     val index: Int,
     val speaker: String,
+    val speakerName: String?,
     val en: String,
     val zh: String,
-    val backdropIndex: Int,
+    val backdropFile: String,
+    val backdropLabel: String,
     val mood: String,
 )
 
 object GalgameEngine {
-    private val BOOK_BACKDROPS = mapOf(
-        "cet6" to listOf("salt-station.webp", "salt-harbor.webp", "salt-archive.webp", "salt-coast.webp"),
-        "cet4" to listOf("cet4-plaza.webp", "cet4-hall.webp", "cet4-clinic.webp", "cet4-dusk.webp"),
-        "zk" to listOf("zk-gate.webp", "zk-library.webp", "zk-yard.webp", "zk-clock.webp"),
-        "gk" to listOf("gk-hall.webp", "gk-corridor.webp", "gk-lab.webp", "gk-rooftop.webp"),
-        "ielts" to listOf("ielts-quay.webp", "ielts-boardroom.webp", "ielts-market.webp", "ielts-estuary.webp"),
-        "toefl" to listOf("toefl-observatory.webp", "toefl-lab.webp", "toefl-archive.webp", "toefl-ridge.webp"),
+    // 25 张真实存在的公版高清场景背景（全部位于 assets/art/story/）
+    private val SCHOOL = BackdropInfo("moon-school.webp", "校门后的教学楼")
+    private val SCHOOL_HALL = BackdropInfo("school-hall.webp", "校舍走廊")
+    private val SCHOOL_YARD = BackdropInfo("school-yard.webp", "教学楼前操场")
+    private val CLASSROOM = BackdropInfo("school-classroom.webp", "教室课桌与黑板")
+    private val ART_ROOM = BackdropInfo("school-atelier.webp", "美术教室")
+    private val STAGE = BackdropInfo("auditorium.webp", "礼堂空舞台")
+    private val STORAGE = BackdropInfo("storage-room.webp", "器材库房")
+    private val SHELVES = BackdropInfo("archive-shelves.webp", "档案阅览室书架")
+    private val MEETING = BackdropInfo("meeting-room.webp", "会议室")
+    private val MICROPHONES = BackdropInfo("microphone-room.webp", "听证与录音长桌")
+    private val CLINIC = BackdropInfo("clinic.webp", "医务室")
+    private val STATION = BackdropInfo("station.webp", "车站入口广场")
+    private val RAINY_STATION = BackdropInfo("salt-station-rain.webp", "雨夜中的南埠站")
+    private val HIGH_ROAD = BackdropInfo("salt-upper-road.webp", "阴天围墙长街")
+    private val SIDE_STREET = BackdropInfo("riverside-road.webp", "河畔住宅弯道")
+    private val SHOPS = BackdropInfo("shopping-street.webp", "沿街商铺步道")
+    private val STOREFRONT = BackdropInfo("shopfront.webp", "街边小店")
+    private val CAFE = BackdropInfo("cafe-terrace.webp", "咖啡馆露台")
+    private val RAIN_STREET = BackdropInfo("rainy-street.webp", "大雨街巷")
+    private val RIVER = BackdropInfo("bell-river.webp", "树影河道与木桥")
+    private val BRIDGE = BackdropInfo("bridge.webp", "红栏杆桥面")
+    private val BANK = BackdropInfo("lake-park.webp", "临水木栈道")
+    private val SHIP = BackdropInfo("ship-corridor.webp", "船舱走道")
+    private val DECK = BackdropInfo("ship-sunset.webp", "落日船舷与港口")
+    private val COAST = BackdropInfo("salt-coast-dusk.webp", "晚霞盐滩与海岸")
+
+    val ALL_BACKDROPS: List<BackdropInfo> = listOf(
+        SCHOOL, SCHOOL_HALL, SCHOOL_YARD, CLASSROOM, ART_ROOM, STAGE, STORAGE,
+        SHELVES, MEETING, MICROPHONES, CLINIC, STATION, RAINY_STATION, HIGH_ROAD,
+        SIDE_STREET, SHOPS, STOREFRONT, CAFE, RAIN_STREET, RIVER, BRIDGE, BANK,
+        SHIP, DECK, COAST,
     )
 
     private val BOOK_LENA_OUTFITS = mapOf(
@@ -35,8 +67,206 @@ object GalgameEngine {
         "toefl" to "casual",
     )
 
-    fun backdropsForBook(book: String): List<String> =
-        BOOK_BACKDROPS[book] ?: BOOK_BACKDROPS["cet6"]!!
+    // 6 本词书 34 位真实登场说话人 -> 8 位日系立绘角色映射（与 Web 版 sprites.ts 一致）
+    private val SPEAKER_CAST: Map<String, String> = mapOf(
+        "母亲" to "minako",
+        "妈妈" to "minako",
+        "Grandma" to "minako",
+        "Su" to "minako",
+        "Esther" to "minako",
+        "Ruth" to "codel",
+        "Lena" to "lena",
+        "Mei" to "ayano",
+        "Ning" to "lena",
+        "Jia" to "ayano",
+        "Min" to "codel",
+        "Lian" to "ayano",
+        "Ada" to "codel",
+        "Elena" to "codel",
+        "Nia" to "ayano",
+        "Qiao" to "codel",
+        "Huan" to "ayano",
+        "Bo" to "sora",
+        "Ben" to "ken",
+        "Jian" to "sora",
+        "Noah" to "sora",
+        "Jun" to "sora",
+        "Rui" to "sora",
+        "An" to "ken",
+        "Lin" to "sora",
+        "Mel" to "manager",
+        "Wen" to "manager",
+        "Wen Lu" to "manager",
+        "Abe" to "mustafa",
+        "Cen" to "manager",
+        "Luo" to "mustafa",
+        "Qian" to "manager",
+        "Li" to "mustafa",
+        "An Qing" to "manager",
+        "Qin" to "manager",
+        "Fan" to "ken",
+    )
+
+    private val SPEECH_VERBS = "(?:said|asked|replied|answered|whispered|murmured|called|added|told|laughed|sighed|noted|warned|offered|suggested|promised|explained|read)"
+    private val SPEAKER_BEFORE = Regex("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
+    private val SPEAKER_STOP = setOf(
+        "The", "This", "That", "There", "Here", "When", "While", "After", "Before", "Once",
+        "Then", "Nobody", "Someone", "Somebody", "Everyone", "Everybody", "Another", "One",
+        "Two", "Three", "He", "She", "They", "We", "You", "It", "Her", "His", "Our", "My",
+        "Your", "Its", "Both", "Each", "All", "Some", "Most", "Many", "Few", "Still", "Only",
+    )
+
+    private val BLUSH_RE = Regex("\\b(?:blush\\w*|shy\\w*|embarrass\\w*|awkward\\w*|flush\\w*|warmth)\\b|脸红|羞|不好意思", RegexOption.IGNORE_CASE)
+    private val ANGRY_RE = Regex("\\b(?:angr\\w*|furious|protest\\w*|refus\\w*|deni\\w*|argued?|shout\\w*|demand\\w*|warn\\w*|stern\\w*|firmly)\\b|生气|怒|抗议|反驳|警告", RegexOption.IGNORE_CASE)
+    private val SURPRISE_RE = Regex("\\b(?:surpris\\w*|gasp\\w*|sudden\\w*|shock\\w*|stared|blinked)\\b|惊|突然|愣", RegexOption.IGNORE_CASE)
+    private val THINK_RE = Regex("\\b(?:read\\w*|note\\w*|notebook|ledger|letter|page|list|check\\w*|record\\w*|archive|study|studying|wonder\\w*|think\\w*|thought|memor\\w*|script)\\b|翻看|笔记|账本|信纸|核对|记录|思考", RegexOption.IGNORE_CASE)
+    private val SMILE_RE = Regex("\\b(?:smil\\w*|laugh\\w*|warm\\w*|glad|relief|relieved|thank\\w*|welcome|bright\\w*|hope\\w*|gentle|kind\\w*|cheer\\w*|grin\\w*|happy|happily)\\b|笑|开心|温暖|感谢|欣慰", RegexOption.IGNORE_CASE)
+    private val SAD_RE = Regex("\\b(?:rain\\w*|cold|dark\\w*|sorry|fear\\w*|worri\\w*|anxious|afraid|broken|lost|cry\\w*|tears?|silent|silence|danger\\w*|funeral|storm\\w*|fail\\w*|tired|weary|sad\\w*|trouble\\w*|threat\\w*)\\b|忧|怕|沉默|担心|疲惫|难过|遗憾", RegexOption.IGNORE_CASE)
+
+    /** 精确复刻 `src/views/campaign-art.ts` 的 6 册 × 全章节场景图序列。 */
+    fun chapterBackdrops(book: String, path: List<Int>): List<BackdropInfo> {
+        val m = path.getOrElse(1) { 0 }.coerceIn(0, 3)
+        return when (book) {
+            "zk" -> when (path.size) {
+                0 -> listOf(SCHOOL, SCHOOL_YARD, SCHOOL_HALL, STAGE)
+                1 -> listOf(STAGE, SCHOOL_HALL, ART_ROOM, STORAGE)
+                2 -> listOf(
+                    listOf(STAGE, SCHOOL_HALL, CLASSROOM),
+                    listOf(ART_ROOM, STORAGE, STAGE),
+                    listOf(SCHOOL_HALL, SCHOOL, STAGE),
+                    listOf(STORAGE, ART_ROOM, STAGE),
+                )[m]
+                3 -> listOf(STAGE, STORAGE, SCHOOL_HALL)
+                4 -> listOf(SCHOOL_HALL, STAGE, SCHOOL)
+                else -> listOf(
+                    listOf(STAGE, CLASSROOM, SCHOOL_HALL),
+                    listOf(STAGE, ART_ROOM, SCHOOL_HALL),
+                    listOf(STAGE, SCHOOL_HALL, SCHOOL),
+                    listOf(STAGE, STORAGE, SCHOOL_YARD),
+                )[m]
+            }
+            "gk" -> when (path.size) {
+                0 -> listOf(STORAGE, RAIN_STREET, MEETING, SHELVES)
+                1 -> listOf(SHELVES, STORAGE, BRIDGE, SHOPS)
+                2 -> listOf(
+                    listOf(STORAGE, SHELVES, MEETING),
+                    listOf(MEETING, SIDE_STREET, CAFE),
+                    listOf(BRIDGE, SIDE_STREET, RIVER),
+                    listOf(SHOPS, STOREFRONT, STORAGE),
+                )[m]
+                3 -> listOf(MEETING, SHELVES, STORAGE)
+                4 -> listOf(STORAGE, MEETING, SHOPS)
+                else -> listOf(
+                    listOf(SHELVES, MEETING, STORAGE),
+                    listOf(MEETING, STAGE, CAFE),
+                    listOf(BRIDGE, RIVER, SIDE_STREET),
+                    listOf(STOREFRONT, SHOPS, STAGE),
+                )[m]
+            }
+            "cet4" -> when (path.size) {
+                0 -> listOf(MICROPHONES, SHOPS, MEETING, RAIN_STREET)
+                1 -> listOf(MEETING, MICROPHONES, STATION, SHOPS)
+                2 -> listOf(
+                    listOf(STATION, SIDE_STREET, SHOPS),
+                    listOf(STOREFRONT, STORAGE, MICROPHONES),
+                    listOf(STAGE, STORAGE, MICROPHONES),
+                    listOf(STOREFRONT, SHOPS, CAFE),
+                )[m]
+                3 -> listOf(MICROPHONES, MEETING, STAGE)
+                4 -> listOf(MICROPHONES, STAGE, MEETING)
+                else -> listOf(
+                    listOf(STATION, MICROPHONES, SIDE_STREET),
+                    listOf(MICROPHONES, STOREFRONT, MEETING),
+                    listOf(STAGE, MICROPHONES, STORAGE),
+                    listOf(CAFE, STOREFRONT, MICROPHONES),
+                )[m]
+            }
+            "ielts" -> when (path.size) {
+                0 -> listOf(BANK, SHIP, STATION, CAFE)
+                1 -> listOf(SHIP, DECK, MEETING, BANK)
+                2 -> listOf(
+                    listOf(BANK, BRIDGE, SHIP),
+                    listOf(STORAGE, SHIP, BANK),
+                    listOf(RIVER, BANK, BRIDGE),
+                    listOf(STATION, BANK, SHIP),
+                )[m]
+                3 -> listOf(MEETING, BANK, MICROPHONES, BRIDGE)
+                4 -> listOf(MEETING, BRIDGE, BANK, SHIP)
+                else -> listOf(
+                    listOf(BANK, BRIDGE, STATION),
+                    listOf(STORAGE, SHIP, BANK),
+                    listOf(RIVER, BANK, BRIDGE),
+                    listOf(SHIP, BANK, STATION),
+                )[m]
+            }
+            "toefl" -> when (path.size) {
+                0 -> listOf(SHELVES, MICROPHONES, STORAGE)
+                1 -> listOf(MEETING, SHELVES, MICROPHONES)
+                2 -> listOf(
+                    listOf(MICROPHONES, CAFE, SHELVES),
+                    listOf(MICROPHONES, SCHOOL_HALL, MEETING),
+                    listOf(BRIDGE, RIVER, SHELVES),
+                    listOf(SHELVES, STORAGE, MEETING),
+                )[m]
+                3 -> listOf(MICROPHONES, MEETING, SHELVES)
+                4 -> listOf(MEETING, SHELVES, STORAGE, STAGE)
+                else -> listOf(
+                    listOf(SHELVES, STAGE, MICROPHONES),
+                    listOf(MEETING, STAGE, SHELVES),
+                    listOf(SHOPS, MICROPHONES, SHELVES),
+                    listOf(STORAGE, SHELVES, MEETING),
+                )[m]
+            }
+            else -> when (path.size) { // cet6 盐线以北
+                0 -> listOf(RAINY_STATION, DECK, HIGH_ROAD, COAST)
+                1 -> listOf(STATION, HIGH_ROAD, BANK, CLINIC)
+                2 -> listOf(
+                    listOf(SHIP, DECK, BANK),
+                    listOf(BANK, RIVER, STORAGE),
+                    listOf(SCHOOL, SCHOOL_HALL, CLASSROOM),
+                    listOf(CLINIC, HIGH_ROAD, STATION),
+                )[m]
+                3 -> listOf(MICROPHONES, STATION, HIGH_ROAD, MEETING)
+                4 -> listOf(RAINY_STATION, MEETING, HIGH_ROAD)
+                else -> listOf(
+                    listOf(SHIP, DECK, BANK),
+                    listOf(BANK, STORAGE, HIGH_ROAD),
+                    listOf(CLASSROOM, SCHOOL_HALL, HIGH_ROAD),
+                    listOf(CLINIC, HIGH_ROAD, STATION),
+                )[m]
+            }
+        }
+    }
+
+    /** 根据当前句子真实提到的地点/意象匹配最贴合的场景图，大幅提升图文关联度。 */
+    private fun inferContextualBackdrop(en: String, zh: String): BackdropInfo? {
+        val text = "$en $zh".lowercase()
+        return when {
+            Regex("\\b(?:nanbu station|railway|train|platform|ticket|dispatch)\\b|南埠站|车站|站台|铁轨|列车").containsMatchIn(text) ->
+                if (Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip)\\b|雨|冻雨|暴雨").containsMatchIn(text)) RAINY_STATION else STATION
+            Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif|panel)\\b|听证|议会|话筒|广播|录音室").containsMatchIn(text) -> MICROPHONES
+            Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage)\\b|医务室|诊所|医院|病房").containsMatchIn(text) -> CLINIC
+            Regex("\\b(?:archive|library|shelf|shelves|register|ledger|cabinet|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册").containsMatchIn(text) -> SHELVES
+            Regex("\\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\\b|教室|黑板|课桌|讲台").containsMatchIn(text) -> CLASSROOM
+            Regex("\\b(?:atelier|art room|canvas|easel|paint|sketch)\\b|美术教室|画室|画架").containsMatchIn(text) -> ART_ROOM
+            Regex("\\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\\b|礼堂|舞台|排练|剧场").containsMatchIn(text) -> STAGE
+            Regex("\\b(?:playground|schoolyard|campus|school gate|bell)\\b|操场|校门|校园").containsMatchIn(text) -> SCHOOL_YARD
+            Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道").containsMatchIn(text) -> SCHOOL_HALL
+            Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory)\\b|库房|仓库|器材室|储藏室").containsMatchIn(text) -> STORAGE
+            Regex("\\b(?:cabin|ferry|cargo|deck|harbor|harbour|wharf|pier|port|vessel|sailor|ship)\\b|船舱|码头|港口|轮渡|船舷").containsMatchIn(text) ->
+                if (Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道").containsMatchIn(text)) SHIP else DECK
+            Regex("\\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\\b|盐田|海岸|海堤|潮汐|沙滩|落日").containsMatchIn(text) -> COAST
+            Regex("\\b(?:bridge|overpass|railing)\\b|大桥|桥面|栏杆").containsMatchIn(text) -> BRIDGE
+            Regex("\\b(?:river|stream|canal|waterway|creek)\\b|河道|溪流|运河|河边").containsMatchIn(text) -> RIVER
+            Regex("\\b(?:lake|pond|boardwalk|park|bank)\\b|湖边|栈道|公园|堤岸").containsMatchIn(text) -> BANK
+            Regex("\\b(?:cafe|coffee|bakery|terrace|tea|mug)\\b|咖啡馆|咖啡|茶馆").containsMatchIn(text) -> CAFE
+            Regex("\\b(?:shop|store|market|stall|counter|merchant|textile)\\b|小店|铺子|集市|商铺|商店").containsMatchIn(text) ->
+                if (Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道").containsMatchIn(text)) SHOPS else STOREFRONT
+            Regex("\\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\\b|会议室|办公室|委员会|律师").containsMatchIn(text) -> MEETING
+            Regex("\\b(?:rain|storm|downpour|puddle|umbrella)\\b|大雨|暴雨|雨巷|雨夜").containsMatchIn(text) -> RAIN_STREET
+            else -> null
+        }
+    }
 
     /**
      * 100% 复刻 `src/core/book-story.ts` 的 `bookScene(story, path)` 逻辑，
@@ -138,62 +368,170 @@ object GalgameEngine {
         return if (parts.isNotEmpty()) parts else listOf(text.trim())
     }
 
-    private fun inferSpeaker(en: String, zh: String): String {
-        val low = en.lowercase()
-        return when {
-            low.contains("lena") || zh.contains("Lena") -> "Lena"
-            low.contains("\"") || zh.contains("“") -> "对话"
-            else -> "旁白"
+    private fun extractSpeakerName(en: String, zh: String): String? {
+        // 1. 优先识别中文母亲/外婆及英文已知人名
+        if (Regex("\\b(?:your mother|my mother|mother)\\b|母亲|妈妈", RegexOption.IGNORE_CASE).containsMatchIn("$en $zh")) {
+            return "母亲"
         }
+        for (name in SPEAKER_CAST.keys) {
+            if (name.length >= 2 && Regex("\\b${Regex.escape(name)}\\b").containsMatchIn(en)) {
+                return name
+            }
+        }
+        val m = SPEAKER_BEFORE.find(en)
+        val cand = m?.groupValues?.getOrNull(1)?.trim()
+        if (cand != null && cand !in SPEAKER_STOP) return cand
+        return null
     }
 
     private fun inferMood(en: String, zh: String): String {
-        val low = en.lowercase()
+        val text = "$en $zh"
+        val isSmile = SMILE_RE.containsMatchIn(text)
+        val isBlush = BLUSH_RE.containsMatchIn(text)
         return when {
-            Regex("smile|laugh|warm|relief|glad|thank").containsMatchIn(low) || Regex("笑|暖|松了口气").containsMatchIn(zh) -> "smile"
-            Regex("blush|shy|whisper|softly").containsMatchIn(low) || Regex("脸红|轻声|不好意思").containsMatchIn(zh) -> "smile-blush"
-            Regex("angry|frown|strict|refuse|warn|urgent").containsMatchIn(low) || Regex("皱眉|严肃|警告|争执").containsMatchIn(zh) -> "pissed"
+            isSmile && isBlush -> "smile-blush"
+            isBlush -> "blush"
+            ANGRY_RE.containsMatchIn(text) -> "angry"
+            SURPRISE_RE.containsMatchIn(text) -> "surprise"
+            isSmile -> "smile"
+            SAD_RE.containsMatchIn(text) -> "sad"
+            THINK_RE.containsMatchIn(text) -> "think"
             else -> "neutral"
         }
     }
 
-    fun buildBeats(scene: ResolvedScene, backdropCount: Int): List<GalBeat> {
+    fun buildBeats(scene: ResolvedScene, chapterBgs: List<BackdropInfo>): List<GalBeat> {
         val beats = mutableListOf<GalBeat>()
-        val safeBg = backdropCount.coerceAtLeast(1)
+        val safeBgs = chapterBgs.ifEmpty { listOf(RAINY_STATION) }
+        var currentBg = safeBgs.first()
+
+        fun addBeat(en: String, zh: String, pIdx: Int) {
+            val matchedBg = inferContextualBackdrop(en, zh)
+            if (matchedBg != null) {
+                currentBg = matchedBg
+            } else if (pIdx > 0 && pIdx % 5 == 0) {
+                currentBg = safeBgs[(pIdx / 5) % safeBgs.size]
+            }
+            val speakerName = extractSpeakerName(en, zh)
+            val isDialogue = en.contains('"') || en.contains('“') || zh.contains('“')
+            val speakerLabel = when {
+                speakerName != null -> speakerName
+                isDialogue -> "对话"
+                else -> "旁白"
+            }
+            beats.add(
+                GalBeat(
+                    index = beats.size,
+                    speaker = speakerLabel,
+                    speakerName = speakerName,
+                    en = en,
+                    zh = zh,
+                    backdropFile = currentBg.file,
+                    backdropLabel = currentBg.label,
+                    mood = inferMood(en, zh),
+                ),
+            )
+        }
+
         scene.text.forEachIndexed { pIdx, (en, zh) ->
             val enSents = splitEnSentences(en)
             val zhSents = splitZhSentences(zh)
-            val bg = (pIdx / 4) % safeBg
             if (enSents.size == zhSents.size && enSents.size > 1) {
                 for (i in enSents.indices) {
-                    val e = enSents[i]
-                    val z = zhSents[i]
-                    beats.add(GalBeat(beats.size, inferSpeaker(e, z), e, z, bg, inferMood(e, z)))
+                    addBeat(enSents[i], zhSents[i], pIdx)
                 }
             } else {
-                beats.add(GalBeat(beats.size, inferSpeaker(en, zh), en, zh, bg, inferMood(en, zh)))
+                addBeat(en, zh, pIdx)
             }
         }
         return beats
     }
 
+    /** 兼容旧签名的重载（供单元测试调用）。 */
+    fun buildBeats(scene: ResolvedScene, backdropCount: Int): List<GalBeat> =
+        buildBeats(scene, ALL_BACKDROPS.take(backdropCount.coerceAtLeast(1)))
+
     fun resolveSpritePath(
         book: String,
         beat: GalBeat,
         catalog: List<SpriteEntry>,
-        pinnedChar: String = "lena",
+        castMode: String = "auto",
         pinnedOutfit: String = "auto",
     ): String? {
-        val charEntries = catalog.filter { it.char == pinnedChar }
-        if (charEntries.isEmpty()) return catalog.firstOrNull()?.file
-        if (pinnedChar == "lena") {
-            val outfit = if (pinnedOutfit == "auto") BOOK_LENA_OUTFITS[book] ?: "jacket-pants" else pinnedOutfit
-            val pose = if (beat.speaker == "旁白") "down" else "up"
-            return charEntries.firstOrNull { it.outfit == outfit && it.pose == pose && it.expr == beat.mood }?.file
-                ?: charEntries.firstOrNull { it.outfit == outfit && it.expr == beat.mood }?.file
-                ?: charEntries.firstOrNull { it.outfit == outfit }?.file
-                ?: charEntries.first().file
+        if (catalog.isEmpty()) return null
+        val byId = catalog.associateBy { it.id }
+        val charId = if (castMode != "auto") {
+            castMode
+        } else {
+            beat.speakerName?.let { SPEAKER_CAST[it] } ?: "lena"
         }
-        return charEntries[beat.index % charEntries.size].file
+
+        val mood = beat.mood
+        if (charId == "lena") {
+            val outfit = if (pinnedOutfit == "auto") BOOK_LENA_OUTFITS[book] ?: "jacket-pants" else pinnedOutfit
+            val expr = when (mood) {
+                "smile-blush" -> "smile-blush"
+                "blush", "shy" -> "neutral-blush"
+                "smile" -> "smile"
+                "angry" -> "pissed"
+                else -> "neutral"
+            }
+            val pose = if (mood == "sad" || mood == "think" || beat.speaker == "旁白") "down" else "up"
+            return byId["lena:$outfit:$pose:$expr"]?.file
+                ?: catalog.firstOrNull { it.char == "lena" && it.outfit == outfit }?.file
+                ?: catalog.first().file
+        }
+
+        if (charId == "codel") {
+            val expr = when (mood) {
+                "smile-blush" -> "smile-blush"
+                "blush" -> if (beat.index % 2 == 0) "blush" else "closed-blush"
+                "shy" -> "shy"
+                "smile" -> "smile"
+                "angry" -> "annoyed"
+                "sad" -> "worried"
+                "think" -> "glance"
+                "surprise" -> "flustered"
+                else -> "neutral"
+            }
+            return byId["codel:sweater:arms-crossed:$expr"]?.file
+                ?: catalog.firstOrNull { it.char == "codel" }?.file
+        }
+
+        if (charId == "mustafa") {
+            val key = when (mood) {
+                "sad", "angry" -> "mustafa:tee:pocket:weary"
+                "think", "neutral" -> "mustafa:tee:chin:think"
+                else -> "mustafa:tee:pocket:smile"
+            }
+            return byId[key]?.file ?: catalog.firstOrNull { it.char == "mustafa" }?.file
+        }
+
+        if (charId == "sora") {
+            val pair = when (mood) {
+                "smile" -> "happy" to "grin"
+                "smile-blush" -> "wink" to "grin"
+                "blush" -> "gentle" to "quiet"
+                "sad" -> "closed" to "tense"
+                "angry" -> "serious" to "tense"
+                "think" -> "focused" to "quiet"
+                "surprise" -> "bright" to "open"
+                else -> "calm" to "soft"
+            }
+            return byId["sora:hoodie:${pair.first}:${pair.second}"]?.file
+                ?: catalog.firstOrNull { it.char == "sora" }?.file
+        }
+
+        val charEntries = catalog.filter { it.char == charId }
+        if (charEntries.isEmpty()) return catalog.first().file
+        val wantedExpr = when (mood) {
+            "angry" -> "angry"
+            "sad" -> "sad"
+            "blush", "smile-blush", "shy" -> "blush"
+            "smile" -> if (charId == "ken") "neutral" else "smile"
+            "think" -> if (charId == "ken") "calm" else "neutral"
+            else -> "neutral"
+        }
+        return charEntries.firstOrNull { it.expr == wantedExpr }?.file ?: charEntries.first().file
     }
 }

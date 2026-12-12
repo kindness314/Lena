@@ -1,5 +1,6 @@
 package com.lena.study.ui.screens
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -50,9 +51,9 @@ fun StoryScreen(
 
     val routeSave = ui.campaign.books[book] ?: BookRouteSave()
     val path = routeSave.path
-    val backdrops = remember(book) { GalgameEngine.backdropsForBook(book) }
+    val backdrops = remember(book, path) { GalgameEngine.chapterBackdrops(book, path) }
     val scene = remember(story, path) { GalgameEngine.bookScene(story, path) }
-    val beats = remember(scene, backdrops.size) { GalgameEngine.buildBeats(scene, backdrops.size) }
+    val beats = remember(scene, backdrops) { GalgameEngine.buildBeats(scene, backdrops) }
     val readKey = "gal:$book:${path.joinToString(".")}"
     val initialBeat = (ui.state.reads[readKey] ?: 0).coerceIn(0, (beats.size - 1).coerceAtLeast(0))
 
@@ -62,13 +63,14 @@ fun StoryScreen(
     var hideUi by remember { mutableStateOf(false) }
     var peekLastLine by remember(readKey) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var castMode by remember { mutableStateOf("auto") }
     var pinnedOutfit by remember { mutableStateOf("auto") }
 
-    val beat = beats.getOrElse(beatIdx) { GalBeat(0, "旁白", "", "", 0, "neutral") }
+    val beat = beats.getOrElse(beatIdx) { GalBeat(0, "旁白", null, "", "", backdrops.first().file, backdrops.first().label, "neutral") }
     val isLastBeat = beatIdx >= beats.lastIndex
-    val bgFile = backdrops.getOrElse(beat.backdropIndex) { backdrops.first() }
-    val spriteFile = remember(book, beat, ui.sprites, pinnedOutfit) {
-        GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, "lena", pinnedOutfit)
+    val bgFile = beat.backdropFile
+    val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit) {
+        GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
     }
 
     LaunchedEffect(beatIdx, readKey) {
@@ -88,13 +90,19 @@ fun StoryScreen(
                 }
             },
     ) {
-        // 1. 全幅背景
-        AsyncImage(
-            model = "file:///android_asset/art/story/$bgFile",
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        // 1. 全幅真实场景背景（随剧情地点平滑淡入切换）
+        Crossfade(
+            targetState = bgFile,
+            label = "gal_backdrop",
             modifier = Modifier.fillMaxSize(),
-        )
+        ) { currentBgFile ->
+            AsyncImage(
+                model = "file:///android_asset/art/story/$currentBgFile",
+                contentDescription = beat.backdropLabel,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -102,26 +110,33 @@ fun StoryScreen(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color(0x990C0A12),
-                            Color(0x220C0A12),
-                            Color(0x880C0A12),
-                            Color(0xE00A0910),
+                            Color(0x180C0A12),
+                            Color(0x660C0A12),
+                            Color(0xD80A0910),
                         ),
                     ),
                 ),
         )
 
-        // 2. 143 组合角色立绘
+        // 2. 8 位角色 × 143 组合立绘（手机竖屏居中构图，贴近对话框上方不裁脸、不半截悬空）
         if (spriteFile != null) {
-            AsyncImage(
-                model = "file:///android_asset/art/story/$spriteFile",
-                contentDescription = "Lena",
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.BottomEnd,
+            Crossfade(
+                targetState = spriteFile,
+                label = "gal_sprite",
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .fillMaxHeight(0.76f)
-                    .fillMaxWidth(0.72f),
-            )
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (hideUi) 0.dp else 148.dp)
+                    .fillMaxHeight(if (hideUi) 0.78f else 0.56f)
+                    .fillMaxWidth(0.86f),
+            ) { currentSprite ->
+                AsyncImage(
+                    model = "file:///android_asset/art/story/$currentSprite",
+                    contentDescription = beat.speaker,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         if (!hideUi) {
@@ -267,12 +282,19 @@ fun StoryScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Surface(shape = RoundedCornerShape(6.dp), color = Color(0x33FFFFFF)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0x33FFFFFF)) {
+                                        Text(
+                                            text = beat.speaker,
+                                            color = Color(0xFFF6F2EB),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
                                     Text(
-                                        text = beat.speaker,
-                                        color = Color(0xFFF6F2EB),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        text = beat.backdropLabel,
+                                        color = Color(0xB3F2B4C3),
+                                        style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -386,6 +408,12 @@ fun StoryScreen(
             ) {
                 Text("${story.title.getOrElse(1) { "主线剧情" }} · ${BOOK_LABELS[book] ?: book}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("已完成 ${routeSave.completed.size} / 24 条路线 · 全部路线均 100% 覆盖本册词书。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                Text("角色出场模式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = castMode == "auto", onClick = { castMode = "auto" }, label = { Text("群像自动切换") })
+                    FilterChip(selected = castMode == "lena", onClick = { castMode = "lena" }, label = { Text("始终由 Lena 伴读") })
+                }
 
                 Text("Lena 衣橱换装", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

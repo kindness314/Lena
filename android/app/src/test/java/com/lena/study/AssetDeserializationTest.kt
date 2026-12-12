@@ -65,19 +65,42 @@ class AssetDeserializationTest {
 
         val sprites = json.decodeFromString<SpriteCatalogFile>(assetFile("sprites.json").readText())
         assertEquals(143, sprites.catalog.size)
+        for (entry in sprites.catalog) {
+            val f = artFile("story/${entry.file}")
+            assertTrue("Missing sprite asset: ${entry.file}", f.exists())
+        }
 
         val covers = json.decodeFromString<List<String>>(assetFile("covers-index.json").readText())
         assertEquals(86, covers.size)
+        for (gid in covers) {
+            val f = artFile("covers/$gid.webp")
+            assertTrue("Missing cover asset: $gid.webp", f.exists())
+        }
+
+        for (bg in GalgameEngine.ALL_BACKDROPS) {
+            val f = artFile("story/${bg.file}")
+            assertTrue("Missing story backdrop asset: ${bg.file}", f.exists())
+        }
 
         for (book in BOOK_IDS) {
             val chatEx = json.decodeFromString<ChatExamplesFile>(assetFile("chat-examples/$book.json").readText())
             assertTrue("chat-examples/$book non-empty", chatEx.s.isNotEmpty() && chatEx.w.isNotEmpty())
 
             val story = json.decodeFromString<BookStory>(assetFile("stories/$book.json").readText())
+            val bgs0 = GalgameEngine.chapterBackdrops(book, emptyList())
             val scene0 = GalgameEngine.bookScene(story, emptyList())
-            assertTrue("story/$book opening beats", GalgameEngine.buildBeats(scene0, 4).isNotEmpty())
+            assertTrue("story/$book opening beats", GalgameEngine.buildBeats(scene0, bgs0).isNotEmpty())
+            val bgsEnd = GalgameEngine.chapterBackdrops(book, listOf(0, 0, 0, 0, 0))
             val ending = GalgameEngine.bookScene(story, listOf(0, 0, 0, 0, 0))
-            assertTrue("story/$book ending beats", GalgameEngine.buildBeats(ending, 4).isNotEmpty())
+            assertTrue("story/$book ending beats", GalgameEngine.buildBeats(ending, bgsEnd).isNotEmpty())
         }
+    }
+
+    private fun artFile(rel: String): File {
+        val candidates = listOf(
+            File("src/main/assets/art/$rel"),
+            File("app/src/main/assets/art/$rel"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: candidates.first()
     }
 }
