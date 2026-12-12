@@ -55,24 +55,31 @@ fun LenaNavHost(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar {
-                MainTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        icon = {
-                            if (tab == MainTab.REVIEW && dueCount > 0) {
-                                BadgedBox(badge = { Badge { Text(if (dueCount > 99) "99+" else dueCount.toString()) } }) {
+            Column {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    MainTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            icon = {
+                                if (tab == MainTab.REVIEW && dueCount > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (dueCount > 99) "99+" else dueCount.toString()) } }) {
+                                        Icon(tab.icon, contentDescription = tab.label)
+                                    }
+                                } else {
                                     Icon(tab.icon, contentDescription = tab.label)
                                 }
-                            } else {
-                                Icon(tab.icon, contentDescription = tab.label)
-                            }
-                        },
-                        label = { Text(tab.label) },
-                        alwaysShowLabel = true,
-                    )
+                            },
+                            label = { Text(tab.label) },
+                            alwaysShowLabel = true,
+                        )
+                    }
                 }
             }
         },

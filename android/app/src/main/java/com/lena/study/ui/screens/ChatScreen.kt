@@ -72,6 +72,7 @@ fun ChatScreen(
             .background(canvasBg),
     ) {
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AsyncImage(
@@ -93,6 +94,22 @@ fun ChatScreen(
                 }
             },
             actions = {
+                val curRate = ui.state.settings.speechRate
+                val rateText = "%.2fx".format(curRate).removeSuffix("0").removeSuffix(".")
+                TextButton(
+                    onClick = {
+                        val nextRate = when {
+                            curRate < 0.85f -> 1.0f
+                            curRate < 1.1f -> 1.15f
+                            else -> 0.8f
+                        }
+                        vm.updateSettings { it.copy(speechRate = nextRate) }
+                        vm.showToast("朗读语速已切为 ${"%.2fx".format(nextRate).removeSuffix("0").removeSuffix(".")}")
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(rateText, style = MaterialTheme.typography.labelMedium)
+                }
                 FilterChip(
                     selected = ui.state.settings.blindChat,
                     onClick = {
@@ -103,6 +120,7 @@ fun ChatScreen(
                 )
             },
         )
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         LazyColumn(
             state = listState,

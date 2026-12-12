@@ -134,7 +134,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun loadArticle(id: String): Article? = dataRepo.loadArticleById(id)
 
     fun speak(text: String) {
-        tts.speak(text, _ui.value.state.settings.sound)
+        val s = _ui.value.state.settings
+        tts.speak(
+            text = text,
+            enabled = s.sound,
+            rate = s.speechRate,
+            accent = s.accent,
+            onlineAudio = s.onlineAudio,
+        )
     }
 
     fun stopTts() {

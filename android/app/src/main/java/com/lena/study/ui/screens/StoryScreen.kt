@@ -125,12 +125,13 @@ fun StoryScreen(
         }
 
         if (!hideUi) {
-            // 3. 顶部悬浮 HUD
+            // 3. 顶部悬浮 HUD（紧贴系统状态栏下方，避免与刘海/状态栏重叠）
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

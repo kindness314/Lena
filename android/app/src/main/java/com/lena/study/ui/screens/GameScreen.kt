@@ -43,20 +43,20 @@ fun GameScreen(
     var mode by remember { mutableStateOf(ArcadeMode.BLITZ) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("词汇游乐场 · ${mode.label}", fontWeight = FontWeight.SemiBold) })
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            title = { Text("词汇游乐场", fontWeight = FontWeight.SemiBold) },
+        )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        SecondaryTabRow(
+            selectedTabIndex = ArcadeMode.entries.indexOf(mode),
+            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ArcadeMode.entries.forEach { m ->
-                FilterChip(
+                Tab(
                     selected = mode == m,
                     onClick = { mode = m },
-                    label = { Text(m.label, style = MaterialTheme.typography.labelMedium) },
-                    modifier = Modifier.weight(1f),
+                    text = { Text(m.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 )
             }
         }

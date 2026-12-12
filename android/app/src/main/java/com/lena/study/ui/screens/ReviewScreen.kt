@@ -85,6 +85,7 @@ fun ReviewScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             title = {
                 Column {
                     Text("复习", fontWeight = FontWeight.SemiBold)
@@ -109,6 +110,7 @@ fun ReviewScreen(
                 )
             },
         )
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         Column(
             modifier = Modifier

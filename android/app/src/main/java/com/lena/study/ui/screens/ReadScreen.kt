@@ -65,19 +65,20 @@ fun ReadScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(if (subTab == ReadSubTab.BOOKS) "书架 · ${ui.articlesIndex.size} 篇" else "英文资讯 · ${ui.feed.size} 篇", fontWeight = FontWeight.SemiBold) })
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            title = { Text(if (subTab == ReadSubTab.BOOKS) "书架 · ${ui.articlesIndex.size} 篇" else "英文资讯 · ${ui.feed.size} 篇", fontWeight = FontWeight.SemiBold) },
+        )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        SecondaryTabRow(
+            selectedTabIndex = ReadSubTab.entries.indexOf(subTab),
+            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ReadSubTab.entries.forEach { tab ->
-                FilterChip(
+                Tab(
                     selected = subTab == tab,
                     onClick = { subTab = tab },
-                    label = { Text(tab.label) },
+                    text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
         }
@@ -320,6 +321,7 @@ private fun ArticleReaderView(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回书架")
@@ -332,6 +334,7 @@ private fun ArticleReaderView(
                 }
             },
         )
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         Row(
             modifier = Modifier

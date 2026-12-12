@@ -43,19 +43,20 @@ fun ProfileScreen(
     var subTab by remember { mutableStateOf(ProfileSubTab.PROGRESS) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(subTab.label, fontWeight = FontWeight.SemiBold) })
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            title = { Text("我的", fontWeight = FontWeight.SemiBold) },
+        )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        SecondaryTabRow(
+            selectedTabIndex = ProfileSubTab.entries.indexOf(subTab),
+            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ProfileSubTab.entries.forEach { tab ->
-                FilterChip(
+                Tab(
                     selected = subTab == tab,
                     onClick = { subTab = tab },
-                    label = { Text(tab.label) },
+                    text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
         }
@@ -277,7 +278,7 @@ private fun SettingsPane(
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("外观与声音", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("外观与朗读发音", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (k, label) ->
                     FilterChip(
@@ -292,9 +293,9 @@ private fun SettingsPane(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text("原生单词发音（Android TTS）", fontWeight = FontWeight.Medium)
-                    Text("完全离线使用系统英语朗读引擎", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("英语朗读发音", fontWeight = FontWeight.Medium)
+                    Text("点击单词、搭配、例句与剧情台词时朗读", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = s.sound, onCheckedChange = { v -> vm.updateSettings { it.copy(sound = v) } })
             }
@@ -303,7 +304,67 @@ private fun SettingsPane(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("标准人声发音优先", fontWeight = FontWeight.Medium)
+                    Text("播过一次自动缓存本地离线秒播；无网自动切系统朗读", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = s.onlineAudio, onCheckedChange = { v -> vm.updateSettings { it.copy(onlineAudio = v) } })
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("发音口音", fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("us" to "美式 US", "gb" to "英式 UK").forEach { (code, label) ->
+                        FilterChip(
+                            selected = s.accent == code,
+                            onClick = { vm.updateSettings { it.copy(accent = code) } },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val rateLabel = "%.2fx".format(s.speechRate).removeSuffix("0").removeSuffix(".")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("朗读语速", fontWeight = FontWeight.Medium)
+                    Text(rateLabel, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = s.speechRate.coerceIn(0.6f, 1.3f),
+                    onValueChange = { v ->
+                        val snapped = (Math.round(v * 20f) / 20f).coerceIn(0.6f, 1.3f)
+                        vm.updateSettings { it.copy(speechRate = snapped) }
+                    },
+                    valueRange = 0.6f..1.3f,
+                    steps = 13,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.75f to "0.75x 慢", 0.9f to "0.9x", 1.0f to "1.0x 标准", 1.15f to "1.15x").forEach { (rate, label) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(s.speechRate - rate) < 0.03f,
+                            onClick = { vm.updateSettings { it.copy(speechRate = rate) } },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.speak("opportunity") }) { Text("试听单词") }
+                    OutlinedButton(onClick = { vm.speak("The freezing rain found every loose seam in the station roof.") }) { Text("试听整句") }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("游戏音效", fontWeight = FontWeight.Medium)
                     Text("独立控制街机游戏反馈音", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
