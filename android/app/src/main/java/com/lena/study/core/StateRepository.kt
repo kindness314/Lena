@@ -4,6 +4,8 @@ import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
 
 class StateRepository(context: Context) {
     private val json = Json {
@@ -12,16 +14,29 @@ class StateRepository(context: Context) {
         encodeDefaults = true
     }
 
+    // 专用单线程串行磁盘写队列：避免主线程卡顿，同时严格保证写入顺序与原子性
+    private val ioExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "lena-state-io").apply { isDaemon = true }
+    }
+
     private val stateFile = File(context.filesDir, "lena_state_v1.json")
     private val campaignFile = File(context.filesDir, "lena_campaign_v2.json")
     private val wordleFile = File(context.filesDir, "lena_wordle_daily_v1.json")
+    private val prefsFile = File(context.filesDir, "lena_native_prefs_v1.json")
+    private val importedFile = File(context.filesDir, "lena_imported_articles_v1.json")
 
     private fun writeAtomic(file: File, content: String) {
-        val tmp = File(file.parentFile, "${file.name}.tmp")
+        val tmp = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
         tmp.writeText(content, Charsets.UTF_8)
         if (!tmp.renameTo(file)) {
             file.writeText(content, Charsets.UTF_8)
             tmp.delete()
+        }
+    }
+
+    private fun enqueueWrite(file: File, encoded: String) {
+        ioExecutor.execute {
+            runCatching { writeAtomic(file, encoded) }
         }
     }
 
@@ -33,7 +48,8 @@ class StateRepository(context: Context) {
     }
 
     fun saveState(state: AppState) {
-        runCatching { writeAtomic(stateFile, json.encodeToString(state)) }
+        val encoded = runCatching { json.encodeToString(state) }.getOrNull() ?: return
+        enqueueWrite(stateFile, encoded)
     }
 
     fun loadCampaign(): BookCampaign {
@@ -44,7 +60,8 @@ class StateRepository(context: Context) {
     }
 
     fun saveCampaign(campaign: BookCampaign) {
-        runCatching { writeAtomic(campaignFile, json.encodeToString(campaign)) }
+        val encoded = runCatching { json.encodeToString(campaign) }.getOrNull() ?: return
+        enqueueWrite(campaignFile, encoded)
     }
 
     fun loadDailyWordle(): DailyWordleRecord {
@@ -55,10 +72,35 @@ class StateRepository(context: Context) {
     }
 
     fun saveDailyWordle(record: DailyWordleRecord) {
-        runCatching { writeAtomic(wordleFile, json.encodeToString(record)) }
+        val encoded = runCatching { json.encodeToString(record) }.getOrNull() ?: return
+        enqueueWrite(wordleFile, encoded)
     }
 
-    /** 导出与 Web 版 Lena v2.1 完全互通的 JSON 备份。 */
+    fun loadNativePrefs(): NativePrefs {
+        if (!prefsFile.exists()) return NativePrefs()
+        return runCatching {
+            json.decodeFromString<NativePrefs>(prefsFile.readText(Charsets.UTF_8))
+        }.getOrDefault(NativePrefs())
+    }
+
+    fun saveNativePrefs(prefs: NativePrefs) {
+        val encoded = runCatching { json.encodeToString(prefs) }.getOrNull() ?: return
+        enqueueWrite(prefsFile, encoded)
+    }
+
+    fun loadImportedArticles(): List<ImportedArticle> {
+        if (!importedFile.exists()) return emptyList()
+        return runCatching {
+            json.decodeFromString<List<ImportedArticle>>(importedFile.readText(Charsets.UTF_8))
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveImportedArticles(articles: List<ImportedArticle>) {
+        val encoded = runCatching { json.encodeToString(articles) }.getOrNull() ?: return
+        enqueueWrite(importedFile, encoded)
+    }
+
+    /** 导出与 Web 版 Lena v2.1 完全互通的 JSON 备份（完整透传 story 与 prefs 字段）。 */
     fun exportBackupJson(state: AppState, campaign: BookCampaign): String {
         val backup = WorkspaceBackup(
             v = 1,
@@ -73,6 +115,8 @@ class StateRepository(context: Context) {
             reads = state.reads,
             tasks = state.tasks,
             visitDays = state.visitDays,
+            story = state.story,
+            prefs = state.prefs,
             campaign = campaign,
         )
         return json.encodeToString(backup)
@@ -84,6 +128,7 @@ class StateRepository(context: Context) {
         require(backup.v == 1) { "不支持的备份版本 v${backup.v}" }
         val clampedQuota = backup.settings.quota.coerceIn(5, 30)
         val clampedNewCap = backup.settings.newCap.coerceIn(1, clampedQuota)
+        val clampedRate = backup.settings.speechRate.coerceIn(0.6f, 1.5f)
         val cleanState = AppState(
             v = 1,
             words = backup.words,
@@ -93,12 +138,24 @@ class StateRepository(context: Context) {
             bookChats = backup.bookChats,
             gameQueue = backup.gameQueue.takeLast(200),
             goals = backup.goals.take(50),
-            settings = backup.settings.copy(quota = clampedQuota, newCap = clampedNewCap),
+            settings = backup.settings.copy(
+                quota = clampedQuota,
+                newCap = clampedNewCap,
+                speechRate = clampedRate,
+            ),
             reads = backup.reads,
             tasks = backup.tasks,
             visitDays = backup.visitDays.distinct().sorted().takeLast(365),
+            story = backup.story,
+            prefs = backup.prefs,
         )
-        val camp = backup.campaign?.takeIf { it.version == 2 }
+        val camp = backup.campaign?.let { c ->
+            when (c.version) {
+                2 -> c
+                1 -> c.copy(version = 2)
+                else -> null
+            }
+        }
         return cleanState to camp
     }
 }

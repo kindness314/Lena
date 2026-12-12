@@ -1,5 +1,6 @@
 package com.lena.study.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,26 +10,29 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +45,7 @@ import kotlinx.coroutines.launch
 private enum class ReadSubTab(val label: String) {
     BOOKS("小说书架"),
     FEED("英文资讯"),
+    IMPORTED("自导入"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,11 +53,16 @@ private enum class ReadSubTab(val label: String) {
 fun ReadScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
+    onImportTextFile: () -> Unit,
 ) {
     var subTab by remember { mutableStateOf(ReadSubTab.BOOKS) }
     var openedArticle by remember { mutableStateOf<Article?>(null) }
     var loadingArticle by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = openedArticle != null) {
+        openedArticle = null
+    }
 
     if (openedArticle != null) {
         ArticleReaderView(
@@ -67,7 +77,16 @@ fun ReadScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            title = { Text(if (subTab == ReadSubTab.BOOKS) "书架 · ${ui.articlesIndex.size} 篇" else "英文资讯 · ${ui.feed.size} 篇", fontWeight = FontWeight.SemiBold) },
+            title = {
+                Text(
+                    text = when (subTab) {
+                        ReadSubTab.BOOKS -> "书架 · ${ui.articlesIndex.size} 篇"
+                        ReadSubTab.FEED -> "英文资讯 · ${ui.feed.size} 篇"
+                        ReadSubTab.IMPORTED -> "自导入文档 · ${ui.importedArticles.size} 篇"
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
         )
 
         SecondaryTabRow(
@@ -90,13 +109,13 @@ fun ReadScreen(
         when (subTab) {
             ReadSubTab.BOOKS -> BookshelfPane(
                 ui = ui,
-                onOpen = { summary ->
+                onOpenId = { id ->
                     scope.launch {
                         loadingArticle = true
-                        val art = vm.loadArticle(summary.id)
+                        val art = vm.loadArticle(id)
                         loadingArticle = false
                         if (art != null) {
-                            vm.markArticleRead(art.id)
+                            vm.markArticleRead(art.id, pos = ui.state.reads[art.id] ?: 1, title = art.title)
                             openedArticle = art
                         }
                     }
@@ -105,7 +124,7 @@ fun ReadScreen(
             ReadSubTab.FEED -> FeedListPane(
                 ui = ui,
                 onOpen = { entry ->
-                    vm.markArticleRead(entry.id)
+                    vm.markArticleRead(entry.id, pos = ui.state.reads[entry.id] ?: 1, title = entry.title)
                     openedArticle = Article(
                         id = entry.id,
                         title = entry.title,
@@ -118,6 +137,16 @@ fun ReadScreen(
                     )
                 },
             )
+            ReadSubTab.IMPORTED -> ImportedArticlesPane(
+                vm = vm,
+                ui = ui,
+                onImportTextFile = onImportTextFile,
+                onOpen = { imp ->
+                    val art = imp.toArticle()
+                    vm.markArticleRead(art.id, pos = ui.state.reads[art.id] ?: 1, title = art.title)
+                    openedArticle = art
+                },
+            )
         }
     }
 }
@@ -125,7 +154,7 @@ fun ReadScreen(
 @Composable
 private fun BookshelfPane(
     ui: LenaUiState,
-    onOpen: (ArticleSummary) -> Unit,
+    onOpenId: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var selectedCat by remember { mutableStateOf("全部") }
@@ -148,13 +177,50 @@ private fun BookshelfPane(
         } else list
     }
 
+    val lastReadId = ui.nativePrefs.readerLastId
+    val lastReadTitle = ui.nativePrefs.readerLastTitle
+
     Column(modifier = Modifier.fillMaxSize()) {
+        if (lastReadId.isNotBlank() && lastReadTitle.isNotBlank()) {
+            val savedPara = ui.state.reads[lastReadId] ?: 1
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .clickable { onOpenId(lastReadId) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("继续阅读", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = lastReadTitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Text(
+                        text = "第 $savedPara 段",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = { Text("搜书名 / 作者 / 分类") },
+            placeholder = { Text("搜全库 ${ui.articlesIndex.size} 篇书名 / 作者 / 分类") },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -187,11 +253,11 @@ private fun BookshelfPane(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.weight(1f),
         ) {
-            items(filtered.take(120), key = { it.id }) { item ->
+            items(filtered, key = { it.id }) { item ->
                 val gid = Regex("ebooks/(\\d+)").find(item.url)?.groupValues?.getOrNull(1)
                 val hasCover = gid != null && gid in ui.coverGids
                 Column(
-                    modifier = Modifier.clickable { onOpen(item) },
+                    modifier = Modifier.clickable { onOpenId(item.id) },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(
@@ -238,13 +304,25 @@ private fun FeedListPane(
     onOpen: (FeedEntry) -> Unit,
 ) {
     var filter by remember { mutableStateOf("all") }
+    var selectedSource by remember { mutableStateOf("全部来源") }
     var query by remember { mutableStateOf("") }
 
-    val filtered = remember(ui.feed, filter, query) {
+    val sources = remember(ui.feed) {
+        listOf("全部来源") + ui.feed.map { it.source }.filter { it.isNotBlank() }.distinct().take(16)
+    }
+
+    val filtered = remember(ui.feed, filter, selectedSource, query) {
         val q = query.trim().lowercase()
         ui.feed.filter { e ->
             (filter == "all" || e.kind == filter) &&
-                (q.isEmpty() || e.title.lowercase().contains(q) || e.source.lowercase().contains(q) || e.topic.lowercase().contains(q))
+                (selectedSource == "全部来源" || e.source == selectedSource) &&
+                (
+                    q.isEmpty() ||
+                        e.title.lowercase().contains(q) ||
+                        e.source.lowercase().contains(q) ||
+                        e.topic.lowercase().contains(q) ||
+                        e.paragraphs.any { it.lowercase().contains(q) }
+                    )
         }
     }
 
@@ -254,17 +332,24 @@ private fun FeedListPane(
             onValueChange = { query = it },
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = { Text("搜英文资讯标题 / 来源 / 主题") },
+            placeholder = { Text("搜标题 / 来源 / 主题 / 正文关键词") },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("all" to "全部", "news" to "新闻", "forum" to "论坛").forEach { (k, label) ->
+            items(listOf("all" to "全部", "news" to "新闻", "forum" to "论坛")) { (k, label) ->
                 FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
+            }
+            items(sources.drop(1)) { src ->
+                FilterChip(
+                    selected = selectedSource == src,
+                    onClick = { selectedSource = if (selectedSource == src) "全部来源" else src },
+                    label = { Text(src) },
+                )
             }
         }
         LazyColumn(
@@ -272,7 +357,7 @@ private fun FeedListPane(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f),
         ) {
-            items(filtered.take(120), key = { it.id }) { entry ->
+            items(filtered, key = { it.id }) { entry ->
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -301,6 +386,119 @@ private fun FeedListPane(
     }
 }
 
+@Composable
+private fun ImportedArticlesPane(
+    vm: LenaViewModel,
+    ui: LenaUiState,
+    onImportTextFile: () -> Unit,
+    onOpen: (ImportedArticle) -> Unit,
+) {
+    var showPasteDialog by remember { mutableStateOf(false) }
+    var pasteTitle by remember { mutableStateOf("") }
+    var pasteBody by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("导入自己的英文材料", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "支持导入本地 TXT / Markdown 文档、粘贴真题段落，或直接在手机浏览器/其他 App 选中文本点击「分享到 Lena 阅读器」，自动标注当前词书生词。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onImportTextFile) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("导入 TXT / MD")
+                    }
+                    OutlinedButton(onClick = { showPasteDialog = true }) { Text("粘贴英文文本") }
+                }
+            }
+        }
+
+        if (ui.importedArticles.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("还没有自导入文档", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(ui.importedArticles, key = { it.id }) { imp ->
+                    ElevatedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpen(imp) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(imp.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "${imp.paragraphs.size} 段 · ${imp.paragraphs.firstOrNull().orEmpty()}",
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { vm.deleteImportedArticle(imp.id) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "删除")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPasteDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasteDialog = false },
+            title = { Text("粘贴英文文章") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pasteTitle,
+                        onValueChange = { pasteTitle = it },
+                        singleLine = true,
+                        label = { Text("标题（可选）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pasteBody,
+                        onValueChange = { pasteBody = it },
+                        minLines = 5,
+                        maxLines = 10,
+                        label = { Text("英文正文（空行分段）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = pasteBody.isNotBlank(),
+                    onClick = {
+                        val added = vm.importUserArticle(pasteTitle, pasteBody)
+                        pasteTitle = ""
+                        pasteBody = ""
+                        showPasteDialog = false
+                        if (added != null) onOpen(added)
+                    },
+                ) { Text("导入并阅读") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteDialog = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArticleReaderView(
@@ -311,8 +509,23 @@ private fun ArticleReaderView(
 ) {
     var showZh by remember(article.id) { mutableStateOf(false) }
     var onlyUnknown by remember(article.id) { mutableStateOf(true) }
-    var fontSizeSp by remember { mutableIntStateOf(18) }
     var collected by remember(article.id) { mutableStateOf(false) }
+
+    val fontSizeSp = ui.nativePrefs.readerFontSize.coerceIn(15, 24)
+    val lineScale = ui.nativePrefs.readerLineScale.coerceIn(1.4f, 2.0f)
+
+    // 精准恢复上次读到的段落索引
+    val initialParaIdx = remember(article.id) {
+        ((ui.state.reads[article.id] ?: 1) - 1).coerceIn(0, (article.paragraphs.size - 1).coerceAtLeast(0))
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialParaIdx)
+
+    LaunchedEffect(listState.firstVisibleItemIndex, article.id) {
+        val currentPara = (listState.firstVisibleItemIndex + 1).coerceAtLeast(1)
+        if (currentPara != ui.state.reads[article.id]) {
+            vm.markArticleRead(article.id, pos = currentPara, title = article.title)
+        }
+    }
 
     val usePrecomputed = ui.state.settings.book == "cet6" && article.keyWords.isNotEmpty()
     val highlightPool = remember(article, ui.targets, usePrecomputed) {
@@ -329,8 +542,21 @@ private fun ArticleReaderView(
             },
             title = { Text(article.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = {
-                TextButton(onClick = { fontSizeSp = when (fontSizeSp) { 16 -> 18; 18 -> 21; else -> 16 } }) {
-                    Text("Aa")
+                TextButton(onClick = {
+                    val nextSize = when (fontSizeSp) {
+                        in 0..16 -> 18
+                        in 17..19 -> 21
+                        else -> 16
+                    }
+                    vm.updateNativePrefs { it.copy(readerFontSize = nextSize) }
+                }) {
+                    Text("Aa $fontSizeSp")
+                }
+                TextButton(onClick = {
+                    val nextScale = if (lineScale < 1.7f) 1.85f else 1.55f
+                    vm.updateNativePrefs { it.copy(readerLineScale = nextScale) }
+                }) {
+                    Text("行距")
                 }
             },
         )
@@ -358,85 +584,89 @@ private fun ArticleReaderView(
                                 .map { it.lemma!! }
                         }.distinct()
                     }
-                    var added = 0
-                    for (w in candidates) {
-                        if (SrsEngine.stageOf(ui.state.words[w]) == WordStage.MASTERED) continue
-                        val wordObj = ui.words.firstOrNull { it.w.equals(w, ignoreCase = true) } ?: continue
-                        if (vm.enqueueWordToChat(wordObj)) {
-                            added++
-                            if (added >= 6) break
-                        }
-                    }
+                    val wordsByLow = ui.words.associateBy { it.w.lowercase() }
+                    val batch = candidates
+                        .filter { w -> SrsEngine.stageOf(ui.state.words[w]) != WordStage.MASTERED }
+                        .mapNotNull { w -> wordsByLow[w.lowercase()] }
+                        .take(6)
+                    val added = vm.enqueueWordsToChat(batch)
                     collected = true
                     vm.showToast(if (added > 0) "已将 $added 个本篇生词加入今日聊天" else "本篇生词都已在今天队列中")
                 },
             ) { Text(if (collected) "已收生词" else "收生词") }
         }
 
-        Column(
+        val accent = MaterialTheme.colorScheme.primary
+        val fg = MaterialTheme.colorScheme.onBackground
+
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (article.author.isNotBlank() || article.source.isNotBlank()) {
-                Text(
-                    text = listOf(article.author, article.source).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                item(key = "meta_header") {
+                    Text(
+                        text = listOf(article.author, article.source).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            article.paragraphs.forEachIndexed { idx, para ->
+            itemsIndexed(article.paragraphs, key = { idx, _ -> "p_$idx" }) { idx, para ->
                 val tokens = remember(para, highlightPool, ui.forms, ui.lookup) {
                     WordDetailsHelper.annotateText(para, ui.forms, ui.lookup, highlightPool)
                 }
-                val accent = MaterialTheme.colorScheme.primary
-                val fg = MaterialTheme.colorScheme.onBackground
-                val annotated = remember(tokens, onlyUnknown, ui.state.words, accent, fg) {
+                val paraZh = article.paragraphsZh.getOrNull(idx)
+                val annotated = remember(tokens, onlyUnknown, ui.state.words, accent, fg, para, paraZh) {
                     buildAnnotatedString {
                         tokens.forEach { tok ->
                             val isMastered = tok.lemma != null && SrsEngine.stageOf(ui.state.words[tok.lemma]) == WordStage.MASTERED
                             val hi = tok.isTarget && (!onlyUnknown || !isMastered)
                             if (tok.lemma != null) {
-                                pushStringAnnotation("WORD", tok.lemma)
-                                withStyle(
-                                    SpanStyle(
-                                        color = if (hi) accent else fg,
-                                        textDecoration = if (hi) TextDecoration.Underline else TextDecoration.None,
-                                        fontWeight = if (hi) FontWeight.Medium else FontWeight.Normal,
+                                val style = SpanStyle(
+                                    color = if (hi) accent else fg,
+                                    textDecoration = if (hi) TextDecoration.Underline else TextDecoration.None,
+                                    fontWeight = if (hi) FontWeight.Medium else FontWeight.Normal,
+                                )
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "WORD",
+                                        styles = TextLinkStyles(style = style),
+                                        linkInteractionListener = {
+                                            val ctxSentence = WordDetailsHelper.extractContextSentence(para, tok.text) ?: para
+                                            vm.openWordModal(tok.lemma, surface = tok.text, contextEn = ctxSentence, contextZh = paraZh)
+                                        },
                                     ),
                                 ) { append(tok.text) }
-                                pop()
                             } else {
                                 withStyle(SpanStyle(color = fg)) { append(tok.text) }
                             }
                         }
                     }
                 }
-                @Suppress("DEPRECATION")
-                ClickableText(
-                    text = annotated,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontSize = fontSizeSp.sp,
-                        lineHeight = (fontSizeSp * 1.65f).sp,
-                    ),
-                    onClick = { offset ->
-                        val hit = annotated.getStringAnnotations("WORD", offset, offset).firstOrNull()
-                        if (hit != null) {
-                            vm.openWordModal(hit.item, contextEn = para, contextZh = article.paragraphsZh.getOrNull(idx))
-                        }
-                    },
-                )
-                val zh = article.paragraphsZh.getOrNull(idx)
-                if (showZh && !zh.isNullOrBlank()) {
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = zh,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = annotated,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = fontSizeSp.sp,
+                            lineHeight = (fontSizeSp * lineScale).sp,
+                            color = fg,
+                        ),
                     )
+                    if (showZh && !paraZh.isNullOrBlank()) {
+                        Text(
+                            text = paraZh,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

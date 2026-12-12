@@ -1,24 +1,51 @@
 package com.lena.study.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.lena.study.R
 import com.lena.study.ui.components.WordDetailSheet
 import com.lena.study.ui.screens.*
 
-enum class MainTab(val label: String, val icon: ImageVector) {
-    CHAT("聊天", Icons.Rounded.ChatBubble),
-    REVIEW("复习", Icons.Rounded.Refresh),
-    GAME("游戏", Icons.Rounded.SportsEsports),
-    STORY("剧情", Icons.Rounded.AutoStories),
-    READ("阅读", Icons.Rounded.MenuBook),
-    PROFILE("我的", Icons.Rounded.Person),
+enum class MainTab(
+    val label: String,
+    @DrawableRes val drawableRes: Int? = null,
+    val vectorIcon: ImageVector? = null,
+) {
+    CHAT("聊天", drawableRes = R.drawable.ic_chat),
+    REVIEW("复习", vectorIcon = Icons.Rounded.Refresh),
+    GAME("游戏", drawableRes = R.drawable.ic_game),
+    STORY("剧情", drawableRes = R.drawable.ic_story),
+    READ("阅读", drawableRes = R.drawable.ic_book),
+    PROFILE("我的", vectorIcon = Icons.Rounded.Person),
+}
+
+@Composable
+private fun TabIcon(tab: MainTab) {
+    val res = tab.drawableRes
+    if (res != null) {
+        Icon(
+            painter = painterResource(res),
+            contentDescription = tab.label,
+            modifier = Modifier.size(22.dp),
+        )
+    } else if (tab.vectorIcon != null) {
+        Icon(
+            imageVector = tab.vectorIcon,
+            contentDescription = tab.label,
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
 @Composable
@@ -26,10 +53,22 @@ fun LenaNavHost(
     vm: LenaViewModel,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportTextFile: () -> Unit,
+    onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
     var activeTab by remember { mutableStateOf(MainTab.CHAT) }
+    val saveableHolder = rememberSaveableStateHolder()
     val dueCount = remember(ui.words, ui.state.words) { vm.dueWords().size }
+
+    LaunchedEffect(ui.pendingOpenTab) {
+        val target = ui.pendingOpenTab
+        if (target != null) {
+            activeTab = target
+            vm.consumePendingOpenTab()
+        }
+    }
 
     LaunchedEffect(activeTab) {
         vm.stopTts()
@@ -70,10 +109,10 @@ fun LenaNavHost(
                             icon = {
                                 if (tab == MainTab.REVIEW && dueCount > 0) {
                                     BadgedBox(badge = { Badge { Text(if (dueCount > 99) "99+" else dueCount.toString()) } }) {
-                                        Icon(tab.icon, contentDescription = tab.label)
+                                        TabIcon(tab)
                                     }
                                 } else {
-                                    Icon(tab.icon, contentDescription = tab.label)
+                                    TabIcon(tab)
                                 }
                             },
                             label = { Text(tab.label) },
@@ -85,37 +124,42 @@ fun LenaNavHost(
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (activeTab) {
-                MainTab.CHAT -> ChatScreen(
-                    vm = vm,
-                    ui = ui,
-                    onJumpTab = { activeTab = it },
-                )
-                MainTab.REVIEW -> ReviewScreen(
-                    vm = vm,
-                    ui = ui,
-                    onJumpTab = { activeTab = it },
-                )
-                MainTab.GAME -> GameScreen(
-                    vm = vm,
-                    ui = ui,
-                    onJumpTab = { activeTab = it },
-                )
-                MainTab.STORY -> StoryScreen(
-                    vm = vm,
-                    ui = ui,
-                )
-                MainTab.READ -> ReadScreen(
-                    vm = vm,
-                    ui = ui,
-                )
-                MainTab.PROFILE -> ProfileScreen(
-                    vm = vm,
-                    ui = ui,
-                    onExportBackup = onExportBackup,
-                    onImportBackup = onImportBackup,
-                    onJumpTab = { activeTab = it },
-                )
+            saveableHolder.SaveableStateProvider(key = activeTab.name) {
+                when (activeTab) {
+                    MainTab.CHAT -> ChatScreen(
+                        vm = vm,
+                        ui = ui,
+                        onJumpTab = { activeTab = it },
+                        onRequestAudioPermission = onRequestAudioPermission,
+                    )
+                    MainTab.REVIEW -> ReviewScreen(
+                        vm = vm,
+                        ui = ui,
+                        onJumpTab = { activeTab = it },
+                    )
+                    MainTab.GAME -> GameScreen(
+                        vm = vm,
+                        ui = ui,
+                        onJumpTab = { activeTab = it },
+                    )
+                    MainTab.STORY -> StoryScreen(
+                        vm = vm,
+                        ui = ui,
+                    )
+                    MainTab.READ -> ReadScreen(
+                        vm = vm,
+                        ui = ui,
+                        onImportTextFile = onImportTextFile,
+                    )
+                    MainTab.PROFILE -> ProfileScreen(
+                        vm = vm,
+                        ui = ui,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        onJumpTab = { activeTab = it },
+                    )
+                }
             }
         }
     }

@@ -63,6 +63,11 @@ class AssetDeserializationTest {
         val feed = json.decodeFromString<List<FeedEntry>>(assetFile("feed.json").readText())
         assertEquals(1083, feed.size)
 
+        val letters = json.decodeFromString<StoryLettersFile>(assetFile("story-letters.json").readText())
+        assertTrue(letters.scenes.containsKey(letters.start))
+        assertEquals(3, letters.endings.size)
+        assertTrue(letters.glossary.isNotEmpty())
+
         val sprites = json.decodeFromString<SpriteCatalogFile>(assetFile("sprites.json").readText())
         assertEquals(143, sprites.catalog.size)
         for (entry in sprites.catalog) {

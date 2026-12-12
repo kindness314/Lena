@@ -33,6 +33,7 @@ class DataRepository(private val context: Context) {
     @Volatile private var feedCache: List<FeedEntry>? = null
     @Volatile private var spritesCache: SpriteCatalogFile? = null
     @Volatile private var coverGidsCache: Set<String>? = null
+    @Volatile private var storyLettersCache: StoryLettersFile? = null
 
     private val bookSentencesCache = ConcurrentHashMap<String, Map<String, List<List<String>>>>()
     private val chatExamplesCache = ConcurrentHashMap<String, Map<String, List<ChatContextExample>>>()
@@ -160,6 +161,12 @@ class DataRepository(private val context: Context) {
     suspend fun loadCoverGids(): Set<String> = coverGidsCache ?: withContext(Dispatchers.IO) {
         coverGidsCache ?: json.decodeFromString<List<String>>(readAsset("data/covers-index.json")).toSet().also {
             coverGidsCache = it
+        }
+    }
+
+    suspend fun loadStoryLetters(): StoryLettersFile = storyLettersCache ?: withContext(Dispatchers.IO) {
+        storyLettersCache ?: json.decodeFromString<StoryLettersFile>(readAsset("data/story-letters.json")).also {
+            storyLettersCache = it
         }
     }
 }

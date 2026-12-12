@@ -113,4 +113,14 @@ object WordDetailsHelper {
         }
         return out
     }
+
+    /** 从整段英文中提取包含目标词形的完整原句，供点词查义卡片展示当前语境。 */
+    fun extractContextSentence(paragraph: String, surface: String): String? {
+        val trimmed = paragraph.trim()
+        val cleanSurface = surface.trim()
+        if (trimmed.isEmpty() || cleanSurface.isEmpty()) return null
+        val targetRe = Regex("(?<![A-Za-z])${Regex.escape(cleanSurface)}(?![A-Za-z])", RegexOption.IGNORE_CASE)
+        val sentences = GalgameEngine.splitEnSentences(trimmed)
+        return sentences.firstOrNull { targetRe.containsMatchIn(it) } ?: trimmed.take(240)
+    }
 }

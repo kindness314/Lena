@@ -2,6 +2,7 @@ package com.lena.study
 
 import android.app.Application
 import com.lena.study.core.DataRepository
+import com.lena.study.core.SfxManager
 import com.lena.study.core.StateRepository
 import com.lena.study.core.TtsManager
 
@@ -12,16 +13,20 @@ class LenaApp : Application() {
         private set
     lateinit var tts: TtsManager
         private set
+    lateinit var sfx: SfxManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
         dataRepo = DataRepository(this)
         stateRepo = StateRepository(this)
         tts = TtsManager(this)
+        sfx = SfxManager()
     }
 
     override fun onTerminate() {
         tts.shutdown()
+        sfx.release()
         super.onTerminate()
     }
 }

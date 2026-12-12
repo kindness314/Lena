@@ -140,6 +140,8 @@ data class AppState(
     val reads: Map<String, Int> = emptyMap(),
     val tasks: Map<String, Boolean> = emptyMap(),
     val visitDays: List<String> = emptyList(),
+    val story: JsonElement? = null,
+    val prefs: JsonElement? = null,
 )
 
 @Serializable
@@ -172,6 +174,8 @@ data class WorkspaceBackup(
     val reads: Map<String, Int> = emptyMap(),
     val tasks: Map<String, Boolean> = emptyMap(),
     val visitDays: List<String> = emptyList(),
+    val story: JsonElement? = null,
+    val prefs: JsonElement? = null,
     val campaign: BookCampaign? = null,
 )
 
@@ -308,4 +312,66 @@ data class ChatContextExample(
 @Serializable
 data class DailyWordleRecord(
     val completedKeys: Set<String> = emptySet(),
+)
+
+@Serializable
+data class NativePrefs(
+    val arcadeBest: Map<String, Int> = emptyMap(),
+    val readerFontSize: Int = 18,
+    val readerLineScale: Float = 1.65f,
+    val readerLastId: String = "",
+    val readerLastTitle: String = "",
+    val reviewStyle: String = "flashcard",
+    val galCastMode: String = "auto",
+    val galPinnedOutfit: String = "auto",
+    val galHideSprite: Boolean = false,
+    val galShowZh: Boolean = true,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+)
+
+@Serializable
+data class ImportedArticle(
+    val id: String,
+    val title: String,
+    val createdAt: Long = 0L,
+    val paragraphs: List<String> = emptyList(),
+) {
+    fun toArticle(): Article = Article(
+        id = id,
+        title = title,
+        author = "本地导入",
+        source = "自导入文档",
+        category = "自导入",
+        level = "自定义",
+        wordCount = paragraphs.sumOf { it.split(Regex("\\s+")).count { w -> w.isNotBlank() } },
+        paragraphs = paragraphs,
+    )
+}
+
+@Serializable
+data class StoryLetterChoice(
+    val label: String = "",
+    val to: String = "",
+    val requires: List<String> = emptyList(),
+)
+
+@Serializable
+data class StoryLetterScene(
+    val chapter: Int = 0,
+    val backdrop: String = "night",
+    val location: String = "",
+    val lines: List<List<String?>> = emptyList(),
+    val next: String? = null,
+    val choices: List<StoryLetterChoice> = emptyList(),
+    val ending: String? = null,
+)
+
+@Serializable
+data class StoryLettersFile(
+    val chapters: List<String> = emptyList(),
+    val glossary: Map<String, List<String>> = emptyMap(),
+    val endings: Map<String, String> = emptyMap(),
+    val start: String = "door",
+    val scenes: Map<String, StoryLetterScene> = emptyMap(),
 )

@@ -1,4 +1,4 @@
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, Signature
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
@@ -13,3 +13,5 @@
 -keepclasseswithmembers class com.lena.study.core.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep class com.lena.study.core.ReminderWorker { *; }
+-keep class com.lena.study.widget.LenaWidgetProvider { *; }

@@ -5,15 +5,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lena.study.R
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.WordSheetRequest
@@ -33,7 +33,9 @@ fun WordDetailSheet(
         ?: WordDetailsHelper.resolveEntryKey(ui.lookup, request.word)
         ?: resolvedLemma.lowercase()
     val entry = ui.lookup[lookupKey]
-    val targetWord = ui.words.firstOrNull { it.w.equals(resolvedLemma, ignoreCase = true) || it.w.equals(request.word, ignoreCase = true) }
+    val targetWord = ui.words.firstOrNull {
+        it.w.equals(resolvedLemma, ignoreCase = true) || it.w.equals(request.word, ignoreCase = true)
+    }
     val headword = targetWord?.w ?: lookupKey
     val ph = targetWord?.ph?.ifEmpty { entry?.ph.orEmpty() } ?: entry?.ph.orEmpty()
     val info = WordDetailsHelper.getWordInfo(headword, ui.lookup, ui.details, targetWord?.zh ?: entry?.zh)
@@ -47,10 +49,16 @@ fun WordDetailSheet(
         sentPair?.getOrNull(2)?.let { SENTENCE_SOURCE_LABELS[it] }
     } else "本文语境"
 
-    var chatBtnText by remember(headword) { mutableStateOf("加进聊天") }
-    var chatBtnDone by remember(headword) { mutableStateOf(false) }
-    var gameBtnText by remember(headword) { mutableStateOf("加进小游戏") }
-    var gameBtnDone by remember(headword) { mutableStateOf(false) }
+    val initiallyInChat = targetWord != null && ui.state.chat.msgs.any { it.w == targetWord.w }
+    val initiallyInGame = targetWord != null && ui.state.gameQueue.contains(targetWord.w)
+    var chatBtnDone by remember(headword, initiallyInChat) { mutableStateOf(initiallyInChat) }
+    var chatBtnText by remember(headword, initiallyInChat) {
+        mutableStateOf(if (initiallyInChat) "今天列表里已有" else "加进聊天")
+    }
+    var gameBtnDone by remember(headword, initiallyInGame) { mutableStateOf(initiallyInGame) }
+    var gameBtnText by remember(headword, initiallyInGame) {
+        mutableStateOf(if (initiallyInGame) "小游戏队列里已有" else "加进小游戏")
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -91,7 +99,11 @@ fun WordDetailSheet(
                 }
                 if (ui.state.settings.sound) {
                     FilledTonalIconButton(onClick = { onSpeak(headword) }) {
-                        Icon(Icons.Rounded.VolumeUp, contentDescription = "朗读 $headword")
+                        Icon(
+                            painter = painterResource(R.drawable.ic_volume),
+                            contentDescription = "朗读 $headword",
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }

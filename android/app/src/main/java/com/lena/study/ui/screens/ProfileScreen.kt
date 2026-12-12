@@ -9,26 +9,41 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lena.study.R
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 private enum class ProfileSubTab(val label: String) {
     PROGRESS("学习进度"),
     BOOKS("词书"),
     SETTINGS("设置"),
+}
+
+private fun formatSpeechRate(rate: Float): String =
+    String.format(Locale.US, "%.2fx", rate).removeSuffix("0").removeSuffix(".")
+
+private fun formatRelativeDays(daysLeft: Long): String = when {
+    daysLeft == 0L -> "就是今天"
+    daysLeft == 1L -> "就在明天"
+    daysLeft > 1L -> "还有 $daysLeft 天"
+    daysLeft == -1L -> "已过去 1 天"
+    else -> "已过去 ${-daysLeft} 天"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +53,7 @@ fun ProfileScreen(
     ui: LenaUiState,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onJumpTab: (MainTab) -> Unit,
 ) {
     var subTab by remember { mutableStateOf(ProfileSubTab.PROGRESS) }
@@ -71,12 +87,19 @@ fun ProfileScreen(
             when (subTab) {
                 ProfileSubTab.PROGRESS -> ProgressPane(vm, ui, onJumpTab)
                 ProfileSubTab.BOOKS -> WordbooksPane(vm, ui, onJumpTab)
-                ProfileSubTab.SETTINGS -> SettingsPane(vm, ui, onExportBackup, onImportBackup)
+                ProfileSubTab.SETTINGS -> SettingsPane(
+                    vm = vm,
+                    ui = ui,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProgressPane(
     vm: LenaViewModel,
@@ -85,15 +108,20 @@ private fun ProgressPane(
 ) {
     val st = ui.state
     val today = SrsEngine.localDay()
-    val answered = st.chat.idx
+    val answered = vm.todayTotalAnswered()
     val quota = st.settings.quota
     val marked = st.tasks[today] == true
     val dueCount = vm.dueWords().size
 
+    val totalInBook = ui.words.size.coerceAtLeast(1)
     val touchedInBook = ui.words.count { SrsEngine.isTouched(st.words[it.w]) }
     val learningCount = ui.words.count { SrsEngine.stageOf(st.words[it.w]) == WordStage.LEARNING }
     val familiarCount = ui.words.count { SrsEngine.stageOf(st.words[it.w]) == WordStage.FAMILIAR }
     val masteredCount = ui.words.count { SrsEngine.stageOf(st.words[it.w]) == WordStage.MASTERED }
+
+    val totalSeen = st.words.values.sumOf { it.seen }
+    val totalWrong = st.words.values.sumOf { it.wrong }
+    val accPct = if (totalSeen + totalWrong > 0) (totalSeen * 100) / (totalSeen + totalWrong) else null
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -103,8 +131,8 @@ private fun ProgressPane(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                text = if (answered > quota) "今天已回 $answered 条，随时可以停"
-                else "今天已回 $answered 条 · 轻松目标 $quota 条${if (marked) " · 今日已标记" else ""}",
+                text = if (answered > quota) "今天累计已回 $answered 条，随时可以停"
+                else "今天累计已回 $answered 条 · 轻松目标 $quota 条${if (marked) " · 今日已标记" else ""}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,13 +150,31 @@ private fun ProgressPane(
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("学过 $touchedInBook / ${ui.words.size} 个词", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(
-                progress = { (touchedInBook.toFloat() / ui.words.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("学过 $touchedInBook / ${ui.words.size} 个词", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (accPct != null) {
+                    Text("累计正确率 $accPct%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            // 三色分段掌握度进度条（已掌握 / 熟悉 / 学习中 / 未学）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                val masteredW = masteredCount.toFloat() / totalInBook
+                val familiarW = familiarCount.toFloat() / totalInBook
+                val learningW = learningCount.toFloat() / totalInBook
+                if (masteredW > 0f) Box(Modifier.fillMaxHeight().weight(masteredW).background(Color(0xFF2E7D5A)))
+                if (familiarW > 0f) Box(Modifier.fillMaxHeight().weight(familiarW).background(MaterialTheme.colorScheme.primary))
+                if (learningW > 0f) Box(Modifier.fillMaxHeight().weight(learningW).background(Color(0xFFD08C2E)))
+                val restW = (1f - masteredW - familiarW - learningW).coerceAtLeast(0f)
+                if (restW > 0f) Box(Modifier.fillMaxHeight().weight(restW))
+            }
             Text(
-                text = "学习中 $learningCount · 熟悉 $familiarCount · 已掌握 $masteredCount · 当前词书：${BOOK_LABELS[st.settings.book] ?: st.settings.book}",
+                text = "已掌握 $masteredCount · 熟悉 $familiarCount · 学习中 $learningCount · 当前词书：${BOOK_LABELS[st.settings.book] ?: st.settings.book}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -170,27 +216,49 @@ private fun ProgressPane(
         }
     }
 
-    // 考试倒计时目标
+    // 考试倒计时目标（原生 DatePickerDialog 任选日期 + 删除撤销）
     var goalName by remember { mutableStateOf("") }
+    var goalDate by remember { mutableStateOf(LocalDate.now().plusDays(90)) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var lastDeletedGoal by remember { mutableStateOf<Goal?>(null) }
+
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("提醒日期", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("考试与目标倒计时", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = goalName,
+                onValueChange = { goalName = it },
+                singleLine = true,
+                placeholder = { Text("例如：六级笔试 / 雅思 / 考研英语") },
+                modifier = Modifier.fillMaxWidth(),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = goalName,
-                    onValueChange = { goalName = it },
-                    singleLine = true,
-                    placeholder = { Text("例如：六级笔试 / 雅思") },
-                    modifier = Modifier.weight(1f),
-                )
+                OutlinedButton(onClick = { showDatePicker = true }) {
+                    Text("日期：$goalDate")
+                }
                 Button(
                     enabled = goalName.isNotBlank(),
                     onClick = {
-                        val targetDate = LocalDate.now().plusDays(90).toString()
-                        vm.addGoal(goalName, targetDate)
+                        vm.addGoal(goalName, goalDate.toString())
                         goalName = ""
+                        lastDeletedGoal = null
                     },
-                ) { Text("+90 天") }
+                ) { Text("添加目标") }
+            }
+            lastDeletedGoal?.let { deleted ->
+                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("已删除「${deleted.name}」", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            vm.restoreGoal(deleted)
+                            lastDeletedGoal = null
+                        }) { Text("撤销") }
+                    }
+                }
             }
             st.goals.forEach { g ->
                 val daysLeft = runCatching {
@@ -204,16 +272,38 @@ private fun ProgressPane(
                     Column {
                         Text(g.name, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "${g.date.take(10)}${if (daysLeft != null) " · 还有 $daysLeft 天" else ""}",
+                            text = "${g.date.take(10)}${if (daysLeft != null) " · ${formatRelativeDays(daysLeft)}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = { vm.deleteGoal(g.id) }) {
+                    IconButton(onClick = { lastDeletedGoal = vm.deleteGoal(g.id) }) {
                         Icon(Icons.Rounded.Delete, contentDescription = "删除目标")
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = goalDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { ms ->
+                        goalDate = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                    }
+                    showDatePicker = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+            },
+        ) {
+            DatePicker(state = pickerState)
         }
     }
 }
@@ -267,14 +357,21 @@ private fun WordbooksPane(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsPane(
     vm: LenaViewModel,
     ui: LenaUiState,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
     val s = ui.state.settings
+    val np = ui.nativePrefs
+    var sliderRate by remember(s.speechRate) { mutableFloatStateOf(s.speechRate.coerceIn(0.6f, 1.3f)) }
+    var cacheRefreshKey by remember { mutableIntStateOf(0) }
+    val (cacheFiles, cacheBytes) = remember(cacheRefreshKey) { vm.audioCacheStats() }
+    val cacheMb = String.format(Locale.US, "%.1f MB", cacheBytes / (1024.0 * 1024.0))
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -327,29 +424,33 @@ private fun SettingsPane(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val rateLabel = "%.2fx".format(s.speechRate).removeSuffix("0").removeSuffix(".")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("朗读语速", fontWeight = FontWeight.Medium)
-                    Text(rateLabel, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    Text(formatSpeechRate(sliderRate), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
-                    value = s.speechRate.coerceIn(0.6f, 1.3f),
+                    value = sliderRate,
                     onValueChange = { v ->
-                        val snapped = (Math.round(v * 20f) / 20f).coerceIn(0.6f, 1.3f)
-                        vm.updateSettings { it.copy(speechRate = snapped) }
+                        sliderRate = (Math.round(v * 20f) / 20f).coerceIn(0.6f, 1.3f)
+                    },
+                    onValueChangeFinished = {
+                        vm.updateSettings { it.copy(speechRate = sliderRate) }
                     },
                     valueRange = 0.6f..1.3f,
                     steps = 13,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(0.75f to "0.75x 慢", 0.9f to "0.9x", 1.0f to "1.0x 标准", 1.15f to "1.15x").forEach { (rate, label) ->
                         FilterChip(
-                            selected = kotlin.math.abs(s.speechRate - rate) < 0.03f,
-                            onClick = { vm.updateSettings { it.copy(speechRate = rate) } },
+                            selected = kotlin.math.abs(sliderRate - rate) < 0.03f,
+                            onClick = {
+                                sliderRate = rate
+                                vm.updateSettings { it.copy(speechRate = rate) }
+                            },
                             label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
@@ -365,25 +466,87 @@ private fun SettingsPane(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("游戏音效", fontWeight = FontWeight.Medium)
-                    Text("独立控制街机游戏反馈音", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("游戏与交互音效", fontWeight = FontWeight.Medium)
+                    Text("本地五声音阶合成反馈音，零延迟不依赖联网", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = s.sfx, onCheckedChange = { v -> vm.updateSettings { it.copy(sfx = v) } })
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("本地标准语音缓存", fontWeight = FontWeight.Medium)
+                    Text("已缓存 $cacheFiles 条语音 · 占用 $cacheMb", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton(
+                    enabled = cacheFiles > 0,
+                    onClick = {
+                        vm.clearAudioCache()
+                        cacheRefreshKey++
+                    },
+                ) { Text("清理") }
             }
         }
     }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("每日轻松目标", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("每日轻松目标与提醒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("每天聊天总条数：${s.quota} 条 · 新词上限：${s.newCap} 词", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(5, 8, 12, 16, 20).forEach { q ->
                     FilterChip(
                         selected = s.quota == q,
                         onClick = { vm.updateSettings { it.copy(quota = q) } },
-                        label = { Text("$q 条") },
+                        label = { Text("共 $q 条") },
                     )
+                }
+            }
+            Text("其中每日新词上限", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(3, 5, 8, 12, 16).filter { it <= s.quota }.forEach { cap ->
+                    FilterChip(
+                        selected = s.newCap == cap,
+                        onClick = { vm.updateSettings { it.copy(newCap = cap) } },
+                        label = { Text("新词 $cap") },
+                    )
+                }
+            }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("每日温和复习提醒", fontWeight = FontWeight.Medium)
+                    Text("今日已完成则静默跳过，不打扰", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = np.reminderEnabled,
+                    onCheckedChange = { wantEnable ->
+                        if (wantEnable) {
+                            onRequestNotificationPermission { granted ->
+                                if (granted) vm.setReminder(true, np.reminderHour)
+                                else vm.showToast("未授予通知权限，无法开启提醒")
+                            }
+                        } else {
+                            vm.setReminder(false, np.reminderHour)
+                        }
+                    },
+                )
+            }
+            if (np.reminderEnabled) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(19, 20, 21, 22).forEach { hour ->
+                        FilterChip(
+                            selected = np.reminderHour == hour,
+                            onClick = { vm.setReminder(true, hour) },
+                            label = { Text("${hour}:00") },
+                        )
+                    }
                 }
             }
         }
@@ -393,18 +556,18 @@ private fun SettingsPane(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("备份与互通（JSON v2.1）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                text = "全部 6 册词书、10,875 词卡、720 篇小说、1,083 条资讯与 143 种立绘已原生内置在安装包内，无需联网缓存。备份文件与原 Web 版 Lena 完全互通。",
+                text = "全部 6 册词书、10,875 词卡、720 篇小说、1,083 条资讯、雨夜来信番外与 143 种立绘已原生内置在安装包内。备份文件与原 Web 版 Lena 无损互通。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onExportBackup) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_download), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("导出备份")
                 }
                 OutlinedButton(onClick = onImportBackup) {
-                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_upload), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("导入备份")
                 }

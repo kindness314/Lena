@@ -1,5 +1,8 @@
 package com.lena.study.ui.screens
 
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -10,25 +13,46 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.lena.study.R
 import com.lena.study.core.ChatMsg
 import com.lena.study.core.WordDetailsHelper
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
 import com.lena.study.ui.theme.*
-import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Calendar
+import java.util.Locale
+
+private fun formatRateLabel(rate: Float): String =
+    String.format(Locale.US, "%.2fx", rate).removeSuffix("0").removeSuffix(".")
+
+private fun greetingPrefix(): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when (hour) {
+        in 5..10 -> "早安"
+        in 11..13 -> "中午好"
+        in 14..17 -> "下午好"
+        in 18..22 -> "晚上好"
+        else -> "夜深了"
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,7 +60,10 @@ fun ChatScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
     onJumpTab: (MainTab) -> Unit,
+    onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val chat = ui.state.chat
     val dark = when (ui.state.settings.theme) {
         "dark" -> true
@@ -49,21 +76,122 @@ fun ChatScreen(
     val wxGreen = if (dark) WxGreenDark else WxGreenLight
 
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     var inputText by remember { mutableStateOf("") }
     var extraNotes by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
     var challengeWord by remember { mutableStateOf<String?>(null) }
     var blindRevealedId by remember { mutableStateOf<String?>(null) }
+    var lastAnswerAtMs by remember { mutableLongStateOf(0L) }
+
+    // 离线跟读录音对比（纯原生 MediaRecorder + MediaPlayer，不上传任何音频）
+    var shadowBarVisible by remember { mutableStateOf(false) }
+    var isRecording by remember { mutableStateOf(false) }
+    var hasRecording by remember { mutableStateOf(false) }
+    var isPlayingSelf by remember { mutableStateOf(false) }
+    val recFile = remember(context) { File(context.cacheDir, "lena_shadow_rec.m4a") }
+    var recorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
+    var playerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    fun stopShadowRecorder() {
+        recorderRef?.let { rec ->
+            runCatching { rec.stop() }
+            runCatching { rec.release() }
+        }
+        recorderRef = null
+        isRecording = false
+        hasRecording = recFile.exists() && recFile.length() > 512L
+    }
+
+    fun stopShadowPlayer() {
+        playerRef?.let { mp ->
+            runCatching { if (mp.isPlaying) mp.stop() }
+            runCatching { mp.release() }
+        }
+        playerRef = null
+        isPlayingSelf = false
+    }
+
+    fun startShadowRecording() {
+        stopShadowPlayer()
+        vm.stopTts()
+        runCatching {
+            if (recFile.exists()) recFile.delete()
+            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioSamplingRate(22050)
+            rec.setAudioEncodingBitRate(48000)
+            rec.setOutputFile(recFile.absolutePath)
+            rec.prepare()
+            rec.start()
+            recorderRef = rec
+            isRecording = true
+            hasRecording = false
+        }.onFailure { err ->
+            stopShadowRecorder()
+            vm.showToast("无法启动录音：${err.message ?: "请检查麦克风权限"}")
+        }
+    }
+
+    fun playSelfRecording() {
+        if (!recFile.exists() || recFile.length() <= 512L) {
+            vm.showToast("还没有录音，先点“开始跟读”录一句")
+            return
+        }
+        stopShadowRecorder()
+        stopShadowPlayer()
+        vm.stopTts()
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setDataSource(recFile.absolutePath)
+                setOnCompletionListener {
+                    stopShadowPlayer()
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopShadowPlayer()
+                    true
+                }
+                prepare()
+                start()
+            }
+            playerRef = mp
+            isPlayingSelf = true
+        }.onFailure {
+            stopShadowPlayer()
+            vm.showToast("回放失败，请重新录制")
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            stopShadowRecorder()
+            stopShadowPlayer()
+            runCatching { recFile.delete() }
+        }
+    }
 
     val currentMsg = chat.msgs.getOrNull(chat.idx)
     val remaining = (chat.msgs.size - chat.idx).coerceAtLeast(0)
+    val visibleMsgs = remember(chat.msgs, chat.idx) {
+        chat.msgs.take((chat.idx + 1).coerceAtMost(chat.msgs.size))
+    }
 
     LaunchedEffect(chat.idx, ui.state.settings.blindChat) {
         if (currentMsg != null && ui.state.settings.blindChat) {
             vm.speak(currentMsg.en.ifBlank { currentMsg.w })
         }
-        val target = (chat.idx * 2 + extraNotes.size + 2).coerceAtLeast(0)
-        scope.launch { listState.animateScrollToItem(target) }
+    }
+
+    LaunchedEffect(visibleMsgs.size, chat.idx, extraNotes.size) {
+        val total = listState.layoutInfo.totalItemsCount
+        if (total > 0) {
+            listState.animateScrollToItem(total - 1)
+        }
     }
 
     Column(
@@ -95,7 +223,6 @@ fun ChatScreen(
             },
             actions = {
                 val curRate = ui.state.settings.speechRate
-                val rateText = "%.2fx".format(curRate).removeSuffix("0").removeSuffix(".")
                 TextButton(
                     onClick = {
                         val nextRate = when {
@@ -104,11 +231,11 @@ fun ChatScreen(
                             else -> 0.8f
                         }
                         vm.updateSettings { it.copy(speechRate = nextRate) }
-                        vm.showToast("朗读语速已切为 ${"%.2fx".format(nextRate).removeSuffix("0").removeSuffix(".")}")
+                        vm.showToast("朗读语速已切为 ${formatRateLabel(nextRate)}")
                     },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    Text(rateText, style = MaterialTheme.typography.labelMedium)
+                    Text(formatRateLabel(curRate), style = MaterialTheme.typography.labelMedium)
                 }
                 FilterChip(
                     selected = ui.state.settings.blindChat,
@@ -131,12 +258,12 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "greeting") {
+                val greet = remember { greetingPrefix() }
                 LenaBubble {
-                    Text("嗨，挑了 ${chat.msgs.size} 个词发你，像平时聊天那样点下面回复就好，也可以直接发英文词问我。")
+                    Text("$greet，挑了 ${chat.msgs.size} 个词发你，像平时聊天那样点下面回复就好，也可以直接发英文词问我。")
                 }
             }
 
-            val visibleMsgs = chat.msgs.take((chat.idx + 1).coerceAtMost(chat.msgs.size))
             itemsIndexed(visibleMsgs, key = { _, m -> m.id }) { idx, msg ->
                 val isCurrent = idx == chat.idx
                 val isBlindHidden = isCurrent && ui.state.settings.blindChat && blindRevealedId != msg.id
@@ -148,9 +275,13 @@ fun ChatScreen(
                                 modifier = Modifier.clickable { blindRevealedId = msg.id },
                             ) {
                                 Text("盲听模式：先听发音选释义", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                Text("点击此处显示英文句子，或点右侧重播。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("点击此处显示英文句子，或点下方重播。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 OutlinedButton(onClick = { vm.speak(msg.en.ifBlank { msg.w }) }) {
-                                    Icon(Icons.Rounded.VolumeUp, contentDescription = "朗读", modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_volume),
+                                        contentDescription = "朗读",
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                     Spacer(Modifier.width(6.dp))
                                     Text("播报")
                                 }
@@ -161,12 +292,14 @@ fun ChatScreen(
                                     Text(
                                         text = msg.en,
                                         style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
-                                        modifier = Modifier.clickable { vm.openWordModal(msg.w, contextEn = msg.en, contextZh = msg.exampleZh) },
+                                        modifier = Modifier.clickable {
+                                            vm.openWordModal(msg.w, contextEn = msg.en, contextZh = msg.exampleZh)
+                                        },
                                     )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
@@ -175,7 +308,9 @@ fun ChatScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clickable { vm.openWordModal(msg.w, contextEn = msg.en.ifBlank { null }, contextZh = msg.exampleZh) },
+                                            .clickable {
+                                                vm.openWordModal(msg.w, contextEn = msg.en.ifBlank { null }, contextZh = msg.exampleZh)
+                                            },
                                     )
                                     if (ui.state.settings.sound) {
                                         FilledTonalButton(
@@ -183,6 +318,14 @@ fun ChatScreen(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         ) {
                                             Text("朗读", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                    if (isCurrent) {
+                                        OutlinedButton(
+                                            onClick = { shadowBarVisible = !shadowBarVisible },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            Text(if (shadowBarVisible) "收起跟读" else "跟读", style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
@@ -267,7 +410,76 @@ fun ChatScreen(
             }
         }
 
-        // 底部快速四选一选项区
+        // 离线跟读对比栏（可随时收起）
+        if (shadowBarVisible && currentMsg != null) {
+            Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (isRecording) "正在录音…" else "跟读对比",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = { vm.speak(currentMsg.en.ifBlank { currentMsg.w }) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_volume), contentDescription = "听原声", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("原声", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Button(
+                        onClick = {
+                            if (isRecording) {
+                                stopShadowRecorder()
+                            } else {
+                                onRequestAudioPermission { granted ->
+                                    if (granted) startShadowRecording()
+                                    else vm.showToast("需要麦克风权限才能进行离线跟读录音")
+                                }
+                            }
+                        },
+                        colors = if (isRecording) {
+                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(if (isRecording) R.drawable.ic_stop else R.drawable.ic_mic),
+                            contentDescription = if (isRecording) "停止录音" else "开始录音",
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isRecording) "停止" else "录音", style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (hasRecording && !isRecording) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (isPlayingSelf) stopShadowPlayer() else playSelfRecording()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "回放我的跟读",
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(if (isPlayingSelf) "停止" else "回放", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 底部快速四选一选项区（380ms 连点保护 + 触觉反馈）
         if (currentMsg != null) {
             Surface(tonalElevation = 2.dp) {
                 Column(
@@ -285,8 +497,14 @@ fun ChatScreen(
                                 val optIndex = rowIdx * 2 + colIdx
                                 OutlinedButton(
                                     onClick = {
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastAnswerAtMs < 380L) return@OutlinedButton
+                                        lastAnswerAtMs = now
                                         blindRevealedId = null
-                                        vm.answerCurrentChat(optIndex)
+                                        val right = vm.answerCurrentChat(optIndex)
+                                        haptic.performHapticFeedback(
+                                            if (right) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
+                                        )
                                     },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),

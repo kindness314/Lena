@@ -107,13 +107,26 @@ object GalgameEngine {
         "Fan" to "ken",
     )
 
+    // 按名称长度降序排列，保证 "An Qing" / "Wen Lu" 优先于短名匹配
+    private val LONG_SPEAKER_KEYS: List<String> = SPEAKER_CAST.keys
+        .filter { it.length >= 3 }
+        .sortedByDescending { it.length }
+
     private val SPEECH_VERBS = "(?:said|asked|replied|answered|whispered|murmured|called|added|told|laughed|sighed|noted|warned|offered|suggested|promised|explained|read)"
     private val SPEAKER_BEFORE = Regex("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
+    private val SPEAKER_AFTER = Regex("(?:[”’\"]\\s*,?\\s*)(?:$SPEECH_VERBS\\s+)?([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
+    private val SPEAKER_INVERTED = Regex("\\b$SPEECH_VERBS\\s+([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\b")
+    private val EN_SENTENCE_SPLIT = Regex("(?<!\\b(?:Mr|Ms|Mrs|Dr|St)\\.)(?<=[.!?][”’\"]?)\\s+(?=[A-Z“‘\"])")
+    private val ZH_SENTENCE_SPLIT = Regex("(?<=[。！？])(?![”’\"」』])|(?<=[。！？][”’\"」』])(?!(?:[她他我]|[\\u4e00-\\u9fa5]{1,3})(?:说|问|答|道|笑|喊|叫|叹|回|接|补|低声|轻声|笑着|点点头|摇摇头)[，。：])")
+    private val QUOTE_RE = Regex("[“”‘’「」\"]")
+    private val DIGIT_RE = Regex("\\d")
+    private val ZH_NUM_RE = Regex("[\\d零一二三四五六七八九十百千]")
     private val SPEAKER_STOP = setOf(
         "The", "This", "That", "There", "Here", "When", "While", "After", "Before", "Once",
         "Then", "Nobody", "Someone", "Somebody", "Everyone", "Everybody", "Another", "One",
         "Two", "Three", "He", "She", "They", "We", "You", "It", "Her", "His", "Our", "My",
         "Your", "Its", "Both", "Each", "All", "Some", "Most", "Many", "Few", "Still", "Only",
+        "An", "A", "In", "On", "At", "To", "Of", "As", "By", "No", "So", "If", "Or",
     )
 
     private val BLUSH_RE = Regex("\\b(?:blush\\w*|shy\\w*|embarrass\\w*|awkward\\w*|flush\\w*|warmth)\\b|脸红|羞|不好意思", RegexOption.IGNORE_CASE)
@@ -358,30 +371,158 @@ object GalgameEngine {
         )
     }
 
-    private fun splitEnSentences(text: String): List<String> {
-        val parts = Regex("[^.!?]+[.!?]+[\"”’)]?|[^.!?]+$").findAll(text).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
-        return if (parts.isNotEmpty()) parts else listOf(text.trim())
+    fun splitEnSentences(text: String): List<String> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val parts = trimmed.split(EN_SENTENCE_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        return if (parts.isNotEmpty()) parts else listOf(trimmed)
     }
 
-    private fun splitZhSentences(text: String): List<String> {
-        val parts = Regex("[^。！？]+[。！？]+[\"”’）)]?|[^。！？]+$").findAll(text).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
-        return if (parts.isNotEmpty()) parts else listOf(text.trim())
+    fun splitZhSentences(text: String): List<String> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val parts = trimmed.split(ZH_SENTENCE_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        return if (parts.isNotEmpty()) parts else listOf(trimmed)
     }
 
-    private fun extractSpeakerName(en: String, zh: String): String? {
-        // 1. 优先识别中文母亲/外婆及英文已知人名
+    private data class AlignStep(val de: Int, val dz: Int, val prior: Double)
+
+    private val ALIGN_STEPS = listOf(
+        AlignStep(1, 1, 0.0),
+        AlignStep(2, 1, 0.08),
+        AlignStep(1, 2, 0.08),
+        AlignStep(2, 2, 0.22),
+        AlignStep(3, 1, 0.26),
+        AlignStep(1, 3, 0.26),
+    )
+
+    private fun pairCost(en: String, zh: String, totalEn: Int, totalZh: Int, prior: Double): Double {
+        val er = en.length.toDouble() / totalEn.coerceAtLeast(1)
+        val zr = zh.length.toDouble() / totalZh.coerceAtLeast(1)
+        val diff = er - zr
+        var cost = diff * diff * 18.0 + prior
+        if (en.contains('?') != zh.contains('？')) cost += 0.32
+        if (en.contains('!') != zh.contains('！')) cost += 0.25
+        if (QUOTE_RE.containsMatchIn(en) != QUOTE_RE.containsMatchIn(zh)) cost += 0.22
+        if (DIGIT_RE.containsMatchIn(en) && !ZH_NUM_RE.containsMatchIn(zh)) cost += 0.18
+        return cost
+    }
+
+    /**
+     * Gale-Church 风格动态规划句对对齐：与 Web 版 `src/core/galgame.ts` 保持一致。
+     * 在不改动原文一字的前提下，按字符占比与标点锚点精准配对中英文句子。
+     */
+    fun alignSentences(enSents: List<String>, zhSents: List<String>): List<Pair<String, String>> {
+        val n = enSents.size
+        val m = zhSents.size
+        if (n == 0 || m == 0) return emptyList()
+        if (n == m) return enSents.indices.map { i -> enSents[i] to zhSents[i] }
+        if (n == 1 || m == 1) return listOf(enSents.joinToString(" ") to zhSents.joinToString(""))
+
+        val totalEn = enSents.sumOf { it.length }
+        val totalZh = zhSents.sumOf { it.length }
+
+        val dp = Array(n + 1) { DoubleArray(m + 1) { Double.POSITIVE_INFINITY } }
+        val backDe = Array(n + 1) { IntArray(m + 1) }
+        val backDz = Array(n + 1) { IntArray(m + 1) }
+        dp[0][0] = 0.0
+
+        for (i in 0..n) {
+            for (j in 0..m) {
+                val base = dp[i][j]
+                if (!base.isFinite()) continue
+                for (step in ALIGN_STEPS) {
+                    val ni = i + step.de
+                    val nj = j + step.dz
+                    if (ni > n || nj > m) continue
+                    val en = enSents.subList(i, ni).joinToString(" ")
+                    val zh = zhSents.subList(j, nj).joinToString("")
+                    val next = base + pairCost(en, zh, totalEn, totalZh, step.prior)
+                    if (next < dp[ni][nj]) {
+                        dp[ni][nj] = next
+                        backDe[ni][nj] = step.de
+                        backDz[ni][nj] = step.dz
+                    }
+                }
+            }
+        }
+
+        if (!dp[n][m].isFinite()) {
+            return listOf(enSents.joinToString(" ") to zhSents.joinToString(""))
+        }
+
+        val pairs = mutableListOf<Pair<String, String>>()
+        var ci = n
+        var cj = m
+        while (ci > 0 || cj > 0) {
+            val de = backDe[ci][cj]
+            val dz = backDz[ci][cj]
+            if (de == 0 && dz == 0) break
+            pairs.add(
+                enSents.subList(ci - de, ci).joinToString(" ") to
+                    zhSents.subList(cj - dz, cj).joinToString(""),
+            )
+            ci -= de
+            cj -= dz
+        }
+        pairs.reverse()
+        return pairs
+    }
+
+    /** 合并相邻的极短对齐拍（英文 <= 180 且中文 <= 75），兼顾阅读流畅与 100% 原文覆盖。 */
+    fun splitPassageToBeats(enFull: String, zhFull: String): List<Pair<String, String>> {
+        val enTrim = enFull.trim()
+        val zhTrim = zhFull.trim()
+        if (enTrim.isEmpty()) return emptyList()
+        val aligned = alignSentences(splitEnSentences(enTrim), splitZhSentences(zhTrim))
+        if (aligned.isEmpty()) return listOf(enTrim to zhTrim)
+        val out = mutableListOf<Pair<String, String>>()
+        var i = 0
+        while (i < aligned.size) {
+            val cur = aligned[i]
+            val next = aligned.getOrNull(i + 1)
+            if (next != null && cur.first.length + next.first.length <= 180 && cur.second.length + next.second.length <= 75) {
+                out.add("${cur.first} ${next.first}" to "${cur.second}${next.second}")
+                i += 2
+            } else {
+                out.add(cur)
+                i += 1
+            }
+        }
+        return out
+    }
+
+    /**
+     * 修复短名误判（如 "An investigation..." 误判为 "An" -> ken）：
+     * 1. 优先通过说话动词归属提取（允许已知角色短名如 "An said" / "Bo asked"）；
+     * 2. 次优匹配母亲 / 长度 >= 3 的已知角色全名（按长度降序，"An Qing" / "Wen Lu" 优先）；
+     * 3. 禁止长度 <= 2 的英文词（如冠词 An）在无说话动词语境下被直接当成角色名。
+     */
+    fun extractSpeakerName(en: String, zh: String): String? {
+        val speechMatch = SPEAKER_AFTER.find(en) ?: SPEAKER_BEFORE.find(en) ?: SPEAKER_INVERTED.find(en)
+        val speechCand = speechMatch?.groupValues?.getOrNull(1)?.trim()
+        if (speechCand != null) {
+            if (SPEAKER_CAST.containsKey(speechCand)) return speechCand
+            val firstTok = speechCand.split(' ').first()
+            if (firstTok !in SPEAKER_STOP) return speechCand
+        }
         if (Regex("\\b(?:your mother|my mother|mother)\\b|母亲|妈妈", RegexOption.IGNORE_CASE).containsMatchIn("$en $zh")) {
             return "母亲"
         }
-        for (name in SPEAKER_CAST.keys) {
-            if (name.length >= 2 && Regex("\\b${Regex.escape(name)}\\b").containsMatchIn(en)) {
+        for (name in LONG_SPEAKER_KEYS) {
+            if (Regex("\\b${Regex.escape(name)}\\b").containsMatchIn(en)) {
                 return name
             }
         }
-        val m = SPEAKER_BEFORE.find(en)
-        val cand = m?.groupValues?.getOrNull(1)?.trim()
-        if (cand != null && cand !in SPEAKER_STOP) return cand
         return null
+    }
+
+    /** 语境任务簿拼写判分（忽略大小写、首尾空格与连字符差异）。 */
+    fun journalScore(word: String, input: String): Boolean? {
+        val clean = input.trim()
+        if (clean.isEmpty()) return null
+        val norm = { s: String -> s.trim().lowercase().replace(Regex("[\\s\\-']+"), "") }
+        return norm(clean) == norm(word)
     }
 
     private fun inferMood(en: String, zh: String): String {
@@ -434,14 +575,8 @@ object GalgameEngine {
         }
 
         scene.text.forEachIndexed { pIdx, (en, zh) ->
-            val enSents = splitEnSentences(en)
-            val zhSents = splitZhSentences(zh)
-            if (enSents.size == zhSents.size && enSents.size > 1) {
-                for (i in enSents.indices) {
-                    addBeat(enSents[i], zhSents[i], pIdx)
-                }
-            } else {
-                addBeat(en, zh, pIdx)
+            for ((beatEn, beatZh) in splitPassageToBeats(en, zh)) {
+                addBeat(beatEn, beatZh, pIdx)
             }
         }
         return beats

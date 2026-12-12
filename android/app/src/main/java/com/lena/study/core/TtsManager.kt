@@ -2,6 +2,8 @@ package com.lena.study.core
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
@@ -15,17 +17,20 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 /**
- * 原生双轨英语朗读引擎：
- * 1. 优先从本地磁盘缓存（cacheDir/audio/）播放标准美/英英文 MP3（听过一次永久离线秒播）；
+ * 原生双轨英语朗读引擎（全异步非阻塞主线程 + 音频焦点管理 + 离线首播补队）：
+ * 1. 优先从本地缓存（cacheDir/audio/）播放标准美/英英文 MP3（全部在 IO 线程准备，零主线程卡顿）；
  * 2. 缓存未命中且允许在线音频时：单词/短语拉取标准真人词典发音，整句拉取标准自然人声合成并写入缓存；
  * 3. 无网或关闭在线音频时：无缝回退到 Android 系统 TextToSpeech（自动择优本地高质量英文语音）；
- * 4. 两条链路统一响应用户可调语速（0.6x–1.3x）与美/英口音，新朗读自动打断旧朗读不叠音。
+ * 4. 统一管理 AudioManager 音频焦点（来电/音乐自动避让），提供缓存体积统计与一键清理。
  */
 class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val cacheDir = File(appContext.cacheDir, "audio").apply { mkdirs() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val generation = AtomicLong(0L)
@@ -34,8 +39,26 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     @Volatile
     private var ttsReady: Boolean = false
 
+    private data class PendingUtterance(val text: String, val rate: Float, val accent: String, val gen: Long)
+    @Volatile
+    private var pendingOffline: PendingUtterance? = null
+
     private val playerLock = Any()
     private var mediaPlayer: MediaPlayer? = null
+
+    private val speechAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private val focusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(speechAttributes)
+        .setOnAudioFocusChangeListener { change ->
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                stop()
+            }
+        }
+        .build()
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
@@ -44,6 +67,19 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         }
         ttsReady = true
         applySystemVoice("us")
+        val pending = pendingOffline
+        pendingOffline = null
+        if (pending != null && generation.get() == pending.gen) {
+            speakSystem(pending.text, pending.rate, pending.accent, pending.gen)
+        }
+    }
+
+    private fun requestFocus() {
+        runCatching { audioManager?.requestAudioFocus(focusRequest) }
+    }
+
+    private fun abandonFocus() {
+        runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
     }
 
     private fun applySystemVoice(accent: String) {
@@ -53,7 +89,6 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
             engine.setLanguage(if (accent == "gb") Locale.US else Locale.UK)
         }
-        // 在系统已安装语音中优先挑高质量、无需联网的本地英文语音
         runCatching {
             val voices: Set<Voice> = engine.voices ?: return
             val targetLang = locale.language
@@ -83,18 +118,17 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         val gen = generation.incrementAndGet()
         stopInternal()
 
-        val cacheFile = cacheFileFor(clean, accent)
-        if (cacheFile.exists() && cacheFile.length() >= 512L) {
-            playFileOrFallback(cacheFile, clean, safeRate, accent, gen)
-            return
-        }
-
-        if (!onlineAudio) {
-            speakSystem(clean, safeRate, accent, gen)
-            return
-        }
-
         scope.launch {
+            if (generation.get() != gen) return@launch
+            val cacheFile = cacheFileFor(clean, accent)
+            if (cacheFile.exists() && cacheFile.length() >= 512L) {
+                playFileOrFallback(cacheFile, clean, safeRate, accent, gen)
+                return@launch
+            }
+            if (!onlineAudio) {
+                speakSystem(clean, safeRate, accent, gen)
+                return@launch
+            }
             val downloaded = fetchStandardAudio(clean, accent, cacheFile)
             if (generation.get() != gen) return@launch
             if (downloaded && cacheFile.exists() && cacheFile.length() >= 512L) {
@@ -121,8 +155,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             add("https://fanyi.baidu.com/gettts?lan=$lan&text=$encoded&spd=3&source=web")
         }
         for (urlStr in urls) {
-            val ok = downloadMp3(urlStr, target)
-            if (ok) {
+            if (downloadMp3(urlStr, target)) {
                 trimCacheIfNeeded()
                 return true
             }
@@ -132,19 +165,19 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
 
     private fun downloadMp3(urlStr: String, target: File): Boolean {
         var conn: HttpURLConnection? = null
+        val tmp = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 2500
                 readTimeout = 3500
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.0")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.1")
             }
             if (conn.responseCode != 200) return false
             val ct = conn.contentType.orEmpty().lowercase()
             if (!ct.contains("audio") && !ct.contains("mpeg") && !ct.contains("octet-stream")) return false
             val bytes = conn.inputStream.use { it.readBytes() }
             if (bytes.size < 512) return false
-            val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeBytes(bytes)
             if (!tmp.renameTo(target)) {
                 target.writeBytes(bytes)
@@ -152,6 +185,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             }
             true
         } catch (_: Throwable) {
+            tmp.delete()
             false
         } finally {
             conn?.disconnect()
@@ -160,34 +194,37 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
 
     private fun playFileOrFallback(file: File, fallbackText: String, rate: Float, accent: String, gen: Long) {
         if (generation.get() != gen) return
+        requestFocus()
         val started = runCatching {
             val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
+                setAudioAttributes(speechAttributes)
                 setDataSource(file.absolutePath)
                 setOnCompletionListener { finished ->
                     synchronized(playerLock) {
-                        if (mediaPlayer === finished) mediaPlayer = null
+                        if (mediaPlayer === finished) {
+                            mediaPlayer = null
+                            abandonFocus()
+                        }
                     }
                     runCatching { finished.release() }
                 }
                 setOnErrorListener { errored, _, _ ->
                     synchronized(playerLock) {
-                        if (mediaPlayer === errored) mediaPlayer = null
+                        if (mediaPlayer === errored) {
+                            mediaPlayer = null
+                            abandonFocus()
+                        }
                     }
                     runCatching { errored.release() }
                     if (generation.get() == gen) speakSystem(fallbackText, rate, accent, gen)
                     true
                 }
                 prepare()
-                runCatching {
-                    playbackParams = playbackParams.setSpeed(rate)
-                }
                 start()
+                // 先 start() 再安全调整语速，且语速设置失败不误删合法 MP3 缓存
+                if (abs(rate - 1.0f) > 0.02f) {
+                    runCatching { playbackParams = playbackParams.setSpeed(rate) }
+                }
             }
             synchronized(playerLock) {
                 if (generation.get() != gen) {
@@ -201,14 +238,20 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         }.getOrDefault(false)
 
         if (!started) {
-            file.delete()
+            // 仅在文件本身无法解码播放时才删除损坏缓存
+            runCatching { file.delete() }
             speakSystem(fallbackText, rate, accent, gen)
         }
     }
 
     private fun speakSystem(text: String, rate: Float, accent: String, gen: Long) {
-        if (generation.get() != gen || !ttsReady) return
+        if (generation.get() != gen) return
+        if (!ttsReady) {
+            pendingOffline = PendingUtterance(text, rate, accent, gen)
+            return
+        }
         val engine = tts ?: return
+        requestFocus()
         applySystemVoice(accent)
         engine.setSpeechRate(rate)
         engine.stop()
@@ -218,7 +261,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     private fun cacheFileFor(text: String, accent: String): File {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("${accent}:${text.lowercase()}".toByteArray(Charsets.UTF_8))
-        val hex = digest.take(12).joinToString("") { "%02x".format(it) }
+        val hex = digest.take(12).joinToString("") { "%02x".format(Locale.US, it) }
         return File(cacheDir, "$hex.mp3")
     }
 
@@ -228,7 +271,22 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         files.sortedBy { it.lastModified() }.take(files.size - 1000).forEach { it.delete() }
     }
 
+    fun audioCacheStats(): Pair<Int, Long> {
+        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" } ?: return 0 to 0L
+        return files.size to files.sumOf { it.length() }
+    }
+
+    fun clearAudioCache(): Int {
+        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" } ?: return 0
+        var deleted = 0
+        for (f in files) {
+            if (f.delete()) deleted++
+        }
+        return deleted
+    }
+
     private fun stopInternal() {
+        pendingOffline = null
         synchronized(playerLock) {
             mediaPlayer?.let { mp ->
                 runCatching {
@@ -239,6 +297,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             mediaPlayer = null
         }
         runCatching { tts?.stop() }
+        abandonFocus()
     }
 
     fun stop() {
