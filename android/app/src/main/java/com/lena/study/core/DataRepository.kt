@@ -9,10 +9,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
-private data class ChatExamplesFile(
+data class ChatExamplesFile(
     val s: List<String> = emptyList(),
-    val sz: List<String> = emptyList(),
     val z: List<String> = emptyList(),
+    val sz: List<Int> = emptyList(),
     val w: Map<String, Int> = emptyMap(),
 )
 
@@ -115,10 +115,10 @@ class DataRepository(private val context: Context) {
         chatExamplesCache.getOrPut(book) {
             runCatching {
                 val raw = json.decodeFromString<ChatExamplesFile>(readAsset("data/chat-examples/$book.json"))
-                val zhList = raw.sz.ifEmpty { raw.z }
                 raw.w.mapNotNull { (word, idx) ->
                     val en = raw.s.getOrNull(idx) ?: return@mapNotNull null
-                    val zh = zhList.getOrElse(idx) { "" }
+                    val zIdx = raw.sz.getOrNull(idx)
+                    val zh = if (zIdx != null) raw.z.getOrElse(zIdx) { "" } else raw.z.getOrElse(idx) { "" }
                     word to listOf(ChatContextExample(en = en, zh = zh))
                 }.toMap()
             }.getOrDefault(emptyMap())

@@ -1,0 +1,83 @@
+package com.lena.study
+
+import com.lena.study.core.*
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 直接反序列化 `android/app/src/main/assets/data/` 下的全部真实导出 JSON 资产，
+ * 确保任意一个字段类型变更都能在 CI 单测阶段被立即拦截，不会带到真机运行时。
+ */
+class AssetDeserializationTest {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        encodeDefaults = true
+    }
+
+    private fun assetFile(rel: String): File {
+        val candidates = listOf(
+            File("src/main/assets/data/$rel"),
+            File("app/src/main/assets/data/$rel"),
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("Missing exported asset: $rel (checked ${candidates.map { it.absolutePath }})")
+    }
+
+    @Test
+    fun deserializesAllRealExportedAssetsCleanly() {
+        val words = json.decodeFromString<List<Word>>(assetFile("words.json").readText())
+        assertEquals(2636, words.size)
+
+        val wb = json.decodeFromString<WordbooksFile>(assetFile("wordbooks.json").readText())
+        assertTrue(wb.books.containsKey("zk"))
+        assertTrue(wb.books.containsKey("toefl"))
+        assertTrue(wb.entries.isNotEmpty())
+
+        val forms = json.decodeFromString<Map<String, String>>(assetFile("forms.json").readText())
+        assertTrue(forms.size > 20_000)
+
+        val lookup = json.decodeFromString<Map<String, LookupEntry>>(assetFile("lookup.json").readText())
+        assertTrue(lookup.size > 25_000)
+
+        val details = json.decodeFromString<Map<String, WordDetail>>(assetFile("word-details.json").readText())
+        assertTrue(details.size >= 10_800)
+
+        val sentences = json.decodeFromString<Map<String, List<List<String>>>>(assetFile("sentences.json").readText())
+        assertTrue(sentences.size > 2500)
+
+        val idx = json.decodeFromString<List<ArticleSummary>>(assetFile("articles-index.json").readText())
+        assertEquals(720, idx.size)
+
+        val catFiles = idx.map { it.catFile }.distinct()
+        var totalArticles = 0
+        for (cat in catFiles) {
+            val list = json.decodeFromString<List<Article>>(assetFile("articles/$cat.json").readText())
+            totalArticles += list.size
+        }
+        assertEquals(720, totalArticles)
+
+        val feed = json.decodeFromString<List<FeedEntry>>(assetFile("feed.json").readText())
+        assertEquals(1083, feed.size)
+
+        val sprites = json.decodeFromString<SpriteCatalogFile>(assetFile("sprites.json").readText())
+        assertEquals(143, sprites.catalog.size)
+
+        val covers = json.decodeFromString<List<String>>(assetFile("covers-index.json").readText())
+        assertEquals(86, covers.size)
+
+        for (book in BOOK_IDS) {
+            val chatEx = json.decodeFromString<ChatExamplesFile>(assetFile("chat-examples/$book.json").readText())
+            assertTrue("chat-examples/$book non-empty", chatEx.s.isNotEmpty() && chatEx.w.isNotEmpty())
+
+            val story = json.decodeFromString<BookStory>(assetFile("stories/$book.json").readText())
+            val scene0 = GalgameEngine.bookScene(story, emptyList())
+            assertTrue("story/$book opening beats", GalgameEngine.buildBeats(scene0, 4).isNotEmpty())
+            val ending = GalgameEngine.bookScene(story, listOf(0, 0, 0, 0, 0))
+            assertTrue("story/$book ending beats", GalgameEngine.buildBeats(ending, 4).isNotEmpty())
+        }
+    }
+}

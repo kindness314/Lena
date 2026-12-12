@@ -53,7 +53,7 @@ data class WordDetail(
 
 @Serializable
 data class WordbooksFile(
-    val source: String = "",
+    val source: JsonElement? = null,
     val books: Map<String, List<String>> = emptyMap(),
     val entries: Map<String, JsonArray> = emptyMap(),
 ) {
