@@ -325,14 +325,15 @@ fun StoryScreen(
         GalBeat(0, "旁白", null, "", "", backdrops.first().file, backdrops.first().label, "neutral")
     }
     val isLastBeat = beats.isEmpty() || beatIdx >= beats.lastIndex
-    val milestoneCg = remember(book, path, beatIdx, packManifest) {
-        StoryCgCatalog.matchCgForBeat(book, path, beatIdx, packManifest)
+    val animePlan = remember(book, path, beats, packManifest) {
+        StoryCgCatalog.planAnimeArtForChapter(book, path, beats, packManifest)
     }
+    val milestoneCg = animePlan.getOrNull(beatIdx)
     LaunchedEffect(milestoneCg?.id) {
         milestoneCg?.let { vm.unlockStoryCg(it.id) }
     }
     // 两套画风彻底独立：
-    // - 精致二次元模式（anime）：全程只展示 9:16 二次元 CG 体系，绝不混入原版漫画式小人立绘；
+    // - 精致二次元模式（anime）：全程只展示 9:16 二次元 CG/场景/角色图语义驱动体系，绝不混入原版漫画式小人立绘；
     // - 经典漫画式模式（classic）：全程只展示原版场景底图 + 143 套漫画立绘，绝不插入二次元 CG。
     val activeCg = if (isAnimeStyle) milestoneCg else null
     val stageArt = remember(activeCg, beat.backdropFile, beat.backdropLabel) {
@@ -349,14 +350,14 @@ fun StoryScreen(
 
     // 预加载后续 3 句的场景/CG/立绘到 Coil 内存缓存，保证切图 0ms 即时淡入不黑闪
     val preloadContext = LocalContext.current
-    LaunchedEffect(beatIdx, readKey, packKey, castMode, pinnedOutfit, hideSprite, packManifest, isAnimeStyle) {
+    LaunchedEffect(beatIdx, readKey, packKey, castMode, pinnedOutfit, hideSprite, animePlan, isAnimeStyle) {
         val loader = Coil.imageLoader(preloadContext)
         val upcomingPaths = LinkedHashSet<String>()
         for (offset in 1..3) {
             val idx = beatIdx + offset
             if (idx !in beats.indices) break
             val nextBeat = beats[idx]
-            val nextCg = if (isAnimeStyle) StoryCgCatalog.matchCgForBeat(book, path, idx, packManifest) else null
+            val nextCg = if (isAnimeStyle) animePlan.getOrNull(idx) else null
             upcomingPaths.add(nextCg?.filePath ?: nextBeat.backdropFile)
             if (!isAnimeStyle && !hideSprite) {
                 GalgameEngine.resolveSpritePath(book, nextBeat, ui.sprites.catalog, castMode, pinnedOutfit)?.let {

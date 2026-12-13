@@ -31,14 +31,18 @@ data class StoryPackManifest(
 @Serializable
 data class StoryCgManifestItem(
     val id: String,
-    val chapterIdx: Int = 0,
+    val chapterIdx: Int = -1, // -1 表示跨章通用场景/角色图；0..5 表示所属主线章节
     val missionIdx: Int = -1,
-    val beatHint: Int = 0,
+    val beatHint: Int = -1, // >= 0 表示强锚定关键节拍；-1 表示按语义动态匹配
+    val kind: String = "cg", // "cg" | "scene" | "char"
     val titleZh: String = "",
     val titleEn: String = "",
     val captionZh: String = "",
     val filePath: String = "",
     val unlockHint: String = "",
+    val keywords: List<String> = emptyList(),
+    val speakers: List<String> = emptyList(),
+    val moods: List<String> = emptyList(),
 )
 
 sealed class StoryPackInstallState {

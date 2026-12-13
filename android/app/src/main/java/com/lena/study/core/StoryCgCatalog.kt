@@ -3,15 +3,19 @@ package com.lena.study.core
 data class StoryCgEntry(
     val id: String,
     val book: String,
-    val chapterIdx: Int, // 0..5
+    val chapterIdx: Int, // -1 通用；0..5 所属章节
     val missionIdx: Int = -1, // -1 表示任意路线均触发；0..3 绑定对应主线支线
-    val beatHint: Int = 0, // 建议展示该 CG 的节拍下标
+    val beatHint: Int = -1, // >= 0 表示关键节拍强锚定；-1 表示纯语义驱动
+    val kind: String = "cg", // "cg" | "scene" | "char"
     val titleZh: String,
     val titleEn: String,
     val captionZh: String,
     val filePath: String, // 相对 art/story/ 或扩展图包根目录
     val isBundled: Boolean = true,
     val unlockHint: String,
+    val keywords: List<String> = emptyList(),
+    val speakers: List<String> = emptyList(),
+    val moods: List<String> = emptyList(),
 )
 
 data class StoryQuest(
@@ -40,6 +44,8 @@ object StoryCgCatalog {
             captionZh = "十二月第一场冻雨落下，大衣衬里缝着的黄铜钥匙与明天的车票，重新打开了七年前的南埠站。",
             filePath = "cg/cg_cet6_01_station_rain.webp",
             unlockHint = "进入六级第 1 章《迟到七年的潮位》解锁",
+            keywords = listOf("nanbu station", "station", "brass key", "ticket", "freezing rain", "coat", "lining", "platform", "train", "南埠站", "车站", "黄铜钥匙", "车票", "冻雨", "大衣"),
+            moods = listOf("sad", "neutral"),
         ),
         StoryCgEntry(
             id = "cg_cet6_02_tide_paper",
@@ -52,6 +58,9 @@ object StoryCgCatalog {
             captionZh = "调度台旁铅封拆开，00:43 的陆线记录紧挨着 00:40 的撤离单，墙上那道盐水潮位线再也藏不住了。",
             filePath = "cg/cg_cet6_02_tide_paper.webp",
             unlockHint = "读至六级第 1 章中段核对潮纸时解锁",
+            keywords = listOf("porridge", "bowl", "tide paper", "lead seal", "dispatch", "00:43", "00:40", "clearance", "receipt", "cabinet", "白粥", "潮纸", "铅封", "调度台", "撤离", "回执"),
+            speakers = listOf("Su"),
+            moods = listOf("think", "neutral"),
         ),
         StoryCgEntry(
             id = "cg_cet6_03_ferry_crossing",
@@ -64,6 +73,9 @@ object StoryCgCatalog {
             captionZh = "薄雾与暗潮间，闻芦把旧盐秤挪到船尾，护桩上的红灯映出二十六级浸在海水里的石阶。",
             filePath = "cg/cg_cet6_03_ferry_crossing.webp",
             unlockHint = "第 2 章选择「随闻芦跑最后一趟渡船」进入第 3 章解锁",
+            keywords = listOf("ferry", "stern", "scale", "salt scale", "piling", "red lamp", "gangplank", "crossing", "dock", "wharf", "boat", "渡船", "盐秤", "船尾", "护桩", "码头", "渡口"),
+            speakers = listOf("Wen Lu", "Qin"),
+            moods = listOf("sad", "neutral"),
         ),
         StoryCgEntry(
             id = "cg_cet6_04_gatehouse_lamp",
@@ -76,6 +88,9 @@ object StoryCgCatalog {
             captionZh = "闸房窗台上的发条灯亮起，备用控制箱吐出的机器纸带与梁松的工作本拼出了开闸前的三分钟。",
             filePath = "cg/cg_cet6_04_gatehouse_lamp.webp",
             unlockHint = "第 2 章选择「陪阿岑取回控制箱记录」进入第 3 章解锁",
+            keywords = listOf("gatehouse", "lamp", "cabinet", "machine print", "rivet", "notebook", "gauge", "trench", "gate", "sluice", "闸房", "发条灯", "备用柜", "控制箱", "工作本", "开闸"),
+            speakers = listOf("Cen", "Liang Song"),
+            moods = listOf("think", "sad"),
         ),
         StoryCgEntry(
             id = "cg_cet6_08_school_corridor",
@@ -88,6 +103,9 @@ object StoryCgCatalog {
             captionZh = "教室腾给了避潮的街坊，走廊墙上留着童年比个头的铅笔记号与七年前的借读申请。",
             filePath = "cg/cg_cet6_08_school_corridor.webp",
             unlockHint = "第 2 章选择安晴支线进入第 3 章解锁",
+            keywords = listOf("school", "corridor", "classroom", "register", "roll call", "children", "notebook", "blackboard", "desk", "学校", "走廊", "教室", "借读", "名册", "点名", "练习簿"),
+            speakers = listOf("An Qing"),
+            moods = listOf("neutral", "think"),
         ),
         StoryCgEntry(
             id = "cg_cet6_07_clinic_cup",
@@ -100,6 +118,9 @@ object StoryCgCatalog {
             captionZh = "氧气瓶编号一一系好记号，那只七年前递给呛水街坊的干净茶杯，如今成了最早入诊的时间证词。",
             filePath = "cg/cg_cet6_07_clinic_cup.webp",
             unlockHint = "第 2 章选择「和罗医生转运留观病人」进入第 3 章解锁",
+            keywords = listOf("clinic", "doctor", "patient", "oxygen", "cup", "ward", "medicine", "hospital", "observation", "admission", "诊所", "医务室", "罗医生", "病人", "氧气", "茶杯", "留观"),
+            speakers = listOf("Luo"),
+            moods = listOf("neutral", "sad"),
         ),
         StoryCgEntry(
             id = "cg_cet6_05_cadastral_hearing",
@@ -112,6 +133,8 @@ object StoryCgCatalog {
             captionZh = "听证会场长桌前，地籍图转向观众，被仓房正门遮住的窄巷与七十三户人家的门牌重见天日。",
             filePath = "cg/cg_cet6_05_cadastral_hearing.webp",
             unlockHint = "抵达六级第 4 章《谁来作证》听证会解锁",
+            keywords = listOf("hearing", "council", "map", "cadastral", "clerk", "minutes", "vote", "representative", "microphone", "manifest", "testimony", "听证", "议事会", "地籍图", "表决", "记录员", "会议"),
+            moods = listOf("angry", "think"),
         ),
         StoryCgEntry(
             id = "cg_cet6_06_salt_dawn_ending",
@@ -124,6 +147,8 @@ object StoryCgCatalog {
             captionZh = "风暴潮退去后的清晨，海堤上的金色霞光照亮平静的海湾，每一条走过的证词都有了落脚处。",
             filePath = "cg/cg_cet6_06_salt_dawn_ending.webp",
             unlockHint = "通关六级任意一条完整结局路线解锁",
+            keywords = listOf("dawn", "morning", "sea wall", "bay", "salt pond", "sunlight", "relocation", "new keys", "horizon", "破晓", "清晨", "海堤", "海湾", "盐池", "霞光", "结局"),
+            moods = listOf("smile", "neutral"),
         ),
         StoryCgEntry(
             id = "char_lena_winter_coat",
@@ -131,11 +156,15 @@ object StoryCgCatalog {
             chapterIdx = 1,
             missionIdx = -1,
             beatHint = 0,
+            kind = "char",
             titleZh = "角色特典 · 冬日大衣的 Lena",
             titleEn = "Character Portrait · Lena in Winter Coat",
             captionZh = "手握黄铜钥匙与皮面笔记的冬装 Lena，准备陪同你核对盐线以北的每一条线索。",
             filePath = "cg/char_lena_winter_coat.webp",
             unlockHint = "推进至六级第 2 章《黄铜钥匙只开一扇门》解锁",
+            keywords = listOf("notebook", "key", "check", "read", "evidence", "draft", "essay", "letter", "form", "sleeve", "笔记", "核对", "线索", "证据", "草稿", "信件"),
+            speakers = listOf("Lena"),
+            moods = listOf("think", "neutral"),
         ),
         StoryCgEntry(
             id = "char_lena_umbrella_smile",
@@ -143,11 +172,15 @@ object StoryCgCatalog {
             chapterIdx = 4,
             missionIdx = -1,
             beatHint = 0,
+            kind = "char",
             titleZh = "角色特典 · 雨后晴朗的 Lena",
             titleEn = "Character Portrait · Lena After the Rain",
             captionZh = "收起透明雨伞露出温和微笑的 Lena，见证你在听证与表决前的最终抉择。",
             filePath = "cg/char_lena_umbrella_smile.webp",
             unlockHint = "推进至六级第 5 章解锁",
+            keywords = listOf("umbrella", "smile", "warm", "thank", "laugh", "glad", "relief", "hope", "clear", "rain", "雨伞", "微笑", "温暖", "感谢", "晴朗", "希望"),
+            speakers = listOf("Lena"),
+            moods = listOf("smile", "blush"),
         ),
     )
 
@@ -161,12 +194,16 @@ object StoryCgCatalog {
                 chapterIdx = item.chapterIdx,
                 missionIdx = item.missionIdx,
                 beatHint = item.beatHint,
+                kind = item.kind.ifBlank { "cg" },
                 titleZh = item.titleZh.ifBlank { item.id },
                 titleEn = item.titleEn,
                 captionZh = item.captionZh,
                 filePath = item.filePath,
                 isBundled = false,
-                unlockHint = item.unlockHint.ifBlank { "推进第 ${item.chapterIdx + 1} 章剧情解锁" },
+                unlockHint = item.unlockHint.ifBlank { "推进第 ${(item.chapterIdx.coerceAtLeast(0)) + 1} 章剧情解锁" },
+                keywords = item.keywords,
+                speakers = item.speakers,
+                moods = item.moods,
             )
         }
         val byId = LinkedHashMap<String, StoryCgEntry>()
@@ -178,13 +215,158 @@ object StoryCgCatalog {
     const val ART_STYLE_ANIME = "anime"
     const val ART_STYLE_CLASSIC = "classic"
 
+    private data class CompiledEntry(
+        val entry: StoryCgEntry,
+        val asciiRegexes: List<Regex>,
+        val rawKeywords: List<String>,
+        val speakersLower: Set<String>,
+        val moodsLower: Set<String>,
+    )
+
+    private fun compileEntries(entries: List<StoryCgEntry>): List<CompiledEntry> = entries.map { e ->
+        val ascii = mutableListOf<Regex>()
+        val raw = mutableListOf<String>()
+        for (kw in e.keywords) {
+            val clean = kw.trim().lowercase()
+            if (clean.isEmpty()) continue
+            if (clean.all { it.code < 128 } && !clean.contains(' ') && clean.length >= 3) {
+                ascii.add(Regex("\\b${Regex.escape(clean)}\\w*\\b"))
+            } else {
+                raw.add(clean)
+            }
+        }
+        CompiledEntry(
+            entry = e,
+            asciiRegexes = ascii,
+            rawKeywords = raw,
+            speakersLower = e.speakers.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+            moodsLower = e.moods.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+        )
+    }
+
     /**
-     * 精致二次元独立模式下的章节画面解析：
-     * - 绝不回落到经典漫画式立绘；
-     * - 关键节点优先精准命中对应章节 CG（如第 1 章 0..4 句车站冻雨、5..11 句潮纸）；
-     * - 后续长章节在本章 CG 与二次元角色特典池内每 10 句平滑轮换，扩展 100+ 图包后自动全量生效；
-     * - 若该词书暂未安装二次元图包则返回 null（仅展示清透场景底图，同样不混入漫画立绘）。
+     * 整章语义驱动配图规划器（精致二次元模式核心）：
+     * 结合当前句子的真实关键词、说话人、情绪、章节支线归属与新鲜度，
+     * 确定性地为整章每一句匹配最贴合内容的二次元 CG/场景/角色图，并带最小停留防抖；
+     * 前后翻页（上一句/下一句）结果完全一致，下载 100+ 扩展图包后自动全量参与匹配。
      */
+    fun planAnimeArtForChapter(
+        book: String,
+        path: List<Int>,
+        beats: List<GalBeat>,
+        manifest: StoryPackManifest?,
+    ): List<StoryCgEntry?> {
+        if (beats.isEmpty()) return emptyList()
+        val allBookCgs = cgsForBook(book, manifest)
+        if (allBookCgs.isEmpty()) return List(beats.size) { null }
+
+        val chapterIdx = path.size
+        val missionIdx = path.getOrNull(1) ?: -1
+        val compiled = compileEntries(allBookCgs)
+        val result = ArrayList<StoryCgEntry?>(beats.size)
+        val lastUsedBeat = HashMap<String, Int>()
+        var current: CompiledEntry? = null
+        var dwell = 0
+
+        for (i in beats.indices) {
+            val beat = beats[i]
+            val textLower = "${beat.en} ${beat.zh}".lowercase()
+            val speakerLower = beat.speakerName?.trim()?.lowercase().orEmpty()
+            val moodLower = beat.mood.trim().lowercase()
+
+            var best: CompiledEntry = compiled.first()
+            var bestScore = Int.MIN_VALUE
+            var currentScore = Int.MIN_VALUE
+
+            for (c in compiled) {
+                val e = c.entry
+                var score = 0
+
+                // 1. 章节与支线归属（避免其他支线专属 CG 串台）
+                if (e.missionIdx != -1 && missionIdx != -1 && e.missionIdx != missionIdx) {
+                    score -= 36
+                } else if (e.missionIdx != -1 && e.missionIdx == missionIdx && e.chapterIdx == chapterIdx) {
+                    score += 24
+                } else if (e.chapterIdx == chapterIdx) {
+                    score += 14
+                } else if (e.chapterIdx == -1) {
+                    score += 8
+                }
+
+                // 2. 强锚定关键节拍（章节开场或核心桥段首句强锚定，次句轻微延续，不压过正文语义切换）
+                if (e.chapterIdx == chapterIdx &&
+                    (e.missionIdx == -1 || e.missionIdx == missionIdx) &&
+                    e.beatHint >= 0
+                ) {
+                    if (i == e.beatHint) score += 44
+                    else if (i == e.beatHint + 1) score += 16
+                }
+
+                // 3. 语义关键词匹配（正文提到真实地点/物件/事件立刻贴合）
+                var kwHits = 0
+                for (rx in c.asciiRegexes) {
+                    if (rx.containsMatchIn(textLower)) kwHits++
+                }
+                for (sub in c.rawKeywords) {
+                    if (textLower.contains(sub)) kwHits++
+                }
+                if (kwHits > 0) {
+                    score += (18 + (kwHits - 1) * 11).coerceAtMost(54)
+                }
+
+                // 4. 说话人与情绪贴合（对话句切对应角色二次元特写/神态）
+                if (speakerLower.isNotEmpty() && speakerLower in c.speakersLower) {
+                    score += 22
+                }
+                if (moodLower.isNotEmpty() && moodLower in c.moodsLower) {
+                    score += 8
+                }
+
+                // 5. 防重复与新鲜度（让 100+ 图包自然铺开，不在两张图间反复横跳）
+                val prevUse = lastUsedBeat[e.id]
+                if (c.entry.id == current?.entry?.id) {
+                    if (dwell < 3) score += 6
+                    else if (dwell >= 7 && kwHits == 0) score -= ((dwell - 6) * 3).coerceAtMost(18)
+                } else if (prevUse != null && i - prevUse <= 10) {
+                    score -= 14
+                }
+
+                if (c.entry.id == current?.entry?.id) {
+                    currentScore = score
+                }
+                if (score > bestScore) {
+                    bestScore = score
+                    best = c
+                }
+            }
+
+            val chosen = if (current == null) {
+                dwell = 1
+                best
+            } else if (best.entry.id == current.entry.id) {
+                dwell++
+                current
+            } else {
+                val strongSemanticJump = bestScore >= currentScore + 15
+                val steadySwitch = dwell >= 3 && bestScore >= currentScore + 5
+                val refreshSwitch = dwell >= 8 && bestScore >= currentScore
+                if (strongSemanticJump || steadySwitch || refreshSwitch) {
+                    dwell = 1
+                    best
+                } else {
+                    dwell++
+                    current
+                }
+            }
+
+            current = chosen
+            lastUsedBeat[chosen.entry.id] = i
+            result.add(chosen.entry)
+        }
+        return result
+    }
+
+    /** 轻量单拍查询（兼容旧调用与单元测试）。 */
     fun matchCgForBeat(
         book: String,
         path: List<Int>,
@@ -197,28 +379,26 @@ object StoryCgCatalog {
         val missionIdx = path.getOrNull(1) ?: -1
         val chapterCgs = allBookCgs
             .filter { cg -> cg.chapterIdx == chapterIdx && (cg.missionIdx == -1 || cg.missionIdx == missionIdx) }
-            .sortedWith(compareBy<StoryCgEntry> { it.beatHint }.thenByDescending { it.missionIdx })
+            .sortedWith(compareBy<StoryCgEntry> { if (it.beatHint < 0) Int.MAX_VALUE else it.beatHint }.thenByDescending { it.missionIdx })
 
-        val portraits = allBookCgs.filter { it.id.startsWith("char_") }
+        val portraits = allBookCgs.filter { it.kind == "char" || it.id.startsWith("char_") }
         if (chapterCgs.isEmpty()) {
             val pool = portraits.ifEmpty { allBookCgs }
             return pool[(beatIdx / 10) % pool.size]
         }
 
-        val lastHint = chapterCgs.maxOf { it.beatHint }
-        val landmarkEnd = lastHint + 6
-        if (beatIdx <= landmarkEnd) {
-            return chapterCgs.lastOrNull { it.beatHint <= beatIdx } ?: chapterCgs.first()
+        val anchored = chapterCgs.filter { it.beatHint >= 0 }
+        if (anchored.isNotEmpty()) {
+            val lastHint = anchored.maxOf { it.beatHint }
+            val landmarkEnd = lastHint + 6
+            if (beatIdx <= landmarkEnd) {
+                return anchored.lastOrNull { it.beatHint <= beatIdx } ?: anchored.first()
+            }
+            val rotation = if (chapterCgs.size >= 4) chapterCgs else (chapterCgs + portraits).distinctBy { it.id }
+            val step = ((beatIdx - landmarkEnd - 1) / 10) + chapterCgs.size
+            return rotation[step % rotation.size]
         }
-
-        // 越过关键节点后，在本章 CG + 角色特典中每 10 句轮换（若本章已有 4+ 张扩展 CG 则直接轮播本章 CG）
-        val rotation = if (chapterCgs.size >= 4) {
-            chapterCgs
-        } else {
-            (chapterCgs + portraits).distinctBy { it.id }
-        }
-        val step = ((beatIdx - landmarkEnd - 1) / 10) + chapterCgs.size
-        return rotation[step % rotation.size]
+        return chapterCgs[(beatIdx / 8) % chapterCgs.size]
     }
 
     /** 生成当前词书的扩充多维剧情任务清单（主线推进 / 支线探索 / CG 收集 / 语境拼写）。 */

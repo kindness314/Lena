@@ -121,5 +121,18 @@ class GalgameEngineTest {
         )
         assertTrue(quests.any { it.id == "cet6:q_cg_first" && it.done })
         assertTrue(quests.any { it.id == "cet6:q_route1" && it.done })
+
+        // 语义驱动规划器：台词提到诊所/医生、渡船/盐秤、听证/地籍图时精准切换对应二次元画面
+        val semanticBeats = listOf(
+            GalBeat(0, "旁白", null, "The first freezing rain of December hit Nanbu Station.", "十二月的冻雨落进南埠站。", "salt-station-rain.webp", "雨夜车站", "sad"),
+            GalBeat(1, "旁白", null, "Rain dripped along the loose seam of the roof.", "雨水顺着松开的接缝滴落。", "salt-station-rain.webp", "雨夜车站", "sad"),
+            GalBeat(2, "旁白", null, "Dr. Luo handed a clean cup beside the oxygen cylinder in the clinic ward.", "罗医生在诊所留观室递来干净茶杯。", "clinic.webp", "医务室", "neutral"),
+            GalBeat(3, "旁白", null, "At the council hearing, she turned the cadastral map to the hall.", "听证会场长桌前，她把地籍图转向观众。", "microphone-room.webp", "听证会", "angry"),
+        )
+        val plan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), semanticBeats, null)
+        assertEquals(4, plan.size)
+        assertEquals("cg_cet6_01_station_rain", plan[0]?.id)
+        assertEquals("cg_cet6_07_clinic_cup", plan[2]?.id)
+        assertEquals("cg_cet6_05_cadastral_hearing", plan[3]?.id)
     }
 }
