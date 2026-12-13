@@ -112,16 +112,14 @@ class StateRepository(context: Context) {
         validateRaw: (String) -> Unit = {},
         sanitize: (T) -> T = { it },
     ): LoadResult<T> {
-        fun tryDecode(target: File): Result<T> = runCatching {
-            val raw = target.readText(Charsets.UTF_8)
-            validateRaw(raw)
-            sanitize(json.decodeFromString<T>(raw))
-        }
-
         if (!file.exists()) {
             val bak = bakFileOf(file)
             if (bak.exists()) {
-                val fromBak = tryDecode(bak).getOrNull()
+                val fromBak = runCatching {
+                    val raw = bak.readText(Charsets.UTF_8)
+                    validateRaw(raw)
+                    sanitize(json.decodeFromString<T>(raw))
+                }.getOrNull()
                 if (fromBak != null) {
                     runCatching { Files.copy(bak.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
                     return LoadResult.Ok(fromBak, recoveredFromBackup = true)
@@ -130,7 +128,11 @@ class StateRepository(context: Context) {
             return LoadResult.Missing
         }
 
-        val primary = tryDecode(file)
+        val primary = runCatching {
+            val raw = file.readText(Charsets.UTF_8)
+            validateRaw(raw)
+            sanitize(json.decodeFromString<T>(raw))
+        }
         if (primary.isSuccess) return LoadResult.Ok(primary.getOrThrow())
 
         // 主文件损坏：原样留存 .corrupt 副本，绝不让损坏主文件去污染 .bak
@@ -142,7 +144,11 @@ class StateRepository(context: Context) {
 
         val bak = bakFileOf(file)
         if (bak.exists()) {
-            val fromBak = tryDecode(bak).getOrNull()
+            val fromBak = runCatching {
+                val raw = bak.readText(Charsets.UTF_8)
+                validateRaw(raw)
+                sanitize(json.decodeFromString<T>(raw))
+            }.getOrNull()
             if (fromBak != null) {
                 // 立即用完好的 .bak 修复主文件，确保后续写盘轮换不会拿损坏文件覆盖 .bak
                 runCatching { Files.copy(bak.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
