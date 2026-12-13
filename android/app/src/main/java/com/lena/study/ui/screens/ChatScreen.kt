@@ -130,7 +130,7 @@ fun ChatScreen(
             }
             created = rec
             rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.MPEG_4)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             rec.setAudioSamplingRate(22050)
             rec.setAudioEncodingBitRate(48000)
