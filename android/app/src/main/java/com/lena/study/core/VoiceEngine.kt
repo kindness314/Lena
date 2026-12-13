@@ -50,6 +50,9 @@ data class VoiceConfig(
     val ttsModel: String = "tts-1",
     val voice: String = "alloy",
     val persistToken: Boolean = true,
+    val sttSource: String = "device", // "device"（本机语音转文字）| "provider"（供应商 /audio/transcriptions）
+    val autoSendAfterStt: Boolean = true, // 转写完成后自动发给 AI 对话
+    val replyTtsSource: String = "local", // "local"（本地 Kokoro/系统朗读）| "provider"（供应商 /audio/speech）
 ) {
     fun isConfigured(): Boolean = baseUrl.isNotBlank() && chatModel.isNotBlank()
 }

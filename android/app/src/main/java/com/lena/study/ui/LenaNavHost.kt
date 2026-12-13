@@ -58,6 +58,7 @@ fun LenaNavHost(
     onImportBackup: () -> Unit,
     onImportTextFile: () -> Unit,
     onImportKokoroArchive: () -> Unit,
+    onImportStoryPackZip: (String) -> Unit,
     onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
@@ -163,6 +164,7 @@ fun LenaNavHost(
                     MainTab.STORY -> StoryScreen(
                         vm = vm,
                         ui = ui,
+                        onImportStoryPackZip = onImportStoryPackZip,
                     )
                     MainTab.READ -> ReadScreen(
                         vm = vm,

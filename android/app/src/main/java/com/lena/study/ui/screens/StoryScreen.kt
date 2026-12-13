@@ -15,10 +15,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.util.Locale
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -44,7 +48,8 @@ import kotlinx.serialization.json.jsonPrimitive
 
 private enum class StorySubMode(val label: String) {
     MAIN("主线剧情"),
-    JOURNAL("语境任务簿"),
+    JOURNAL("任务与拼写"),
+    GALLERY("CG画廊"),
     LETTERS("雨夜来信"),
 }
 
@@ -53,11 +58,14 @@ private enum class StorySubMode(val label: String) {
 fun StoryScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
+    onImportStoryPackZip: (String) -> Unit,
 ) {
     var subModeName by rememberSaveable { mutableStateOf(StorySubMode.MAIN.name) }
     val subMode = StorySubMode.entries.firstOrNull { it.name == subModeName } ?: StorySubMode.MAIN
 
     val book = ui.state.settings.book
+    val packKey = if (book == "cet6_full") "cet6" else book
+    val packManifest = ui.storyPackManifests[packKey]
     val routeSave = ui.campaign.books[book] ?: BookRouteSave()
     val path = routeSave.path
     val currentScene = remember(ui.story, path) {
@@ -71,6 +79,21 @@ fun StoryScreen(
                 vm = vm,
                 ui = ui,
                 chapterScene = currentScene,
+                packManifest = packManifest,
+                onOpenGallery = { subModeName = StorySubMode.GALLERY.name },
+                onBack = { subModeName = StorySubMode.MAIN.name },
+            )
+            return
+        }
+        StorySubMode.GALLERY -> {
+            BackHandler { subModeName = StorySubMode.MAIN.name }
+            StoryGalleryPane(
+                vm = vm,
+                ui = ui,
+                book = book,
+                packKey = packKey,
+                packManifest = packManifest,
+                onImportStoryPackZip = { onImportStoryPackZip(packKey) },
                 onBack = { subModeName = StorySubMode.MAIN.name },
             )
             return
@@ -151,9 +174,16 @@ fun StoryScreen(
         GalBeat(0, "旁白", null, "", "", backdrops.first().file, backdrops.first().label, "neutral")
     }
     val isLastBeat = beats.isEmpty() || beatIdx >= beats.lastIndex
-    val bgFile = beat.backdropFile
-    val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite) {
-        if (hideSprite) null
+    val activeCg = remember(book, path, beatIdx, packManifest) {
+        StoryCgCatalog.matchCgForBeat(book, path, beatIdx, packManifest)
+    }
+    LaunchedEffect(activeCg?.id) {
+        activeCg?.let { vm.unlockStoryCg(it.id) }
+    }
+    val bgRelativePath = activeCg?.filePath ?: beat.backdropFile
+    val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite, activeCg) {
+        // 触发全幅 CG 演出时隐藏叠加立绘，让 CG 完整构图不被遮挡
+        if (hideSprite || activeCg != null) null
         else GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
     }
 
@@ -201,15 +231,15 @@ fun StoryScreen(
                 }
             },
     ) {
-        // 1. 全幅场景背景
+        // 1. 全幅场景背景 / 剧情专属 CG（自动支持本地可选下载扩展图包）
         Crossfade(
-            targetState = bgFile,
+            targetState = bgRelativePath,
             label = "gal_backdrop",
             modifier = Modifier.fillMaxSize(),
-        ) { currentBgFile ->
+        ) { currentPath ->
             AsyncImage(
-                model = "file:///android_asset/art/story/$currentBgFile",
-                contentDescription = beat.backdropLabel,
+                model = vm.resolveStoryArtModel(packKey, currentPath),
+                contentDescription = activeCg?.titleZh ?: beat.backdropLabel,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -241,7 +271,7 @@ fun StoryScreen(
                     .fillMaxWidth(0.86f),
             ) { currentSprite ->
                 AsyncImage(
-                    model = "file:///android_asset/art/story/$currentSprite",
+                    model = vm.resolveStoryArtModel(packKey, currentSprite),
                     contentDescription = beat.speaker,
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomCenter,
@@ -279,10 +309,13 @@ fun StoryScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     HudPill("中译", showZh) { vm.updateNativePrefs { it.copy(galShowZh = !it.galShowZh) } }
-                    HudPill("生词", onlyUnknown) { onlyUnknown = !onlyUnknown }
-                    HudPill("记录", false) {
+                    HudPill("CG", activeCg != null) {
                         pauseAutoPlay(true)
-                        showLog = true
+                        subModeName = StorySubMode.GALLERY.name
+                    }
+                    HudPill("任务", false) {
+                        pauseAutoPlay(true)
+                        subModeName = StorySubMode.JOURNAL.name
                     }
                     HudPill("赏图", false) {
                         pauseAutoPlay(true)
@@ -606,22 +639,41 @@ fun StoryScreen(
                 val distinctEndings = routeSave.completed.mapNotNull { it.lastOrNull() }.distinct().size
                 Text("已完成 ${routeSave.completed.size} / 24 条路线 · 已解锁 $distinctEndings / 3 种结局 · 全部路线 100% 覆盖本册词书。", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                Text("剧情衍生模式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("剧情功能与收藏", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            showMenu = false
+                            subModeName = StorySubMode.GALLERY.name
+                        },
+                    ) { Text("CG画廊与图包") }
                     FilledTonalButton(
                         onClick = {
                             showMenu = false
                             subModeName = StorySubMode.JOURNAL.name
                         },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("语境任务簿") }
+                    ) { Text("剧情任务与拼写") }
                     FilledTonalButton(
                         onClick = {
                             showMenu = false
                             subModeName = StorySubMode.LETTERS.name
                         },
-                        modifier = Modifier.weight(1f),
                     ) { Text("雨夜来信番外") }
+                    OutlinedButton(
+                        onClick = {
+                            showMenu = false
+                            showLog = true
+                        },
+                    ) { Text("对话记录") }
+                    FilterChip(
+                        selected = onlyUnknown,
+                        onClick = { onlyUnknown = !onlyUnknown },
+                        label = { Text("仅高亮生词") },
+                    )
                 }
 
                 Text("角色出场与立绘", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -698,15 +750,23 @@ fun StoryScreen(
     }
 }
 
-/** 剧情语境任务簿：优先抽取刚阅读的当前章节中出现的未掌握目标词，读完即练。 */
+/** 剧情任务中心 + 语境拼写任务簿：展示多维剧情目标进度与当前章节挖空练习。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StoryJournalPane(
     vm: LenaViewModel,
     ui: LenaUiState,
     chapterScene: ResolvedScene?,
+    packManifest: StoryPackManifest?,
+    onOpenGallery: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val book = ui.state.settings.book
+    val routeSave = ui.campaign.books[book] ?: BookRouteSave()
+    val allBookCgs = remember(book, packManifest) { StoryCgCatalog.cgsForBook(book, packManifest) }
+    val quests = remember(book, routeSave, ui.campaign.journal, ui.nativePrefs.unlockedCgs, allBookCgs) {
+        StoryCgCatalog.evaluateBookQuests(book, routeSave, ui.campaign.journal, ui.nativePrefs.unlockedCgs, allBookCgs)
+    }
     var qSeed by remember { mutableIntStateOf(0) }
     var input by remember(qSeed) { mutableStateOf("") }
     var checked by remember(qSeed) { mutableStateOf<Boolean?>(null) }
@@ -764,6 +824,47 @@ private fun StoryJournalPane(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            val completedQuests = quests.count { it.done }
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("剧情任务进度（$completedQuests / ${quests.size}）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("推进章节、探索支线、收集 CG 与完成语境拼写均可点亮任务。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = onOpenGallery) { Text("CG画廊") }
+                    }
+                    quests.forEach { q ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "[${q.category}] ${q.title}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (q.done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (q.done) "已完成" else "${q.current}/${q.target}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (q.done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Text(q.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            LinearProgressIndicator(progress = { q.progress }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+
             val totalJournalAttempts = remember(ui.campaign.journal) {
                 ui.campaign.journal.sumOf { row -> row.getOrNull(1)?.intOrNull ?: 0 }
             }
@@ -1091,5 +1192,242 @@ private fun HudPill(label: String, active: Boolean, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         )
+    }
+}
+
+/** 剧情 CG 画廊与按词书可选下载扩展图包管理页。 */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun StoryGalleryPane(
+    vm: LenaViewModel,
+    ui: LenaUiState,
+    book: String,
+    packKey: String,
+    packManifest: StoryPackManifest?,
+    onImportStoryPackZip: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val allCgs = remember(book, packManifest) { StoryCgCatalog.cgsForBook(book, packManifest) }
+    val unlocked = ui.nativePrefs.unlockedCgs
+    val unlockedCount = allCgs.count { it.id in unlocked }
+    val packState = ui.storyPackStates[packKey] ?: StoryPackInstallState.NotInstalled
+    var viewingCg by remember { mutableStateOf<StoryCgEntry?>(null) }
+    var showCustomUrl by rememberSaveable(packKey) { mutableStateOf(false) }
+    var customUrl by rememberSaveable(packKey) { mutableStateOf(vm.storyArtPacks.packUrlForBook(packKey)) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            title = {
+                Column {
+                    Text("${BOOK_LABELS[book] ?: book} · CG 画廊", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "已收录 $unlockedCount / ${allCgs.size} 张剧情 CG",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            actions = {
+                TextButton(onClick = onBack) { Text("返回主线") }
+            },
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // 按词书可选下载高清 CG / 扩充立绘扩展图包
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "本册高清 CG 与扩充图包（可选下载）",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    when (packState) {
+                        is StoryPackInstallState.NotInstalled, is StoryPackInstallState.Failed -> {
+                            val hint = if (packState is StoryPackInstallState.Failed) {
+                                packState.reason
+                            } else {
+                                "基础版已内置精选 CG；下载本册扩展图包可解锁完整 100+ 剧情 CG 与扩充人物场景图，不占用安装包体积。"
+                            }
+                            Text(
+                                text = hint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (packState is StoryPackInstallState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(onClick = { vm.downloadStoryPack(packKey, customUrl) }) { Text("下载本册图包") }
+                                OutlinedButton(onClick = onImportStoryPackZip) { Text("导入本机 .zip") }
+                                TextButton(onClick = { showCustomUrl = !showCustomUrl }) {
+                                    Text(if (showCustomUrl) "收起地址" else "自定义镜像")
+                                }
+                            }
+                            if (showCustomUrl) {
+                                OutlinedTextField(
+                                    value = customUrl,
+                                    onValueChange = { customUrl = it },
+                                    singleLine = true,
+                                    label = { Text("扩展图包地址（.zip）") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+
+                        is StoryPackInstallState.Downloading -> {
+                            val pct = if (packState.totalBytes > 0L) {
+                                (packState.downloadedBytes.toFloat() / packState.totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            val dlMb = String.format(Locale.US, "%.1f", packState.downloadedBytes / (1024.0 * 1024.0))
+                            Text("正在下载扩展图包（已下载 $dlMb MB）…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            if (packState.totalBytes > 0L) {
+                                LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            OutlinedButton(onClick = { vm.cancelStoryPackDownload(packKey) }) { Text("取消下载") }
+                        }
+
+                        is StoryPackInstallState.Extracting -> {
+                            Text(packState.currentFile.ifBlank { "正在解压图包…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+
+                        is StoryPackInstallState.Ready -> {
+                            val mb = String.format(Locale.US, "%.1f MB", packState.diskBytes / (1024.0 * 1024.0))
+                            Text(
+                                text = "已安装本册扩展图包 · 共 ${packState.imageCount} 张高清图 · 占用 $mb",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onImportStoryPackZip) { Text("更新图包 .zip") }
+                                TextButton(onClick = { vm.deleteStoryPack(packKey) }) {
+                                    Text("删除释放空间", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (allCgs.isEmpty()) {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("本册 CG 正在制作中", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "当前优先首批上线了六级《盐线以北》精选 CG，切换词书至六级即可体验，或后续下载本册扩展图包。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                allCgs.chunked(2).forEach { rowCgs ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowCgs.forEach { cg ->
+                            val isUnlocked = cg.id in unlocked
+                            ElevatedCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        if (isUnlocked) viewingCg = cg
+                                        else vm.showToast(cg.unlockHint)
+                                    },
+                            ) {
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 9f)
+                                            .background(Color(0xFF181520)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isUnlocked) {
+                                            AsyncImage(
+                                                model = vm.resolveStoryArtModel(packKey, cg.filePath),
+                                                contentDescription = cg.titleZh,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "第 ${cg.chapterIdx + 1} 章待解锁",
+                                                color = Color(0x99F6F2EB),
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = if (isUnlocked) cg.titleZh else "未解锁 CG",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = if (isUnlocked) cg.titleEn else cg.unlockHint,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (rowCgs.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+
+    viewingCg?.let { cg ->
+        Dialog(
+            onDismissRequest = { viewingCg = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF209080E))
+                    .clickable { viewingCg = null },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AsyncImage(
+                        model = vm.resolveStoryArtModel(packKey, cg.filePath),
+                        contentDescription = cg.titleZh,
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                    Text(cg.titleZh, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (cg.titleEn.isNotBlank()) {
+                        Text(cg.titleEn, color = Color(0xFFF2B4C3), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (cg.captionZh.isNotBlank()) {
+                        Text(cg.captionZh, color = Color(0xCCF6F2EB), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick = { viewingCg = null }) {
+                        Text("点击任意处关闭", color = Color(0x99F6F2EB))
+                    }
+                }
+            }
+        }
     }
 }

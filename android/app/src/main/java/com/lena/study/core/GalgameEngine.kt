@@ -50,12 +50,14 @@ object GalgameEngine {
     private val SHIP = BackdropInfo("ship-corridor.webp", "船舱走道")
     private val DECK = BackdropInfo("ship-sunset.webp", "落日船舷与港口")
     private val COAST = BackdropInfo("salt-coast-dusk.webp", "晚霞盐滩与海岸")
+    private val HARBOR_MIST = BackdropInfo("bg_cet6_harbor_mist.webp", "晨雾渔港木桩与灯影")
+    private val DISPATCH_OFFICE = BackdropInfo("bg_cet6_dispatch_office.webp", "南埠站旧调度室")
 
     val ALL_BACKDROPS: List<BackdropInfo> = listOf(
         SCHOOL, SCHOOL_HALL, SCHOOL_YARD, CLASSROOM, ART_ROOM, STAGE, STORAGE,
         SHELVES, MEETING, MICROPHONES, CLINIC, STATION, RAINY_STATION, HIGH_ROAD,
         SIDE_STREET, SHOPS, STOREFRONT, CAFE, RAIN_STREET, RIVER, BRIDGE, BANK,
-        SHIP, DECK, COAST,
+        SHIP, DECK, COAST, HARBOR_MIST, DISPATCH_OFFICE,
     )
 
     private val BOOK_LENA_OUTFITS = mapOf(
@@ -231,18 +233,18 @@ object GalgameEngine {
                 )[m]
             }
             else -> when (path.size) { // cet6 盐线以北
-                0 -> listOf(RAINY_STATION, DECK, HIGH_ROAD, COAST)
-                1 -> listOf(STATION, HIGH_ROAD, BANK, CLINIC)
+                0 -> listOf(RAINY_STATION, DISPATCH_OFFICE, HIGH_ROAD, COAST)
+                1 -> listOf(DISPATCH_OFFICE, STATION, HARBOR_MIST, CLINIC)
                 2 -> listOf(
-                    listOf(SHIP, DECK, BANK),
+                    listOf(HARBOR_MIST, SHIP, DECK),
                     listOf(BANK, RIVER, STORAGE),
                     listOf(SCHOOL, SCHOOL_HALL, CLASSROOM),
                     listOf(CLINIC, HIGH_ROAD, STATION),
                 )[m]
-                3 -> listOf(MICROPHONES, STATION, HIGH_ROAD, MEETING)
-                4 -> listOf(RAINY_STATION, MEETING, HIGH_ROAD)
+                3 -> listOf(MICROPHONES, DISPATCH_OFFICE, HIGH_ROAD, MEETING)
+                4 -> listOf(RAINY_STATION, MEETING, HARBOR_MIST)
                 else -> listOf(
-                    listOf(SHIP, DECK, BANK),
+                    listOf(HARBOR_MIST, DECK, COAST),
                     listOf(BANK, STORAGE, HIGH_ROAD),
                     listOf(CLASSROOM, SCHOOL_HALL, HIGH_ROAD),
                     listOf(CLINIC, HIGH_ROAD, STATION),

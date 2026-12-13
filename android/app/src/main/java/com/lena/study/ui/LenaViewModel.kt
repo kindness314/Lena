@@ -74,6 +74,8 @@ data class LenaUiState(
     val voiceBusyLabel: String? = null,
     val voiceStatusText: String = "",
     val kokoroState: KokoroInstallState = KokoroInstallState.NotInstalled,
+    val storyPackStates: Map<String, StoryPackInstallState> = emptyMap(),
+    val storyPackManifests: Map<String, StoryPackManifest> = emptyMap(),
 )
 
 class LenaViewModel(application: Application) : AndroidViewModel(application) {
@@ -82,6 +84,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     val stateRepo: StateRepository = app.stateRepo
     val voiceSecrets: VoiceSecretStore = app.voiceSecrets
     val kokoro: KokoroTtsEngine = app.kokoro
+    val storyArtPacks: StoryArtPackManager = app.storyArtPacks
     val tts: TtsManager = app.tts
     val sfx: SfxManager = app.sfx
 
@@ -103,6 +106,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private var voiceClient: VoiceClient? = null
     private var voiceOpJob: Job? = null
     private var kokoroJob: Job? = null
+    private var storyPackJob: Job? = null
 
     init {
         stateRepo.onWriteError = { msg -> showToast(msg) }
@@ -132,9 +136,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         voiceToken = loadedVoiceToken,
                         voiceHasSavedToken = loadedVoiceConfig.persistToken && voiceSecrets.hasSavedToken(),
                         kokoroState = kokoro.currentInstallState(),
+                        storyPackStates = BOOK_IDS.associateWith { b -> storyArtPacks.currentPackState(b) },
+                        storyPackManifests = BOOK_IDS.mapNotNull { b -> storyArtPacks.loadDownloadedManifest(b)?.let { b to it } }.toMap(),
                     )
                 }
-                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken, loadedKokoroState) = bootSnap
+                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken, loadedKokoroState, loadedPackStates, loadedPackManifests) = bootSnap
                 voiceTokenInMemory = loadedVoiceToken
                 voiceClient = if (loadedVoiceConfig.isConfigured()) {
                     runCatching { VoiceClient(loadedVoiceConfig, loadedVoiceToken) }.getOrNull()
@@ -234,6 +240,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             voiceHasTokenInMemory = loadedVoiceToken.isNotEmpty(),
                             voiceHasSavedToken = loadedHasSavedToken,
                             kokoroState = loadedKokoroState,
+                            storyPackStates = loadedPackStates,
+                            storyPackManifests = loadedPackManifests,
                         )
                     }
                     LenaWidgetProvider.requestUpdate(app, snapshot = preparedState)
@@ -261,6 +269,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val voiceToken: String,
         val voiceHasSavedToken: Boolean,
         val kokoroState: KokoroInstallState,
+        val storyPackStates: Map<String, StoryPackInstallState>,
+        val storyPackManifests: Map<String, StoryPackManifest>,
     )
 
     fun confirmResetCorruptedState() {
@@ -531,6 +541,100 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun resolveStoryArtModel(book: String, relativePath: String): Any =
+        storyArtPacks.resolveStoryArtModel(book, relativePath)
+
+    fun unlockStoryCg(cgId: String) {
+        if (cgId in _ui.value.nativePrefs.unlockedCgs) return
+        updateNativePrefs { it.copy(unlockedCgs = it.unlockedCgs + cgId) }
+    }
+
+    fun downloadStoryPack(book: String, customUrl: String = "") {
+        if (storyPackJob?.isActive == true) {
+            showToast("当前已有图包正在下载中")
+            return
+        }
+        val key = book.lowercase()
+        storyPackJob = viewModelScope.launch {
+            val res = storyArtPacks.downloadAndInstallPack(key, customUrl) { st ->
+                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
+            }
+            res.onSuccess { ready ->
+                val manifest = withContext(Dispatchers.IO) { storyArtPacks.loadDownloadedManifest(key) }
+                _ui.update {
+                    it.copy(
+                        storyPackStates = it.storyPackStates + (key to ready),
+                        storyPackManifests = if (manifest != null) it.storyPackManifests + (key to manifest) else it.storyPackManifests,
+                    )
+                }
+                showToast("已安装 ${BOOK_LABELS[key] ?: key} 扩展图包（${ready.imageCount} 张高清图）")
+            }.onFailure { err ->
+                val msg = err.message ?: "图包下载失败"
+                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to StoryPackInstallState.Failed(msg))) }
+                showToast(msg)
+            }
+        }
+    }
+
+    fun cancelStoryPackDownload(book: String) {
+        storyPackJob?.cancel()
+        storyPackJob = null
+        val key = book.lowercase()
+        val st = storyArtPacks.currentPackState(key)
+        _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
+        showToast("已取消图包下载")
+    }
+
+    fun importStoryPackZip(book: String, openStream: () -> java.io.InputStream?) {
+        if (storyPackJob?.isActive == true) {
+            showToast("当前已有图包任务正在进行中")
+            return
+        }
+        val key = book.lowercase()
+        storyPackJob = viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val ins = openStream() ?: return@withContext Result.failure<StoryPackInstallState.Ready>(
+                    IllegalStateException("无法打开所选 .zip 图包"),
+                )
+                ins.use { stream ->
+                    storyArtPacks.installFromZipStream(key, stream) { st ->
+                        _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
+                    }
+                }
+            }
+            res.onSuccess { ready ->
+                val manifest = withContext(Dispatchers.IO) { storyArtPacks.loadDownloadedManifest(key) }
+                _ui.update {
+                    it.copy(
+                        storyPackStates = it.storyPackStates + (key to ready),
+                        storyPackManifests = if (manifest != null) it.storyPackManifests + (key to manifest) else it.storyPackManifests,
+                    )
+                }
+                showToast("本地导入成功（${ready.imageCount} 张高清图）")
+            }.onFailure { err ->
+                val msg = err.message ?: "图包导入失败"
+                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to StoryPackInstallState.Failed(msg))) }
+                showToast(msg)
+            }
+        }
+    }
+
+    fun deleteStoryPack(book: String) {
+        storyPackJob?.cancel()
+        storyPackJob = null
+        val key = book.lowercase()
+        viewModelScope.launch(Dispatchers.IO) {
+            storyArtPacks.deletePack(key)
+            _ui.update {
+                it.copy(
+                    storyPackStates = it.storyPackStates + (key to StoryPackInstallState.NotInstalled),
+                    storyPackManifests = it.storyPackManifests - key,
+                )
+            }
+            showToast("已删除 ${BOOK_LABELS[key] ?: key} 扩展图包")
+        }
+    }
+
     fun availableSystemEnglishVoices(): List<SystemVoiceInfo> = tts.availableEnglishVoices()
 
     fun selectVoicePreset(presetId: String) {
@@ -702,6 +806,15 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateVoiceModePrefs(transform: (VoiceConfig) -> VoiceConfig) {
+        val next = transform(_ui.value.voiceConfig)
+        stateRepo.saveVoiceConfig(next)
+        if (next.isConfigured()) {
+            voiceClient = runCatching { VoiceClient(next, voiceTokenInMemory) }.getOrNull()
+        }
+        _ui.update { it.copy(voiceConfig = next) }
+    }
+
     fun sendVoiceChat(userText: String, autoPlayReply: Boolean = true, onSent: () -> Unit = {}) {
         val client = voiceClient ?: run {
             showToast("请先配置语音供应商")
@@ -714,7 +827,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         voiceOpJob?.cancel()
-        _ui.update { it.copy(voiceBusyLabel = "正在等待 Lena 回复…", voiceStatusText = "正在发送给 Lena…") }
+        _ui.update { it.copy(voiceBusyLabel = "正在等待 Lena 回复…", voiceStatusText = "已发给 AI：$clean") }
         voiceOpJob = viewModelScope.launch {
             runCatching {
                 val reqMsgs = voiceConversation.request(clean)
@@ -722,6 +835,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { reply ->
                 voiceConversation.append(clean, reply.text)
                 onSent()
+                val cfg = _ui.value.voiceConfig
                 _ui.update {
                     it.copy(
                         voiceTurns = voiceConversation.turns(),
@@ -730,12 +844,16 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         voiceStatusText = if (voiceConversation.full) {
                             "已完成 $VOICE_TURN_LIMIT 轮，点「新对话」继续练习"
                         } else {
-                            "收到 Lena 回复"
+                            "收到 AI 回复"
                         },
                     )
                 }
-                if (autoPlayReply && _ui.value.voiceConfig.ttsModel.isNotBlank()) {
-                    playVoiceReply(reply.text)
+                if (autoPlayReply) {
+                    if (cfg.replyTtsSource == "provider" && cfg.ttsModel.isNotBlank()) {
+                        playVoiceReply(reply.text)
+                    } else {
+                        speak(reply.text)
+                    }
                 }
             }.onFailure { err ->
                 val msg = err.message ?: "发送失败，请检查网络或配置"
@@ -746,7 +864,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playVoiceReply(replyText: String) {
-        val client = voiceClient ?: run {
+        val cfg = _ui.value.voiceConfig
+        val client = voiceClient
+        if (cfg.replyTtsSource != "provider" || client == null || cfg.ttsModel.isBlank()) {
             speak(replyText)
             return
         }

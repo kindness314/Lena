@@ -351,6 +351,7 @@ data class NativePrefs(
     val systemVoiceName: String = "",
     val kokoroEnabled: Boolean = true,
     val kokoroSpeakerId: Int = -1,
+    val unlockedCgs: Set<String> = emptySet(),
 )
 
 @Serializable

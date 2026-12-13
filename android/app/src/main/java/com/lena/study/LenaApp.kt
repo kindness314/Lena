@@ -5,6 +5,7 @@ import com.lena.study.core.DataRepository
 import com.lena.study.core.KokoroTtsEngine
 import com.lena.study.core.SfxManager
 import com.lena.study.core.StateRepository
+import com.lena.study.core.StoryArtPackManager
 import com.lena.study.core.TtsManager
 import com.lena.study.core.VoiceSecretStore
 
@@ -17,6 +18,8 @@ class LenaApp : Application() {
         private set
     lateinit var kokoro: KokoroTtsEngine
         private set
+    lateinit var storyArtPacks: StoryArtPackManager
+        private set
     lateinit var tts: TtsManager
         private set
     lateinit var sfx: SfxManager
@@ -28,6 +31,7 @@ class LenaApp : Application() {
         stateRepo = StateRepository(this)
         voiceSecrets = VoiceSecretStore(this)
         kokoro = KokoroTtsEngine(this)
+        storyArtPacks = StoryArtPackManager(this)
         tts = TtsManager(this, kokoro)
         sfx = SfxManager()
     }

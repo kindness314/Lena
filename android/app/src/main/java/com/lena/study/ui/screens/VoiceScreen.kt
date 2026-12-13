@@ -1,8 +1,13 @@
 package com.lena.study.ui.screens
 
+import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -123,12 +128,15 @@ fun VoiceChatPane(
     var shadowRecorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
     var shadowPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
 
-    // 语音对话录音（用于 /audio/transcriptions）
+    // 语音对话录音与本机语音转文字（SpeechRecognizer / 供应商 Whisper 双轨）
     var voiceRecording by remember { mutableStateOf(false) }
     var voiceHoldMode by remember { mutableStateOf(false) }
     var voiceSlideCancelArmed by remember { mutableStateOf(false) }
+    var livePartialTranscript by remember { mutableStateOf("") }
     val voiceRecFile = remember(context) { File(context.cacheDir, "lena_voice_turn.m4a") }
     var voiceRecorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
+    var speechRecognizerRef by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    val useDeviceStt = ui.voiceConfig.sttSource != "provider" || ui.voiceConfig.sttModel.isBlank()
 
     fun stopShadowRecorder() {
         shadowRecorderRef?.let { r ->
@@ -149,7 +157,33 @@ fun VoiceChatPane(
         shadowPlaying = false
     }
 
+    fun handleTranscribedText(recognized: String) {
+        val clean = recognized.trim()
+        if (clean.isEmpty()) return
+        val combined = listOf(draft.trim(), clean).filter { it.isNotEmpty() }.joinToString(" ")
+        if (combined.length > VOICE_DRAFT_LIMIT) {
+            vm.showToast("草稿已超过 $VOICE_DRAFT_LIMIT 字上限，请先发送或缩短后再说")
+            return
+        }
+        if (ui.voiceConfig.autoSendAfterStt) {
+            draft = ""
+            vm.sendVoiceChat(combined, autoPlayReply = true)
+        } else {
+            draft = combined
+        }
+    }
+
+    fun destroyDeviceRecognizer() {
+        speechRecognizerRef?.let { sr ->
+            runCatching { sr.cancel() }
+            runCatching { sr.destroy() }
+        }
+        speechRecognizerRef = null
+        livePartialTranscript = ""
+    }
+
     fun cancelVoiceRecorder(reason: String? = null) {
+        destroyDeviceRecognizer()
         voiceRecorderRef?.let { r ->
             runCatching { r.stop() }
             runCatching { r.release() }
@@ -163,6 +197,15 @@ fun VoiceChatPane(
     }
 
     fun finishVoiceRecorderAndTranscribe() {
+        val sr = speechRecognizerRef
+        if (sr != null) {
+            // 本机 SpeechRecognizer 停止收音并等待 onResults 回调
+            voiceRecording = false
+            voiceHoldMode = false
+            voiceSlideCancelArmed = false
+            runCatching { sr.stopListening() }
+            return
+        }
         val rec = voiceRecorderRef ?: return
         runCatching { rec.stop() }
         runCatching { rec.release() }
@@ -175,12 +218,7 @@ fun VoiceChatPane(
             return
         }
         vm.transcribeVoiceFile(voiceRecFile, hint) { text ->
-            val combined = listOf(draft.trim(), text.trim()).filter { it.isNotEmpty() }.joinToString("\n")
-            if (combined.length > VOICE_DRAFT_LIMIT) {
-                vm.showToast("草稿已超过 $VOICE_DRAFT_LIMIT 字上限，请先发送或缩短后再录")
-            } else {
-                draft = combined
-            }
+            handleTranscribedText(text)
         }
     }
 
@@ -257,6 +295,101 @@ fun VoiceChatPane(
         }
     }
 
+    fun startDeviceSpeechRecognition(asHold: Boolean) {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            if (ui.voiceConfig.sttModel.isNotBlank()) {
+                vm.showToast("本机无系统语音识别服务，已自动切用供应商转写")
+                startMediaRecorder(
+                    target = voiceRecFile,
+                    onReady = { rec ->
+                        voiceRecorderRef = rec
+                        voiceRecording = true
+                        voiceHoldMode = asHold
+                        voiceSlideCancelArmed = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onFail = { err -> vm.showToast("无法启动麦克风：${err.message ?: "请检查权限"}") },
+                )
+            } else {
+                vm.showToast("本机未安装语音识别服务，请在「供应商」填写转写模型或直接输入英文")
+            }
+            return
+        }
+        destroyDeviceRecognizer()
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        speechRecognizerRef = recognizer
+        livePartialTranscript = ""
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() {
+                voiceRecording = false
+                voiceHoldMode = false
+            }
+
+            override fun onError(error: Int) {
+                val partial = livePartialTranscript.trim()
+                destroyDeviceRecognizer()
+                voiceRecording = false
+                voiceHoldMode = false
+                voiceSlideCancelArmed = false
+                if (partial.isNotEmpty()) {
+                    handleTranscribedText(partial)
+                } else if (error != SpeechRecognizer.ERROR_CLIENT) {
+                    val hintMsg = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清英文，请靠近麦克风重试"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "系统语音识别网络不可用，可切用供应商转写"
+                        else -> "本机语音识别未成功（代码 $error），可重试或切换供应商转写"
+                    }
+                    vm.showToast(hintMsg)
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
+                    .ifEmpty { livePartialTranscript.trim() }
+                destroyDeviceRecognizer()
+                voiceRecording = false
+                voiceHoldMode = false
+                voiceSlideCancelArmed = false
+                if (text.isNotEmpty()) {
+                    handleTranscribedText(text)
+                } else {
+                    vm.showToast("未识别到英文内容，请重试")
+                }
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
+                if (partial.isNotEmpty()) livePartialTranscript = partial
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            val langTag = if (ui.state.settings.accent == "gb") "en-GB" else "en-US"
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        runCatching {
+            recognizer.startListening(intent)
+            voiceRecording = true
+            voiceHoldMode = asHold
+            voiceSlideCancelArmed = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }.onFailure { err ->
+            destroyDeviceRecognizer()
+            vm.showToast("启动本机语音识别失败：${err.message ?: "请切换供应商转写"}")
+        }
+    }
+
     fun startVoiceTurnRecording(asHold: Boolean) {
         if (!isConfigured) {
             onShowConfigDialogChange(true)
@@ -272,19 +405,23 @@ fun VoiceChatPane(
                 vm.showToast("需要麦克风权限才能进行语音对话录音")
                 return@onRequestAudioPermission
             }
-            startMediaRecorder(
-                target = voiceRecFile,
-                onReady = { rec ->
-                    voiceRecorderRef = rec
-                    voiceRecording = true
-                    voiceHoldMode = asHold
-                    voiceSlideCancelArmed = false
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                },
-                onFail = { err ->
-                    vm.showToast("无法启动麦克风：${err.message ?: "请检查权限"}")
-                },
-            )
+            if (useDeviceStt) {
+                startDeviceSpeechRecognition(asHold)
+            } else {
+                startMediaRecorder(
+                    target = voiceRecFile,
+                    onReady = { rec ->
+                        voiceRecorderRef = rec
+                        voiceRecording = true
+                        voiceHoldMode = asHold
+                        voiceSlideCancelArmed = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onFail = { err ->
+                        vm.showToast("无法启动麦克风：${err.message ?: "请检查权限"}")
+                    },
+                )
+            }
         }
     }
 
@@ -607,7 +744,14 @@ fun VoiceChatPane(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (ui.voiceBusyLabel != null) {
+                if (livePartialTranscript.isNotBlank()) {
+                    Text(
+                        text = "实时听写：$livePartialTranscript",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                    )
+                } else if (ui.voiceBusyLabel != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -621,6 +765,37 @@ fun VoiceChatPane(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
+                    )
+                }
+
+                // 一键切换：语音转文字源 / 转写后自动发 AI / AI 回复播报源
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = useDeviceStt,
+                        onClick = {
+                            val next = if (useDeviceStt) "provider" else "device"
+                            vm.updateVoiceModePrefs { it.copy(sttSource = next) }
+                        },
+                        label = { Text(if (useDeviceStt) "转字:本机" else "转字:供应商", style = MaterialTheme.typography.labelSmall) },
+                    )
+                    FilterChip(
+                        selected = ui.voiceConfig.autoSendAfterStt,
+                        onClick = {
+                            vm.updateVoiceModePrefs { it.copy(autoSendAfterStt = !it.autoSendAfterStt) }
+                        },
+                        label = { Text(if (ui.voiceConfig.autoSendAfterStt) "说完自动发AI" else "先改草稿", style = MaterialTheme.typography.labelSmall) },
+                    )
+                    FilterChip(
+                        selected = ui.voiceConfig.replyTtsSource != "provider",
+                        onClick = {
+                            val next = if (ui.voiceConfig.replyTtsSource == "provider") "local" else "provider"
+                            vm.updateVoiceModePrefs { it.copy(replyTtsSource = next) }
+                        },
+                        label = { Text(if (ui.voiceConfig.replyTtsSource == "provider") "播报:供应商" else "播报:本地音色", style = MaterialTheme.typography.labelSmall) },
                     )
                 }
 
@@ -838,9 +1013,12 @@ private fun VoiceProviderConfigDialog(
     var showToken by remember { mutableStateOf(false) }
     var persistToken by remember { mutableStateOf(cfg.persistToken) }
     var chatModel by remember { mutableStateOf(cfg.chatModel.ifBlank { "gpt-4o-mini" }) }
-    var sttModel by remember { mutableStateOf(cfg.sttModel.ifBlank { "whisper-1" }) }
-    var ttsModel by remember { mutableStateOf(cfg.ttsModel.ifBlank { "tts-1" }) }
+    var sttModel by remember { mutableStateOf(cfg.sttModel) }
+    var ttsModel by remember { mutableStateOf(cfg.ttsModel) }
     var voice by remember { mutableStateOf(cfg.voice.ifBlank { "alloy" }) }
+    var sttSource by remember { mutableStateOf(cfg.sttSource) }
+    var autoSendAfterStt by remember { mutableStateOf(cfg.autoSendAfterStt) }
+    var replyTtsSource by remember { mutableStateOf(cfg.replyTtsSource) }
     var testing by remember { mutableStateOf(false) }
     var verifiedOk by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -855,6 +1033,9 @@ private fun VoiceProviderConfigDialog(
         ttsModel = ttsModel.trim(),
         voice = voice.trim(),
         persistToken = persistToken,
+        sttSource = sttSource,
+        autoSendAfterStt = autoSendAfterStt,
+        replyTtsSource = replyTtsSource,
     )
 
     AlertDialog(
@@ -944,13 +1125,16 @@ private fun VoiceProviderConfigDialog(
                     value = sttModel,
                     onValueChange = { sttModel = it },
                     singleLine = true,
-                    label = { Text("语音转写模型") },
+                    label = { Text("语音转写模型（可选，走本机识别可留空）") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("whisper-1", "gpt-4o-transcribe").forEach { m ->
                         AssistChip(
-                            onClick = { sttModel = m },
+                            onClick = {
+                                sttModel = m
+                                sttSource = "provider"
+                            },
                             label = { Text(m, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
@@ -959,7 +1143,7 @@ private fun VoiceProviderConfigDialog(
                     value = ttsModel,
                     onValueChange = { ttsModel = it },
                     singleLine = true,
-                    label = { Text("语音合成模型") },
+                    label = { Text("语音合成模型（可选，用本地 Kokoro 可留空）") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(

@@ -382,7 +382,7 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (i in target.indices) {
                     val tileIdx = chosenIndices.getOrNull(i)
-                    val ch = tileIdx?.let { tiles[it].uppercaseChar().toString() } ?: ""
+                    val ch = tileIdx?.let { tiles[it].lowercaseChar().toString() } ?: ""
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
@@ -416,7 +416,7 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(44.dp),
                     ) {
-                        Text(ch.uppercaseChar().toString(), fontWeight = FontWeight.Bold)
+                        Text(ch.lowercaseChar().toString(), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -702,7 +702,7 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                 ) {
                     for (c in 0 until len) {
-                        val ch = rowWord.getOrNull(c)?.uppercaseChar()?.toString().orEmpty()
+                        val ch = rowWord.getOrNull(c)?.lowercaseChar()?.toString().orEmpty()
                         val m = rowMarks?.getOrNull(c)
                         val bg = when (m) {
                             WordleMark.CORRECT -> Color(0xFF1F7A4D)
@@ -792,10 +792,10 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                                 null -> ButtonDefaults.filledTonalButtonColors()
                             }
                             val keyDesc = when (km) {
-                                WordleMark.CORRECT -> "字母 ${ch.uppercaseChar()}，位置正确"
-                                WordleMark.PRESENT -> "字母 ${ch.uppercaseChar()}，存在但位置错"
-                                WordleMark.ABSENT -> "字母 ${ch.uppercaseChar()}，不在单词中"
-                                null -> "字母 ${ch.uppercaseChar()}"
+                                WordleMark.CORRECT -> "字母 ${ch.lowercaseChar()}，位置正确"
+                                WordleMark.PRESENT -> "字母 ${ch.lowercaseChar()}，存在但位置错"
+                                WordleMark.ABSENT -> "字母 ${ch.lowercaseChar()}，不在单词中"
+                                null -> "字母 ${ch.lowercaseChar()}"
                             }
                             FilledTonalButton(
                                 onClick = {
@@ -810,7 +810,7 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                                     .weight(1f)
                                     .height(42.dp)
                                     .semantics { contentDescription = keyDesc },
-                            ) { Text(ch.uppercaseChar().toString(), fontWeight = FontWeight.SemiBold) }
+                            ) { Text(ch.lowercaseChar().toString(), fontWeight = FontWeight.SemiBold) }
                         }
                         if (idx == 2) {
                             FilledTonalButton(

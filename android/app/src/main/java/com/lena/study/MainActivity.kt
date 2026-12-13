@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private val vm: LenaViewModel by viewModels()
     private var pendingAudioPermCallback: ((Boolean) -> Unit)? = null
     private var pendingNotifyPermCallback: ((Boolean) -> Unit)? = null
+    private var pendingStoryPackBook: String? = null
     private var activeToast: Toast? = null
 
     private fun showInstantToast(msg: String, duration: Int = Toast.LENGTH_SHORT) {
@@ -121,6 +122,15 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         vm.importKokoroModelArchive { contentResolver.openInputStream(uri) }
+    }
+
+    private val importStoryPackLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val book = pendingStoryPackBook ?: "cet6"
+        pendingStoryPackBook = null
+        if (uri == null) return@registerForActivityResult
+        vm.importStoryPackZip(book) { contentResolver.openInputStream(uri) }
     }
 
     private val audioPermLauncher = registerForActivityResult(
@@ -241,6 +251,10 @@ class MainActivity : ComponentActivity() {
                     },
                     onImportKokoroArchive = {
                         importKokoroLauncher.launch(arrayOf("application/x-bzip2", "application/octet-stream", "*/*"))
+                    },
+                    onImportStoryPackZip = { book ->
+                        pendingStoryPackBook = book
+                        importStoryPackLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
                     },
                     onRequestAudioPermission = ::requestAudioPermission,
                     onRequestNotificationPermission = ::requestNotificationPermission,

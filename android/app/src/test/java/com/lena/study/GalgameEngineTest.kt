@@ -76,4 +76,42 @@ class GalgameEngineTest {
         assertEquals("The narrow seam along the window leaked freezing rain.", hit)
         assertFalse(hit.orEmpty().contains("Everyone"))
     }
+
+    @Test
+    fun storyCgCatalogMergesDownloadedManifestAndEvaluatesQuests() {
+        val baseCgs = StoryCgCatalog.cgsForBook("cet6", null)
+        assertEquals(10, baseCgs.size)
+        val ch1Beat0 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 0, null)
+        assertEquals("cg_cet6_01_station_rain", ch1Beat0?.id)
+        val ch1Beat5 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 5, null)
+        assertEquals("cg_cet6_02_tide_paper", ch1Beat5?.id)
+
+        // 模拟下载 100+ CG 扩展图包后的动态合并
+        val manifest = StoryPackManifest(
+            book = "cet6",
+            version = 1,
+            cgs = (1..100).map { i ->
+                StoryCgManifestItem(
+                    id = "cg_cet6_pack_$i",
+                    chapterIdx = i % 6,
+                    missionIdx = -1,
+                    beatHint = i,
+                    titleZh = "扩展CG $i",
+                    filePath = "cg/pack_$i.webp",
+                )
+            },
+        )
+        val merged = StoryCgCatalog.cgsForBook("cet6", manifest)
+        assertEquals(110, merged.size)
+
+        val quests = StoryCgCatalog.evaluateBookQuests(
+            book = "cet6",
+            routeSave = BookRouteSave(path = listOf(0, 1, 0), completed = listOf(listOf(0, 1, 0, 0, 2))),
+            journalEntries = emptyList(),
+            unlockedCgs = setOf("cg_cet6_01_station_rain"),
+            allBookCgs = baseCgs,
+        )
+        assertTrue(quests.any { it.id == "cet6:q_cg_first" && it.done })
+        assertTrue(quests.any { it.id == "cet6:q_route1" && it.done })
+    }
 }

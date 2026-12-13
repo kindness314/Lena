@@ -1228,8 +1228,8 @@ function wordleGame(ctx: Ctx): HTMLElement {
       const phrase = info.phrases[0];
       const safeWordRe = new RegExp(`(?<![A-Za-z])${word.w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z])`, "i");
       const extra = phrase
-        ? `搭配「${phrase[0].replace(safeWordRe, "____")}」（${phrase[1]}）· 首字母 ${target[0]!.toUpperCase()}`
-        : `首字母 ${target[0]!.toUpperCase()}，末字母 ${target[len - 1]!.toUpperCase()}`;
+        ? `搭配「${phrase[0].replace(safeWordRe, "____")}」（${phrase[1]}）· 首字母 ${target[0]!.toLowerCase()}`
+        : `首字母 ${target[0]!.toLowerCase()}，末字母 ${target[len - 1]!.toLowerCase()}`;
       lines.push(h("span", { text: `提示 2 · ${extra}` }));
       hintBtn.disabled = true;
       hintBtn.textContent = "提示已全开";
