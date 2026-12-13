@@ -1,0 +1,2906 @@
+{
+  "book": "zk",
+  "bookLabel": "中考",
+  "version": 2,
+  "items": [
+    {
+      "id": "zk_p001",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "书包里的纸月亮",
+      "titleEn": "A Moon in a Schoolbag",
+      "captionZh": "敞开的帆布书包里露出一轮剪得圆润的白纸月亮，午后阳光照亮课桌。",
+      "keywords": [
+        "moon",
+        "schoolbag",
+        "bag",
+        "paper",
+        "circle",
+        "desk",
+        "书包",
+        "月亮",
+        "白纸"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Bright sunlit school classroom desk: an open canvas schoolbag with a large handmade glowing white paper moon cutout tucked carefully inside beside scissors, colored pencils, and a notebook."
+    },
+    {
+      "id": "zk_p002",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "空礼堂的第一束光",
+      "titleEn": "Empty School Auditorium",
+      "captionZh": "五点之前空荡荡的礼堂，阳光斜穿高窗照亮木舞台和白色幕布。",
+      "keywords": [
+        "hall",
+        "auditorium",
+        "stage",
+        "empty",
+        "five",
+        "curtain",
+        "screen",
+        "礼堂",
+        "舞台",
+        "幕布",
+        "五点"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Warm sunny afternoon inside a classic Japanese-style school auditorium: empty wooden stage with a translucent white shadow-puppet screen, golden light shafts streaming across rows of wooden chairs."
+    },
+    {
+      "id": "zk_p003",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小兔子与窗台影子",
+      "titleEn": "Rabbit Shadow on the Sill",
+      "captionZh": "窗台阳光把剪纸小兔子的影子拉得长长的，落在教室木地板上。",
+      "keywords": [
+        "rabbit",
+        "shadow",
+        "window",
+        "light",
+        "cutout",
+        "floor",
+        "兔子",
+        "影子",
+        "剪纸",
+        "窗台"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Charming sunlit classroom windowsill where a hand-cut white paper rabbit silhouette casts a playful crisp shadow across polished wooden floorboards, bright spring sky outside."
+    },
+    {
+      "id": "zk_p004",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "外婆的纸灯笼盒",
+      "titleEn": "Grandma's Paper Box",
+      "captionZh": "外婆从木盒里取出旧手电、竹签与透光绵纸，温柔地递到掌心。",
+      "keywords": [
+        "grandma",
+        "grandmother",
+        "box",
+        "lamp",
+        "bamboo",
+        "stick",
+        "home",
+        "外婆",
+        "奶奶",
+        "木盒",
+        "手电"
+      ],
+      "speakers": [
+        "Grandma"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Cozy sunlit living room table: kind silver-haired anime grandmother in a soft lavender knit cardigan handing neat bamboo sticks, translucent rice paper, and a small warm torch to a young student."
+    },
+    {
+      "id": "zk_p005",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "放学后的教学楼长廊",
+      "titleEn": "After-School Corridor",
+      "captionZh": "下课铃响后，金黄色斜阳漫过走廊长窗，书包与道具箱排在门边。",
+      "keywords": [
+        "corridor",
+        "hallway",
+        "bell",
+        "after school",
+        "window",
+        "walk",
+        "走廊",
+        "下课",
+        "长窗",
+        "放学"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Luminous golden-hour school hallway with long gleaming windows, warm orange sunlight stretching across tiled floors, a neat box of theater craft props resting beside wooden lockers."
+    },
+    {
+      "id": "zk_p006",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "桌上的小纸鸟",
+      "titleEn": "Two Paper Birds",
+      "captionZh": "美术桌旁折好的两只纸鸟停在彩色卡纸边，翅膀沾着淡淡水彩。",
+      "keywords": [
+        "bird",
+        "birds",
+        "wings",
+        "fold",
+        "paper",
+        "paint",
+        "鸟",
+        "纸鸟",
+        "翅膀",
+        "水彩"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Overhead anime close-up of a bright school art table with two delicate hand-cut white paper birds, pastel watercolor palette, clean brushes, and a jar of clear water sparkling in sunlight."
+    },
+    {
+      "id": "zk_p007",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小池塘边的雨后石阶",
+      "titleEn": "Pond Steps After Rain",
+      "captionZh": "教学楼后的小水池映出流云，两只毛茸茸的小鸭子晃着水花游过。",
+      "keywords": [
+        "pond",
+        "water",
+        "duck",
+        "ducks",
+        "wet",
+        "splash",
+        "cloud",
+        "水池",
+        "鸭子",
+        "水花",
+        "池塘"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Peaceful sunlit school garden pond after a light spring shower, two adorable wet white ducks paddling gently across mirror-like blue water reflecting puffy white clouds."
+    },
+    {
+      "id": "zk_p008",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "排练黑板上的时间表",
+      "titleEn": "Rehearsal Plan on Blackboard",
+      "captionZh": "教室黑板一角画着可爱的粉笔月亮、小兔子和五点整的排练小箭头。",
+      "keywords": [
+        "blackboard",
+        "chalk",
+        "plan",
+        "list",
+        "clock",
+        "schedule",
+        "黑板",
+        "粉笔",
+        "时间",
+        "排练"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean green classroom blackboard bathed in warm afternoon sunlight featuring simple chalk doodle sketches of a crescent moon, a rabbit silhouette, and little stars (no readable words or numbers)."
+    },
+    {
+      "id": "zk_p009",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "晴空下的蓝白教学楼",
+      "titleEn": "Blue-White School Building",
+      "captionZh": "春日晴空下校门后的教学楼明亮清透，樱树与香樟在微风中轻摇。",
+      "keywords": [
+        "school",
+        "gate",
+        "building",
+        "morning",
+        "campus",
+        "yard",
+        "tree",
+        "教学楼",
+        "校门",
+        "校园",
+        "树"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Crisp sunlit blue-and-white school campus building seen from the main courtyard, lush green camphor trees, clear azure sky with luminous cumulus clouds, joyful youthful atmosphere."
+    },
+    {
+      "id": "zk_p010",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "阳光明媚的教室课桌",
+      "titleEn": "Sunlit Classroom Desks",
+      "captionZh": "微风拂动白色窗帘，整排木课桌在晴朗午后闪着温暖的光泽。",
+      "keywords": [
+        "classroom",
+        "desk",
+        "chair",
+        "curtain",
+        "class",
+        "seat",
+        "教室",
+        "课桌",
+        "窗帘",
+        "座位"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Airy Japanese-style school classroom in afternoon light, white sheer curtains billowing gently by open windows, tidy wooden desks, peaceful youthful glow."
+    },
+    {
+      "id": "zk_p011",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "储藏室窗边的道具箱",
+      "titleEn": "Prop Boxes in Storage Room",
+      "captionZh": "器材室窗边码着牛皮纸箱、竹竿与旧灯架，阳光照出细小微尘。",
+      "keywords": [
+        "storage",
+        "store",
+        "box",
+        "shelf",
+        "stand",
+        "lamp",
+        "props",
+        "器材室",
+        "库房",
+        "道具",
+        "灯架"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Tidy school theater storage room with warm daylight slanting through a high window across stacked cardboard prop boxes, bamboo rods, folded cloth curtains, and a vintage stage lamp."
+    },
+    {
+      "id": "zk_p012",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "傍晚微凉的空操场",
+      "titleEn": "Evening School Playground",
+      "captionZh": "微风吹过红色跑道与双杠，天边泛起清澈的粉紫与淡蓝晚霞。",
+      "keywords": [
+        "playground",
+        "yard",
+        "field",
+        "evening",
+        "sky",
+        "wind",
+        "操场",
+        "跑道",
+        "傍晚",
+        "晚霞"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Wide school playground at pastel twilight, crisp running track, soccer goalposts silhouetted against a glowing lavender-pink and clear cobalt sky."
+    },
+    {
+      "id": "zk_p013",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "美术教室的画架与彩纸",
+      "titleEn": "Art Room Easels and Paper",
+      "captionZh": "满墙素描与彩色卡纸让美术教室明亮鲜活，长桌上摆满剪刀胶带。",
+      "keywords": [
+        "art room",
+        "atelier",
+        "easel",
+        "color",
+        "tape",
+        "scissors",
+        "craft",
+        "美术教室",
+        "画架",
+        "卡纸",
+        "剪刀"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Vibrant sunlit school art room with wooden easels, tidy stacks of colorful craft paper, scissors, glue, and bright glass jars beside tall windows."
+    },
+    {
+      "id": "zk_p014",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "图书馆窗边的故事绘本",
+      "titleEn": "Storybooks by Library Window",
+      "captionZh": "安静阅览室靠窗木桌上摊开月亮与小动物的插画故事书。",
+      "keywords": [
+        "library",
+        "book",
+        "story",
+        "picture",
+        "read",
+        "page",
+        "图书馆",
+        "故事书",
+        "绘本",
+        "图画"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Cozy school library reading corner by a sunny window with open illustrated fairy-tale picture books on a warm oak table and neat bookshelves behind."
+    },
+    {
+      "id": "zk_p015",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "春雨初歇的校门小路",
+      "titleEn": "School Lane After Spring Rain",
+      "captionZh": "细雨停后校门外石板路反着蓝天，路边小水洼映出温柔的光。",
+      "keywords": [
+        "rain",
+        "lane",
+        "street",
+        "puddle",
+        "umbrella",
+        "walk",
+        "home",
+        "雨",
+        "小路",
+        "水洼",
+        "回家"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Charming tree-lined street outside a school gate right after spring rain, sparkling puddles reflecting blue sky and white clouds, fresh clean atmosphere."
+    },
+    {
+      "id": "zk_p016",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "五点前的礼堂借用申请",
+      "titleEn": "Asking to Use the Empty Hall",
+      "captionZh": "宁宁和小伙伴们捧着排练本站在礼堂门边，认真向钱老师说明演出计划。",
+      "keywords": [
+        "ask",
+        "hall",
+        "teacher",
+        "qian",
+        "five",
+        "allow",
+        "rehearsal",
+        "借用",
+        "钱老师",
+        "礼堂",
+        "申请"
+      ],
+      "speakers": [
+        "Ning",
+        "Qian"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Inside a bright school corridor beside open auditorium double doors: cheerful anime middle-school girl Ning holding a colorful storyboard notebook speaking earnestly to a kind smiling teacher."
+    },
+    {
+      "id": "zk_p017",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "四件小事的分工圆桌",
+      "titleEn": "Dividing Four Tasks",
+      "captionZh": "四位小搭档围在舞台边缘的木箱旁，各自认领台词、月亮、水声与小脚印。",
+      "keywords": [
+        "four",
+        "help",
+        "plan",
+        "decide",
+        "team",
+        "friends",
+        "stage",
+        "分工",
+        "四个",
+        "帮忙",
+        "一起"
+      ],
+      "speakers": [
+        "Ning",
+        "Bo",
+        "Jia",
+        "Min"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Four energetic anime middle-school friends gathered happily in a circle on a wooden auditorium stage edge beside paper moon props, planning their shadow play with bright expressions."
+    },
+    {
+      "id": "zk_p018",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "舞台灯下的白幕布测试",
+      "titleEn": "Testing the White Shadow Screen",
+      "captionZh": "打开工作灯的一刻，白色幕布亮如满月，剪纸小兔跃然光影之中。",
+      "keywords": [
+        "screen",
+        "lamp",
+        "light",
+        "test",
+        "glow",
+        "white",
+        "幕布",
+        "开灯",
+        "光影",
+        "测试"
+      ],
+      "speakers": [
+        "Ning",
+        "Jia"
+      ],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Dramatic cozy auditorium rehearsal: a warm stage spotlight illuminating a crisp white shadow-puppet screen from behind, casting a sharp enchanting silhouette of a rabbit and round moon."
+    },
+    {
+      "id": "zk_p019",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "幕后整理竹签与细线",
+      "titleEn": "Sorting Bamboo Rods and Thread",
+      "captionZh": "大家蹲在幕布后仔细检查每一根操纵杆与细棉线，生怕演出时打结。",
+      "keywords": [
+        "rod",
+        "stick",
+        "string",
+        "thread",
+        "behind",
+        "backstage",
+        "check",
+        "竹签",
+        "细线",
+        "幕后",
+        "检查"
+      ],
+      "speakers": [
+        "Jia",
+        "Min"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Cozy backstage behind a glowing white theater screen: two anime students kneeling on wooden floorboards neatly arranging bamboo puppet rods, white tape, and spools of thread."
+    },
+    {
+      "id": "zk_p020",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "礼堂门口的五点钟表",
+      "titleEn": "Hallway Clock Approaching Five",
+      "captionZh": "礼堂走廊挂钟静静走近五点，阳光变成柔和的蜜金色洒在木门上。",
+      "keywords": [
+        "clock",
+        "five",
+        "time",
+        "minute",
+        "door",
+        "wait",
+        "钟",
+        "五点",
+        "时间",
+        "门"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Warm golden afternoon light shining on a classic round wall clock above wooden school auditorium doors, conveying gentle anticipation before a five-o'clock show."
+    },
+    {
+      "id": "zk_p021",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "排练休息时的橘子与水壶",
+      "titleEn": "Tangerines During Rehearsal Break",
+      "captionZh": "休息片刻，小伙伴们坐在舞台台阶上分橘子喝温水，笑声清脆。",
+      "keywords": [
+        "break",
+        "rest",
+        "fruit",
+        "water",
+        "bottle",
+        "laugh",
+        "step",
+        "休息",
+        "橘子",
+        "水壶",
+        "笑"
+      ],
+      "speakers": [
+        "Ning",
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming anime scene on wooden auditorium stage steps: two middle-school friends sharing bright orange tangerines and drinking from thermoses with cheerful relaxed smiles."
+    },
+    {
+      "id": "zk_p022",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "手绘节目小海报",
+      "titleEn": "Hand-Painted Play Poster",
+      "captionZh": "美术桌前铺开大幅白纸，涂上深蓝夜空与金黄弯月的小海报逐渐成形。",
+      "keywords": [
+        "poster",
+        "draw",
+        "paint",
+        "blue",
+        "yellow",
+        "picture",
+        "海报",
+        "画",
+        "夜空",
+        "涂色"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Overhead view of an art room table with a charming hand-painted nocturnal sky poster showing a crescent moon, tiny rabbit, and floating clouds in rich indigo and gold gouache (no text)."
+    },
+    {
+      "id": "zk_p023",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把书包排成一排",
+      "titleEn": "Schoolbags Lined Along the Wall",
+      "captionZh": "舞台侧幕旁整齐靠墙放着五个鼓鼓囊囊的书包，挂着可爱的小挂件。",
+      "keywords": [
+        "bag",
+        "schoolbag",
+        "wall",
+        "row",
+        "wait",
+        "side",
+        "书包",
+        "一排",
+        "墙边"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Five neat canvas schoolbags with cute little rabbit and star keychains lined up tidily along the wooden wall backstage in a warm sunlit school auditorium."
+    },
+    {
+      "id": "zk_p024",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "轻轻拉开厚绒大幕",
+      "titleEn": "Parting the Stage Curtain",
+      "captionZh": "试着拉动舞台一侧的深蓝丝绒幕绳，大幕缓缓分开露出明亮台口。",
+      "keywords": [
+        "curtain",
+        "rope",
+        "pull",
+        "open",
+        "stage",
+        "blue",
+        "幕布",
+        "拉绳",
+        "台口"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Hands gently pulling a woven curtain cord beside tall deep-navy velvet theater curtains parting to reveal a glowing wooden stage."
+    },
+    {
+      "id": "zk_p025",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "纸月亮上的柔光",
+      "titleEn": "Soft Glow Through the Paper Moon",
+      "captionZh": "透光绵纸做成的月亮迎着光举起，纸纤维泛出温柔的乳白色光晕。",
+      "keywords": [
+        "glow",
+        "bright",
+        "hold",
+        "moon",
+        "soft",
+        "paper",
+        "发光",
+        "举起",
+        "月亮",
+        "柔和"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Poetic close-up of bare young hands holding a delicate translucent white paper moon cutout up toward a sunlit window, soft luminous rim light glowing through the paper fibers."
+    },
+    {
+      "id": "zk_p026",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "课间走廊的轻声商量",
+      "titleEn": "Whispering Plans in the Hallway",
+      "captionZh": "两个小脑袋凑在走廊窗台边小声核对出场顺序，微风吹动额前碎发。",
+      "keywords": [
+        "whisper",
+        "talk",
+        "order",
+        "friend",
+        "window",
+        "plan",
+        "商量",
+        "顺序",
+        "小声",
+        "窗边"
+      ],
+      "speakers": [
+        "Ning",
+        "Min"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Two anime students leaning side by side by a bright school hallway window, softly comparing sketches on a small notebook while spring breeze lifts their hair."
+    },
+    {
+      "id": "zk_p027",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "搬来一把备用木凳",
+      "titleEn": "Carrying a Spare Wooden Stool",
+      "captionZh": "小伙伴合力从美术室搬来稳当的小木凳，方便个子小的同学够到幕布。",
+      "keywords": [
+        "stool",
+        "bench",
+        "carry",
+        "reach",
+        "short",
+        "high",
+        "木凳",
+        "凳子",
+        "搬",
+        "够到"
+      ],
+      "speakers": [
+        "Bo",
+        "Jia"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Two cheerful young anime students carrying a sturdy light-wood step stool together down a sunlit school corridor toward the auditorium."
+    },
+    {
+      "id": "zk_p028",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "陪小博试第一句台词",
+      "titleEn": "Practicing the First Line with Bo",
+      "captionZh": "舞台边柔和灯光下，你陪紧张的小博深吸一口气，试着念出第一句台词。",
+      "keywords": [
+        "bo",
+        "line",
+        "voice",
+        "breath",
+        "shy",
+        "try",
+        "speak",
+        "小博",
+        "台词",
+        "吸气",
+        "试演"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "shy",
+        "smile"
+      ],
+      "prompt": "Warm supportive moment on an empty school stage: a shy young anime boy Bo holding a folded script page taking a deep breath while a kind classmate stands encouragingly beside him."
+    },
+    {
+      "id": "zk_p029",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "走到最后一排倾听",
+      "titleEn": "Listening from the Last Row",
+      "captionZh": "站在礼堂最后一排木椅旁竖起耳朵，确认小博清亮的声音传遍全场。",
+      "keywords": [
+        "last row",
+        "back",
+        "hear",
+        "listen",
+        "loud",
+        "clear",
+        "seat",
+        "最后一排",
+        "听见",
+        "清楚",
+        "声音"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Perspective from the very last row of a sunlit school auditorium looking down toward the glowing wooden stage where a small boy practices speaking bravely into the hall."
+    },
+    {
+      "id": "zk_p030",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "先深吸一口气的节拍",
+      "titleEn": "Taking a Calm Breath First",
+      "captionZh": "小博照着约定轻轻吸气再开口，紧攥脚本的手指慢慢放松下来。",
+      "keywords": [
+        "breath",
+        "breathe",
+        "calm",
+        "pause",
+        "slow",
+        "nervous",
+        "吸气",
+        "放松",
+        "慢慢",
+        "紧张"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Close-up of shy anime boy Bo standing on the sunlit wooden stage closing his eyes for a calm breath before opening them with quiet confidence, warm spotlight on his face."
+    },
+    {
+      "id": "zk_p031",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "最后一排留出的安心座位",
+      "titleEn": "A Reserved Seat in the Last Row",
+      "captionZh": "在礼堂最后一排最中间放好标记小纸花，那是给小博一眼就能望见的坐标。",
+      "keywords": [
+        "seat",
+        "reserve",
+        "last row",
+        "place",
+        "look",
+        "wave",
+        "位子",
+        "座位",
+        "最后一排",
+        "望见"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "A single wooden chair in the quiet last row of the school auditorium with a bright yellow folded paper star resting neatly on the seat, sunlit dust motes floating in the air."
+    },
+    {
+      "id": "zk_p032",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "脚尖踩住的粉笔站位点",
+      "titleEn": "Chalk Mark on the Stage Floor",
+      "captionZh": "舞台木板上画着一颗小小的白粉笔五角星，标出小博最合适的站位。",
+      "keywords": [
+        "mark",
+        "chalk",
+        "stand",
+        "spot",
+        "floor",
+        "shoes",
+        "站位",
+        "粉笔",
+        "脚尖",
+        "舞台"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Clean anime close-up of white canvas school sneakers standing neatly on a small hand-drawn white chalk star on polished warm auditorium stage planks."
+    },
+    {
+      "id": "zk_p033",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小博自信扬起的笑容",
+      "titleEn": "Bo's Confident Stage Smile",
+      "captionZh": "声音清脆地回荡在空礼堂里，小博眼睛一亮，终于露出了安心的笑容。",
+      "keywords": [
+        "smile",
+        "echo",
+        "proud",
+        "happy",
+        "glad",
+        "voice",
+        "笑",
+        "回荡",
+        "安心",
+        "开心"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming anime portrait of boy Bo beaming joyfully on the sunlit school stage after projecting his voice clearly across the hall, holding his script happily."
+    },
+    {
+      "id": "zk_p034",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "总往下掉的白纸月亮",
+      "titleEn": "The Falling Paper Moon",
+      "captionZh": "细木棒撑不住纸月亮，一抬高就微微往下垂，佳佳皱着眉仔细端详。",
+      "keywords": [
+        "white circle",
+        "drop",
+        "fall",
+        "moon",
+        "fix",
+        "loose",
+        "paper",
+        "白纸片",
+        "往下掉",
+        "月亮",
+        "修"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Inside the sunlit school art room: bright anime girl Jia holding up a large round white paper moon that gently droops on a thin stick, examining how to reinforce it."
+    },
+    {
+      "id": "zk_p035",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "给月亮装上结实木把手",
+      "titleEn": "Fitting a Sturdy Handle",
+      "captionZh": "用两根竹片夹稳圆月亮并缠上白胶带，新装的把手又轻又牢靠。",
+      "keywords": [
+        "handle",
+        "strong",
+        "tape",
+        "fix",
+        "hold",
+        "stick",
+        "craft",
+        "把手",
+        "结实",
+        "修好",
+        "胶带"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Close-up of skillful hands wrapping crisp white cloth tape around two neat bamboo ribs attached cleanly to the back of a white paper moon cutout on a sunlit workbench."
+    },
+    {
+      "id": "zk_p036",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "用双手稳稳托起月亮",
+      "titleEn": "Holding the Moon with Both Hands",
+      "captionZh": "双手托住修好的月亮慢慢升过幕布，柔光在半透明纸面上均匀铺开。",
+      "keywords": [
+        "carry",
+        "both hands",
+        "lift",
+        "rise",
+        "moon",
+        "steady",
+        "托起",
+        "双手",
+        "升起",
+        "稳"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Backstage behind the glowing white shadow screen: bare hands lifting the reinforced paper moon gracefully with both hands so its luminous round silhouette rises cleanly."
+    },
+    {
+      "id": "zk_p037",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "剪纸云朵与飞鸟剪影",
+      "titleEn": "Paper Clouds and Birds on Screen",
+      "captionZh": "把两只小纸鸟和蓬松纸云一并留在幕布边，夜空立刻灵动起来。",
+      "keywords": [
+        "cloud",
+        "clouds",
+        "bird",
+        "birds",
+        "sky",
+        "screen",
+        "云",
+        "云朵",
+        "两只鸟",
+        "幕布"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Enchanting view of the glowing white shadow-puppet screen filled with a crisp round moon, drifting translucent paper clouds, and two delicate flying birds."
+    },
+    {
+      "id": "zk_p038",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "请低年级同学一起托月亮",
+      "titleEn": "Younger Kids Helping Hold the Moon",
+      "captionZh": "请来两个蹦蹦跳跳的小朋友排好队，一人一端共同把圆月亮托高高。",
+      "keywords": [
+        "children",
+        "kids",
+        "together",
+        "help",
+        "share",
+        "carry",
+        "小朋友",
+        "一起",
+        "托月亮",
+        "帮忙"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful backstage scene: two smiling younger elementary-school kids carefully holding the two sturdy handles of the large paper moon together while older classmate Jia cheers them on."
+    },
+    {
+      "id": "zk_p039",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "纸屑纷飞的手工桌",
+      "titleEn": "Paper Scraps on Craft Desk",
+      "captionZh": "桌上散落着月牙形白纸边角料、彩笔与剪刀，见证一次次耐心修改。",
+      "keywords": [
+        "cut",
+        "scissors",
+        "scrap",
+        "paper",
+        "table",
+        "make",
+        "剪",
+        "纸屑",
+        "手工",
+        "修改"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Bright sunlit overhead shot of an art desk sprinkled with crescent-shaped white paper offcuts, metallic craft scissors, tape roll, and wooden rulers."
+    },
+    {
+      "id": "zk_p040",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "两只湿漉漉的小纸鸭",
+      "titleEn": "Two Wet Ducks by the Pond",
+      "captionZh": "彩纸剪出的两只小鸭子刚沾了水光蓝颜料，在玻璃纸波纹里轻轻摇晃。",
+      "keywords": [
+        "duck",
+        "ducks",
+        "wet",
+        "water",
+        "blue",
+        "pond",
+        "wave",
+        "鸭子",
+        "湿鸭子",
+        "水波",
+        "池塘"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Playful anime art-room close-up: two cute articulated paper duck puppets held above shimmering translucent blue cellophane strips mimicking gentle pond ripples in sunlight."
+    },
+    {
+      "id": "zk_p041",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "蓝玻璃纸里的水波光影",
+      "titleEn": "Blue Cellophane Water Ripples",
+      "captionZh": "手电筒穿过淡蓝皱纹玻璃纸，在白幕布底端投出粼粼晃动的月夜水波。",
+      "keywords": [
+        "ripple",
+        "water",
+        "blue",
+        "light",
+        "shine",
+        "glass",
+        "wave",
+        "水波",
+        "波纹",
+        "玻璃纸",
+        "倒影"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Magical glowing shadow-puppet screen where warm torchlight shining through crinkled pale-blue cellophane casts shimmering liquid water ripples along the lower third of the screen."
+    },
+    {
+      "id": "zk_p042",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "捞月亮的水面剪影",
+      "titleEn": "Reaching for the Moon in Water",
+      "captionZh": "小兔子俯身望向水面摇晃的月亮倒影，两只小鸭子好奇地游过来。",
+      "keywords": [
+        "reflection",
+        "water",
+        "rabbit",
+        "moon",
+        "look",
+        "something",
+        "倒影",
+        "水里",
+        "小兔",
+        "月亮"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Enchanting poetic shadow-screen scene: a cute paper rabbit leaning over shimmering blue water ripples gazing at a round reflected moon while two little duck silhouettes swim nearby."
+    },
+    {
+      "id": "zk_p043",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "水盆轻拍出的拟音水声",
+      "titleEn": "Making Water Sounds with a Basin",
+      "captionZh": "后台摆着一只浅水盆，敏敏用指尖轻轻点水，为幕布配上清脆水声。",
+      "keywords": [
+        "sound",
+        "basin",
+        "water",
+        "drip",
+        "splash",
+        "quiet",
+        "水盆",
+        "水声",
+        "拟音",
+        "点水"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Charming backstage craft moment: gentle anime girl Min kneeling beside a clean enamel basin of clear water, lightly tapping the surface with bare fingertips to create gentle rippling sound effects."
+    },
+    {
+      "id": "zk_p044",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "挂在绳上晾干的彩纸片",
+      "titleEn": "Painted Cutouts Drying on a Line",
+      "captionZh": "教室窗边细绳用木夹子夹着一排刚上色的云朵、小鸭和荷叶剪纸。",
+      "keywords": [
+        "dry",
+        "line",
+        "clip",
+        "paint",
+        "leaf",
+        "duck",
+        "window",
+        "晾干",
+        "夹子",
+        "荷叶",
+        "彩纸"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunlit classroom window with a thin twine string holding freshly painted paper ducks, lily pads, and tiny clouds clipped with wooden clothespins, glowing softly against blue sky."
+    },
+    {
+      "id": "zk_p045",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "水面微光下的小水草",
+      "titleEn": "Tiny Reeds Along the Pond Edge",
+      "captionZh": "把剪出锯齿叶子的水草贴在幕布最下沿，小池塘瞬间有了层次感。",
+      "keywords": [
+        "grass",
+        "reed",
+        "edge",
+        "pond",
+        "green",
+        "bottom",
+        "水草",
+        "草",
+        "池边",
+        "贴"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Close-up of delicate green-and-black cutout pond reeds taped neatly along the bottom wooden frame of the glowing shadow theater screen."
+    },
+    {
+      "id": "zk_p046",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "走廊里一百只小脚的脚步声",
+      "titleEn": "A Hundred Small Feet",
+      "captionZh": "五点临近，低年级小朋友排着整齐小队跑过走廊，轻快脚步声渐渐靠近。",
+      "keywords": [
+        "feet",
+        "hundred",
+        "steps",
+        "run",
+        "children",
+        "hallway",
+        "arrive",
+        "一百只小脚",
+        "脚步",
+        "小朋友",
+        "排队"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Joyful sunlit school hallway seen from low angle: rows of excited younger schoolchildren in neat uniforms and white sneakers walking eagerly in pairs toward the auditorium doors."
+    },
+    {
+      "id": "zk_p047",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "再放低一点的贴心高度",
+      "titleEn": "Setting the Screen a Little Lower",
+      "captionZh": "为了让前排最小的孩子不用仰酸脖子，大家一起把幕布架调低了一截。",
+      "keywords": [
+        "lower",
+        "height",
+        "front",
+        "small",
+        "see",
+        "adjust",
+        "低一点",
+        "前排",
+        "矮",
+        "调低"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Thoughtful backstage preparation: Ning and classmates carefully lowering the wooden shadow-screen stand a few inches while a tiny first-grader tests the clear eye-level view from the front."
+    },
+    {
+      "id": "zk_p048",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "门开之前的屏息瞬间",
+      "titleEn": "At the Door Before Opening",
+      "captionZh": "礼堂双开门微微震动，门后是一群好奇张望的小观众，演出即将开始。",
+      "keywords": [
+        "door",
+        "open",
+        "before",
+        "wait",
+        "ready",
+        "quiet",
+        "门开",
+        "门口",
+        "准备",
+        "开始"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Anticipatory moment beside tall wooden school auditorium doors glowing with warm afternoon hallway light as students place hands on the brass handles ready to welcome the audience."
+    },
+    {
+      "id": "zk_p049",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "前排小板凳排成半圆",
+      "titleEn": "Small Stools in the Front Row",
+      "captionZh": "舞台前整整齐齐摆着一圈矮木凳与软坐垫，专为最小的小朋友们预留。",
+      "keywords": [
+        "front row",
+        "stool",
+        "cushion",
+        "circle",
+        "sit",
+        "children",
+        "小板凳",
+        "前排",
+        "坐垫",
+        "坐"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm auditorium floor right in front of the stage arranged with a tidy semicircle of low wooden stools and pastel woven cushions bathed in gentle golden light."
+    },
+    {
+      "id": "zk_p050",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "分发手绘小门票",
+      "titleEn": "Handing Out Hand-Drawn Tickets",
+      "captionZh": "礼堂门口，小伙伴笑眯眯地给每位小观众递上画着小月亮的手工入场券。",
+      "keywords": [
+        "ticket",
+        "entrance",
+        "hand",
+        "welcome",
+        "smile",
+        "guest",
+        "门票",
+        "入场券",
+        "发",
+        "欢迎"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cheerful school auditorium doorway where a smiling student hands cute hand-drawn paper crescent-moon tickets to delighted younger children arriving for the show."
+    },
+    {
+      "id": "zk_p051",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "安静下来前的轻轻招手",
+      "titleEn": "Waving Quietly Before Lights Dim",
+      "captionZh": "宁宁走上台口轻轻竖起食指微笑示意，礼堂里的叽叽喳喳渐渐安静下来。",
+      "keywords": [
+        "quiet",
+        "hush",
+        "dim",
+        "light",
+        "start",
+        "stage",
+        "安静",
+        "关灯",
+        "示意",
+        "开场"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm auditorium stage front: anime student Ning smiling gently with a finger softly raised as the hall lights begin to dim and the white shadow screen glows warmly behind her."
+    },
+    {
+      "id": "zk_p052",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "全场屏息的开场光影",
+      "titleEn": "The Show Begins in Quiet Glow",
+      "captionZh": "礼堂灯光暗下，只有幕布亮如清澈月夜，一轮洁白圆月徐徐升起。",
+      "keywords": [
+        "dark",
+        "glow",
+        "rise",
+        "moon",
+        "quiet",
+        "show",
+        "play",
+        "暗下来",
+        "升起",
+        "演出",
+        "开场"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Breathtaking dark school auditorium seen from the middle aisle: rows of captivated kids silhouetted warmly as the center white shadow screen glows radiant silver-blue with a rising paper moon."
+    },
+    {
+      "id": "zk_p053",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "安静下来后的那句话",
+      "titleEn": "The Question in the Quiet",
+      "captionZh": "全场静下来的一瞬，台下传出一句清脆童音：月亮藏到云背后去了吗？",
+      "keywords": [
+        "question",
+        "quiet",
+        "cloud",
+        "behind",
+        "ask",
+        "child",
+        "安静",
+        "那句话",
+        "问题",
+        "云背后"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Heartwarming moment in the dimmed auditorium: a little child in the front row raising a tiny hand brightly toward the glowing moon shadow screen while warm silver light touches their amazed face."
+    },
+    {
+      "id": "zk_p054",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "云背后的月亮躲猫猫",
+      "titleEn": "Moon Hiding Behind the Cloud",
+      "captionZh": "半透明灰白云朵缓缓飘过圆月，台下响起一片轻快的惊呼与笑声。",
+      "keywords": [
+        "cloud",
+        "hide",
+        "behind",
+        "peek",
+        "moon",
+        "laugh",
+        "云背后",
+        "躲",
+        "飘过",
+        "笑声"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Enchanting close-up of the glowing shadow theater screen showing translucent layered paper clouds drifting gently across the radiant white paper moon."
+    },
+    {
+      "id": "zk_p055",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小博清亮的旁白回响",
+      "titleEn": "Bo's Clear Voice Filling the Hall",
+      "captionZh": "幕后灯影下，小博挺直背脊念完最长的那句台词，声音稳稳传到最后一排。",
+      "keywords": [
+        "voice",
+        "clear",
+        "speak",
+        "line",
+        "story",
+        "tell",
+        "旁白",
+        "念",
+        "声音",
+        "清亮"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm backstage view illuminated by the soft amber stage lamp: young boy Bo standing tall with bright proud eyes speaking clearly beside the glowing shadow screen."
+    },
+    {
+      "id": "zk_p056",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "幕后默契接力的四双手",
+      "titleEn": "Four Pairs of Hands Backstage",
+      "captionZh": "有人托月亮，有人晃水波，有人点水盆，幕后四双手配合得丝丝入扣。",
+      "keywords": [
+        "hands",
+        "together",
+        "backstage",
+        "team",
+        "move",
+        "help",
+        "配合",
+        "幕后",
+        "默契",
+        "托住"
+      ],
+      "speakers": [
+        "Ning",
+        "Jia",
+        "Min",
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Dynamic heartwarming backstage anime CG: four students working in joyful harmony behind the glowing shadow screen—lifting the moon, fluttering paper birds, and waving blue water cellophane."
+    },
+    {
+      "id": "zk_p057",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "台下高高举起的小手",
+      "titleEn": "Hands Raised from the Floor",
+      "captionZh": "演出互动环节，前排小朋友纷纷高高举起小手，争着回答月亮去了哪儿。",
+      "keywords": [
+        "floor",
+        "hands",
+        "raise",
+        "answer",
+        "children",
+        "excited",
+        "台下",
+        "举手",
+        "问题",
+        "回答"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Delightful sunlit-warm auditorium view from the stage looking out at eager young kids sitting on front cushions raising their hands happily with sparkling eyes."
+    },
+    {
+      "id": "zk_p058",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "谁来托住月亮的邀请",
+      "titleEn": "Inviting a Child to Hold the Moon",
+      "captionZh": "你轻轻招手请一位害羞的小朋友走到幕后，亲手托起那轮发光的白月亮。",
+      "keywords": [
+        "who",
+        "carry",
+        "invite",
+        "hold",
+        "moon",
+        "child",
+        "谁来托住",
+        "邀请",
+        "托起"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Touching anime CG backstage: a young student gently placing the wooden handle of the glowing paper moon into the bare hands of a delighted little child whose face lights up with wonder."
+    },
+    {
+      "id": "zk_p059",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "水里好像有东西在发光",
+      "titleEn": "Something Glowing in the Water",
+      "captionZh": "幕布下方水波轻晃，小鸭子叼着落入水中的月影游向对岸。",
+      "keywords": [
+        "something",
+        "water",
+        "duck",
+        "shine",
+        "swim",
+        "pond",
+        "水里",
+        "东西",
+        "小鸭",
+        "发光"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Magical glowing shadow screen scene showing two cute duck silhouettes gliding across rippling blue-tinted light toward a bright circular moon reflection in the water."
+    },
+    {
+      "id": "zk_p060",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "演出落幕前的最终抉择",
+      "titleEn": "Before the Final Curtain",
+      "captionZh": "故事走到最后一页，台下意犹未尽，你们商量着如何让所有人一起谢幕。",
+      "keywords": [
+        "ending",
+        "final",
+        "decide",
+        "choice",
+        "bow",
+        "curtain",
+        "最后",
+        "决定",
+        "谢幕",
+        "尾声"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Warm golden backstage huddle right before the finale: Ning, Bo, Jia, and Min smiling together beside the glowing moon puppet deciding how to invite the audience into the finale."
+    },
+    {
+      "id": "zk_p061",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "打开礼堂所有暖灯",
+      "titleEn": "Hall Lights Rising Warmly",
+      "captionZh": "随着最后一句故事落下，礼堂暖灯缓缓亮起，台下爆发出热烈的掌声。",
+      "keywords": [
+        "applause",
+        "clap",
+        "lights",
+        "bright",
+        "cheer",
+        "finish",
+        "掌声",
+        "亮灯",
+        "鼓掌",
+        "结束"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful auditorium finale as warm golden house lights rise over smiling cheering children and teachers clapping enthusiastically toward the stage."
+    },
+    {
+      "id": "zk_p062",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "幕布后的道具小秘密",
+      "titleEn": "Showing the Props After the Show",
+      "captionZh": "幕布拉向一侧，小朋友围在台前好奇地摸摸竹签小兔与蓝玻璃纸。",
+      "keywords": [
+        "secret",
+        "show",
+        "touch",
+        "curious",
+        "props",
+        "rabbit",
+        "道具",
+        "好奇",
+        "展示",
+        "秘密"
+      ],
+      "speakers": [
+        "Jia",
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming after-show moment at the front edge of the stage: thrilled kids gazing in wonder as Jia and Min show them the handmade paper rabbit, paper moon, and blue cellophane up close."
+    },
+    {
+      "id": "zk_p063",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "外婆坐在后排的温柔掌声",
+      "titleEn": "Grandma Clapping in the Back Row",
+      "captionZh": "礼堂后排靠窗座位上，外婆微笑着轻轻鼓掌，眼神满是骄傲与温柔。",
+      "keywords": [
+        "grandma",
+        "clap",
+        "smile",
+        "proud",
+        "back row",
+        "watch",
+        "外婆",
+        "鼓掌",
+        "骄傲",
+        "后排"
+      ],
+      "speakers": [
+        "Grandma"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Touching anime CG of kind silver-haired Grandma sitting in the warm afternoon light near the back row of the auditorium, applauding gently with a proud tender smile."
+    },
+    {
+      "id": "zk_p064",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "钱老师竖起的大拇指",
+      "titleEn": "Teacher Qian's Warm Praise",
+      "captionZh": "一直站在侧门守候的钱老师走上前，笑着夸赞大家把空礼堂变成了星空。",
+      "keywords": [
+        "teacher",
+        "qian",
+        "praise",
+        "good",
+        "well done",
+        "smile",
+        "钱老师",
+        "夸赞",
+        "表扬",
+        "好"
+      ],
+      "speakers": [
+        "Qian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Friendly anime schoolteacher smiling warmly beside the auditorium stage, giving an encouraging thumbs-up to the happy student cast."
+    },
+    {
+      "id": "zk_p065",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "借着窗光收拾幕布",
+      "titleEn": "Folding the White Screen Together",
+      "captionZh": "演出结束后，大家齐心协力把白幕布叠得方方正正收进储藏箱。",
+      "keywords": [
+        "fold",
+        "pack",
+        "clean",
+        "tidy",
+        "put away",
+        "together",
+        "收拾",
+        "叠",
+        "收好",
+        "整理"
+      ],
+      "speakers": [
+        "Ning",
+        "Bo"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Four tired but happy students folding the crisp white cotton shadow screen neatly together on the sunlit auditorium stage."
+    },
+    {
+      "id": "zk_p066",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "夕阳斜照的舞台木板",
+      "titleEn": "Sunset Across the Empty Stage",
+      "captionZh": "忙碌的五点半，橘粉色夕阳铺满空舞台，只剩一只纸兔子静静立在台沿。",
+      "keywords": [
+        "sunset",
+        "orange",
+        "stage",
+        "quiet",
+        "five",
+        "peaceful",
+        "夕阳",
+        "橘色",
+        "舞台",
+        "安静"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Poetic golden-orange sunset streaming across an empty polished wooden school stage where a single crisp white paper rabbit cutout stands peacefully by the edge."
+    },
+    {
+      "id": "zk_p067",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "放学铃与漫天晚霞",
+      "titleEn": "Walking Home Under Pink Sunset",
+      "captionZh": "背着书包走出校门，天边真的挂起了一轮淡淡的白昼上弦月。",
+      "keywords": [
+        "home",
+        "sunset",
+        "sky",
+        "real moon",
+        "walk",
+        "evening",
+        "回家",
+        "晚霞",
+        "真的月亮",
+        "抬头"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Magical Makoto-Shinkai-style pastel twilight sky above the school gate where a faint crisp white crescent moon shines clearly in the lavender-blue evening air."
+    },
+    {
+      "id": "zk_p068",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "一起上台向月亮挥手",
+      "titleEn": "Waving Together on Stage",
+      "captionZh": "幕布后和前排的小朋友全都站上舞台，大家举着小纸星一起向夜空挥手。",
+      "keywords": [
+        "wave",
+        "together",
+        "stage",
+        "star",
+        "happy",
+        "end",
+        "挥手",
+        "一起",
+        "结局",
+        "星星"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful celebratory finale CG on the school auditorium stage: students and happy young children standing side by side holding up the glowing paper moon and paper stars, waving brightly."
+    },
+    {
+      "id": "zk_p069",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "装进书包的纪念月亮",
+      "titleEn": "Keeping the Moon Safe in the Bag",
+      "captionZh": "小心地把修好的白纸月亮夹进硬纸板放回书包，约定下次继续讲新故事。",
+      "keywords": [
+        "keep",
+        "schoolbag",
+        "next time",
+        "story",
+        "promise",
+        "safe",
+        "书包",
+        "下次",
+        "约定",
+        "收藏"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm close-up of the sturdy white paper moon tucked carefully inside a clean canvas schoolbag alongside colorful hand-drawn thank-you cards from younger kids."
+    },
+    {
+      "id": "zk_p070",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "外婆家窗前的晚饭香气",
+      "titleEn": "Warm Dinner at Grandma's Window",
+      "captionZh": "回到外婆家，餐桌亮着暖黄吊灯，窗外真月亮正明亮地挂在枝头。",
+      "keywords": [
+        "grandma",
+        "dinner",
+        "home",
+        "moon",
+        "window",
+        "warm",
+        "外婆",
+        "晚饭",
+        "家",
+        "窗外"
+      ],
+      "speakers": [
+        "Grandma"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy evening dining table by an open home window: steaming bowls of comforting home-cooked dinner while a bright silvery moon shines clearly in the deep indigo night sky outside."
+    },
+    {
+      "id": "zk_p071",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "贴满黑板的小朋友谢卡",
+      "titleEn": "Thank-You Drawings on the Board",
+      "captionZh": "第二天一早，教室黑板贴满了低年级小朋友画的蜡笔月亮、小鸭和兔子。",
+      "keywords": [
+        "card",
+        "drawing",
+        "crayon",
+        "morning",
+        "thank",
+        "blackboard",
+        "谢卡",
+        "蜡笔画",
+        "谢谢",
+        "黑板"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sunny morning classroom blackboard decorated cheerfully with colorful crayon drawings of smiling moons, little ducks, and rabbits gifted by younger children."
+    },
+    {
+      "id": "zk_p072",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小博主动举手朗读",
+      "titleEn": "Bo Raising His Hand in Class",
+      "captionZh": "隔天早读课上，曾经害羞的小博大大方方举起手，声音清晰响亮。",
+      "keywords": [
+        "bo",
+        "class",
+        "read",
+        "brave",
+        "hand",
+        "morning",
+        "小博",
+        "举手",
+        "朗读",
+        "勇敢"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunlit morning classroom: boy Bo sitting upright at his wooden desk raising his hand eagerly with a confident joyful smile."
+    },
+    {
+      "id": "zk_p073",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "新加入皮影社的小伙伴",
+      "titleEn": "New Friends Joining the Club",
+      "captionZh": "放学后的美术教室涌进几位新面孔，争着剪属于自己的小星星与小船。",
+      "keywords": [
+        "new",
+        "friends",
+        "club",
+        "join",
+        "craft",
+        "scissors",
+        "新朋友",
+        "社团",
+        "加入",
+        "剪纸"
+      ],
+      "speakers": [
+        "Jia",
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lively sunlit school art room full of smiling students cutting new paper stars, boats, and clouds around a bright craft table."
+    },
+    {
+      "id": "zk_p074",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "水池边新折的纸小船",
+      "titleEn": "Paper Boats on the School Pond",
+      "captionZh": "放学后在池塘边放下一只小白纸船，涟漪推着它轻轻漂向绿荫深处。",
+      "keywords": [
+        "boat",
+        "pond",
+        "float",
+        "water",
+        "spring",
+        "peace",
+        "纸船",
+        "池塘",
+        "漂",
+        "水"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Serene sunlit close-up of a crisp folded white paper boat floating gently across sparkling blue school pond water beneath dappled green tree shadows."
+    },
+    {
+      "id": "zk_p075",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "礼堂角落常驻的道具角",
+      "titleEn": "A Permanent Prop Corner",
+      "captionZh": "钱老师特意在礼堂侧廊留出一排木架，贴着小月亮贴纸收纳大家的道具。",
+      "keywords": [
+        "corner",
+        "shelf",
+        "keep",
+        "hall",
+        "next",
+        "props",
+        "道具角",
+        "木架",
+        "留给",
+        "礼堂"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Tidy sunlit corner of the school auditorium with a neat wooden shelf holding neatly organized shadow-puppet props, bamboo rods, and glowing moon cutouts."
+    },
+    {
+      "id": "zk_p076",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "黄昏走廊上的长长合影",
+      "titleEn": "Friends Walking Down Sunset Hall",
+      "captionZh": "四个并肩走在金色长廊里的小身影，影子拉得很长，笑着聊起下一出戏。",
+      "keywords": [
+        "friends",
+        "sunset",
+        "shadow",
+        "walk",
+        "next play",
+        "laugh",
+        "并肩",
+        "影子",
+        "下一出",
+        "长廊"
+      ],
+      "speakers": [
+        "Ning",
+        "Bo",
+        "Jia",
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Iconic golden-hour anime shot down a long school hallway: four cheerful friends walking side by side casting long warm shadows, laughing brightly together."
+    },
+    {
+      "id": "zk_p077",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晴朗夜空里的满月",
+      "titleEn": "Full Moon Over the Quiet School",
+      "captionZh": "夜色温柔降临，一轮澄澈明亮的圆月高悬在蓝白色教学楼屋顶之上。",
+      "keywords": [
+        "full moon",
+        "night",
+        "sky",
+        "roof",
+        "bright",
+        "stars",
+        "满月",
+        "夜空",
+        "屋顶",
+        "星星"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Luminous Makoto-Shinkai night sky above the peaceful silhouette of the school building, a radiant crisp full moon glowing amid soft silver clouds and twinkling stars."
+    },
+    {
+      "id": "zk_p078",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "笔记本里夹着的小纸星",
+      "titleEn": "Paper Star Pressed in Notebook",
+      "captionZh": "翻开英语词汇本，里面夹着一枚演出留念的小白纸星，闪着温柔光泽。",
+      "keywords": [
+        "notebook",
+        "star",
+        "memory",
+        "word",
+        "study",
+        "keep",
+        "笔记本",
+        "星星",
+        "纪念",
+        "单词"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit desk close-up of an open study notebook with a neat hand-cut white paper star bookmark resting gracefully across clean lined pages."
+    },
+    {
+      "id": "zk_p079",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "校园樱树下的大合影",
+      "titleEn": "Spring Campus Group Finale",
+      "captionZh": "春风吹落淡淡花瓣，Lena 穿着水手校服与宁宁、小博、佳佳、敏敏笑着合影。",
+      "keywords": [
+        "everyone",
+        "all",
+        "together",
+        "spring",
+        "smile",
+        "end",
+        "合影",
+        "大家",
+        "一起",
+        "春风"
+      ],
+      "speakers": [
+        "Lena",
+        "Ning",
+        "Bo",
+        "Jia",
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Warm joyful spring group portrait under blooming school courtyard trees: Lena smiling brightly alongside middle-school friends Ning, Bo, Jia, and Min holding the glowing white paper moon cutout."
+    },
+    {
+      "id": "zk_p080",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 校服微笑伴读",
+      "titleEn": "Lena · Sailor Uniform Smile",
+      "captionZh": "穿着蓝白水手校服的 Lena 抱紧故事本露出清甜微笑，陪你一起排练单词。",
+      "keywords": [
+        "lena",
+        "smile",
+        "happy",
+        "glad",
+        "good",
+        "welcome",
+        "微笑",
+        "开心",
+        "一起"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Standing by a bright sunlit school corridor window holding a neat notebook with bare hands, warm encouraging smile, crisp spring light."
+    },
+    {
+      "id": "zk_p081",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 窗边细思词义",
+      "titleEn": "Lena · Thoughtful by Window",
+      "captionZh": "细银镜片映着窗外云影，Lena 轻托下巴认真思考台词里的每个生词。",
+      "keywords": [
+        "lena",
+        "think",
+        "study",
+        "read",
+        "word",
+        "check",
+        "思考",
+        "翻看",
+        "核对"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Seated at a sunlit wooden classroom desk reading an open storybook attentively with bare hands, calm focused expression."
+    },
+    {
+      "id": "zk_p082",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 礼堂舞台惊喜",
+      "titleEn": "Lena · Delighted Surprise",
+      "captionZh": "看见纸月亮在白幕布上亮起来的那一刻，Lena 眼睛弯起惊喜的弧度。",
+      "keywords": [
+        "lena",
+        "surprise",
+        "wonder",
+        "bright",
+        "magic",
+        "glow",
+        "惊喜",
+        "神奇",
+        "亮"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Standing near the auditorium stage curtain with eyes sparkling in delighted surprise as warm golden stage light touches her face, bare hands clasped lightly."
+    },
+    {
+      "id": "zk_p083",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 轻声鼓励同伴",
+      "titleEn": "Lena · Gentle Encouragement",
+      "captionZh": "在排练遇挫时，Lena 温和地望向你点点头，给出安静而可靠的支持。",
+      "keywords": [
+        "lena",
+        "gentle",
+        "encourage",
+        "try",
+        "calm",
+        "okay",
+        "鼓励",
+        "温柔",
+        "没关系"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Warm close-up in a cozy school hallway, leaning slightly forward with a gentle reassuring smile, holding a folded script in bare hands."
+    },
+    {
+      "id": "zk_p084",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 夕阳操场微风",
+      "titleEn": "Lena · Sunset Breeze",
+      "captionZh": "放学后的操场微风扬起短发与酒红领结，Lena 抬头望向淡粉色晚霞。",
+      "keywords": [
+        "lena",
+        "evening",
+        "sunset",
+        "wind",
+        "home",
+        "sky",
+        "傍晚",
+        "晚霞",
+        "风"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Standing beside the sunlit school courtyard railing at golden sunset, breeze lifting her indigo-slate bob hair and red ribbon tie, looking peacefully toward the evening sky."
+    },
+    {
+      "id": "zk_p085",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 认真记录要点",
+      "titleEn": "Lena · Taking Neat Notes",
+      "captionZh": "在台下木椅上用钢笔工整记下排练细节，神情专注又认真。",
+      "keywords": [
+        "lena",
+        "write",
+        "note",
+        "pen",
+        "list",
+        "record",
+        "记录",
+        "笔记",
+        "写"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Seated in a quiet school auditorium row jotting neat notes with a pen in a small notebook with bare hands, soft warm window light."
+    },
+    {
+      "id": "zk_p086",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 害羞浅笑",
+      "titleEn": "Lena · Soft Shy Smile",
+      "captionZh": "听到小朋友夸赞故事好看，Lena 微微泛起浅浅红晕露出羞涩笑意。",
+      "keywords": [
+        "lena",
+        "shy",
+        "blush",
+        "thank",
+        "praise",
+        "cute",
+        "害羞",
+        "谢谢",
+        "不好意思"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "blush",
+        "smile"
+      ],
+      "prompt": "Lena (18yo anime girl, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, crisp navy-and-white sailor school uniform with wine-red ribbon tie, pleated navy skirt, BARE HANDS, never gloves). Charming anime close-up by a sunny classroom window, subtle soft pink blush on cheeks and a warm shy smile, bare hand adjusting her thin silver glasses."
+    },
+    {
+      "id": "zk_p087",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "宁宁 · 活力组织者",
+      "titleEn": "Ning · Energetic Organizer",
+      "captionZh": "扎着清爽马尾的宁宁举着排练本笑意盈盈，是整场月亮皮影戏的主心骨。",
+      "keywords": [
+        "ning",
+        "organize",
+        "plan",
+        "lead",
+        "idea",
+        "宁宁",
+        "组织",
+        "主意"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of cheerful 14yo middle-school girl Ning with a lively dark ponytail, crisp blue-and-white school uniform, holding a colorful play storyboard with radiant energy in a sunny hallway."
+    },
+    {
+      "id": "zk_p088",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "宁宁 · 认真核对排程",
+      "titleEn": "Ning · Checking the Schedule",
+      "captionZh": "面对时间紧迫的五点钟期限，宁宁认真翻看清单逐项打勾。",
+      "keywords": [
+        "ning",
+        "check",
+        "time",
+        "schedule",
+        "list",
+        "hurry",
+        "宁宁",
+        "核对",
+        "清单"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of girl Ning leaning over a school auditorium desk carefully checking items on a clipboard with determined bright eyes."
+    },
+    {
+      "id": "zk_p089",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "宁宁 · 略带焦急的商量",
+      "titleEn": "Ning · Earnest Discussion",
+      "captionZh": "发现月亮老往下掉时，宁宁微微皱眉向大家征求修补办法。",
+      "keywords": [
+        "ning",
+        "worry",
+        "problem",
+        "fix",
+        "ask",
+        "宁宁",
+        "担心",
+        "办法"
+      ],
+      "speakers": [
+        "Ning"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of girl Ning in a sunlit art room looking slightly concerned while holding a small paper cutout and asking her friends for ideas."
+    },
+    {
+      "id": "zk_p090",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "小博 · 腼腆的台词手",
+      "titleEn": "Bo · Shy Young Speaker",
+      "captionZh": "抱着剧本有点紧张的小博低头看着鞋尖，却很想把故事念给小朋友听。",
+      "keywords": [
+        "bo",
+        "shy",
+        "nervous",
+        "script",
+        "quiet",
+        "小博",
+        "害羞",
+        "紧张"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "shy",
+        "sad"
+      ],
+      "prompt": "Expressive anime character portrait of gentle shy 13yo boy Bo in tidy navy school uniform clutching a folded paper script nervously against his chest beside the stage wing."
+    },
+    {
+      "id": "zk_p091",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "小博 · 鼓起勇气开口",
+      "titleEn": "Bo · Finding His Voice",
+      "captionZh": "深吸一口气后，小博眼神清澈明亮，自信地念出故事里最暖的一句。",
+      "keywords": [
+        "bo",
+        "brave",
+        "speak",
+        "voice",
+        "smile",
+        "clear",
+        "小博",
+        "勇敢",
+        "开口"
+      ],
+      "speakers": [
+        "Bo"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of boy Bo smiling brightly on a warm sunlit school stage, eyes shining with newfound confidence as he speaks clearly."
+    },
+    {
+      "id": "zk_p092",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "佳佳 · 巧手道具师",
+      "titleEn": "Jia · Clever Prop Maker",
+      "captionZh": "系着浅蓝围裙的佳佳举着剪刀和纸月亮，总能想出最结实的巧办法。",
+      "keywords": [
+        "jia",
+        "prop",
+        "make",
+        "scissors",
+        "moon",
+        "fix",
+        "佳佳",
+        "道具",
+        "巧手"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of clever cheerful 14yo girl Jia with twin clips in her short brown hair, wearing a light blue art apron over her uniform, holding a crisp paper moon prop."
+    },
+    {
+      "id": "zk_p093",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "佳佳 · 专注修补细节",
+      "titleEn": "Jia · Careful Craftwork",
+      "captionZh": "坐在美术窗边一丝不苟粘贴竹签的佳佳，神情专注又沉稳。",
+      "keywords": [
+        "jia",
+        "tape",
+        "stick",
+        "careful",
+        "craft",
+        "佳佳",
+        "粘",
+        "修补"
+      ],
+      "speakers": [
+        "Jia"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of girl Jia focused intently at a sunny art room table carefully taping bamboo rods to a handmade shadow puppet."
+    },
+    {
+      "id": "zk_p094",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "敏敏 · 灵动光影师",
+      "titleEn": "Min · Light and Sound Helper",
+      "captionZh": "拿着淡蓝玻璃纸和小手电的敏敏笑容温柔，擅长变出波光粼粼的池塘。",
+      "keywords": [
+        "min",
+        "light",
+        "water",
+        "duck",
+        "blue",
+        "sound",
+        "敏敏",
+        "光影",
+        "玻璃纸"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of gentle creative 14yo girl Min with wavy shoulder-length hair holding shimmering pale-blue cellophane and a small flashlight in warm studio light."
+    },
+    {
+      "id": "zk_p095",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "敏敏 · 细听水声节奏",
+      "titleEn": "Min · Listening to Water Ripples",
+      "captionZh": "闭眼倾听水盆里清脆的滴水声，敏敏细细调整着配音的轻重快慢。",
+      "keywords": [
+        "min",
+        "listen",
+        "sound",
+        "quiet",
+        "drip",
+        "敏敏",
+        "听",
+        "声音"
+      ],
+      "speakers": [
+        "Min"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of girl Min kneeling peacefully backstage beside a clear water basin listening attentively to soft water ripples."
+    },
+    {
+      "id": "zk_p096",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "外婆 · 慈祥的守灯人",
+      "titleEn": "Grandma · Warm Family Elder",
+      "captionZh": "披着浅紫针织披肩的外婆含笑递来旧手电，眼里盛着绵长温柔的鼓励。",
+      "keywords": [
+        "grandma",
+        "grandmother",
+        "kind",
+        "warm",
+        "home",
+        "story",
+        "外婆",
+        "奶奶",
+        "温柔"
+      ],
+      "speakers": [
+        "Grandma"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of kind 68yo grandmother with neatly pinned silver hair and soft lavender knit cardigan smiling warmly in a sunlit cozy home room."
+    },
+    {
+      "id": "zk_p097",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "钱老师 · 温和守门的老师",
+      "titleEn": "Teacher Qian · Kind Mentor",
+      "captionZh": "推了推眼镜的钱老师爽快答应借出礼堂，微笑守在门边看孩子们的排练。",
+      "keywords": [
+        "qian",
+        "teacher",
+        "kind",
+        "hall",
+        "allow",
+        "钱老师",
+        "老师",
+        "同意"
+      ],
+      "speakers": [
+        "Qian"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of warm 40yo schoolteacher in a tidy cardigan and glasses holding a brass auditorium key ring, smiling kindly in a sunlit corridor."
+    },
+    {
+      "id": "zk_p098",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "月光下的剪纸童话世界",
+      "titleEn": "Paper-Cut Moonlit Fairytale",
+      "captionZh": "白兔、纸船、两只小鸭与云朵构成清澈梦幻的剪纸月夜画卷。",
+      "keywords": [
+        "story",
+        "rabbit",
+        "moon",
+        "duck",
+        "cloud",
+        "dream",
+        "童话",
+        "小兔",
+        "故事",
+        "梦"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Whimsical luminous 2D anime fairytale artwork depicting a crisp glowing white paper moon, a leaping paper rabbit, two paddling little ducks, and drifting clouds over serene indigo starlight."
+    },
+    {
+      "id": "zk_p099",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "午后微风的教室走廊",
+      "titleEn": "Breezy Afternoon School Hall",
+      "captionZh": "阳光洒在教室外长窗和绿色盆栽上，校园午后透着清澈的成长气息。",
+      "keywords": [
+        "afternoon",
+        "breeze",
+        "plant",
+        "hall",
+        "school",
+        "window",
+        "午后",
+        "走廊",
+        "盆栽",
+        "微风"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Crisp peaceful Japanese anime school hallway bathed in bright afternoon sunlight with green potted plants along the bright windowsill and clear blue sky beyond."
+    },
+    {
+      "id": "zk_p100",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "星光渐起的校园屋顶",
+      "titleEn": "Twilight Sky Above School Roof",
+      "captionZh": "排练散场后仰望教学楼上空的清澈星穹，微风里满是完成心愿的轻盈。",
+      "keywords": [
+        "night",
+        "star",
+        "sky",
+        "roof",
+        "quiet",
+        "finish",
+        "星光",
+        "夜晚",
+        "天空",
+        "心愿"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Serene clear cobalt-blue early evening sky above a school roofline with the first sparkling evening star and a delicate silver crescent moon."
+    }
+  ]
+}

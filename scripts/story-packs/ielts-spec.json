@@ -1,0 +1,2862 @@
+{
+  "book": "ielts",
+  "bookLabel": "雅思",
+  "version": 2,
+  "items": [
+    {
+      "id": "ielts_p001",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "贝尔码头六点二十的渡轮",
+      "titleEn": "The 6:20 from Bell Quay",
+      "captionZh": "清晨六点二十，贝尔码头亮起柔暖泊位灯，蓝白河湾渡轮正缓缓靠向湿润木栈。",
+      "keywords": [
+        "6:20",
+        "bell quay",
+        "quay",
+        "ferry",
+        "morning",
+        "pier",
+        "boat",
+        "贝尔码头",
+        "六点二十",
+        "渡轮",
+        "码头"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Crisp cool blue-gold dawn at Bell Quay river pier: a tidy blue-and-white coastal commuter ferry gliding smoothly toward a wet timber quay illuminated by warm amber pier lamps."
+    },
+    {
+      "id": "ielts_p002",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "坡道上的两条白胶带",
+      "titleEn": "Two Strips of White Tape",
+      "captionZh": "登船钢坡道边缘贴着两条醒目白胶带，标出低潮时轮椅恰好差的那几寸高度。",
+      "keywords": [
+        "white tape",
+        "two strips",
+        "tape",
+        "ramp",
+        "inches",
+        "missing",
+        "low tide",
+        "白胶带",
+        "两条",
+        "坡道",
+        "差的那几寸"
+      ],
+      "speakers": [
+        "Ruth",
+        "Pavel"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Focused anime close-up of a damp steel ferry boarding ramp marked clearly with two crisp parallel white safety tape strips where the low-tide drop meets the timber pier."
+    },
+    {
+      "id": "ielts_p003",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "跟露丝登上早班渡轮",
+      "titleEn": "Boarding with Ruth at Dawn",
+      "captionZh": "露丝背着防水记事夹板微笑招手，带你一起踏上贝尔码头清晨第一班河湾渡轮。",
+      "keywords": [
+        "ruth",
+        "board",
+        "ferry",
+        "morning",
+        "deck",
+        "go",
+        "露丝",
+        "上船",
+        "渡轮",
+        "早班"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Inviting dawn scene at the ferry gangplank: capable 32yo ferry coordinator Ruth in a sleek navy coastal raincoat holding a clipboard gesturing warmly aboard."
+    },
+    {
+      "id": "ielts_p004",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "低潮退去后的码头台阶",
+      "titleEn": "Exposed Low-Tide Steps",
+      "captionZh": "清晨低潮露出浸湿的青石泊阶，坡道斜度陡然变大，令行动不便的乘客寸步难行。",
+      "keywords": [
+        "low tide",
+        "tide",
+        "steep",
+        "step",
+        "water",
+        "drop",
+        "低潮",
+        "落潮",
+        "坡度",
+        "台阶"
+      ],
+      "speakers": [],
+      "moods": [
+        "sad",
+        "think"
+      ],
+      "prompt": "Clear cool morning view along the stone quay wall at low tide showing the dark tide line high above the water and a steeply angled boarding ramp descending to the ferry."
+    },
+    {
+      "id": "ielts_p005",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "船舱窗外流动的河湾晨雾",
+      "titleEn": "River Mist Past Ferry Windows",
+      "captionZh": "坐在温暖渡轮客舱靠窗位，银白色河雾在芦苇荡与红栏杆大桥间轻柔散开。",
+      "keywords": [
+        "cabin",
+        "window",
+        "mist",
+        "river",
+        "bridge",
+        "ride",
+        "船舱",
+        "河雾",
+        "窗户",
+        "桥"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Serene anime interior looking out wide clean ferry cabin windows onto tranquil pale-blue river mist, distant arched bridge, and swaying green reeds."
+    },
+    {
+      "id": "ielts_p006",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "一卷崭新的空白船票",
+      "titleEn": "A Roll of Blank Tickets",
+      "captionZh": "售票亭木桌上摆着一卷尚未打印编号的淡蓝空白船票，等待新试行航线启用。",
+      "keywords": [
+        "roll",
+        "blank tickets",
+        "ticket",
+        "fare",
+        "booth",
+        "print",
+        "空白船票",
+        "船票",
+        "一卷",
+        "票"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Crisp anime close-up on a wooden quay kiosk counter featuring a neat coiled roll of pale-blue blank ferry tickets beside a vintage metal ticket punch (no readable text)."
+    },
+    {
+      "id": "ielts_p007",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "帕维尔停在坡道前的轮椅",
+      "titleEn": "Pavel Waiting Before the Steep Ramp",
+      "captionZh": "乘轮椅通勤的帕维尔停在坡道口静静目测斜度，脸上带着克制却坚定的神情。",
+      "keywords": [
+        "pavel",
+        "wheelchair",
+        "chair",
+        "ramp",
+        "wait",
+        "access",
+        "帕维尔",
+        "轮椅",
+        "坡道",
+        "无障碍"
+      ],
+      "speakers": [
+        "Pavel"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ],
+      "prompt": "Respectful anime CG on the cool morning quay: dignified 36yo commuter Pavel seated in a sleek manual wheelchair pausing calmly before the white-taped boarding ramp looking toward the ferry."
+    },
+    {
+      "id": "ielts_p008",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "这笔预算只能花一次",
+      "titleEn": "The Money Runs Once",
+      "captionZh": "港务办公桌上摊着年度预算表，有限的拨款决定了河湾未来五年的通勤方式。",
+      "keywords": [
+        "money",
+        "budget",
+        "fund",
+        "once",
+        "grant",
+        "cost",
+        "plan",
+        "这笔钱",
+        "预算",
+        "拨款",
+        "一次"
+      ],
+      "speakers": [
+        "Inez"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean bright civic planning desk with neat architectural river-quay sketches, calculator, and budget folders bathed in crisp morning window light (no readable text)."
+    },
+    {
+      "id": "ielts_p009",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "贝尔码头红栏杆河桥",
+      "titleEn": "Red-Railed River Bridge",
+      "captionZh": "跨越河口的红色栏杆铁桥与往来早班渡轮相互守望，是两岸通勤的命脉。",
+      "keywords": [
+        "bridge",
+        "railing",
+        "river",
+        "commute",
+        "cross",
+        "红栏杆",
+        "桥",
+        "河口",
+        "两岸"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Luminous cool-clear morning anime landscape of a graceful red-railed bridge spanning a wide calm river beside Bell Quay ferry pier."
+    },
+    {
+      "id": "ielts_p010",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "芦苇摇曳的河岸木栈道",
+      "titleEn": "Riverside Reed Boardwalk",
+      "captionZh": "沿着翠绿芦苇荡蜿蜒伸展的木栈道清新开阔，白鹭偶尔掠过平静水面。",
+      "keywords": [
+        "reeds",
+        "boardwalk",
+        "bank",
+        "river",
+        "walk",
+        "path",
+        "芦苇",
+        "木栈道",
+        "河岸",
+        "水面"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Crisp daylight anime scene of a weathered timber boardwalk winding past tall sunlit green river reeds overlooking calm glassy water."
+    },
+    {
+      "id": "ielts_p011",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "船厂修理棚的蓝钢屋顶",
+      "titleEn": "Shipyard Repair Shed",
+      "captionZh": "码头上游的蓝色钢构修理棚里停着检修中的渡船，铁架与吊葫芦井然有序。",
+      "keywords": [
+        "shed",
+        "shipyard",
+        "repair",
+        "hull",
+        "mechanic",
+        "quote",
+        "修理棚",
+        "船厂",
+        "检修",
+        "工单"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Bright crisp anime view of a working riverside boatyard repair shed with open sliding hangar doors, tidy tool racks, and a small coastal ferry resting on timber cradles."
+    },
+    {
+      "id": "ielts_p012",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "临水咖啡馆与早班渡口",
+      "titleEn": "Quayside Morning Cafe",
+      "captionZh": "码头广场旁的小咖啡馆透出温暖灯光，通勤族买一杯热拿铁便赶往六点二十渡船。",
+      "keywords": [
+        "cafe",
+        "coffee",
+        "quay",
+        "morning",
+        "square",
+        "commuter",
+        "咖啡馆",
+        "码头",
+        "清晨"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Charming crisp morning quayside coffee kiosk glowing warmly beside stone pier paving and sparkling river water."
+    },
+    {
+      "id": "ielts_p013",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "路缘边的无障碍接驳站点",
+      "titleEn": "Kerbside Accessible Minibus Stop",
+      "captionZh": "平整低矮的路缘坡口与遮雨候车棚紧挨码头广场，方便低潮时无缝换乘无障碍小巴。",
+      "keywords": [
+        "kerbside",
+        "kerb",
+        "minibus",
+        "bus",
+        "accessible",
+        "stop",
+        "路缘",
+        "小巴",
+        "接驳",
+        "无障碍"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Clean modern riverside kerbside transit stop with level paved boarding apron, blue accessibility shelter, and a neat compact minibus approaching."
+    },
+    {
+      "id": "ielts_p014",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "河湾规划局明亮会议室",
+      "titleEn": "Harbor Planning Meeting Room",
+      "captionZh": "落地窗俯瞰整片贝尔河湾，长桌上摊开蓝图与租赁附图，即将展开公开听证。",
+      "keywords": [
+        "meeting",
+        "council",
+        "plan",
+        "lease",
+        "blueprint",
+        "room",
+        "会议室",
+        "规划",
+        "租赁",
+        "附图"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Airy modern civic meeting room overlooking the sparkling river quay through tall windows, blueprints and notebooks arranged cleanly on a light oak table."
+    },
+    {
+      "id": "ielts_p015",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "河口细雨中的灯塔泊位",
+      "titleEn": "Rainy Estuary Pier Lights",
+      "captionZh": "微雨轻落河面，贝尔码头暖黄色泊位灯在暗蓝潮水中拖出温柔倒影。",
+      "keywords": [
+        "rain",
+        "pier",
+        "water",
+        "light",
+        "dusk",
+        "river",
+        "雨",
+        "泊位",
+        "倒影",
+        "河面"
+      ],
+      "speakers": [],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Atmospheric gentle-rain anime view of Bell Quay pier at cool blue dusk, warm golden bollards reflecting softly across rippled river water."
+    },
+    {
+      "id": "ielts_p016",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "只剩一个上午的实地踏勘",
+      "titleEn": "A Morning to Spend",
+      "captionZh": "距离中午预算会只剩一个上午，露丝与规划团队分头核查坡道、船厂、排水沟与接驳线。",
+      "keywords": [
+        "morning",
+        "spend",
+        "four",
+        "check",
+        "budget",
+        "noon",
+        "一个上午",
+        "上午",
+        "核查",
+        "分头"
+      ],
+      "speakers": [
+        "Ruth",
+        "Dev"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Bright energetic morning scene on Bell Quay timber deck: coordinator Ruth and engineer Dev comparing a site checklist against the sparkling river pier behind them."
+    },
+    {
+      "id": "ielts_p017",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "拉出钢卷尺测量潮差",
+      "titleEn": "Measuring the Tide Drop with Dev",
+      "captionZh": "土木工程师德夫单膝跪在木栈边缘拉出明亮黄卷尺，精确记下低潮坡度限值。",
+      "keywords": [
+        "dev",
+        "engineer",
+        "measure",
+        "tape",
+        "slope",
+        "gradient",
+        "limit",
+        "工程师",
+        "测量",
+        "坡度",
+        "限值"
+      ],
+      "speakers": [
+        "Dev"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Crisp morning technical anime CG on the river pier: focused 30yo civil engineer Dev kneeling beside the steel ramp holding a taut measuring tape and spirit level while recording numbers."
+    },
+    {
+      "id": "ielts_p018",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "铅笔写下的星期四档期",
+      "titleEn": "Thursday Written in Pencil",
+      "captionZh": "船厂排班板上“星期四”一栏是用铅笔轻轻写上的，随时可能因配件延误而被擦改。",
+      "keywords": [
+        "thursday",
+        "pencil",
+        "board",
+        "schedule",
+        "task",
+        "shipyard",
+        "星期四",
+        "铅笔",
+        "工单板",
+        "排班"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Clean sunlit workshop wall showing a tidy magnetic work-order scheduling board with neatly clipped pink and cream job cards and a hanging wooden pencil (no readable text)."
+    },
+    {
+      "id": "ielts_p019",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "工单板上的第一件事",
+      "titleEn": "The First Task on the Board",
+      "captionZh": "乌娜指着船厂工单板最上方那张加急维修单：渡船防滑条与铰链必须优先加固。",
+      "keywords": [
+        "first task",
+        "board",
+        "oona",
+        "repair",
+        "hinge",
+        "safety",
+        "第一件事",
+        "工单板",
+        "乌娜",
+        "维修"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Inside the sunlit boatyard shed: capable female marine mechanic Oona in denim coveralls pointing decisively at the top work ticket clipped to the steel job board."
+    },
+    {
+      "id": "ielts_p020",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "写进租赁附图的红线标注",
+      "titleEn": "Red-Line Notes on the Lease Plan",
+      "captionZh": "伊内丝摊开大幅码头租赁附图，用清晰红笔圈出低潮接驳必须写死在条款里的区域。",
+      "keywords": [
+        "lease plan",
+        "lease",
+        "clause",
+        "inez",
+        "map",
+        "plan",
+        "draw",
+        "租赁",
+        "附图",
+        "条款",
+        "伊内丝"
+      ],
+      "speakers": [
+        "Inez"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Overhead anime close-up of a crisp architectural quay lease blueprint spread on a bright desk with neat red pencil boundaries marked beside a steel scale ruler (no readable text)."
+    },
+    {
+      "id": "ielts_p021",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "帕维尔讲述错过早班的代价",
+      "titleEn": "Counting the Cost of Missed Trips",
+      "captionZh": "帕维尔平静算起一笔账：每次低潮上不了船，就得绕行一小时错过理疗与工作。",
+      "keywords": [
+        "pavel",
+        "cost",
+        "miss",
+        "detour",
+        "speak",
+        "truth",
+        "代价",
+        "未能成行",
+        "帕维尔",
+        "绕行"
+      ],
+      "speakers": [
+        "Pavel"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ],
+      "prompt": "Dignified warm anime scene at the quayside cafe table: Pavel speaking calmly and persuasively to Ruth and Lena while morning light streams through the window."
+    },
+    {
+      "id": "ielts_p022",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "查看芦苇后的旧排水沟",
+      "titleEn": "Inspecting the Ditch Behind Reeds",
+      "captionZh": "拨开河岸高高摇曳的青绿芦苇，发现低洼排水沟被淤泥堵住，一遇大雨便漫过登船道。",
+      "keywords": [
+        "ditch",
+        "reeds",
+        "drain",
+        "mud",
+        "behind",
+        "water",
+        "芦苇",
+        "排水沟",
+        "淤泥",
+        "积水"
+      ],
+      "speakers": [
+        "Dev"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Crisp outdoor anime scene beside tall sunlit green river reeds: engineer Dev and Ruth examining a stone-lined drainage channel running behind the boardwalk."
+    },
+    {
+      "id": "ielts_p023",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "上游码头高耸的起吊设备",
+      "titleEn": "The Lift Upriver",
+      "captionZh": "沿着河岸走到上游检修位，蓝色龙门起吊机正稳稳吊起一块新焊好的轻质铝坡板。",
+      "keywords": [
+        "lift",
+        "upriver",
+        "crane",
+        "ramp",
+        "aluminum",
+        "dock",
+        "起吊",
+        "上游",
+        "吊机",
+        "坡板"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "neutral",
+        "surprise"
+      ],
+      "prompt": "Dynamic sunlit riverside boatyard view showing a sleek blue gantry lift smoothly hoisting a freshly fabricated lightweight metal boarding ramp above the dock."
+    },
+    {
+      "id": "ielts_p024",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "米娜递来的乘客问卷夹",
+      "titleEn": "Mina's Commuter Survey Clipboard",
+      "captionZh": "社区志愿者米娜抱着厚厚一叠早班乘客反馈表，记录着推婴儿车与老人乘船的真实诉求。",
+      "keywords": [
+        "mina",
+        "survey",
+        "feedback",
+        "commuter",
+        "stroller",
+        "elder",
+        "米娜",
+        "问卷",
+        "反馈",
+        "乘客"
+      ],
+      "speakers": [
+        "Mina"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Sunny riverside pier scene: friendly young anime woman Mina in a sage windbreaker handing a thick stack of clipped commuter survey forms to Ruth."
+    },
+    {
+      "id": "ielts_p025",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "翻看签过字与留空的旧单据",
+      "titleEn": "Signed and Blank Records Together",
+      "captionZh": "把签过字的验收表与留空的低潮记录表并排归档，如实呈现过往遗漏的环节。",
+      "keywords": [
+        "signed",
+        "blank",
+        "record",
+        "keep",
+        "both",
+        "honest",
+        "签过字",
+        "留空",
+        "记录",
+        "并排"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean overhead shot of two tabular inspection forms side by side on a desk—one completed with neat blue ink, the other visibly half-blank (no readable text)."
+    },
+    {
+      "id": "ielts_p026",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "船厂出具的正式书面报价",
+      "titleEn": "Formal Written Shipyard Quote",
+      "captionZh": "船厂主管盖章递出详细分项报价单，清楚列明坡板改装、防滑条与工期。",
+      "keywords": [
+        "quote",
+        "formal",
+        "price",
+        "estimate",
+        "shipyard",
+        "attach",
+        "报价",
+        "正式报价",
+        "船厂",
+        "预算"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Crisp desk handover inside the bright boatyard office: mechanic Oona handing a neatly stapled formal quote folder cleanly across the wooden desk."
+    },
+    {
+      "id": "ielts_p027",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "河风吹过码头旗帜",
+      "titleEn": "Morning Wind Across Bell Quay",
+      "captionZh": "清爽海风吹起码头晴雨旗，远处的渡轮鸣响汽笛，提醒大家中午会议将近。",
+      "keywords": [
+        "wind",
+        "flag",
+        "whistle",
+        "quay",
+        "morning",
+        "noon",
+        "风",
+        "汽笛",
+        "旗帜",
+        "码头"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Bright uplifting anime view of colorful nautical pennants fluttering briskly above Bell Quay pier against a crisp blue-and-white morning sky."
+    },
+    {
+      "id": "ielts_p028",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "实测低潮坡道的几寸落差",
+      "titleEn": "Measuring the Missing Inches",
+      "captionZh": "潮位降至最低点，钢卷尺在坡道口清晰量出那差之毫厘却阻断通行的几寸落差。",
+      "keywords": [
+        "missing inches",
+        "inches",
+        "ramp",
+        "low tide",
+        "drop",
+        "measure",
+        "差的那几寸",
+        "几寸",
+        "落差",
+        "低潮"
+      ],
+      "speakers": [
+        "Dev",
+        "Ruth"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Sharp crisp anime close-up at the edge of the low-tide ferry pier: engineer Dev holding a bright steel measuring tape vertically from the timber deck to the angled aluminum ramp lip."
+    },
+    {
+      "id": "ielts_p029",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "邀请帕维尔出席听证会",
+      "titleEn": "Inviting Pavel to Speak",
+      "captionZh": "露丝郑重邀请帕维尔在中午预算会上亲自发言，让决策者听见最真实的一线需求。",
+      "keywords": [
+        "pavel",
+        "speak",
+        "meeting",
+        "invite",
+        "voice",
+        "direct",
+        "帕维尔",
+        "发言",
+        "会上",
+        "亲自"
+      ],
+      "speakers": [
+        "Pavel",
+        "Ruth"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Sincere warm moment on the sunny quay promenade: Ruth speaking respectfully with Pavel while he nods with calm quiet resolve."
+    },
+    {
+      "id": "ielts_p030",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "低潮无缝接驳的无障碍小巴",
+      "titleEn": "Accessible Minibus at Low Tide",
+      "captionZh": "规划试行方案里，低潮两小时由低地板无障碍小巴直接在码头路缘无缝接送乘客。",
+      "keywords": [
+        "minibus",
+        "accessible",
+        "low tide",
+        "shuttle",
+        "trial",
+        "kerb",
+        "无障碍小巴",
+        "小巴",
+        "接送",
+        "试行"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunlit riverside transit plaza showing a clean cream-and-blue low-floor accessible minibus extending its smooth boarding ramp flush with the kerb."
+    },
+    {
+      "id": "ielts_p031",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "坡度限值写入技术档案",
+      "titleEn": "Recording Maximum Slope Limit",
+      "captionZh": "德夫把安全通行的最大坡度比工整记入官方技术档案，确保日后任何改造都不得越线。",
+      "keywords": [
+        "slope",
+        "gradient",
+        "limit",
+        "archive",
+        "standard",
+        "dev",
+        "坡度",
+        "限值",
+        "档案",
+        "标准"
+      ],
+      "speakers": [
+        "Dev"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean sunlit engineering desk with a neat gradient diagram, stainless angle protractor, and blue technical binder (no readable text)."
+    },
+    {
+      "id": "ielts_p032",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "船舱里再留一把椅子的空间",
+      "titleEn": "Room for One More Chair",
+      "captionZh": "测量渡轮客舱过道宽度，调整两排固定座椅布局，给轮椅与婴儿车留出宽敞停靠位。",
+      "keywords": [
+        "one more chair",
+        "room",
+        "space",
+        "cabin",
+        "wheelchair",
+        "aisle",
+        "再留一把椅子",
+        "一把椅子",
+        "空间",
+        "过道"
+      ],
+      "speakers": [
+        "Ruth",
+        "Dev"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Bright modern ferry cabin interior where Ruth and Dev check clear wide floor space near the wide side doorway designed comfortably for wheelchairs and strollers."
+    },
+    {
+      "id": "ielts_p033",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把接驳承诺写死进租约",
+      "titleEn": "Binding Shuttle Clause in Lease",
+      "captionZh": "即使采用外包租赁渡轮，也必须将低潮接驳与无障碍保障作为硬性条款写进合同。",
+      "keywords": [
+        "lease",
+        "contract",
+        "shuttle",
+        "guarantee",
+        "term",
+        "inez",
+        "租约",
+        "条款",
+        "出租",
+        "保障"
+      ],
+      "speakers": [
+        "Inez"
+      ],
+      "moods": [
+        "think",
+        "angry"
+      ],
+      "prompt": "Focused anime close-up of Inez underlining a binding clause on a crisp lease document beside a brass fountain pen in bright office light (no readable text)."
+    },
+    {
+      "id": "ielts_p034",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "修理棚里的工具墙与工单",
+      "titleEn": "Repair Shed Tools and Tickets",
+      "captionZh": "走进飘着机油与木屑清香的修理棚，乌娜摊开全船体检工单逐项说明真实耗材。",
+      "keywords": [
+        "shed",
+        "repair",
+        "work order",
+        "oona",
+        "parts",
+        "check",
+        "修理棚",
+        "工单",
+        "乌娜",
+        "零件"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lively sunlit marine workshop interior: mechanic Oona standing beside a neatly organized blue pegboard of wrenches reviewing stacked repair job tickets."
+    },
+    {
+      "id": "ielts_p035",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "核对船体防滑条与铰链",
+      "titleEn": "Inspecting Deck Grip Strips",
+      "captionZh": "蹲在干船坞渡轮甲板上检查磨损的防滑胶条与钢铰链，确保雨天上下船不打滑。",
+      "keywords": [
+        "grip",
+        "strip",
+        "hinge",
+        "deck",
+        "slip",
+        "safe",
+        "safety",
+        "防滑",
+        "铰链",
+        "甲板",
+        "安全"
+      ],
+      "speakers": [
+        "Oona",
+        "Dev"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Detailed daylight anime shot inside the dry boatyard shed: Oona and Dev inspecting the steel boarding hinge and non-slip tread along the ferry gunwale."
+    },
+    {
+      "id": "ielts_p036",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "电焊火花中的新加长坡板",
+      "titleEn": "Welding the Extended Ramp",
+      "captionZh": "修理棚一角亮起蓝白明亮弧光，技师戴着面罩为渡轮焊制加长减缓坡度的新坡板。",
+      "keywords": [
+        "weld",
+        "spark",
+        "extend",
+        "ramp",
+        "metal",
+        "craft",
+        "焊接",
+        "加长",
+        "坡板",
+        "技师"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "neutral"
+      ],
+      "prompt": "Dynamic crisp anime workshop scene showing bright blue-white welding sparks illuminating a gleaming new extended aluminum ferry ramp while a technician works safely."
+    },
+    {
+      "id": "ielts_p037",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "清点备件库里的橡胶护舷",
+      "titleEn": "Checking Spare Rubber Fenders",
+      "captionZh": "清点货架上现成的船用橡胶护舷与螺栓，省下一大笔重复采购的预算资金。",
+      "keywords": [
+        "spare",
+        "fender",
+        "bolt",
+        "shelf",
+        "save",
+        "budget",
+        "备件",
+        "护舷",
+        "省下",
+        "货架"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Tidy boatyard parts room with neat labeled bins of gleaming marine stainless bolts, coiled white mooring ropes, and black rubber fenders in clear window light."
+    },
+    {
+      "id": "ielts_p038",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "那串标着泊位号的黄铜钥匙",
+      "titleEn": "The Set of Quay Keys",
+      "captionZh": "乌娜从工具盒取出那串沉甸甸的黄铜钥匙，连着修理棚、电闸箱与备用坡道锁。",
+      "keywords": [
+        "set of keys",
+        "keys",
+        "key",
+        "lock",
+        "shed",
+        "hand",
+        "那串钥匙",
+        "钥匙",
+        "锁"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Crisp anime close-up of a heavy brass ring holding five distinct numbered marine keys resting on a sunlit oak boatyard workbench."
+    },
+    {
+      "id": "ielts_p039",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "并列归档的完整验收记录",
+      "titleEn": "Complete & Honest Audit File",
+      "captionZh": "不遮掩任何旧日缺项，把签过字的维修单与待补检的空白页一并装订备查。",
+      "keywords": [
+        "audit",
+        "file",
+        "honest",
+        "complete",
+        "record",
+        "bind",
+        "归档",
+        "验收",
+        "诚实",
+        "完整"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean bright workspace showing an organized navy ring-binder archiving complete maintenance records with crisp color-coded divider tabs."
+    },
+    {
+      "id": "ielts_p040",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "芦苇丛后的石砌排水沟",
+      "titleEn": "Stone Ditch Behind the Reeds",
+      "captionZh": "拨开随风起伏的翠绿芦苇，沿着石砌排水沟一路追踪，找到导致路面积水的堵点。",
+      "keywords": [
+        "ditch",
+        "reeds",
+        "drainage",
+        "block",
+        "trace",
+        "bank",
+        "芦苇",
+        "排水沟",
+        "堵塞",
+        "积水"
+      ],
+      "speakers": [
+        "Dev"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lush bright riverside anime landscape: tall sunlit green reeds parting to reveal an old stone-lined drainage ditch running parallel to the Bell Quay access path."
+    },
+    {
+      "id": "ielts_p041",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "清理沟口落叶与淤泥",
+      "titleEn": "Clearing the Drainage Grate",
+      "captionZh": "志愿者与技师合力抬起铁箅子清理枯芦苇与碎石，浑浊积水立刻欢快地顺沟排净。",
+      "keywords": [
+        "clear",
+        "grate",
+        "clean",
+        "flow",
+        "water",
+        "drain",
+        "清理",
+        "铁箅",
+        "排水",
+        "畅通"
+      ],
+      "speakers": [
+        "Dev",
+        "Mina"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Energetic bright outdoor scene: engineer Dev and volunteer Mina lifting a metal drain grate clear of tangled reeds as clear water begins flowing briskly toward the river."
+    },
+    {
+      "id": "ielts_p042",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "修平码头路缘的缓坡砖",
+      "titleEn": "Leveling the Kerbside Paving",
+      "captionZh": "把衔接广场与木栈道的凸起石砖修整成平缓斜坡，轮椅与婴儿车一推即过。",
+      "keywords": [
+        "kerb",
+        "paving",
+        "smooth",
+        "level",
+        "brick",
+        "slope",
+        "路缘",
+        "修平",
+        "斜坡",
+        "平整"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp sunlit close-up of freshly laid smooth bevelled granite kerb stones forming a seamless flush transition onto the timber riverside boardwalk."
+    },
+    {
+      "id": "ielts_p043",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "水鸟掠过清澈河湾",
+      "titleEn": "Heron Gliding Over Clear Bay",
+      "captionZh": "修整排水沟时保留了自然芦苇带，一只白鹭优雅掠过微风轻拂的碧绿河湾。",
+      "keywords": [
+        "bird",
+        "heron",
+        "nature",
+        "reeds",
+        "calm",
+        "river",
+        "白鹭",
+        "河湾",
+        "自然",
+        "芦苇"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Poetic serene Makoto-Shinkai riverside scene: a graceful white heron gliding low over sparkling emerald reeds and mirror-calm river water."
+    },
+    {
+      "id": "ielts_p044",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "防雨棚下干爽的防滑木板",
+      "titleEn": "Dry Non-Slip Timber Deck",
+      "captionZh": "雨后走过新铺防滑纹路的木栈道，再无积水打滑，清晨赶船脚步踏实安心。",
+      "keywords": [
+        "timber",
+        "deck",
+        "dry",
+        "walk",
+        "safe",
+        "boardwalk",
+        "木栈道",
+        "干爽",
+        "防滑",
+        "安心"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Clean sunlit perspective down a freshly maintained ribbed timber riverside boardwalk overlooking sparkling blue water."
+    },
+    {
+      "id": "ielts_p045",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "河堤长椅上的早班规划笔记",
+      "titleEn": "Notes on the Riverside Bench",
+      "captionZh": "坐在清风徐徐的河堤木长椅上，把刚测完的排水与路缘数据补进汇报提纲。",
+      "keywords": [
+        "bench",
+        "note",
+        "report",
+        "breeze",
+        "river",
+        "prepare",
+        "长椅",
+        "汇报",
+        "提纲",
+        "河堤"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Peaceful bright morning shot of coordinator Ruth sitting on a timber riverside bench neatly writing figures onto her clipboard."
+    },
+    {
+      "id": "ielts_p046",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "早班通勤族排起的温暖长队",
+      "titleEn": "Morning Commuter Queue",
+      "captionZh": "清晨六点十五，提公文包的上班族、背书包的学生与买菜老人有序排在码头候船。",
+      "keywords": [
+        "queue",
+        "commuter",
+        "morning",
+        "wait",
+        "ferry",
+        "people",
+        "排队",
+        "通勤",
+        "早班",
+        "候船"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Lively sunlit dawn scene at Bell Quay pier: a cheerful orderly queue of local commuters, students, and older residents chatting warmly beside the blue ferry boarding sign."
+    },
+    {
+      "id": "ielts_p047",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "空白票卷与试行票价测算",
+      "titleEn": "Trial Fare Calculation",
+      "captionZh": "露丝与伊内丝在售票亭核对客流数据，算出能让渡轮与小巴长期自转的合理试行票价。",
+      "keywords": [
+        "fare",
+        "ticket",
+        "count",
+        "passenger",
+        "budget",
+        "sustainable",
+        "票价",
+        "测算",
+        "客流",
+        "试行"
+      ],
+      "speakers": [
+        "Ruth",
+        "Inez"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Bright kiosk desk inside the harbor station: Ruth and Inez examining a neat passenger chart alongside a roll of pale-blue blank ferry tickets."
+    },
+    {
+      "id": "ielts_p048",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "推婴儿车的年轻妈妈上船",
+      "titleEn": "Mother with Stroller Boarding",
+      "captionZh": "加宽坡道试装后，推着婴儿车的年轻妈妈轻轻松松推车走上甲板，露出舒心笑容。",
+      "keywords": [
+        "stroller",
+        "mother",
+        "baby",
+        "easy",
+        "board",
+        "smile",
+        "婴儿车",
+        "妈妈",
+        "轻松",
+        "上船"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming sunlit dockside scene: a smiling young mother effortlessly rolling a compact baby stroller across the smooth wide boarding ramp onto the ferry deck."
+    },
+    {
+      "id": "ielts_p049",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "码头玻璃窗上的潮汐时刻表",
+      "titleEn": "Tide & Ferry Timetable Window",
+      "captionZh": "售票亭明亮玻璃窗贴出清晰的潮汐与小巴接驳时刻对照表，一眼看懂低潮换乘。",
+      "keywords": [
+        "timetable",
+        "tide",
+        "chart",
+        "window",
+        "clear",
+        "info",
+        "时刻表",
+        "潮汐",
+        "换乘",
+        "清晰"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Clean sunlit glass kiosk window displaying a crisp modern color-coded ferry and minibus timetable graphic (no readable text) reflecting blue river sky."
+    },
+    {
+      "id": "ielts_p050",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "热气腾腾的码头早茶摊",
+      "titleEn": "Steaming Pier Tea Stand",
+      "captionZh": "码头小摊递出一杯热红茶，摊主笑着说早班渡轮若能常开，两岸生意都跟着活起来。",
+      "keywords": [
+        "tea",
+        "stand",
+        "shop",
+        "business",
+        "warm",
+        "quay",
+        "早茶",
+        "生意",
+        "两岸",
+        "摊主"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy sunlit quayside beverage stand where a friendly vendor hands over a steaming cup of morning tea overlooking the bustling ferry landing."
+    },
+    {
+      "id": "ielts_p051",
+      "chapterIdx": 2,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "核对完毕的四份实证文件夹",
+      "titleEn": "Four Complete Evidence Folders",
+      "captionZh": "坡度测绘、船厂报价、排水检修与通勤问卷——四份扎实文件齐刷刷摆上会议长桌。",
+      "keywords": [
+        "four",
+        "folder",
+        "evidence",
+        "ready",
+        "meeting",
+        "table",
+        "四份",
+        "文件",
+        "证据",
+        "齐全"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Satisfying crisp shot of four neatly tabbed slate-and-cream technical folders aligned symmetrically on a sunlit oak council table."
+    },
+    {
+      "id": "ielts_p052",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "河湾预算听证会正式开场",
+      "titleEn": "Harbor Budget Hearing Opens",
+      "captionZh": "中午的河湾规划厅座无虚席，委员们翻开你们递交的实测报告与正式报价单。",
+      "keywords": [
+        "hearing",
+        "council",
+        "budget",
+        "noon",
+        "committee",
+        "report",
+        "预算会",
+        "听证",
+        "委员",
+        "报告"
+      ],
+      "speakers": [
+        "Inez",
+        "Ruth"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Bright modern civic hall overlooking the sparkling river: council members seated along a curved oak table attentively reviewing crisp technical folders as Ruth stands ready to present."
+    },
+    {
+      "id": "ielts_p053",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "帕维尔在会场从容发言",
+      "titleEn": "Pavel Speaking at the Council",
+      "captionZh": "帕维尔摇动轮椅来到话筒前，语气温和却有力地讲出那差几寸坡道背后的真实生活。",
+      "keywords": [
+        "pavel",
+        "speak",
+        "microphone",
+        "council",
+        "listen",
+        "truth",
+        "帕维尔",
+        "发言",
+        "话筒",
+        "倾听"
+      ],
+      "speakers": [
+        "Pavel"
+      ],
+      "moods": [
+        "angry",
+        "smile"
+      ],
+      "prompt": "Inspiring dignified anime CG in the sunlit civic hall: Pavel speaking clearly and earnestly before a sleek table microphone while every council member listens with full attention."
+    },
+    {
+      "id": "ielts_p054",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "德夫展示实测坡度对比图",
+      "titleEn": "Dev Presenting Slope Measurements",
+      "captionZh": "土木工程师德夫立在白板旁展示低潮实测数据，清清楚楚说明加长坡板如何达标。",
+      "keywords": [
+        "dev",
+        "slope",
+        "chart",
+        "data",
+        "proof",
+        "technical",
+        "德夫",
+        "数据",
+        "坡度",
+        "对比"
+      ],
+      "speakers": [
+        "Dev"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Crisp civic presentation shot: engineer Dev pointing cleanly to an architectural cross-section diagram of the low-tide ferry ramp (no readable text)."
+    },
+    {
+      "id": "ielts_p055",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "乌娜递上船厂分项报价单",
+      "titleEn": "Oona Confirming Shipyard Costs",
+      "captionZh": "身穿干净工装夹克的乌娜当场核实每项工期与耗材，用实打实的报价打消预算疑虑。",
+      "keywords": [
+        "oona",
+        "quote",
+        "cost",
+        "shipyard",
+        "honest",
+        "work",
+        "乌娜",
+        "报价",
+        "工期",
+        "船厂"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Confident anime moment in the bright meeting hall: mechanic Oona standing squarely beside the presentation table answering budget questions clearly and honestly."
+    },
+    {
+      "id": "ielts_p056",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "伊内丝逐条推敲租赁条款",
+      "titleEn": "Inez Reviewing Lease Clauses",
+      "captionZh": "规划师伊内丝戴着细框眼镜冷静提醒：无论自营还是出租，无障碍条款都须具备约束力。",
+      "keywords": [
+        "inez",
+        "clause",
+        "lease",
+        "rule",
+        "oversight",
+        "legal",
+        "伊内丝",
+        "条款",
+        "约束",
+        "规划"
+      ],
+      "speakers": [
+        "Inez"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Sharp poised portrait in the meeting room: planner Inez gesturing crisply over the bound lease plan while colleagues nod thoughtfully."
+    },
+    {
+      "id": "ielts_p057",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "旁听席上点头的街坊们",
+      "titleEn": "Neighbors Nodding in Support",
+      "captionZh": "来自河湾两岸的上班族、家长与老人坐在旁听席上频频点头，发出会心的赞同声。",
+      "keywords": [
+        "neighbors",
+        "support",
+        "nod",
+        "audience",
+        "community",
+        "agree",
+        "街坊",
+        "支持",
+        "点头",
+        "旁听"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit view of the public gallery in the civic hall filled with supportive smiling riverside residents applauding softly."
+    },
+    {
+      "id": "ielts_p058",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "窗外正午波光粼粼的河面",
+      "titleEn": "Midday Sparkle on Bell River",
+      "captionZh": "透过会议室大片落地窗望去，正午阳光把整片贝尔河湾照得清澈蔚蓝。",
+      "keywords": [
+        "noon",
+        "river",
+        "sparkle",
+        "window",
+        "view",
+        "clear",
+        "正午",
+        "河面",
+        "落地窗",
+        "蔚蓝"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Breathtaking crisp midday view through tall civic hall windows overlooking Bell Quay, the red-railed bridge, and sparkling turquoise river water."
+    },
+    {
+      "id": "ielts_p059",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "摊在桌心的三套预算方案",
+      "titleEn": "Three Budget Options on Table",
+      "captionZh": "试行自营加小巴、附带硬条款出租、或优先改造码头设施——这笔钱只花一次，须慎之又慎。",
+      "keywords": [
+        "three",
+        "options",
+        "budget",
+        "decide",
+        "choose",
+        "plan",
+        "三套",
+        "方案",
+        "预算",
+        "抉择"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean overhead view of three color-tabbed civic funding proposals laid neatly beside a brass pen on the sunlit oak conference table (no readable text)."
+    },
+    {
+      "id": "ielts_p060",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "举手表决前的最后沉默",
+      "titleEn": "Quiet Moment Before the Vote",
+      "captionZh": "会议室短暂安静下来，所有目光落向最终预算提案，决定贝尔码头六点二十的未来。",
+      "keywords": [
+        "vote",
+        "decision",
+        "silence",
+        "before",
+        "choose",
+        "future",
+        "表决",
+        "抉择",
+        "未来",
+        "安静"
+      ],
+      "speakers": [
+        "Ruth",
+        "Inez"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Dramatic sunlit moment inside the river-view council room as committee members pause thoughtfully over their ballots before casting the deciding vote."
+    },
+    {
+      "id": "ielts_p061",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "全票通过后的掌声",
+      "titleEn": "Warm Applause After the Vote",
+      "captionZh": "方案正式通过！露丝长长松了口气，和帕维尔、德夫、乌娜笑着相视击掌。",
+      "keywords": [
+        "pass",
+        "approve",
+        "applause",
+        "cheer",
+        "relief",
+        "win",
+        "通过",
+        "掌声",
+        "松了口气",
+        "成功"
+      ],
+      "speakers": [
+        "Ruth",
+        "Pavel",
+        "Dev",
+        "Oona"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful celebratory anime CG in the sunlit civic hall: Ruth, Pavel, Dev, and Oona beaming brightly together as council members applaud warmly."
+    },
+    {
+      "id": "ielts_p062",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "签下正式拨款批准书",
+      "titleEn": "Signing the Funding Approval",
+      "captionZh": "钢笔在批准书上稳稳落墨，首笔无障碍坡道与试行航线经费即日起生效。",
+      "keywords": [
+        "sign",
+        "approve",
+        "grant",
+        "fund",
+        "official",
+        "pen",
+        "签字",
+        "批准",
+        "拨款",
+        "生效"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp sunlit close-up of a silver fountain pen signing a formal blue-ribbon civic funding approval folder on an oak desk (no readable text)."
+    },
+    {
+      "id": "ielts_p063",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "第一时间通知船厂开工",
+      "titleEn": "Calling the Boatyard to Begin",
+      "captionZh": "散会后乌娜立刻打电话回修理棚，通知团队把星期四铅笔档期正式改成确认开工！",
+      "keywords": [
+        "call",
+        "phone",
+        "start",
+        "thursday",
+        "shipyard",
+        "build",
+        "通知",
+        "开工",
+        "星期四",
+        "电话"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Energetic sunny moment outside the civic hall steps: mechanic Oona grinning brightly into her phone with the river bridge shining behind her."
+    },
+    {
+      "id": "ielts_p064",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "河畔长廊里的午后微风",
+      "titleEn": "Afternoon Breeze Along Quay",
+      "captionZh": "走出会议厅，清爽河风吹散了一上午的紧张，水面浮起细碎银光。",
+      "keywords": [
+        "afternoon",
+        "breeze",
+        "walk",
+        "relief",
+        "quay",
+        "river",
+        "午后",
+        "河风",
+        "轻松",
+        "码头"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Refreshing clear afternoon shot of the Bell Quay promenade bathed in bright sunshine with seagulls soaring over sparkling blue water."
+    },
+    {
+      "id": "ielts_p065",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "帕维尔与德夫敲定扶手细节",
+      "titleEn": "Pavel and Dev Checking Rail Height",
+      "captionZh": "两人回到码头现场，对照轮椅实际高度确认新加长坡板与防滑扶手的每一毫米。",
+      "keywords": [
+        "height",
+        "rail",
+        "detail",
+        "check",
+        "pavel",
+        "dev",
+        "扶手",
+        "高度",
+        "细节",
+        "现场"
+      ],
+      "speakers": [
+        "Pavel",
+        "Dev"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Collaborative warm afternoon scene on the timber pier: engineer Dev holding a sketchpad kneeling beside Pavel to verify ergonomic handrail measurements together."
+    },
+    {
+      "id": "ielts_p066",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "夕阳下归航的渡轮剪影",
+      "titleEn": "Evening Ferry Returning Home",
+      "captionZh": "黄昏晚霞把贝尔河湾染成淡金与瑰粉，渡轮拖着温柔尾波缓缓驶回泊位。",
+      "keywords": [
+        "evening",
+        "sunset",
+        "ferry",
+        "wake",
+        "harbor",
+        "home",
+        "黄昏",
+        "晚霞",
+        "归航",
+        "尾波"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Gorgeous golden-pink sunset anime panorama of the coastal ferry gliding gracefully across glassy evening river water toward Bell Quay."
+    },
+    {
+      "id": "ielts_p067",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "点亮泊位灯的宁静夜湾",
+      "titleEn": "Calm Evening Bay Lights",
+      "captionZh": "夜色温柔覆盖河口，一串暖黄码头灯照亮崭新平整的登船通道。",
+      "keywords": [
+        "night",
+        "lamp",
+        "calm",
+        "bay",
+        "path",
+        "ready",
+        "夜湾",
+        "泊位灯",
+        "平整",
+        "宁静"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Tranquil cobalt-blue twilight shot of Bell Quay pier illuminated by warm glowing bollard lamps along the spotless boarding walkway."
+    },
+    {
+      "id": "ielts_p068",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "新坡板启用的六点二十首航",
+      "titleEn": "Inaugural 6:20 Accessible Crossing",
+      "captionZh": "崭新平缓的铝合金加长坡板稳稳搭上码头，帕维尔微笑着自己轻松摇上六点二十渡轮。",
+      "keywords": [
+        "6:20",
+        "new ramp",
+        "pavel",
+        "smooth",
+        "first",
+        "board",
+        "首航",
+        "新坡板",
+        "轻松",
+        "结局"
+      ],
+      "speakers": [
+        "Pavel",
+        "Ruth"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Triumphant radiant dawn CG at Bell Quay: Pavel smiling brightly as he glides effortlessly across the gleaming new wide low-slope aluminum boarding ramp onto the 6:20 ferry while Ruth cheers warmly."
+    },
+    {
+      "id": "ielts_p069",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "低潮时段准点到达的无障碍小巴",
+      "titleEn": "Accessible Minibus Arriving on Time",
+      "captionZh": "低潮两小时，蓝白涂装的无障碍接驳小巴稳稳停在平整路缘边，微笑迎接每一位通勤族。",
+      "keywords": [
+        "minibus",
+        "on time",
+        "low tide",
+        "kerbside",
+        "shuttle",
+        "smile",
+        "小巴",
+        "准点",
+        "路缘",
+        "接驳"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp sunlit morning kerbside transit stop where a cheerful driver lowers the flush ramp of a clean blue-and-white accessible minibus for smiling passengers."
+    },
+    {
+      "id": "ielts_p070",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "剪彩般撕掉旧白胶带",
+      "titleEn": "Peeling Away the Old White Tape",
+      "captionZh": "露丝笑着撕下坡道口那两条提醒落差的旧白胶带——再也不用担心那差几寸的坎。",
+      "keywords": [
+        "peel",
+        "tape",
+        "gone",
+        "smooth",
+        "ruth",
+        "done",
+        "撕掉",
+        "白胶带",
+        "再也不",
+        "完成"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Symbolic joyful close-up of Ruth's bare hands peeling away the old worn white warning tape strip from the newly leveled gleaming boarding deck in bright morning sunlight."
+    },
+    {
+      "id": "ielts_p071",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "新印编号的淡蓝船票",
+      "titleEn": "Freshly Numbered Blue Ferry Tickets",
+      "captionZh": "曾经空白的一卷淡蓝船票印上了正式航线徽记，每一张都递进早班通勤者的掌心。",
+      "keywords": [
+        "ticket",
+        "blue",
+        "roll",
+        "commuter",
+        "pass",
+        "open",
+        "船票",
+        "淡蓝",
+        "正式",
+        "递进"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunny close-up at the ferry kiosk window: smiling attendant handing a crisp pale-blue commuter ferry ticket into an outstretched hand."
+    },
+    {
+      "id": "ielts_p072",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "客舱里宽敞舒适的并排旅途",
+      "titleEn": "Spacious Inclusive Ferry Cabin",
+      "captionZh": "晨光洒满改造后的宽敞客舱，推婴儿车的妈妈、帕维尔和上班族并肩望着碧蓝河景谈笑。",
+      "keywords": [
+        "cabin",
+        "spacious",
+        "chair",
+        "together",
+        "laugh",
+        "morning",
+        "客舱",
+        "宽敞",
+        "并肩",
+        "谈笑"
+      ],
+      "speakers": [
+        "Pavel"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful luminous ferry cabin interior with generous open aisle space where Pavel, a mother with a stroller, and cheerful commuters enjoy the bright morning river crossing."
+    },
+    {
+      "id": "ielts_p073",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "船厂工单板全数打上完成钩",
+      "titleEn": "Every Task Checked Off at Boatyard",
+      "captionZh": "修理棚工单板上那张“星期四”卡片盖上了醒目完成印章，乌娜叉腰露出爽朗笑意。",
+      "keywords": [
+        "board",
+        "done",
+        "check",
+        "oona",
+        "shipyard",
+        "complete",
+        "工单板",
+        "完成",
+        "乌娜",
+        "星期四"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunlit shipyard workshop: mechanic Oona smiling triumphantly beside the scheduling board with crisp green completion checkmarks on every ticket."
+    },
+    {
+      "id": "ielts_p074",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "青翠芦苇间奔涌的清澈水渠",
+      "titleEn": "Clear Stream Past Green Reeds",
+      "captionZh": "疏通后的石砌排水沟水流清冽，新修木栈道干爽整洁，成了居民散步的风景线。",
+      "keywords": [
+        "reeds",
+        "ditch",
+        "clear",
+        "clean",
+        "walk",
+        "sunny",
+        "芦苇",
+        "清澈",
+        "散步",
+        "风景"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sparkling bright morning landscape along the cleared stone drainage channel and lush green reeds beside the spotless sunlit riverside boardwalk."
+    },
+    {
+      "id": "ielts_p075",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "交接崭新泊位钥匙的早晨",
+      "titleEn": "Handing Over the New Quay Keys",
+      "captionZh": "露丝与伊内丝在阳光码头交换整洁归档的运维钥匙串，标志着透明公开的新阶段。",
+      "keywords": [
+        "keys",
+        "handover",
+        "ruth",
+        "inez",
+        "new",
+        "transparent",
+        "钥匙",
+        "交接",
+        "新阶段",
+        "公开"
+      ],
+      "speakers": [
+        "Ruth",
+        "Inez"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp sunlit Bell Quay moment: Ruth and Inez shaking hands warmly beside the gleaming pier railing with the brass quay key ring shining in the sun."
+    },
+    {
+      "id": "ielts_p076",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "码头咖啡馆里的庆功拿铁",
+      "titleEn": "Celebratory Morning Coffee",
+      "captionZh": "首航圆满靠岸，团队聚在码头阳光咖啡馆端起温热咖啡，望着红栏杆大桥笑声朗朗。",
+      "keywords": [
+        "coffee",
+        "cafe",
+        "celebrate",
+        "team",
+        "laugh",
+        "morning",
+        "咖啡",
+        "庆功",
+        "笑声",
+        "大桥"
+      ],
+      "speakers": [
+        "Ruth",
+        "Dev",
+        "Oona",
+        "Pavel"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Vibrant sunny outdoor quayside cafe table with Ruth, Dev, Oona, and Pavel raising steaming ceramic mugs happily against the sparkling river bridge."
+    },
+    {
+      "id": "ielts_p077",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "贴在候船厅的公开季度监督表",
+      "titleEn": "Public Quarterly Oversight Chart",
+      "captionZh": "候船厅明亮墙面贴出清晰的季度准点率与无障碍维护公示，让每位乘客都能参与监督。",
+      "keywords": [
+        "oversight",
+        "public",
+        "chart",
+        "quality",
+        "trust",
+        "wall",
+        "监督",
+        "公示",
+        "透明",
+        "信任"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Clean sunlit ferry terminal waiting lounge with a sleek framed quarterly service-quality board beside large river-view windows (no readable text)."
+    },
+    {
+      "id": "ielts_p078",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "碧波晴空下的贝尔河湾全景",
+      "titleEn": "Bell Quay Panorama in Clear Sun",
+      "captionZh": "碧水晴空之间，六点二十渡轮与两岸无障碍接驳线织成了小城最温柔高效的脉络。",
+      "keywords": [
+        "panorama",
+        "bay",
+        "river",
+        "sky",
+        "clear",
+        "ferry",
+        "河湾",
+        "晴空",
+        "全景",
+        "脉络"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Breathtaking wide daylight Makoto-Shinkai panorama of Bell Quay, the blue-and-white ferry crossing sparkling turquoise water, red-railed bridge, and green sunlit hills."
+    },
+    {
+      "id": "ielts_p079",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "贝尔码头全员晨光合影",
+      "titleEn": "Bell Quay Cast Dawn Finale",
+      "captionZh": "清晨暖阳洒满贝尔码头，Lena 穿着深灰风衣与露丝、帕维尔、德夫、乌娜、伊内丝、米娜笑着合影。",
+      "keywords": [
+        "everyone",
+        "together",
+        "all",
+        "quay",
+        "dawn",
+        "smile",
+        "合影",
+        "大家",
+        "一起",
+        "贝尔码头"
+      ],
+      "speakers": [
+        "Lena",
+        "Ruth",
+        "Pavel",
+        "Dev",
+        "Oona",
+        "Inez",
+        "Mina"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Heartwarming golden-morning group finale CG on the sunlit Bell Quay timber pier overlooking the blue ferry: Lena smiling warmly alongside Ruth, Pavel, Dev, Oona, Inez, and Mina."
+    },
+    {
+      "id": "ielts_p080",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 码头晨光优雅微笑",
+      "titleEn": "Lena · Quayside Morning Smile",
+      "captionZh": "身着深灰风衣与酒红围巾的 Lena 立在贝尔码头晨光中，神情清透知性。",
+      "keywords": [
+        "lena",
+        "smile",
+        "morning",
+        "quay",
+        "happy",
+        "微笑",
+        "码头",
+        "伴读"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Standing gracefully by the sunlit Bell Quay timber railing overlooking sparkling morning river water, holding a neat leather notebook with bare hands, warm clear smile."
+    },
+    {
+      "id": "ielts_p081",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 细致核对预算图表",
+      "titleEn": "Lena · Analyzing Budget Data",
+      "captionZh": "细框银镜映着蓝图线条，Lena 冷静细致地推敲每一项预算与雅思核心表达。",
+      "keywords": [
+        "lena",
+        "think",
+        "budget",
+        "chart",
+        "analyze",
+        "study",
+        "预算",
+        "分析",
+        "思考"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Seated at a bright river-view planning desk examining architectural ferry diagrams with bare hands, poised analytical gaze."
+    },
+    {
+      "id": "ielts_p082",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 敏锐察觉坡道落差",
+      "titleEn": "Lena · Noticing the Missing Inches",
+      "captionZh": "目光落向低潮坡道上的白胶带，Lena 微微睁大眼睛看清了被忽视的几寸难题。",
+      "keywords": [
+        "lena",
+        "surprise",
+        "notice",
+        "ramp",
+        "tape",
+        "clue",
+        "察觉",
+        "落差",
+        "发现"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Looking intently down toward the low-tide pier edge with a crisp spark of realization in her violet-grey eyes, bare hand holding her notebook."
+    },
+    {
+      "id": "ielts_p083",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 坚定支持无障碍方案",
+      "titleEn": "Lena · Poised Civic Advocacy",
+      "captionZh": "在规划听证会上，Lena 语气平和而有力，条理清晰地列出每一条实测依据。",
+      "keywords": [
+        "lena",
+        "firm",
+        "argue",
+        "evidence",
+        "hearing",
+        "fair",
+        "坚定",
+        "依据",
+        "听证"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Standing composed beside a modern civic conference desk speaking clearly with quiet conviction, bare hand resting on a technical report."
+    },
+    {
+      "id": "ielts_p084",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 船舱窗边静观河雾",
+      "titleEn": "Lena · Watching River Mist",
+      "captionZh": "坐在渡轮靠窗座位静静望向清晨薄雾，酒红围巾在柔和舱灯下格外温润。",
+      "keywords": [
+        "lena",
+        "mist",
+        "window",
+        "ferry",
+        "quiet",
+        "sad",
+        "河雾",
+        "船舱",
+        "静观"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Seated peacefully by a wide ferry cabin window looking out over cool silver morning river mist, gentle contemplative expression."
+    },
+    {
+      "id": "ielts_p085",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 手捧热拿铁暖心倾听",
+      "titleEn": "Lena · Listening Over Coffee",
+      "captionZh": "双手捧起码头咖啡馆的温热拿铁，Lena 柔和地倾听每位通勤居民的真实诉求。",
+      "keywords": [
+        "lena",
+        "coffee",
+        "listen",
+        "warm",
+        "gentle",
+        "倾听",
+        "咖啡",
+        "温柔"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Seated at a sunny quayside cafe table cradling a warm ceramic coffee mug with both bare hands, soft compassionate smile."
+    },
+    {
+      "id": "ielts_p086",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 方案通过后的舒心浅笑",
+      "titleEn": "Lena · Radiant Relief Smile",
+      "captionZh": "看到六点二十首航顺利启程，Lena 轻拂被河风吹起的短发露出清澈欣慰的笑意。",
+      "keywords": [
+        "lena",
+        "blush",
+        "relief",
+        "hope",
+        "wind",
+        "clear",
+        "欣慰",
+        "浅笑",
+        "河风"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "blush",
+        "smile"
+      ],
+      "prompt": "Lena (20yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, refined dark charcoal midi dress layered with a sleek slate wool coat and soft wine-red scarf, BARE HANDS, never gloves). Standing on the bright breezy Bell Quay pier with a faint rosy glow and radiant relieved smile, bare hand brushing back her indigo-slate bob hair."
+    },
+    {
+      "id": "ielts_p087",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "露丝 · 干练温厚的渡轮统筹",
+      "titleEn": "Ruth · Ferry Coordinator",
+      "captionZh": "穿藏青防风外套的露丝手持夹板熟悉码头每一寸细节，是六点二十航线的守护者。",
+      "keywords": [
+        "ruth",
+        "coordinator",
+        "ferry",
+        "quay",
+        "lead",
+        "露丝",
+        "渡轮",
+        "统筹"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of capable warm 32yo ferry coordinator Ruth with wavy auburn hair tied back, sleek navy coastal parka over cream knit, holding a clipboard on a sunlit pier."
+    },
+    {
+      "id": "ielts_p088",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "露丝 · 认真核算排班",
+      "titleEn": "Ruth · Checking Commuter Schedules",
+      "captionZh": "面对紧巴巴的预算，露丝沉着冷静地逐行核对潮汐时刻与客流数据。",
+      "keywords": [
+        "ruth",
+        "check",
+        "schedule",
+        "tide",
+        "think",
+        "露丝",
+        "核对",
+        "排班"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of Ruth seated inside the bright harbor office reviewing timetable charts with thoughtful steady eyes."
+    },
+    {
+      "id": "ielts_p089",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "帕维尔 · 沉稳坦荡的通勤者",
+      "titleEn": "Pavel · Dignified Commuter",
+      "captionZh": "穿灰蓝羊毛大衣的帕维尔言谈克制清晰，用自身经历为所有行动不便者发声。",
+      "keywords": [
+        "pavel",
+        "wheelchair",
+        "commuter",
+        "speak",
+        "dignity",
+        "帕维尔",
+        "轮椅",
+        "通勤"
+      ],
+      "speakers": [
+        "Pavel"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of composed 36yo commuter Pavel with neat dark-blonde hair, slate-blue wool coat and knit scarf, calm intelligent eyes and dignified warm smile."
+    },
+    {
+      "id": "ielts_p090",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "德夫 · 严谨细致的土木工程师",
+      "titleEn": "Dev · Civil Engineer",
+      "captionZh": "戴安全反光挂绳的工程师德夫随身带着卷尺与水平仪，坚信好工程从尊重毫米开始。",
+      "keywords": [
+        "dev",
+        "engineer",
+        "measure",
+        "slope",
+        "data",
+        "德夫",
+        "工程师",
+        "测量"
+      ],
+      "speakers": [
+        "Dev"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of sharp friendly 30yo South-Asian anime civil engineer Dev in a crisp slate field jacket holding a measuring tape and technical tablet by the sunlit river."
+    },
+    {
+      "id": "ielts_p091",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "乌娜 · 爽朗直率的船厂技师",
+      "titleEn": "Oona · Shipyard Mechanic",
+      "captionZh": "扎高马尾穿工装连体服的乌娜干脆利落，修船造坡板从不虚报一分钱。",
+      "keywords": [
+        "oona",
+        "mechanic",
+        "shipyard",
+        "repair",
+        "quote",
+        "乌娜",
+        "技师",
+        "船厂"
+      ],
+      "speakers": [
+        "Oona"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of energetic 28yo female marine mechanic Oona with bright hazel eyes, high ponytail, rolled-sleeve denim coveralls, holding a wrench and clipboard in a sunny boatyard."
+    },
+    {
+      "id": "ielts_p092",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "伊内丝 · 冷静犀利的规划师",
+      "titleEn": "Inez · Civic Planner",
+      "captionZh": "身着利落驼色风衣的伊内丝精通租约与公共预算，始终守住公共利益的底线。",
+      "keywords": [
+        "inez",
+        "planner",
+        "lease",
+        "budget",
+        "clause",
+        "伊内丝",
+        "规划师",
+        "条款"
+      ],
+      "speakers": [
+        "Inez"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of poised 38yo female civic planner Inez with sleek dark hair in a low chignon, thin tortoise glasses, tailored camel coat holding architectural lease folders."
+    },
+    {
+      "id": "ielts_p093",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "米娜 · 热心的社区志愿者",
+      "titleEn": "Mina · Community Volunteer",
+      "captionZh": "笑容灿烂的米娜走遍河湾两岸收集居民问卷，把最容易被忽略的声音带到会场。",
+      "keywords": [
+        "mina",
+        "volunteer",
+        "survey",
+        "community",
+        "help",
+        "米娜",
+        "志愿者",
+        "问卷"
+      ],
+      "speakers": [
+        "Mina"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of cheerful 22yo community volunteer Mina in a fresh sage-green windbreaker holding a colorful survey clipboard by the sunny riverside."
+    },
+    {
+      "id": "ielts_p094",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "清晨六点的贝尔河口全景",
+      "titleEn": "Bell Estuary at 6 AM",
+      "captionZh": "天色泛起清冽的粉金与浅蓝，贝尔河口水面如镜，早班渡轮亮起温柔航行灯。",
+      "keywords": [
+        "estuary",
+        "dawn",
+        "six",
+        "bell",
+        "water",
+        "morning",
+        "河口",
+        "清晨",
+        "六点"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Luminous dawn anime panorama of Bell Estuary with mirror-still pale-blue water, soft pink horizon clouds, and the morning ferry lights glowing gently."
+    },
+    {
+      "id": "ielts_p095",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "渡轮船尾泛起的洁白尾浪",
+      "titleEn": "Crisp White Ferry Wake",
+      "captionZh": "航行中的渡轮在清澈蓝绿河面划出优美对称的洁白尾浪，两岸绿树渐渐后退。",
+      "keywords": [
+        "wake",
+        "water",
+        "sail",
+        "ferry",
+        "river",
+        "wave",
+        "尾浪",
+        "航行",
+        "河面"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Dynamic crisp anime view looking aft from the stern of a moving coastal ferry watching bright foamy white wake ribbons trail across sparkling turquoise river water."
+    },
+    {
+      "id": "ielts_p096",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "潮汐标尺与清澈石岸",
+      "titleEn": "Tide Gauge on Stone Quay",
+      "captionZh": "刻着清晰水位的码头潮汐标尺浸在碧清河水里，默默记录每日两次涨落。",
+      "keywords": [
+        "tide",
+        "gauge",
+        "water",
+        "level",
+        "stone",
+        "quay",
+        "潮汐",
+        "水位",
+        "标尺"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Crisp anime close-up of a painted white-and-navy marine tide gauge mounted to sunlit river quay stonework reflected cleanly in gentle green-blue ripples (no readable text)."
+    },
+    {
+      "id": "ielts_p097",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "阳光透亮的船厂高窗",
+      "titleEn": "Sunbeams in Boatyard Hangar",
+      "captionZh": "明亮上午阳光斜穿船厂高窗照亮木屑微尘与崭新铝材，充满踏实建造的力量。",
+      "keywords": [
+        "hangar",
+        "sunbeam",
+        "workshop",
+        "build",
+        "bright",
+        "船厂",
+        "阳光",
+        "建造"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Crisp architectural anime interior of a sunny boatyard workshop with diagonal shafts of morning light cutting across gleaming aluminum materials and timber workbenches."
+    },
+    {
+      "id": "ielts_p098",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "河畔林荫通勤小道",
+      "titleEn": "Shaded Riverside Commuter Path",
+      "captionZh": "通往码头广场的林荫石板路整洁宽阔，树影婆娑，行人与骑行者各行其道。",
+      "keywords": [
+        "path",
+        "trees",
+        "shade",
+        "walk",
+        "commute",
+        "road",
+        "林荫",
+        "小道",
+        "通勤"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Refreshing sunlit riverside pedestrian path shaded by lush green plane trees leading smoothly toward Bell Quay plaza."
+    },
+    {
+      "id": "ielts_p099",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "暮蓝天空下的码头时钟",
+      "titleEn": "Quayside Clock at Blue Hour",
+      "captionZh": "贝尔码头候船亭上方亮起柔和白光的圆钟，陪伴每一位准时归家的河湾居民。",
+      "keywords": [
+        "clock",
+        "blue hour",
+        "evening",
+        "quay",
+        "home",
+        "时钟",
+        "暮蓝",
+        "归家"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Serene blue-hour anime shot of an illuminated classic round pier clock glowing softly against a deep cobalt evening sky above Bell Quay."
+    },
+    {
+      "id": "ielts_p100",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "海鸥盘旋的晴朗港口",
+      "titleEn": "Seagulls Over Sunny Harbor",
+      "captionZh": "晴空如洗，几只洁白海鸥在贝尔码头与红桥上空自在盘旋，预示明朗新一天。",
+      "keywords": [
+        "seagull",
+        "sky",
+        "clear",
+        "harbor",
+        "sun",
+        "bright",
+        "海鸥",
+        "晴朗",
+        "港口"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Radiant blue-sky anime seascape of white seagulls soaring gracefully above Bell Quay pier and sparkling sun-drenched harbor waters."
+    }
+  ]
+}

@@ -1,0 +1,2853 @@
+{
+  "book": "gk",
+  "bookLabel": "高考",
+  "version": 2,
+  "items": [
+    {
+      "id": "gk_p001",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "印得很大的那个词",
+      "titleEn": "A Word in Large Type",
+      "captionZh": "旧纺织厂展厅工作台上，大幅样稿印着醒目的大字标题，芸芸敏锐发现了措辞破绽。",
+      "keywords": [
+        "large type",
+        "word",
+        "panel",
+        "proof",
+        "exhibition",
+        "mill",
+        "board",
+        "大字",
+        "展板",
+        "样稿",
+        "印得很大"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Inside a sunlit heritage red-brick textile mill converted into an exhibition prep hall: sharp anime high-school girl Yun examining a large newly printed exhibition foam panel on a long wooden workbench (no readable text)."
+    },
+    {
+      "id": "gk_p002",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "下班铃响后的老纺织厂",
+      "titleEn": "After the Last Bell",
+      "captionZh": "红砖老厂房在暮色中安静下来，高大的锯齿形玻璃屋顶透进淡蓝天光。",
+      "keywords": [
+        "last bell",
+        "mill",
+        "factory",
+        "brick",
+        "quiet",
+        "evening",
+        "下班铃",
+        "纺织厂",
+        "厂房",
+        "老厂"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Atmospheric heritage red-brick coastal textile mill exterior at crisp late afternoon, tall arched factory windows and sawtooth roof glowing gently against clear cool twilight sky."
+    },
+    {
+      "id": "gk_p003",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "请求修改展板的时间",
+      "titleEn": "Asking Time to Revise the Panel",
+      "captionZh": "展厅开幕前夕，芸芸捧着旧账页复印件认真请求任老师留出核实与改稿的时间。",
+      "keywords": [
+        "revise",
+        "time",
+        "teacher",
+        "ren",
+        "panel",
+        "check",
+        "exhibit",
+        "修改",
+        "展板",
+        "任老师",
+        "时间"
+      ],
+      "speakers": [
+        "Yun",
+        "Ren"
+      ],
+      "moods": [
+        "think",
+        "angry"
+      ],
+      "prompt": "Warm sunlit exhibition gallery preparation room: earnest student curator Yun holding archival notes speaking seriously to senior teacher Ren beside leaning wooden display frames."
+    },
+    {
+      "id": "gk_p004",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "老厂房铁门与旧考勤钟",
+      "titleEn": "Factory Iron Gate and Time Clock",
+      "captionZh": "斑驳绿漆的旧打卡钟安静挂在厂房门口，曾记录无数纺织女工清晨的脚步。",
+      "keywords": [
+        "gate",
+        "clock",
+        "bell",
+        "attendance",
+        "worker",
+        "morning",
+        "铁门",
+        "打卡钟",
+        "考勤",
+        "工人"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Nostalgic crisp anime close-up of a vintage dark-green mechanical factory punch clock mounted beside tall arched brick entrance doors bathed in cool morning light."
+    },
+    {
+      "id": "gk_p005",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "布匹档案架上的棉线轴",
+      "titleEn": "Cotton Spools in Mill Archive",
+      "captionZh": "高耸木架摆满陈年布样册与旧木线轴，空气里透着干净的纸张与旧木气息。",
+      "keywords": [
+        "spool",
+        "cotton",
+        "cloth",
+        "textile",
+        "archive",
+        "shelf",
+        "sample",
+        "棉线",
+        "布样",
+        "纺织",
+        "书架"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Serene sunlit textile mill archive room with tall wooden shelves stacked neatly with bound fabric swatch books, vintage wooden cotton bobbins, and labeled archive boxes (no readable text)."
+    },
+    {
+      "id": "gk_p006",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "工作台上的校样与红笔",
+      "titleEn": "Proof Sheet and Red Pencil",
+      "captionZh": "大幅展板小样摊在工作台上，红铅笔在有争议的年份旁划出清晰的问号圈。",
+      "keywords": [
+        "proof",
+        "workbench",
+        "pencil",
+        "date",
+        "check",
+        "draft",
+        "工作台",
+        "样稿",
+        "红笔",
+        "年份"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Overhead anime close-up of a sturdy wooden exhibition workbench holding a rolled layout proof, brass magnifying loupe, red checking pencil, and tidy index cards under warm desk lamp light (no readable text)."
+    },
+    {
+      "id": "gk_p007",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "窗外高耸的旧红砖烟囱",
+      "titleEn": "Old Brick Chimney Against Clear Sky",
+      "captionZh": "透过明亮厂房格子窗望出去，红砖烟囱与远处河湾大桥在晴空下静静伫立。",
+      "keywords": [
+        "chimney",
+        "window",
+        "sky",
+        "brick",
+        "river",
+        "view",
+        "烟囱",
+        "红砖",
+        "窗外",
+        "河湾"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Crisp anime view looking out through tall grid-paned textile factory windows toward a heritage red-brick chimney, winding river, and distant pedestrian bridge under clear autumn clouds."
+    },
+    {
+      "id": "gk_p008",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "旧照里的女工合影",
+      "titleEn": "Vintage Photograph of Mill Workers",
+      "captionZh": "档案盒里珍藏着黑白老照片，几十位系头巾的纺织女工站在厂门前灿烂微笑。",
+      "keywords": [
+        "photograph",
+        "photo",
+        "woman",
+        "women",
+        "worker",
+        "history",
+        "old",
+        "照片",
+        "女工",
+        "合影",
+        "历史"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Poetic anime close-up of gentle bare hands holding a crisp vintage monochrome group photograph of smiling factory women beside an open archival linen box on a wooden desk."
+    },
+    {
+      "id": "gk_p009",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "母亲旧工牌与针线盒",
+      "titleEn": "Mother's Old Mill Badge",
+      "captionZh": "木桌上放着一枚洗得发白的旧工牌与铁皮针线盒，串起两代人的工厂记忆。",
+      "keywords": [
+        "mother",
+        "father",
+        "badge",
+        "family",
+        "memory",
+        "work",
+        "母亲",
+        "父亲",
+        "工牌",
+        "记忆"
+      ],
+      "speakers": [],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Intimate warm still-life on a sunlit wooden home desk: a worn vintage factory ID lanyard beside a clean tin sewing box and folded cotton scarf (no readable text)."
+    },
+    {
+      "id": "gk_p010",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "红砖厂区银杏大道",
+      "titleEn": "Ginkgo Path in Mill Courtyard",
+      "captionZh": "深秋微风拂过厂区红砖路，金黄银杏叶点缀在干净的青石地砖间。",
+      "keywords": [
+        "courtyard",
+        "path",
+        "mill",
+        "tree",
+        "autumn",
+        "walk",
+        "厂区",
+        "红砖路",
+        "院子",
+        "银杏"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Crisp sunlit heritage red-brick textile mill courtyard lined with golden-yellow autumn ginkgo trees, clean slate walkways, and clear bright sky."
+    },
+    {
+      "id": "gk_p011",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "改造中的社区展厅",
+      "titleEn": "Community Exhibition Hall",
+      "captionZh": "空旷洁白的展厅内立着木质展架与轨道射灯，静待真实故事上墙。",
+      "keywords": [
+        "gallery",
+        "exhibition",
+        "hall",
+        "frame",
+        "display",
+        "wall",
+        "展厅",
+        "展览",
+        "展架",
+        "墙"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Clean modern community history gallery inside a renovated brick mill: white display panels, warm track spotlights, polished concrete floor, tall industrial windows."
+    },
+    {
+      "id": "gk_p012",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "安静的旧厂财务档案室",
+      "titleEn": "Old Mill Accounting Archive",
+      "captionZh": "成排墨绿铁柜与厚重线装账册整齐排开，窗外斜光落在阅览长桌上。",
+      "keywords": [
+        "account",
+        "ledger",
+        "room",
+        "cabinet",
+        "file",
+        "record",
+        "财务",
+        "账册",
+        "档案室",
+        "铁柜"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Quiet sunlit archival office with neat rows of slate-green metal filing cabinets, cloth-bound accounting ledgers on an oak reading table, and tall bright windows."
+    },
+    {
+      "id": "gk_p013",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "傍晚的河畔老街",
+      "titleEn": "Old Riverside Street at Dusk",
+      "captionZh": "沿河老街灯火渐次亮起，文具铺、茶馆与修鞋摊陪伴厂区走过几十年。",
+      "keywords": [
+        "street",
+        "river",
+        "shop",
+        "evening",
+        "town",
+        "walk",
+        "老街",
+        "河畔",
+        "小店",
+        "傍晚"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Charming riverside old-town street at cool blue twilight with warm golden shopfronts glowing along wet stone sidewalks beside a calm river railing."
+    },
+    {
+      "id": "gk_p014",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "清晨雾气中的旧人行桥",
+      "titleEn": "Old Footbridge in Morning Mist",
+      "captionZh": "连接老厂区与河对岸居民区的铁艺旧人行桥，晨雾在水面上轻柔流动。",
+      "keywords": [
+        "bridge",
+        "footbridge",
+        "bank",
+        "river",
+        "mist",
+        "morning",
+        "人行桥",
+        "桥",
+        "对岸",
+        "晨雾"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Poetic misty morning view of a vintage steel-and-timber pedestrian footbridge arching gracefully over a tranquil river connecting old brick mill buildings to hillside homes."
+    },
+    {
+      "id": "gk_p015",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "校园社团活动室",
+      "titleEn": "School History Club Room",
+      "captionZh": "高中历史社的活动室里贴着旧地图与时间轴，窗外晴空通透。",
+      "keywords": [
+        "club",
+        "school",
+        "room",
+        "map",
+        "study",
+        "student",
+        "社团",
+        "学校",
+        "活动室",
+        "地图"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Bright high-school history club room with neat corkboards holding coastal town maps, neat stacks of reference books, and warm afternoon light pouring across study tables."
+    },
+    {
+      "id": "gk_p016",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "六点前的四条查证线索",
+      "titleEn": "Four Leads Before Six",
+      "captionZh": "距离印刷厂六点截稿只剩一下午，芸芸在白板前梳理账目、考勤、口述与旧桥四条线。",
+      "keywords": [
+        "before six",
+        "six",
+        "deadline",
+        "four",
+        "leads",
+        "check",
+        "print",
+        "六点",
+        "截稿",
+        "线索",
+        "查证"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Focused anime CG inside the sunlit exhibition prep room: student Yun standing beside a clean board with four color-coded pinned archival cards and string threads as late afternoon light enters (no readable text)."
+    },
+    {
+      "id": "gk_p017",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "整理采访卡片与录音笔",
+      "titleEn": "Preparing Interview Cards",
+      "captionZh": "装好空白采访卡、钢笔与旧街道复印图，伙伴们分头奔赴四个现场。",
+      "keywords": [
+        "card",
+        "interview",
+        "notebook",
+        "bag",
+        "go",
+        "split",
+        "采访卡",
+        "准备",
+        "分头",
+        "出发"
+      ],
+      "speakers": [
+        "Yun",
+        "Jun"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Close-up of a wooden prep desk where tidy blank index cards, a classic fountain pen, a vintage compact camera, and a folded old town street map are packed cleanly into a canvas tote."
+    },
+    {
+      "id": "gk_p018",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "印刷铺柜台前的约定",
+      "titleEn": "Promise at the Print Shop Counter",
+      "captionZh": "老印刷店柜台前，师傅答应把最后一版展板留到六点整再上机印刷。",
+      "keywords": [
+        "counter",
+        "print",
+        "shop",
+        "proof",
+        "wait",
+        "six",
+        "柜台",
+        "印刷",
+        "样稿",
+        "师傅"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Warm cozy local print shop interior: friendly middle-aged printer standing behind a tidy paper-stacked wooden counter nodding calmly to earnest anime student Yun."
+    },
+    {
+      "id": "gk_p019",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "翻找尘封的工厂铁盒",
+      "titleEn": "Opening the Factory Tin Box",
+      "captionZh": "打开库房底层一只干净铁盒，里面按年份捆着发黄的考勤薄与借据。",
+      "keywords": [
+        "box",
+        "archive",
+        "year",
+        "bundle",
+        "dust",
+        "find",
+        "铁盒",
+        "年份",
+        "考勤",
+        "翻找"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Sunlit storage room floor: bare hands untying a cotton ribbon around neat chronological bundles of vintage paper ledgers inside an open enamel archive box."
+    },
+    {
+      "id": "gk_p020",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "后门石阶上的清茶微雾",
+      "titleEn": "Tea Steam on the Back Step",
+      "captionZh": "老厂后门石阶上飘起清茶热气，方姨端出两只搪瓷杯招呼刚赶到的年轻人。",
+      "keywords": [
+        "tea",
+        "back step",
+        "step",
+        "fang",
+        "cup",
+        "warm",
+        "茶",
+        "后门",
+        "台阶",
+        "方姨"
+      ],
+      "speakers": [
+        "Fang"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm nostalgic afternoon at the brick mill back doorway: kind older woman Aunt Fang setting two steaming enamel mugs of green tea onto the sunlit stone step."
+    },
+    {
+      "id": "gk_p021",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "核对旧照片背后的铅笔字",
+      "titleEn": "Pencil Notes Behind Old Photos",
+      "captionZh": "把老照片翻到背面，浅浅铅笔字写着拍摄年份与对岸人行桥的名字。",
+      "keywords": [
+        "pencil",
+        "back",
+        "name",
+        "date",
+        "photo",
+        "clue",
+        "铅笔",
+        "背面",
+        "名字",
+        "日期"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Crisp anime close-up of bare fingers turning an old monochrome photograph over in bright window light, inspecting neat faint pencil notes on the cream paper back (no readable text)."
+    },
+    {
+      "id": "gk_p022",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小俊举起胶片相机记录",
+      "titleEn": "Jun Photographing Archival Evidence",
+      "captionZh": "摄影社搭档小俊稳稳举起银黑复古相机，把每一页脆弱账本清晰留档。",
+      "keywords": [
+        "jun",
+        "camera",
+        "photo",
+        "record",
+        "lens",
+        "capture",
+        "小俊",
+        "相机",
+        "拍",
+        "留档"
+      ],
+      "speakers": [
+        "Jun"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Dynamic anime shot of energetic high-school boy Jun holding a classic silver-and-black camera cleanly above an open ledger on a sunlit wooden table."
+    },
+    {
+      "id": "gk_p023",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "任老师递来的档案室钥匙",
+      "titleEn": "Teacher Ren Handing Archive Keys",
+      "captionZh": "任老师从西装口袋取出一串贴着编号标签的钥匙，鼓励你们尊重每一处出处。",
+      "keywords": [
+        "ren",
+        "key",
+        "archive",
+        "source",
+        "trust",
+        "任老师",
+        "钥匙",
+        "出处",
+        "相信"
+      ],
+      "speakers": [
+        "Ren"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Warm corridor moment: composed teacher Ren placing a brass key ring with clean linen tags into student Yun's bare hand with a quiet encouraging nod."
+    },
+    {
+      "id": "gk_p024",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "细雨落上红砖窗台",
+      "titleEn": "Light Drizzle on Brick Sill",
+      "captionZh": "午后一阵清凉阵雨掠过厂区窗台，洗亮了旧砖墙与路边秋叶。",
+      "keywords": [
+        "rain",
+        "sill",
+        "brick",
+        "cool",
+        "afternoon",
+        "window",
+        "雨",
+        "窗台",
+        "红砖",
+        "午后"
+      ],
+      "speakers": [],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Crisp anime view of clean raindrops beading along a red-brick factory windowsill overlooking wet green-and-gold courtyard trees."
+    },
+    {
+      "id": "gk_p025",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "街角茶铺里的老街坊",
+      "titleEn": "Old Mill Neighbors at Corner Tea Shop",
+      "captionZh": "街角茶馆里两位退休老工人正比划着当年走旧桥上班的近路。",
+      "keywords": [
+        "neighbor",
+        "tea",
+        "old",
+        "remember",
+        "talk",
+        "worker",
+        "街坊",
+        "茶馆",
+        "回忆",
+        "老工人"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy traditional corner tea shop interior with sunlit wooden tables where two kindly retired workers chat animatedly with visiting high-school students."
+    },
+    {
+      "id": "gk_p026",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "摊开在石桌上的两份年代图",
+      "titleEn": "Comparing Two Era Street Maps",
+      "captionZh": "两张相隔三十年的旧街道图并排压在石桌上，河岸新旧路线一目了然。",
+      "keywords": [
+        "map",
+        "street",
+        "compare",
+        "two",
+        "route",
+        "era",
+        "地图",
+        "街道图",
+        "对照",
+        "年代"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Overhead shot of two vintage folded town maps laid side by side on a clean sunlit stone courtyard table weighted down with smooth pebbles (no readable text)."
+    },
+    {
+      "id": "gk_p027",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "走向各自现场的背影",
+      "titleEn": "Heading Out to Verify",
+      "captionZh": "微风扬起衣角，年轻的策展小组踏着青石路分头走向账房、河桥与老街。",
+      "keywords": [
+        "walk",
+        "go",
+        "group",
+        "afternoon",
+        "start",
+        "出发",
+        "分头",
+        "青石路"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Uplifting anime wide shot of two high-school students in crisp autumn coats walking briskly along a sunlit brick mill alley carrying canvas folders."
+    },
+    {
+      "id": "gk_p028",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "账页底下那笔款项",
+      "titleEn": "A Sum at the Bottom of the Ledger",
+      "captionZh": "翻开厚重蓝布封面的工厂总账，页底一行手写合计数解开了资金真实去向。",
+      "keywords": [
+        "sum",
+        "bottom",
+        "ledger",
+        "money",
+        "fund",
+        "account",
+        "expense",
+        "账页",
+        "底下",
+        "那笔钱",
+        "经费",
+        "账目"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Warm sunlit archive table close-up: a thick cloth-bound vintage factory ledger opened flat with a brass ruler marking the final bottom line beside a notebook (no readable text)."
+    },
+    {
+      "id": "gk_p029",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "第二张考勤表的边界",
+      "titleEn": "The Second Attendance Sheet",
+      "captionZh": "对照第一张与第二张泛黄考勤表，仔细标注这份表格究竟记到了哪一天。",
+      "keywords": [
+        "second sheet",
+        "attendance",
+        "sheet",
+        "limit",
+        "prove",
+        "date",
+        "第二张表",
+        "考勤表",
+        "证明",
+        "日期"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Two neat vintage ruled attendance sheets laid side by side on an oak desk under a warm lamp, bare fingers pointing carefully to the final filled row (no readable text)."
+    },
+    {
+      "id": "gk_p030",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "一叠借来的旧工资袋",
+      "titleEn": "The Borrowed Wage Envelopes",
+      "captionZh": "一叠保存完好的牛皮纸旧工资袋按月份叠起，背面细细记着每笔扣款与补贴。",
+      "keywords": [
+        "envelope",
+        "wage",
+        "borrow",
+        "pay",
+        "salary",
+        "kraft",
+        "工资袋",
+        "借来",
+        "补贴",
+        "牛皮纸"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think",
+        "sad"
+      ],
+      "prompt": "Touching still-life on an oak desk: a neat fan of vintage kraft-paper wage envelopes tied with cotton string beside an old fountain pen (no readable text)."
+    },
+    {
+      "id": "gk_p031",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "标明出处的核查清单",
+      "titleEn": "Dated Provenance Sheet",
+      "captionZh": "芸芸把每份账册的卷宗号与年份工整抄进清单，准备郑重交到任老师手中。",
+      "keywords": [
+        "source",
+        "dated",
+        "provenance",
+        "citation",
+        "note",
+        "ren",
+        "出处",
+        "日期",
+        "核查",
+        "交"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Student Yun seated under warm archival window light neatly writing a structured provenance list in a crisp cream notebook with bare hands."
+    },
+    {
+      "id": "gk_p032",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "铅笔补记的细小名字",
+      "titleEn": "A Name Written in Pencil",
+      "captionZh": "账册边缘不起眼的空白处，有人用极细的铅笔添上了一位临时工的名字。",
+      "keywords": [
+        "name",
+        "pencil",
+        "margin",
+        "small",
+        "worker",
+        "record",
+        "铅笔",
+        "名字",
+        "页边",
+        "临时工"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "sad"
+      ],
+      "prompt": "Intimate macro anime shot of bare fingertips gently holding down the edge of a vintage cream ledger page under a magnifying glass revealing delicate faint pencil marks (no readable text)."
+    },
+    {
+      "id": "gk_p033",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "老会计室里的铁算盘",
+      "titleEn": "Abacus in the Old Accounting Room",
+      "captionZh": "阳光斜照在老式木算盘与墨水瓶上，静默诉说旧厂精打细算的年代。",
+      "keywords": [
+        "abacus",
+        "ink",
+        "desk",
+        "accounting",
+        "old",
+        "sunlight",
+        "算盘",
+        "账房",
+        "墨水"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Serene sunlit wooden desk in the heritage factory accounting office featuring a polished vintage wooden abacus, glass inkwell, and stacked cloth ledgers."
+    },
+    {
+      "id": "gk_p034",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "后门台阶上的一杯热茶",
+      "titleEn": "Tea on the Back Step",
+      "captionZh": "阳光斜洒在老厂后门台阶，方姨捧着热茶轻声说起当年夜班下班的往事。",
+      "keywords": [
+        "fang",
+        "tea",
+        "back step",
+        "talk",
+        "story",
+        "night shift",
+        "方姨",
+        "热茶",
+        "台阶",
+        "夜班"
+      ],
+      "speakers": [
+        "Fang"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Heartwarming sunlit brick back steps: kind older woman Aunt Fang in a tidy knit vest sitting calmly beside student Yun, holding a steaming ceramic teacup as they share a quiet conversation."
+    },
+    {
+      "id": "gk_p035",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "尊重隐私的采访卡片",
+      "titleEn": "Interview Cards with Consent",
+      "captionZh": "把采访卡片一分为二：愿意公开的放进文件夹，私人往事当面交还方姨收好。",
+      "keywords": [
+        "private",
+        "consent",
+        "card",
+        "keep",
+        "public",
+        "respect",
+        "隐私",
+        "采访卡",
+        "公开",
+        "保留"
+      ],
+      "speakers": [
+        "Fang",
+        "Yun"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Thoughtful close-up over a clean wooden porch table: student hands politely sliding two private index cards back toward Aunt Fang while placing one approved card into a neat folder."
+    },
+    {
+      "id": "gk_p036",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "方姨珍藏的布头拼花垫",
+      "titleEn": "Aunt Fang's Patchwork Cloth",
+      "captionZh": "方姨笑着摊开当年用碎布头拼成的蓝白坐垫，每一块花纹都对应一个车间。",
+      "keywords": [
+        "patchwork",
+        "cloth",
+        "fabric",
+        "workshop",
+        "memory",
+        "sew",
+        "碎布",
+        "花纹",
+        "车间",
+        "手工"
+      ],
+      "speakers": [
+        "Fang"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit close-up of a charming hand-stitched indigo-and-cream cotton patchwork cushion resting on a wooden stool beside a teacup."
+    },
+    {
+      "id": "gk_p037",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "老厂后院的晾衣绳与微风",
+      "titleEn": "Breeze Across the Back Courtyard",
+      "captionZh": "后院晒着洁白床单随风鼓动，远处传来温和的邻里招呼声。",
+      "keywords": [
+        "backyard",
+        "sheet",
+        "wind",
+        "sun",
+        "quiet",
+        "home",
+        "后院",
+        "微风",
+        "阳光"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Bright nostalgic anime scene of crisp white cotton linens billowing softly on a clothesline across a sunlit red-brick residential courtyard beside old mill walls."
+    },
+    {
+      "id": "gk_p038",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "细心勾画的口述确认单",
+      "titleEn": "Reviewing the Oral History Notes",
+      "captionZh": "把整理好的口述句子逐行念给方姨听，征得她点头后才轻轻打上勾。",
+      "keywords": [
+        "read",
+        "confirm",
+        "agree",
+        "oral",
+        "interview",
+        "check",
+        "念给",
+        "确认",
+        "同意",
+        "口述"
+      ],
+      "speakers": [
+        "Fang",
+        "Yun"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Gentle warm indoor scene: student Yun leaning attentively to read her handwritten notes aloud while Aunt Fang listens with a warm appreciative smile."
+    },
+    {
+      "id": "gk_p039",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "黄昏院门前的挥手道别",
+      "titleEn": "Waving Goodbye at the Back Gate",
+      "captionZh": "辞别时方姨站在暖光门廊里笑着招手，叮嘱展厅开张一定叫她来看。",
+      "keywords": [
+        "goodbye",
+        "wave",
+        "invite",
+        "opening",
+        "doorway",
+        "warm",
+        "道别",
+        "挥手",
+        "开张",
+        "门廊"
+      ],
+      "speakers": [
+        "Fang"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Golden-hour anime shot of kindly Aunt Fang smiling and waving gently from a sunlit brick courtyard doorway framed by potted chrysanthemums."
+    },
+    {
+      "id": "gk_p040",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "走上对岸的旧人行桥",
+      "titleEn": "Crossing the Old Footbridge",
+      "captionZh": "沿着铁艺扶手走过微颤的木板桥面，河风扑面而来，对岸厂房轮廓清晰可见。",
+      "keywords": [
+        "other bank",
+        "footbridge",
+        "bridge",
+        "cross",
+        "river",
+        "walk",
+        "对岸",
+        "人行桥",
+        "过桥",
+        "河风"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Scenic anime view walking across a sunlit vintage steel-truss pedestrian footbridge over a sparkling blue-green river with red-brick textile mill roofs visible on the opposite bank."
+    },
+    {
+      "id": "gk_p041",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "对照旧图辨认两条上班路",
+      "titleEn": "Comparing Two Historic Routes",
+      "captionZh": "站在桥头栏杆边展开泛黄旧街道图，清楚辨认修桥前后女工们绕行的两条路。",
+      "keywords": [
+        "map",
+        "two routes",
+        "compare",
+        "old street",
+        "bridge",
+        "path",
+        "街道图",
+        "两条路",
+        "对照",
+        "绕行"
+      ],
+      "speakers": [
+        "Yun",
+        "Jun"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Two high-school students leaning over the sunlit footbridge railing holding open a folded vintage town street map against the sparkling river breeze (no readable text)."
+    },
+    {
+      "id": "gk_p042",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "桥墩上模糊的建桥铭牌",
+      "titleEn": "Weathered Bridge Pier Plaque",
+      "captionZh": "桥头石墩镶着风化铜牌，清晰标出旧人行桥落成的准确年代。",
+      "keywords": [
+        "year",
+        "date",
+        "plaque",
+        "stone",
+        "pier",
+        "history",
+        "年代",
+        "铭牌",
+        "石墩",
+        "落成"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Crisp anime close-up of a weathered green-patina bronze plaque set into sunlit riverbridge stonework beside climbing green ivy (no readable text)."
+    },
+    {
+      "id": "gk_p043",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "河畔垂柳与往来单车",
+      "titleEn": "Bicycles Along the Willow Bank",
+      "captionZh": "对岸河堤柳丝轻拂，下班骑车归家的人们伴着清脆车铃驶过斜阳。",
+      "keywords": [
+        "bank",
+        "willow",
+        "bicycle",
+        "bell",
+        "river",
+        "commute",
+        "河堤",
+        "垂柳",
+        "单车",
+        "下班"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Luminous golden-afternoon riverside promenade under swaying green willow branches as cyclists ride peacefully along the sunlit riverbank."
+    },
+    {
+      "id": "gk_p044",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把标好年代的地图带回厂里",
+      "titleEn": "Bringing the Dated Map Back",
+      "captionZh": "把仔细折好并标出年代的街道图抱回展厅，河岸变迁的证据终于闭环。",
+      "keywords": [
+        "dated map",
+        "return",
+        "mill",
+        "evidence",
+        "bring back",
+        "地图",
+        "带回",
+        "年代",
+        "厂里"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Uplifting anime scene of student Yun walking back across the sunlit mill courtyard holding a rolled map tube with a bright accomplished expression."
+    },
+    {
+      "id": "gk_p045",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "河面夕阳的碎金波光",
+      "titleEn": "Golden Sunlight on the River",
+      "captionZh": "从旧桥中央俯瞰河面，晚风吹碎一河金光，对岸砖墙染上温暖橘红。",
+      "keywords": [
+        "sunset",
+        "gold",
+        "river",
+        "water",
+        "shine",
+        "view",
+        "夕阳",
+        "波光",
+        "河面",
+        "金色"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Breathtaking anime view from the center of the pedestrian bridge looking down onto a shimmering river sparkling with golden-pink late-afternoon light."
+    },
+    {
+      "id": "gk_p046",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "柜台上的新版样稿",
+      "titleEn": "Proofs on the Print Counter",
+      "captionZh": "印刷铺明亮柜台上并排铺开旧稿与修订稿，措辞的偏差一目了然。",
+      "keywords": [
+        "counter",
+        "proof",
+        "compare",
+        "draft",
+        "print",
+        "shop",
+        "柜台",
+        "样稿",
+        "修订",
+        "印刷"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean bright print-shop counter displaying two side-by-side large exhibition layout proofs under crisp overhead lighting with a metal straightedge and pencil (no readable text)."
+    },
+    {
+      "id": "gk_p047",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "工作台上的排版定稿",
+      "titleEn": "Final Proof on the Workbench",
+      "captionZh": "回到展厅工作台逐行核对图片说明与出处角标，准备敲定最终版面。",
+      "keywords": [
+        "workbench",
+        "proof",
+        "caption",
+        "layout",
+        "final",
+        "check",
+        "工作台",
+        "定稿",
+        "说明",
+        "版面"
+      ],
+      "speakers": [
+        "Yun",
+        "Qiao"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Two focused anime students leaning over a sunlit exhibition workbench neatly aligning printed photographs and caption strips onto a large cream display board (no readable text)."
+    },
+    {
+      "id": "gk_p048",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "裁纸刀切出的利落白边",
+      "titleEn": "Trimming Clean White Margins",
+      "captionZh": "锋利裁纸刀沿着钢尺划过，为老照片裁出整洁克制的留白边框。",
+      "keywords": [
+        "trim",
+        "cut",
+        "ruler",
+        "margin",
+        "frame",
+        "neat",
+        "裁纸",
+        "留白",
+        "边框",
+        "照片"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Satisfying crisp anime close-up of bare hands sliding a steel straightedge and clean craft trimmer across thick white archival mat board."
+    },
+    {
+      "id": "gk_p049",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "乔同学整理的时间轴标签",
+      "titleEn": "Qiao Sorting Timeline Tags",
+      "captionZh": "搭档乔同学把不同年代的标签按顺序码成一长排，清清楚楚不错一位。",
+      "keywords": [
+        "qiao",
+        "timeline",
+        "tag",
+        "order",
+        "label",
+        "sort",
+        "乔",
+        "时间轴",
+        "标签",
+        "顺序"
+      ],
+      "speakers": [
+        "Qiao"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Bright exhibition prep table where friendly anime student Qiao arranges neat pastel-coded chronological divider tabs in exact order."
+    },
+    {
+      "id": "gk_p050",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把新展板稳稳挂上轨道",
+      "titleEn": "Hanging the Revised Panel",
+      "captionZh": "两人一左一右把修改好的大展板稳稳挂上展厅钢丝吊轨，对齐水平线。",
+      "keywords": [
+        "hang",
+        "panel",
+        "wall",
+        "straight",
+        "frame",
+        "ready",
+        "挂上",
+        "展板",
+        "对齐",
+        "吊轨"
+      ],
+      "speakers": [
+        "Yun",
+        "Jun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Clean sunlit gallery wall as two students carefully hang a freshly framed exhibition board onto sleek steel suspension cables, checking alignment."
+    },
+    {
+      "id": "gk_p051",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "调亮展厅顶部的暖色射灯",
+      "titleEn": "Adjusting Warm Gallery Spotlights",
+      "captionZh": "试着合上展厅总闸，柔和的暖白射灯依次洒在每一帧真实的历史影像上。",
+      "keywords": [
+        "spotlight",
+        "light",
+        "gallery",
+        "glow",
+        "warm",
+        "open",
+        "射灯",
+        "展厅",
+        "亮起",
+        "影像"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Atmospheric newly lit community history gallery: warm track spotlights softly illuminating rows of crisp framed archival photographs along clean white walls."
+    },
+    {
+      "id": "gk_p052",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "站在两人之间的参观者",
+      "titleEn": "Visitors Between Them",
+      "captionZh": "预展上午，首批街坊参观者站在新展板前热烈讨论，目光落在新补上的出处小字上。",
+      "keywords": [
+        "visitor",
+        "between",
+        "guest",
+        "read",
+        "exhibition",
+        "crowd",
+        "参观者",
+        "展厅",
+        "预展",
+        "看展"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Lively sunlit community gallery inside the renovated textile mill: visitors of all ages standing thoughtfully before framed historical panels discussing the photographs warmly."
+    },
+    {
+      "id": "gk_p053",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "这个问题该问谁",
+      "titleEn": "Who Gets Asked",
+      "captionZh": "面对记者的提问，你侧身把话筒礼貌让给亲历过老厂岁月的方姨与退休工人。",
+      "keywords": [
+        "who",
+        "ask",
+        "question",
+        "microphone",
+        "reporter",
+        "answer",
+        "该问谁",
+        "问题",
+        "记者",
+        "回答"
+      ],
+      "speakers": [
+        "Fang",
+        "Yun"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Respectful civic moment in the bright exhibition gallery: student Yun stepping slightly back with an inviting gesture so kindly Aunt Fang can speak directly to attentive visitors."
+    },
+    {
+      "id": "gk_p054",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "门边留出的一把椅子",
+      "titleEn": "A Chair by the Door",
+      "captionZh": "展厅入口门边贴心摆着一把带靠背的木椅，供走累了的老工人们随时歇脚。",
+      "keywords": [
+        "chair",
+        "door",
+        "rest",
+        "elder",
+        "sit",
+        "kind",
+        "椅子",
+        "门边",
+        "歇脚",
+        "老人"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit corner right beside the open brick gallery doorway featuring a sturdy comfortable wooden armchair with a soft linen cushion and a small table with paper cups."
+    },
+    {
+      "id": "gk_p055",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "老工人在展板前认出自己",
+      "titleEn": "Recognizing Herself in the Photo",
+      "captionZh": "一位银发退休女工笑着指向黑白合影第二排，眼角泛起晶莹温柔的光。",
+      "keywords": [
+        "recognize",
+        "photo",
+        "woman",
+        "point",
+        "smile",
+        "memory",
+        "认出",
+        "合影",
+        "照片",
+        "女工"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Deeply moving anime CG in the sunlit gallery: a silver-haired retired woman smiling joyfully with glistening eyes as she points gently at a vintage factory group photo on the display wall."
+    },
+    {
+      "id": "gk_p056",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "留言簿上工整的钢笔字",
+      "titleEn": "Notes in the Visitor Guestbook",
+      "captionZh": "展厅出口木桌上的厚留言簿渐渐写满，有人补上了当年车间班组的全名。",
+      "keywords": [
+        "guestbook",
+        "write",
+        "sign",
+        "note",
+        "name",
+        "visitor",
+        "留言簿",
+        "写下",
+        "签名",
+        "补充"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sunlit wooden podium near the gallery exit holding a thick open cream guestbook with a sleek pen resting beside fresh neat handwritten entries (no readable text)."
+    },
+    {
+      "id": "gk_p057",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "任老师仔细审阅修订出处",
+      "titleEn": "Teacher Ren Reviewing Citations",
+      "captionZh": "任老师站在新补上的出处说明牌前静静读完，露出了由衷赞许的微笑。",
+      "keywords": [
+        "ren",
+        "citation",
+        "source",
+        "check",
+        "approve",
+        "nod",
+        "任老师",
+        "审阅",
+        "出处",
+        "赞许"
+      ],
+      "speakers": [
+        "Ren"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Composed teacher Ren standing before an exhibition display panel with hands folded thoughtfully, nodding with a warm approving smile."
+    },
+    {
+      "id": "gk_p058",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "年轻人与老街坊围坐分享",
+      "titleEn": "Generations Sharing Stories",
+      "captionZh": "展厅窗边长凳上，高中生们认真听退休师傅讲述旧人行桥修通那天的热闹。",
+      "keywords": [
+        "share",
+        "listen",
+        "story",
+        "generation",
+        "bench",
+        "talk",
+        "分享",
+        "讲述",
+        "围坐",
+        "听"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming sunlit gallery window bench where high-school students sit attentively listening to a smiling elderly retired factory worker gesturing warmly."
+    },
+    {
+      "id": "gk_p059",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "被仔细放大的旧街道图",
+      "titleEn": "Enlarged Historic Street Map",
+      "captionZh": "大幅装裱的旧街道对比图成为最受欢迎的展位，居民们纷纷指出自家旧址。",
+      "keywords": [
+        "map",
+        "enlarged",
+        "wall",
+        "point",
+        "home",
+        "street",
+        "旧街道图",
+        "地图",
+        "指",
+        "旧址"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Bright gallery display wall featuring a large beautifully framed historic riverside street map with two smiling neighbors pointing out landmarks together."
+    },
+    {
+      "id": "gk_p060",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "正式开馆前的最后核对",
+      "titleEn": "Final Check Before Public Opening",
+      "captionZh": "正式对全镇开放前夕，小组围在工作台前决定展后档案如何长期向居民开放。",
+      "keywords": [
+        "decision",
+        "choice",
+        "archive",
+        "open",
+        "future",
+        "public",
+        "决定",
+        "抉择",
+        "档案",
+        "开放"
+      ],
+      "speakers": [
+        "Yun",
+        "Jun"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Golden late-afternoon light inside the quiet exhibition hall: Yun, Jun, and Qiao gathered thoughtfully around the wooden table reviewing three archival preservation folders."
+    },
+    {
+      "id": "gk_p061",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "清晨阳光照进高大厂窗",
+      "titleEn": "Morning Sun Through Mill Windows",
+      "captionZh": "周六正式开放的清晨，清透朝阳斜斜洒进高大格子窗，整个展厅明亮生辉。",
+      "keywords": [
+        "saturday",
+        "morning",
+        "sun",
+        "open",
+        "bright",
+        "window",
+        "周六",
+        "清晨",
+        "阳光",
+        "开馆"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Radiant Saturday morning sunlight pouring in dramatic crisp shafts through tall industrial arched windows across the clean brick-and-white exhibition hall."
+    },
+    {
+      "id": "gk_p062",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把借来的工资袋原样奉还",
+      "titleEn": "Returning the Borrowed Envelopes",
+      "captionZh": "核验扫描完毕后，芸芸把每一只牛皮纸工资袋装进无酸保护袋，郑重物归原主。",
+      "keywords": [
+        "return",
+        "envelope",
+        "protect",
+        "careful",
+        "thank",
+        "归还",
+        "工资袋",
+        "保护",
+        "完好"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Respectful close-up of bare hands placing vintage kraft wage envelopes inside crisp archival protective sleeves to return them safely."
+    },
+    {
+      "id": "gk_p063",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "摄影展角的温柔特写",
+      "titleEn": "Portrait Corner by Jun",
+      "captionZh": "小俊新冲印的退休工人彩色近照与老黑白合影并置，跨越几十年的笑容交相辉映。",
+      "keywords": [
+        "portrait",
+        "jun",
+        "photo",
+        "modern",
+        "past",
+        "smile",
+        "摄影",
+        "近照",
+        "合影",
+        "跨越"
+      ],
+      "speakers": [
+        "Jun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Artistic sunlit gallery corner displaying crisp modern color portraits of smiling retired neighbors neatly hung beside vintage black-and-white factory photos."
+    },
+    {
+      "id": "gk_p064",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "窗外吹过红砖墙的秋风",
+      "titleEn": "Crisp Autumn Breeze Outside",
+      "captionZh": "开馆日微风爽朗，红砖墙外的银杏叶轻轻飘过写着展览信息的布幔。",
+      "keywords": [
+        "autumn",
+        "breeze",
+        "leaf",
+        "banner",
+        "brick",
+        "day",
+        "秋风",
+        "银杏",
+        "布幔",
+        "红砖"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp blue-sky autumn exterior of the renovated red-brick textile mill entrance with a clean cream fabric banner fluttering gently beside golden ginkgo leaves (no readable text)."
+    },
+    {
+      "id": "gk_p065",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "方姨站在自己的采访卡前",
+      "titleEn": "Aunt Fang Before Her Approved Card",
+      "captionZh": "方姨微笑着读完展板上只保留了公开内容的采访摘录，轻轻拍了拍芸芸的手。",
+      "keywords": [
+        "fang",
+        "card",
+        "proud",
+        "trust",
+        "smile",
+        "read",
+        "方姨",
+        "采访卡",
+        "信任",
+        "欣慰"
+      ],
+      "speakers": [
+        "Fang",
+        "Yun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Touching anime CG in the bright exhibition hall: Aunt Fang smiling softly beside a neat framed oral-history panel, gently patting student Yun's shoulder with warmth and trust."
+    },
+    {
+      "id": "gk_p066",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "静静摆在台角的考勤说明",
+      "titleEn": "Clear Note on Attendance Limits",
+      "captionZh": "展柜旁清晰写明考勤表所涵盖的起止时间，不夸大也不遗漏任何一处事实。",
+      "keywords": [
+        "note",
+        "honest",
+        "fact",
+        "limit",
+        "clear",
+        "truth",
+        "说明",
+        "事实",
+        "严谨",
+        "不夸大"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Clean glass exhibition display case containing an open vintage attendance ledger beside a crisp minimalist explanation card under soft gallery light (no readable text)."
+    },
+    {
+      "id": "gk_p067",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "日落前满载收获的归途",
+      "titleEn": "Sunset Walk Across the Bridge",
+      "captionZh": "周六傍晚，夕阳把旧人行桥染成温柔金橘色，策展小组带着满满收获踏上归途。",
+      "keywords": [
+        "sunset",
+        "bridge",
+        "walk",
+        "evening",
+        "done",
+        "tired",
+        "夕阳",
+        "人行桥",
+        "归途",
+        "完成"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Scenic golden-sunset anime shot of three happy high-school friends strolling home across the steel pedestrian footbridge above the shimmering river."
+    },
+    {
+      "id": "gk_p068",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "周六热热闹闹的社区展厅",
+      "titleEn": "Bustling Saturday Community Gallery",
+      "captionZh": "老厂展厅座无虚席，三代街坊围着展板与老照片，把工厂记忆讲给孩子听。",
+      "keywords": [
+        "saturday",
+        "community",
+        "family",
+        "children",
+        "full",
+        "end",
+        "热闹",
+        "社区",
+        "三代",
+        "结局"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful sunlit finale inside the brick textile mill gallery packed with happy families, retired workers, and smiling students sharing stories around the crisp exhibition displays."
+    },
+    {
+      "id": "gk_p069",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "社区档案柜的正式启用",
+      "titleEn": "Opening the Community Archive Shelf",
+      "captionZh": "展厅一角正式设立常驻社区档案架，所有人都能凭登记卡查阅老厂账册与地图。",
+      "keywords": [
+        "archive",
+        "community",
+        "shelf",
+        "open",
+        "access",
+        "record",
+        "档案架",
+        "查阅",
+        "常驻",
+        "开放"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunny corner of the renovated mill hall with sleek wooden community archive bookshelves and neatly labeled cream archival binders accessible to local residents."
+    },
+    {
+      "id": "gk_p070",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "新印的勘误小册子",
+      "titleEn": "Freshly Printed Corrected Booklet",
+      "captionZh": "展览导览小册子印出清清爽爽的修订版，每一条出处和年代都严丝合缝。",
+      "keywords": [
+        "booklet",
+        "print",
+        "correct",
+        "clean",
+        "edition",
+        "guide",
+        "小册子",
+        "修订版",
+        "印好",
+        "导览"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp sunlit overhead shot of a neat stack of freshly printed cream exhibition guide booklets tied with twine on a polished wooden table (no readable text)."
+    },
+    {
+      "id": "gk_p071",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "后门台阶上的新合影",
+      "titleEn": "New Photo on the Back Step",
+      "captionZh": "方姨、芸芸和伙伴们并肩坐在老厂后门石阶上，举着热茶拍下崭新的彩色合影。",
+      "keywords": [
+        "back step",
+        "photo",
+        "tea",
+        "fang",
+        "together",
+        "smile",
+        "台阶",
+        "合影",
+        "方姨",
+        "热茶"
+      ],
+      "speakers": [
+        "Fang",
+        "Yun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm nostalgic sunlit group photo on the brick mill back steps: Aunt Fang smiling cheerfully between student Yun and her friends holding warm ceramic mugs."
+    },
+    {
+      "id": "gk_p072",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "河桥旁立起的历史路牌",
+      "titleEn": "Historic Signpost by the Footbridge",
+      "captionZh": "旧人行桥桥头新立起雅致的青铜历史标牌，记录两岸工人几十年的通勤故事。",
+      "keywords": [
+        "sign",
+        "bridge",
+        "history",
+        "bank",
+        "new",
+        "commute",
+        "路牌",
+        "桥头",
+        "人行桥",
+        "记录"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp sunny morning beside the vintage riverside footbridge featuring a sleek new dark-bronze civic heritage plaque beside blooming autumn flowers (no readable text)."
+    },
+    {
+      "id": "gk_p073",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "校园公告栏里的展览报道",
+      "titleEn": "School Board Feature Story",
+      "captionZh": "回到学校，走廊公告栏贴出了历史社的展览花絮照，引来不少同学驻足。",
+      "keywords": [
+        "school",
+        "board",
+        "news",
+        "photo",
+        "students",
+        "proud",
+        "学校",
+        "公告栏",
+        "报道",
+        "同学"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunlit high-school corridor with smiling students gathered around a neat wooden bulletin board displaying colorful exhibition photos (no readable text)."
+    },
+    {
+      "id": "gk_p074",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "写满感谢的采访笔记",
+      "titleEn": "Notebook Full of Gratitude",
+      "captionZh": "合上写满工整采访记录的笔记本，扉页夹着一片从红砖厂区拾来的金黄银杏叶。",
+      "keywords": [
+        "notebook",
+        "leaf",
+        "ginkgo",
+        "memory",
+        "study",
+        "finish",
+        "笔记本",
+        "银杏叶",
+        "纪念",
+        "记录"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Poetic sunlit desk still-life of a neatly closed linen-bound notebook with a bright golden ginkgo leaf tucked gracefully inside as a bookmark."
+    },
+    {
+      "id": "gk_p075",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小俊冲印的纪念相册",
+      "titleEn": "Jun's Commemorative Photo Album",
+      "captionZh": "小俊把整场策展与老工人的笑容装订成精致相册，送给社区展厅珍藏。",
+      "keywords": [
+        "album",
+        "jun",
+        "photo",
+        "gift",
+        "memory",
+        "keep",
+        "相册",
+        "小俊",
+        "珍藏",
+        "送"
+      ],
+      "speakers": [
+        "Jun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit wooden table showing a handsome cloth-bound photo album opened to vibrant candid snapshots of the textile mill exhibition."
+    },
+    {
+      "id": "gk_p076",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "黄昏茶馆里的庆功热茶",
+      "titleEn": "Celebratory Tea at Dusk",
+      "captionZh": "撤展整理完结，小组在河畔老茶馆泡上一壶热茶，窗外华灯初上。",
+      "keywords": [
+        "tea",
+        "celebrate",
+        "dusk",
+        "river",
+        "friends",
+        "warm",
+        "茶馆",
+        "庆功",
+        "热茶",
+        "河畔"
+      ],
+      "speakers": [
+        "Yun",
+        "Jun",
+        "Qiao"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy evening inside a warm wooden riverside tea shop: three happy high-school friends clinking steaming porcelain teacups beside glowing twilight river windows."
+    },
+    {
+      "id": "gk_p077",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晴朗秋空下的红砖钟楼",
+      "titleEn": "Brick Mill Clock Tower in Clear Sky",
+      "captionZh": "下班铃早已成为记忆，而红砖厂房在清澈秋阳下迎来了属于社区的新生命。",
+      "keywords": [
+        "tower",
+        "mill",
+        "sky",
+        "new",
+        "life",
+        "peace",
+        "钟楼",
+        "厂房",
+        "秋阳",
+        "新生"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Majestic luminous anime shot of the restored red-brick textile mill facade and clock tower shining under a brilliant crisp autumn blue sky with white clouds."
+    },
+    {
+      "id": "gk_p078",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "桌前摊开的下一份调研题纲",
+      "titleEn": "Next Research Outline on Desk",
+      "captionZh": "新的调研笔记本已翻开第一页，实事求是的习惯会一直陪你走向更远处。",
+      "keywords": [
+        "next",
+        "research",
+        "outline",
+        "future",
+        "study",
+        "desk",
+        "下一份",
+        "调研",
+        "未来",
+        "习惯"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Clean sunlit study desk with a fresh open notebook, fountain pen, and warm mug beside a bright window overlooking autumn trees."
+    },
+    {
+      "id": "gk_p079",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "红砖厂区秋日大合影",
+      "titleEn": "Autumn Mill Courtyard Finale",
+      "captionZh": "金黄银杏树下，Lena 与芸芸、方姨、小俊、乔同学、任老师并肩笑着留下秋日合影。",
+      "keywords": [
+        "everyone",
+        "together",
+        "all",
+        "autumn",
+        "mill",
+        "smile",
+        "合影",
+        "大家",
+        "一起",
+        "红砖"
+      ],
+      "speakers": [
+        "Lena",
+        "Yun",
+        "Fang",
+        "Jun",
+        "Qiao",
+        "Ren"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Heartwarming golden-autumn group finale CG in the sunlit red-brick mill courtyard under glowing ginkgo trees: Lena smiling warmly alongside student Yun, Aunt Fang, Jun, Qiao, and Teacher Ren."
+    },
+    {
+      "id": "gk_p080",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 夹克校裙微笑伴读",
+      "titleEn": "Lena · Autumn Jacket Smile",
+      "captionZh": "身着橄榄短夹克与格纹裙的 Lena 手捧档案夹微微含笑，陪你逐条核查出处。",
+      "keywords": [
+        "lena",
+        "smile",
+        "happy",
+        "glad",
+        "ready",
+        "微笑",
+        "开心",
+        "伴读"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Standing in the sunlit red-brick textile mill courtyard holding a neat archival folder with bare hands, warm encouraging smile."
+    },
+    {
+      "id": "gk_p081",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 档案桌前细致比对",
+      "titleEn": "Lena · Comparing Archival Ledgers",
+      "captionZh": "银框眼镜透出冷静光泽，Lena 翻开旧账册认真核对每一行数据与词汇。",
+      "keywords": [
+        "lena",
+        "think",
+        "check",
+        "ledger",
+        "compare",
+        "study",
+        "核对",
+        "思考",
+        "比对"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Seated at a sunlit archival reading table comparing two open vintage ledgers with bare hands, crisp attentive expression."
+    },
+    {
+      "id": "gk_p082",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 发现出处破绽",
+      "titleEn": "Lena · Spotting a Discrepancy",
+      "captionZh": "指尖停在样稿的争议年份上，Lena 轻轻挑眉发现了关键的时间差。",
+      "keywords": [
+        "lena",
+        "surprise",
+        "spot",
+        "find",
+        "clue",
+        "date",
+        "发现",
+        "破绽",
+        "时间差"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Looking down in quiet realization at an exhibition proof sheet on a wooden workbench, bare finger resting gently near a marked line."
+    },
+    {
+      "id": "gk_p083",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 严肃维护史实",
+      "titleEn": "Lena · Standing Up for Accuracy",
+      "captionZh": "面对草率定稿的催促，Lena 语气平和却态度坚定地要求核清来源。",
+      "keywords": [
+        "lena",
+        "firm",
+        "serious",
+        "truth",
+        "fact",
+        "argue",
+        "坚持",
+        "事实",
+        "严肃"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Standing poised beside an exhibition display frame looking forward with calm firm determination, bare hand resting on her folder."
+    },
+    {
+      "id": "gk_p084",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 河桥秋风中的沉思",
+      "titleEn": "Lena · Quiet Reflection on Bridge",
+      "captionZh": "站在旧人行桥栏杆旁任秋风拂动酒红围巾，Lena 静静望向对岸红砖厂房。",
+      "keywords": [
+        "lena",
+        "bridge",
+        "river",
+        "wind",
+        "quiet",
+        "thought",
+        "人行桥",
+        "秋风",
+        "沉思"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Leaning gently by the steel railing of a sunlit riverside footbridge as autumn breeze lifts her wine-red scarf and dark indigo bob hair."
+    },
+    {
+      "id": "gk_p085",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 捧茶倾听往事",
+      "titleEn": "Lena · Listening Over Warm Tea",
+      "captionZh": "双手捧起温暖瓷杯，Lena 专注而柔和地倾听老工人讲起工厂的旧日清晨。",
+      "keywords": [
+        "lena",
+        "tea",
+        "listen",
+        "warm",
+        "gentle",
+        "倾听",
+        "热茶",
+        "温柔"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Seated on a sunlit brick step holding a warm ceramic teacup gently with both bare hands, soft attentive smile."
+    },
+    {
+      "id": "gk_p086",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 展厅微光浅笑",
+      "titleEn": "Lena · Gallery Soft Smile",
+      "captionZh": "柔和射灯落在展厅墙面，Lena 微微泛红着脸颊欣慰地望向满场参观者。",
+      "keywords": [
+        "lena",
+        "blush",
+        "gallery",
+        "proud",
+        "thank",
+        "展厅",
+        "欣慰",
+        "微笑"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "blush",
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, olive cropped utility jacket over cream shirt and dark plaid school skirt, muted wine-red scarf, BARE HANDS, never gloves). Warm glowing portrait inside the renovated community gallery, subtle soft blush and gentle proud smile, bare hand adjusting her silver glasses."
+    },
+    {
+      "id": "gk_p087",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "芸芸 · 敏锐的策展组长",
+      "titleEn": "Yun · Sharp Student Curator",
+      "captionZh": "短发利落的芸芸抱着展板小样，眼里闪烁着不肯放过任何疑点的认真光芒。",
+      "keywords": [
+        "yun",
+        "curator",
+        "lead",
+        "check",
+        "exhibition",
+        "芸芸",
+        "策展",
+        "核实"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of sharp intelligent 17yo high-school girl Yun with sleek dark chin-length hair, beige trench jacket over school sweater, holding a clipboard and archival folder in a sunlit brick hall."
+    },
+    {
+      "id": "gk_p088",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "芸芸 · 欣慰展颜的瞬间",
+      "titleEn": "Yun · Warm Relieved Smile",
+      "captionZh": "看到修正后的展板赢得老工人认可，芸芸舒展眉头露出清朗笑容。",
+      "keywords": [
+        "yun",
+        "smile",
+        "relief",
+        "happy",
+        "done",
+        "芸芸",
+        "笑",
+        "欣慰"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of high-school girl Yun smiling radiantly in golden gallery sunlight, holding a freshly printed exhibition booklet."
+    },
+    {
+      "id": "gk_p089",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "芸芸 · 较真追问细节",
+      "titleEn": "Yun · Insisting on Evidence",
+      "captionZh": "哪怕只差一个日期或人名，芸芸也要刨根问底把证据链补得清清楚楚。",
+      "keywords": [
+        "yun",
+        "evidence",
+        "detail",
+        "ask",
+        "firm",
+        "芸芸",
+        "追问",
+        "证据"
+      ],
+      "speakers": [
+        "Yun"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of girl Yun leaning forward across an archive table with earnest determined eyes pointing at a ledger entry."
+    },
+    {
+      "id": "gk_p090",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "方姨 · 温厚的老纺织工",
+      "titleEn": "Aunt Fang · Retired Mill Worker",
+      "captionZh": "系着素色围巾的方姨笑容慈和，说起工厂往事时眼里仍有当年的神采。",
+      "keywords": [
+        "fang",
+        "aunt",
+        "worker",
+        "retired",
+        "tea",
+        "story",
+        "方姨",
+        "纺织",
+        "老工人"
+      ],
+      "speakers": [
+        "Fang"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of kind 60yo retired textile worker Aunt Fang with warm eyes, neat silver-streaked hair, dark plum quilted vest over cream knit, holding a warm ceramic cup."
+    },
+    {
+      "id": "gk_p091",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "方姨 · 轻叹旧日岁月",
+      "titleEn": "Aunt Fang · Quiet Nostalgia",
+      "captionZh": "捧着发黄的旧工资袋，方姨神色柔和而深沉，轻声叮嘱别替别人代言。",
+      "keywords": [
+        "fang",
+        "memory",
+        "quiet",
+        "sad",
+        "private",
+        "方姨",
+        "回忆",
+        "往事"
+      ],
+      "speakers": [
+        "Fang"
+      ],
+      "moods": [
+        "sad"
+      ],
+      "prompt": "Expressive anime character portrait of Aunt Fang seated beside a sunlit window holding an old folded paper envelope with tender reflective eyes."
+    },
+    {
+      "id": "gk_p092",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "小俊 · 热爱纪实的摄影手",
+      "titleEn": "Jun · Documentary Photographer",
+      "captionZh": "挂着复古相机的高中男生小俊笑容爽朗，总能敏锐抓拍最动人的细节。",
+      "keywords": [
+        "jun",
+        "camera",
+        "photo",
+        "shoot",
+        "friend",
+        "小俊",
+        "相机",
+        "摄影"
+      ],
+      "speakers": [
+        "Jun"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of lively 17yo high-school boy Jun in a casual navy windbreaker with a classic silver film camera strapped around his neck, bright friendly grin."
+    },
+    {
+      "id": "gk_p093",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "乔同学 · 细心的档案整理员",
+      "titleEn": "Qiao · Meticulous Archivist",
+      "captionZh": "戴圆框眼镜的乔同学擅长把杂乱无章的考勤单与时间轴理得井井有条。",
+      "keywords": [
+        "qiao",
+        "sort",
+        "timeline",
+        "careful",
+        "archive",
+        "乔",
+        "整理",
+        "档案"
+      ],
+      "speakers": [
+        "Qiao"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of calm thoughtful 17yo anime student Qiao wearing neat round glasses and a sage cardigan, holding labeled archival folders cleanly."
+    },
+    {
+      "id": "gk_p094",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "任老师 · 严谨的指导教师",
+      "titleEn": "Teacher Ren · Rigorous Mentor",
+      "captionZh": "一身挺括西装外套的任老师温和却严谨，始终强调每一句话都须有据可查。",
+      "keywords": [
+        "ren",
+        "teacher",
+        "guide",
+        "source",
+        "check",
+        "任老师",
+        "老师",
+        "严谨"
+      ],
+      "speakers": [
+        "Ren"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of dignified 45yo high-school history teacher Ren in a charcoal tweed blazer and glasses holding a fountain pen in a sunlit gallery."
+    },
+    {
+      "id": "gk_p095",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "孙师傅 · 印刷铺老掌柜",
+      "titleEn": "Master Sun · Print Shop Owner",
+      "captionZh": "穿藏青工作服的印刷师傅手艺精湛，默许年轻人赶在六点前送来最准的定稿。",
+      "keywords": [
+        "sun",
+        "print",
+        "shop",
+        "master",
+        "counter",
+        "孙",
+        "印刷",
+        "师傅"
+      ],
+      "speakers": [
+        "Sun"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of reliable 50yo print shop master in a neat navy apron standing behind a bright paper-stacked print counter with a calm friendly nod."
+    },
+    {
+      "id": "gk_p096",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "红砖老厂的清晨薄雾",
+      "titleEn": "Morning Mist Over Brick Mill",
+      "captionZh": "清爽秋晨，淡淡水雾漫过旧厂红砖屋顶与铁艺窗棂，光影通透。",
+      "keywords": [
+        "morning",
+        "mist",
+        "brick",
+        "mill",
+        "dawn",
+        "清晨",
+        "薄雾",
+        "红砖"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Crisp anime morning panorama of the red-brick textile mill roofs emerging through pale silver-blue autumn river mist under soft dawn light."
+    },
+    {
+      "id": "gk_p097",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "安静的河湾铁桥夜景",
+      "titleEn": "Quiet Lit Footbridge at Night",
+      "captionZh": "夜色降临，旧人行桥亮起一串暖黄灯珠，倒映在平静的河湾水面。",
+      "keywords": [
+        "night",
+        "bridge",
+        "lamp",
+        "river",
+        "reflection",
+        "夜晚",
+        "桥",
+        "灯影"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Serene anime evening view of the riverside pedestrian footbridge lined with warm golden string lamps reflecting gently in dark cobalt water."
+    },
+    {
+      "id": "gk_p098",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "老纺织车间静默的木机架",
+      "titleEn": "Silent Wooden Loom Frame",
+      "captionZh": "保留作展品的旧木织机静静立在展厅中央，阳光勾勒出温润的木纹。",
+      "keywords": [
+        "loom",
+        "machine",
+        "wood",
+        "textile",
+        "mill",
+        "exhibit",
+        "织机",
+        "车间",
+        "展品"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Atmospheric sunlit exhibition centerpiece of a beautifully preserved vintage wooden textile loom standing gracefully on polished floors beneath tall industrial windows."
+    },
+    {
+      "id": "gk_p099",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "铺满落叶的厂区石阶",
+      "titleEn": "Leaf-Strewn Mill Stone Steps",
+      "captionZh": "几片明亮银杏叶落在干净青石台阶上，风起时轻快打着旋儿。",
+      "keywords": [
+        "steps",
+        "leaf",
+        "autumn",
+        "wind",
+        "courtyard",
+        "台阶",
+        "落叶",
+        "秋风"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Poetic sunlit close-up of weathered stone courtyard steps dusted with crisp golden ginkgo leaves beside a heritage red-brick wall."
+    },
+    {
+      "id": "gk_p100",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "晴空澄澈的河岸全景",
+      "titleEn": "Clear Autumn River Panorama",
+      "captionZh": "清澈高远的秋空下，老厂区、旧人行桥与居民楼在阳光里连成温暖画卷。",
+      "keywords": [
+        "sky",
+        "river",
+        "town",
+        "view",
+        "clear",
+        "autumn",
+        "晴空",
+        "河岸",
+        "全镇"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expansive Makoto-Shinkai-style clear autumn panorama showing the restored red-brick textile mill, sparkling blue river, steel footbridge, and cozy hillside neighborhood."
+    }
+  ]
+}

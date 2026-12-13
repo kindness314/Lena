@@ -1,0 +1,2834 @@
+{
+  "book": "cet4",
+  "bookLabel": "四级",
+  "version": 2,
+  "items": [
+    {
+      "id": "cet4_p001",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "退回寄件人的旧信封",
+      "titleEn": "Return to Sender",
+      "captionZh": "社区广播站木桌上，一封印着退回邮戳的厚信封安静躺在台灯下，第二行留给了当年的人。",
+      "keywords": [
+        "return",
+        "sender",
+        "letter",
+        "envelope",
+        "mail",
+        "stamp",
+        "second line",
+        "退回",
+        "寄件人",
+        "信封",
+        "第二行"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Warm glowing community radio station wooden desk at dusk: bare hands holding a vintage cream envelope stamped with a crimson postmark beside a broadcast condenser microphone and headphones (no readable text)."
+    },
+    {
+      "id": "cet4_p002",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "和梅姨一起拆开退信",
+      "titleEn": "Opening the Returned Letter with Mei",
+      "captionZh": "在演播室暖灯下，梅姨用拆信刀轻轻划开封口，取出二十年前首播夜的手写纸条。",
+      "keywords": [
+        "mei",
+        "open",
+        "letter",
+        "note",
+        "broadcast",
+        "first night",
+        "梅姨",
+        "拆开",
+        "信",
+        "首播"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Inside a cozy warmly lit community radio studio: gracious 45yo anime radio host Mei opening a vintage letter carefully beside Lena at a wood desk framed by sound panels and glowing audio meters."
+    },
+    {
+      "id": "cet4_p003",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "亮起红灯的社区演播室",
+      "titleEn": "Glowing On-Air Studio Desk",
+      "captionZh": "隔音玻璃外暮色渐浓，调音台推子与暖红色提示灯静静守候每晚八点的社区电波。",
+      "keywords": [
+        "studio",
+        "on air",
+        "radio",
+        "microphone",
+        "broadcast",
+        "eight",
+        "演播室",
+        "广播",
+        "话筒",
+        "电波"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Atmospheric community radio studio interior at twilight: sleek broadcast microphones, glowing amber-and-red audio console sliders, headphones resting on a polished oak desk, rain on window glass."
+    },
+    {
+      "id": "cet4_p004",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "唱片架上的旧黑胶与磁带",
+      "titleEn": "Vintage Vinyls and Cassettes",
+      "captionZh": "靠墙高架码满贴着彩条的磁带盒与黑胶唱片，记录着全镇几十年的雨夜歌单。",
+      "keywords": [
+        "record",
+        "vinyl",
+        "tape",
+        "cassette",
+        "song",
+        "shelf",
+        "music",
+        "唱片",
+        "磁带",
+        "黑胶",
+        "歌"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Cozy radio archive wall filled with tidy vinyl record sleeves and neatly labeled vintage audio cassette cases bathed in warm amber studio lamp light (no readable text)."
+    },
+    {
+      "id": "cet4_p005",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "夜班公交终点站的微光",
+      "titleEn": "Quiet Bus Terminus at Dawn",
+      "captionZh": "清晨微亮，几辆蓝白涂装的社区公交车静静停在湿润的终点站场院里。",
+      "keywords": [
+        "bus",
+        "terminus",
+        "stop",
+        "station",
+        "driver",
+        "depot",
+        "公交",
+        "终点站",
+        "车",
+        "车站"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Peaceful early-morning bus depot in cool pale-blue coastal mist, tidy blue-and-cream city buses parked in a neat row beside glowing warm station office windows."
+    },
+    {
+      "id": "cet4_p006",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "雨窗外的收音机暖光",
+      "titleEn": "Tabletop Radio by Rainy Window",
+      "captionZh": "街坊窗台上的木壳收音机亮起温暖刻度灯，陪着雨夜归家的人听完天气预报。",
+      "keywords": [
+        "radio",
+        "listener",
+        "weather",
+        "rain",
+        "window",
+        "home",
+        "收音机",
+        "听众",
+        "天气预报",
+        "窗台"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Nostalgic warm anime still-life on a cozy home windowsill: a glowing vintage wooden tabletop radio tuned softly beside a ceramic teacup while crisp raindrops streak the dark evening window."
+    },
+    {
+      "id": "cet4_p007",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "贴满听众明信片的软木板",
+      "titleEn": "Board of Listener Postcards",
+      "captionZh": "演播室走廊软木板钉满听众寄来的彩色明信片与手写点歌单。",
+      "keywords": [
+        "postcard",
+        "listener",
+        "message",
+        "board",
+        "song",
+        "write",
+        "明信片",
+        "听众",
+        "留言",
+        "点歌"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit hallway corkboard outside a radio studio covered cheerfully with colorful illustrated postcards, vintage stamps, and pastel sticky notes (no readable text)."
+    },
+    {
+      "id": "cet4_p008",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "面包房后巷的清晨蒸汽",
+      "titleEn": "Pre-Dawn Steam from the Bakery",
+      "captionZh": "天还未亮，街角老面包房透气窗飘出第一缕黄油麦香与白腾腾暖雾。",
+      "keywords": [
+        "bread",
+        "bakery",
+        "oven",
+        "morning",
+        "warm",
+        "steam",
+        "before",
+        "面包",
+        "头炉",
+        "烘烤",
+        "清晨"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Enchanting cool-blue pre-dawn town street where a cozy corner bakery glows warm golden-orange inside, soft white baking steam rising through open transom windows."
+    },
+    {
+      "id": "cet4_p009",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "红蓝霓虹的旧电器修理铺",
+      "titleEn": "Vintage Audio Repair Shop",
+      "captionZh": "街角老修理铺橱窗里摆着收音机、示波器与盘式录音机，透着沉静匠心。",
+      "keywords": [
+        "repair",
+        "shop",
+        "tuner",
+        "engineer",
+        "fan",
+        "radio",
+        "修理铺",
+        "调音师",
+        "范师傅",
+        "仪器"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Charming old-town audio electronics repair shop storefront at dusk, glowing warm tungsten workbench visible through clean glass window filled with classic radios and oscilloscopes."
+    },
+    {
+      "id": "cet4_p010",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "晨雾里的老商业街步道",
+      "titleEn": "Quiet Shopping Street in Mist",
+      "captionZh": "清早尚未开市的商业街干干净净，条纹遮阳棚与路灯在薄雾中依次排开。",
+      "keywords": [
+        "street",
+        "shop",
+        "morning",
+        "walk",
+        "town",
+        "quiet",
+        "商业街",
+        "步道",
+        "清晨",
+        "街"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Crisp anime morning view down a tidy neighborhood shopping street with striped awnings, wet stone paving, and pale blue dawn sky above."
+    },
+    {
+      "id": "cet4_p011",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "两道玻璃门间的静谧门厅",
+      "titleEn": "Vestibule Between Two Doors",
+      "captionZh": "广播站两道玻璃门之间摆着一把木椅，替早来候播或避雨的人留出暖和落脚处。",
+      "keywords": [
+        "chair",
+        "two doors",
+        "door",
+        "hall",
+        "entrance",
+        "wait",
+        "两道门",
+        "椅子",
+        "门厅",
+        "等候"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Cozy quiet radio station entrance vestibule between two framed glass doors featuring a single clean wooden chair bathed in soft golden lobby light."
+    },
+    {
+      "id": "cet4_p012",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "清晨六点的公交候车亭",
+      "titleEn": "Bus Shelter at Six AM",
+      "captionZh": "薄雾微凉的街角候车亭亮起暖黄灯箱，早班乘客捧着热豆浆静静候车。",
+      "keywords": [
+        "stop",
+        "shelter",
+        "wait",
+        "passenger",
+        "bus",
+        "morning",
+        "候车亭",
+        "等车",
+        "乘客",
+        "早班"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Atmospheric early-morning coastal street bus shelter glowing softly in cool dawn mist, two commuters waiting calmly under the sheltered glass awning."
+    },
+    {
+      "id": "cet4_p013",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "堆满磁带的音频剪辑室",
+      "titleEn": "Audio Editing Desk",
+      "captionZh": "剪辑台前摆着双声道耳机、便携录音机与手写节目流程单，准备拼接珍贵声音。",
+      "keywords": [
+        "edit",
+        "tape",
+        "clean",
+        "clip",
+        "sound",
+        "studio",
+        "剪辑",
+        "录音",
+        "清理",
+        "片段"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Tidy modern-vintage audio editing workstation with studio monitor headphones, reel meters, sleek portable recorder, and neatly annotated cue sheets (no readable text)."
+    },
+    {
+      "id": "cet4_p014",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "夜幕降临的广播发射塔",
+      "titleEn": "Radio Tower Against Indigo Sky",
+      "captionZh": "小城山坡上的红白广播塔顶闪着柔和星光，把温暖人声送往每一条街巷。",
+      "keywords": [
+        "tower",
+        "signal",
+        "air",
+        "night",
+        "town",
+        "sky",
+        "电波",
+        "广播塔",
+        "信号",
+        "夜空"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Poetic Makoto-Shinkai dusk view of a slender coastal town radio broadcast tower silhouetted against a glowing violet-indigo sky with warm town lights twinkling below."
+    },
+    {
+      "id": "cet4_p015",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "老社区咖啡馆露台",
+      "titleEn": "Neighborhood Cafe Terrace",
+      "captionZh": "雨后清爽的街角咖啡馆露台摆着木桌与黑板，是邻里交换近况的好地方。",
+      "keywords": [
+        "cafe",
+        "coffee",
+        "terrace",
+        "talk",
+        "table",
+        "street",
+        "咖啡馆",
+        "露台",
+        "街角",
+        "聊天"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Charming sunlit neighborhood cafe terrace after rain, warm wood tables, steaming coffee cups, lush green potted plants along a clean brick facade."
+    },
+    {
+      "id": "cet4_p016",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "八点前的四个去处",
+      "titleEn": "Four Stops Before Eight",
+      "captionZh": "距离晚间特别节目只剩八点前的一段清早，梅姨在地图上标出四个必访地点。",
+      "keywords": [
+        "four stops",
+        "eight",
+        "plan",
+        "route",
+        "visit",
+        "morning",
+        "八点前",
+        "四个去处",
+        "路线",
+        "节目"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Inside the sunlit community radio studio: host Mei tracing four pins on a neighborhood town map spread beside a portable microphone as Lena listens intently."
+    },
+    {
+      "id": "cet4_p017",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "揣上便携录音机出门",
+      "titleEn": "Packing the Portable Recorder",
+      "captionZh": "装好备用电池、防风海绵套话筒和笔记本，迎着清爽晨风踏出广播站大门。",
+      "keywords": [
+        "recorder",
+        "microphone",
+        "battery",
+        "go",
+        "out",
+        "ready",
+        "录音机",
+        "话筒",
+        "出门",
+        "出发"
+      ],
+      "speakers": [
+        "Mei",
+        "Ben"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Close-up of bare hands snapping a soft dark foam windscreen onto a sleek compact field recorder beside a notebook and coiled cable on a bright wooden table."
+    },
+    {
+      "id": "cet4_p018",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "节目单上留空的六分钟",
+      "titleEn": "Six Minutes Left Open on the Sheet",
+      "captionZh": "直播流程表最后空出整整六分钟，只等今晚把真正值得听见的声音填进去。",
+      "keywords": [
+        "six minutes",
+        "fill",
+        "sheet",
+        "live",
+        "gap",
+        "program",
+        "六分钟",
+        "留出来",
+        "空拍",
+        "节目单"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Warm overhead shot of a clean broadcast schedule sheet on a studio desk with a highlighted open six-minute slot beside a sleek studio stopwatch (no readable text)."
+    },
+    {
+      "id": "cet4_p019",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小本调试便携麦克风",
+      "titleEn": "Ben Testing the Field Mic",
+      "captionZh": "实习生小本戴上监听耳机拍拍话筒测电平，笑着确认收音清亮无杂音。",
+      "keywords": [
+        "ben",
+        "mic",
+        "test",
+        "headphone",
+        "level",
+        "intern",
+        "小本",
+        "测试",
+        "耳机",
+        "收音"
+      ],
+      "speakers": [
+        "Ben"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cheerful young anime radio intern Ben wearing oversized studio headphones checking the audio meter of a handheld field recorder with an enthusiastic grin."
+    },
+    {
+      "id": "cet4_p020",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "街头报亭旁的早班听众",
+      "titleEn": "Early Listeners by the Newsstand",
+      "captionZh": "早起买报的大爷阿姨正聊起昨晚的天气预报和那首让人怀念的老歌。",
+      "keywords": [
+        "listener",
+        "morning",
+        "news",
+        "talk",
+        "song",
+        "street",
+        "听众",
+        "老歌",
+        "街头",
+        "早起"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunny morning neighborhood newsstand where two cheerful older locals chat fondly beside a small portable radio."
+    },
+    {
+      "id": "cet4_p021",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "从抽屉翻出的首播排练带",
+      "titleEn": "Finding the First-Night Rehearsal Tape",
+      "captionZh": "梅姨在老档案抽屉深处找到一盘标着首播夜日期的旧磁带，外壳仍干干净净。",
+      "keywords": [
+        "rehearsal",
+        "tape",
+        "drawer",
+        "old",
+        "find",
+        "first night",
+        "排练磁带",
+        "磁带",
+        "翻出",
+        "首播"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Sunlit studio archive drawer pulled open as Mei's hands gently lift out a well-kept vintage cassette tape with a neat cream paper label (no readable text)."
+    },
+    {
+      "id": "cet4_p022",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "公交通勤表与站名折页",
+      "titleEn": "Bus Route Timetable Leaflet",
+      "captionZh": "桌上摊着折叠的社区公交时刻表，每一站都连着听众们每天往返的家门。",
+      "keywords": [
+        "bus",
+        "timetable",
+        "route",
+        "stop",
+        "map",
+        "line",
+        "公交",
+        "时刻表",
+        "站",
+        "线路"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean overhead anime still-life of a crisp folded coastal town bus route diagram beside a silver pocket watch and a transit coin purse (no readable text)."
+    },
+    {
+      "id": "cet4_p023",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "露丝整理的点歌留言条",
+      "titleEn": "Ruth Sorting Listener Notes",
+      "captionZh": "露丝把叠成方块的旧点歌条按月份理齐，其中一张写着熟悉的第二行签名。",
+      "keywords": [
+        "ruth",
+        "message",
+        "note",
+        "sort",
+        "song",
+        "request",
+        "露丝",
+        "留言",
+        "点歌",
+        "整理"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Warm sunlit desk where gentle anime woman Ruth neatly unfolds tidy pastel paper listener notes beside a ceramic mug."
+    },
+    {
+      "id": "cet4_p024",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "连妹妹送来的热早餐袋",
+      "titleEn": "Lian Bringing Warm Breakfast",
+      "captionZh": "连妹妹拎着刚出炉的纸袋面包推门进来，叮嘱大家跑采访前先垫垫肚子。",
+      "keywords": [
+        "lian",
+        "bread",
+        "breakfast",
+        "warm",
+        "bag",
+        "kind",
+        "连",
+        "面包",
+        "早餐",
+        "热"
+      ],
+      "speakers": [
+        "Lian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cheerful doorway moment at the radio station: lively anime girl Lian holding up a warm kraft paper bakery bag with a bright caring smile."
+    },
+    {
+      "id": "cet4_p025",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "电台窗外的第一缕晨光",
+      "titleEn": "First Morning Sunlight at Studio",
+      "captionZh": "澄澈朝阳掠过对面屋檐，把社区小广播站的玻璃窗镀上一层明朗金边。",
+      "keywords": [
+        "sunlight",
+        "morning",
+        "window",
+        "station",
+        "clear",
+        "sky",
+        "晨光",
+        "窗外",
+        "广播站",
+        "明朗"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp anime morning shot looking out a bright second-floor radio studio window over waking neighborhood tiled roofs under a sparkling pale-blue sky."
+    },
+    {
+      "id": "cet4_p026",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "老式耳机里流出的沙沙声",
+      "titleEn": "Warm Crackle in Studio Headphones",
+      "captionZh": "戴上复古监听耳机试听旧磁带，轻轻的底噪后传来熟悉温暖的报时铃。",
+      "keywords": [
+        "headphone",
+        "listen",
+        "crackle",
+        "bell",
+        "tape",
+        "sound",
+        "耳机",
+        "试听",
+        "铃响",
+        "声音"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Intimate anime close-up of Lena wearing sleek studio monitor headphones with eyes gently closed in quiet wonder as nostalgic audio plays."
+    },
+    {
+      "id": "cet4_p027",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "迎着早风走向公交场站",
+      "titleEn": "Walking Toward the Bus Depot",
+      "captionZh": "清早微风拂过街树，手握采访本与录音机，第一站直奔城东公交终点站。",
+      "keywords": [
+        "walk",
+        "depot",
+        "morning",
+        "go",
+        "interview",
+        "start",
+        "终点站",
+        "出发",
+        "早风"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Bright anime street shot of two students walking briskly along a sunlit tree-lined avenue carrying a compact audio kit toward the bus depot."
+    },
+    {
+      "id": "cet4_p028",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "一排三辆晨雾公交车",
+      "titleEn": "Three Buses in a Row",
+      "captionZh": "终点站场院里三辆社区公交车整齐并排停靠，建舅正拿着抹布擦亮前挡风玻璃。",
+      "keywords": [
+        "three buses",
+        "row",
+        "jian",
+        "bus",
+        "depot",
+        "morning",
+        "一排三辆车",
+        "三辆车",
+        "建舅",
+        "公交"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Crisp early-morning anime scene at a coastal town bus depot: three tidy blue-and-white city buses parked cleanly in a row as friendly veteran driver Uncle Jian greets visitors with a warm smile."
+    },
+    {
+      "id": "cet4_p029",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "驾驶位上的那一夜讲述",
+      "titleEn": "Uncle Jian at the Driver's Seat",
+      "captionZh": "建舅坐在熟悉的驾驶位上手握方向盘，对着便携话筒娓娓道来二十年前那个雨夜。",
+      "keywords": [
+        "driver",
+        "seat",
+        "wheel",
+        "jian",
+        "tell",
+        "story",
+        "night",
+        "驾驶位",
+        "方向盘",
+        "讲述",
+        "建舅"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Warm intimate anime CG inside a parked sunlit city bus: veteran driver Uncle Jian sitting naturally at the driver's seat speaking warmly into a handheld field microphone held near the dashboard."
+    },
+    {
+      "id": "cet4_p030",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "录下清脆的报站与铃响",
+      "titleEn": "Recording the Stop Bell and Voices",
+      "captionZh": "在车门旁举起防风话筒，完整录下清脆的上车铃、温和报站声与早班乘客的笑语。",
+      "keywords": [
+        "bell",
+        "announce",
+        "record",
+        "passenger",
+        "stop",
+        "sound",
+        "报站",
+        "铃响",
+        "等车",
+        "录下"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lively morning moment by an open city bus doorway: bare hand holding a fuzzy-windscreen field mic capturing the cheerful chime of the transit bell as smiling commuters step aboard."
+    },
+    {
+      "id": "cet4_p031",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "等他打铃的默契瞬间",
+      "titleEn": "Waiting for His Bell",
+      "captionZh": "车门关闭前，建舅总会在后视镜多看一眼跑来的乘客，等站稳才轻轻按下发车铃。",
+      "keywords": [
+        "wait",
+        "bell",
+        "mirror",
+        "kind",
+        "passenger",
+        "start",
+        "等他打铃",
+        "打铃",
+        "后视镜",
+        "等"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming close-up from inside the bus cab showing Uncle Jian's kind eyes smiling in the wide rearview mirror as his hand pauses thoughtfully beside the brass bell switch."
+    },
+    {
+      "id": "cet4_p032",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "车厢扶手与晨光窗景",
+      "titleEn": "Sunlit Bus Handrails and Window",
+      "captionZh": "温暖晨光穿过车窗照亮不锈钢扶手与整洁蓝座椅，城市在一帧帧窗景中苏醒。",
+      "keywords": [
+        "window",
+        "handrail",
+        "bus",
+        "sunlight",
+        "seat",
+        "ride",
+        "车厢",
+        "扶手",
+        "车窗",
+        "清晨"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Luminous Makoto-Shinkai-style anime interior of a clean morning city bus bathed in diagonal golden sunlight across tidy blue seats and gleaming metal grab rails."
+    },
+    {
+      "id": "cet4_p033",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "建舅珍藏的旧线路牌",
+      "titleEn": "Uncle Jian's Old Route Sign",
+      "captionZh": "建舅从休息室铁柜取出一块老线路铁牌，上面留着当年夜班末站的熟悉站点。",
+      "keywords": [
+        "route",
+        "sign",
+        "old",
+        "last stop",
+        "memory",
+        "keep",
+        "线路牌",
+        "末站",
+        "旧",
+        "回忆"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Warm depot breakroom moment: veteran driver Uncle Jian holding a nostalgic painted enamel coastal bus route placard with gentle pride (no readable text)."
+    },
+    {
+      "id": "cet4_p034",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "天气预报后面的那首歌",
+      "titleEn": "The Song Behind the Weather",
+      "captionZh": "修理铺长桌上，范师傅把旧磁带装进精密校音机，天气预报尾声渐渐浮出那首老歌。",
+      "keywords": [
+        "weather",
+        "song",
+        "fan",
+        "repair",
+        "tape",
+        "play",
+        "天气预报",
+        "后面的歌",
+        "范师傅",
+        "老歌"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Atmospheric cozy vintage audio workshop: skilled older sound technician Master Fan adjusting glowing brass dials on a precision tape deck as warm music fills the lamp-lit room."
+    },
+    {
+      "id": "cet4_p035",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "清理路况与首播黑胶",
+      "titleEn": "Cleaning the Traffic & First Vinyl",
+      "captionZh": "示波器绿线跳动间，范师傅细心滤去杂音，把路况通知与第一张唱片拼接清透。",
+      "keywords": [
+        "clean",
+        "traffic",
+        "vinyl",
+        "record",
+        "clip",
+        "wave",
+        "清理",
+        "路况",
+        "唱片",
+        "片段"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Detailed anime close-up of a glowing emerald oscilloscope waveform beside a spinning black vinyl turntable and precision audio knobs on Master Fan's tidy workbench."
+    },
+    {
+      "id": "cet4_p036",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "给范师傅留一路话筒",
+      "titleEn": "Leaving a Live Mic for Master Fan",
+      "captionZh": "你们商量保留原版磁带不删减，并特意在演播室给范师傅留出一路边放边讲的话筒。",
+      "keywords": [
+        "original",
+        "mic",
+        "channel",
+        "talk",
+        "keep",
+        "live",
+        "原录音",
+        "话筒",
+        "边放边讲",
+        "保留"
+      ],
+      "speakers": [
+        "Fan",
+        "Mei"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Warm collaborative scene in Master Fan's shop: Master Fan smiling thoughtfully behind his spectacles as Mei gestures warmly inviting him to host the playback live on air."
+    },
+    {
+      "id": "cet4_p037",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "排练磁带里的两位老友",
+      "titleEn": "Jian and Fan Hearing the Rehearsal Tape",
+      "captionZh": "放出当年的排练磁带，建舅与范师傅隔着二十年听见自己年轻时的笑声，相视大笑。",
+      "keywords": [
+        "rehearsal",
+        "jian",
+        "fan",
+        "laugh",
+        "friend",
+        "together",
+        "排练磁带",
+        "接话",
+        "建舅",
+        "范师傅"
+      ],
+      "speakers": [
+        "Jian",
+        "Fan"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful heartwarming anime CG: veteran bus driver Jian and audio repairman Fan laughing heartily together beside a glowing vintage cassette player."
+    },
+    {
+      "id": "cet4_p038",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "电子管泛起的琥珀微光",
+      "titleEn": "Amber Glow of Vacuum Tubes",
+      "captionZh": "老式胆机功放渐渐预热，几只玻璃电子管在暗调工作台上亮起温润琥珀色。",
+      "keywords": [
+        "tube",
+        "amp",
+        "glow",
+        "warm",
+        "sound",
+        "music",
+        "电子管",
+        "功放",
+        "微光",
+        "暖"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Poetic macro anime artwork of glowing amber glass vacuum tubes warming softly inside a polished vintage hi-fi audio amplifier in twilight."
+    },
+    {
+      "id": "cet4_p039",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "细软刷拂净黑胶纹路",
+      "titleEn": "Brushing Dust from the First Vinyl",
+      "captionZh": "范师傅用细软碳纤维刷轻柔扫净黑胶唱片沟槽里的尘埃，动作如对待珍宝。",
+      "keywords": [
+        "brush",
+        "dust",
+        "vinyl",
+        "care",
+        "gentle",
+        "record",
+        "拂净",
+        "黑胶",
+        "珍宝",
+        "擦拭"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Graceful close-up of Master Fan's steady hands using a velvet record brush to clean a glossy vintage vinyl disc under warm overhead shop light."
+    },
+    {
+      "id": "cet4_p040",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "两道门之间的那把木椅",
+      "titleEn": "The Chair Between Two Doors",
+      "captionZh": "广播站门厅两道玻璃门之间，那把坐着听众与值班员的木椅微微发出真实的吱呀声。",
+      "keywords": [
+        "chair",
+        "two doors",
+        "creak",
+        "real",
+        "sound",
+        "hall",
+        "两道门",
+        "椅子",
+        "响",
+        "门厅"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Sunlit quiet radio station vestibule showing a well-loved curved wooden chair resting peacefully between two glass-paned doors with warm light streaming across polished tiles."
+    },
+    {
+      "id": "cet4_p041",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "在空拍处接上真实的呼吸",
+      "titleEn": "A Voice Across the Gap",
+      "captionZh": "不刻意剪掉嘉宾拉椅落座的轻响，让听众隔着电波也能感受到眼前真切的人情味。",
+      "keywords": [
+        "gap",
+        "real",
+        "voice",
+        "sound",
+        "chair",
+        "authentic",
+        "空拍",
+        "接过",
+        "声音",
+        "真实"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Intimate anime scene in the warm radio studio: a guest smiling gently as they pull up a wooden chair before the studio microphone while Mei listens with warm empathy."
+    },
+    {
+      "id": "cet4_p042",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "避雨街坊坐在门厅喝热水",
+      "titleEn": "Neighbor Sheltering in the Vestibule",
+      "captionZh": "外面飘起细雨，一位提菜篮的老奶奶坐在两道门间的木椅上歇脚，捧着热开水微笑。",
+      "keywords": [
+        "rain",
+        "shelter",
+        "sit",
+        "water",
+        "neighbor",
+        "warm",
+        "避雨",
+        "歇脚",
+        "热水",
+        "坐"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming scene in the cozy radio station glass vestibule: an elderly neighbor resting comfortably on the wooden chair with a warm paper cup watching rain outside."
+    },
+    {
+      "id": "cet4_p043",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "玻璃门映出的街灯人影",
+      "titleEn": "Streetlamp Silhouettes on Glass Door",
+      "captionZh": "傍晚街灯亮起，玻璃门映出匆匆路过又微笑向广播站招手的熟悉街坊。",
+      "keywords": [
+        "glass",
+        "door",
+        "evening",
+        "wave",
+        "street",
+        "lamp",
+        "玻璃门",
+        "招手",
+        "街灯",
+        "傍晚"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Luminous blue-twilight shot looking through the glowing radio station vestibule glass doors as a smiling neighbor waves warmly from the damp street outside."
+    },
+    {
+      "id": "cet4_p044",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "罗丝奶奶递来的旧记事本",
+      "titleEn": "Mrs. Rose's Old Radio Notebook",
+      "captionZh": "罗丝女士翻开记满历年节目好歌的笔记本，一页页都是小城二十年来的温柔注脚。",
+      "keywords": [
+        "rose",
+        "mrs",
+        "notebook",
+        "song",
+        "list",
+        "memory",
+        "罗丝",
+        "笔记本",
+        "歌单",
+        "记"
+      ],
+      "speakers": [
+        "Rose"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Warm sunlit table close-up: kindly older woman Mrs. Rose sharing her neatly filled pastel song-log notebook with attentive young visitors."
+    },
+    {
+      "id": "cet4_p045",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "门边暖灯下的雨伞架",
+      "titleEn": "Umbrella Stand by the Warm Door",
+      "captionZh": "广播站门口木伞架里插着几把湿漉漉的透明雨伞，滴落的水珠闪着柔和灯光。",
+      "keywords": [
+        "umbrella",
+        "rain",
+        "door",
+        "welcome",
+        "home",
+        "雨伞",
+        "门边",
+        "暖灯"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Cozy anime still-life of translucent raindrops glistening on clear umbrellas tucked in a tidy wooden stand beside the warm lit doorway of the radio station."
+    },
+    {
+      "id": "cet4_p046",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "头炉面包出炉前的清晨",
+      "titleEn": "Before the First Bread Is Ready",
+      "captionZh": "凌晨五点的老面包房暖黄明亮，师傅揉面入炉时，小收音机正轻声放着早间广播。",
+      "keywords": [
+        "bread",
+        "first bread",
+        "bakery",
+        "dough",
+        "oven",
+        "early",
+        "头炉面包",
+        "面包",
+        "出炉",
+        "揉面"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy golden-lit pre-dawn bakery interior: smiling baker dusting warm flour across fresh artisan loaves beside a small glowing countertop radio while cool blue dawn glows outside."
+    },
+    {
+      "id": "cet4_p047",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "刚出炉的焦香吐司与热茶",
+      "titleEn": "Freshly Baked Loaves and Tea",
+      "captionZh": "金黄焦香的头炉面包刚出烤箱，师傅热情切下温热厚片招呼早起采访的年轻人。",
+      "keywords": [
+        "toast",
+        "fresh",
+        "warm",
+        "oven",
+        "share",
+        "morning",
+        "焦香",
+        "出炉",
+        "切",
+        "热情"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Mouthwatering luminous anime scene: golden freshly baked loaves steaming gently on a wooden cooling rack beside warm porcelain mugs of morning tea."
+    },
+    {
+      "id": "cet4_p048",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "沾着面粉的收音机旋钮",
+      "titleEn": "Flour-Dusted Radio Dial",
+      "captionZh": "面包房操作台角那只沾着细白面粉的小收音机，二十年来天天伴着揉面声准时响起。",
+      "keywords": [
+        "flour",
+        "dial",
+        "radio",
+        "knob",
+        "bakery",
+        "daily",
+        "面粉",
+        "旋钮",
+        "收音机",
+        "准时"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Charming poetic close-up of a cheerful cream-colored kitchen radio lightly dusted with baking flour glowing softly on a wooden bakery counter."
+    },
+    {
+      "id": "cet4_p049",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "清晨五点送牛奶的骑车人",
+      "titleEn": "Early Milk Delivery Cyclist",
+      "captionZh": "第一批清晨听众骑着载满玻璃奶瓶的单车驶过安静街角，车把挂着迷你收音机。",
+      "keywords": [
+        "early",
+        "bicycle",
+        "morning",
+        "street",
+        "dawn",
+        "deliver",
+        "清早",
+        "单车",
+        "送奶",
+        "清晨"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp pale-blue dawn street scene showing a friendly cyclist gliding peacefully past glowing bakery windows with clinking glass bottles in the front basket."
+    },
+    {
+      "id": "cet4_p050",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "写在牛皮纸袋上的祝福",
+      "titleEn": "Message Written on a Bakery Bag",
+      "captionZh": "面包师傅托你们捎去给夜班司机与广播站的口信，细心写在温热的牛皮纸袋角。",
+      "keywords": [
+        "message",
+        "bag",
+        "bakery",
+        "waiting",
+        "say",
+        "wish",
+        "口信",
+        "纸袋",
+        "几句话",
+        "捎去"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm close-up of a cozy bakery counter holding a neat kraft paper loaf bag tied with twine beside a smiling baker waving farewell."
+    },
+    {
+      "id": "cet4_p051",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "清晨六点亮起的第一盏街店灯",
+      "titleEn": "First Shop Lights at Six",
+      "captionZh": "面包香顺着微凉晨风飘出半条街，小镇在新一天的广播声中温和醒来。",
+      "keywords": [
+        "wake",
+        "town",
+        "morning",
+        "warm",
+        "light",
+        "street",
+        "醒来",
+        "晨风",
+        "街店",
+        "温暖"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Radiant pastel dawn panorama of a cozy coastal street waking up with warm golden bakery light spilling onto fresh cobblestones under a rosy morning sky."
+    },
+    {
+      "id": "cet4_p052",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "那两分钟的静默与重逢",
+      "titleEn": "Two Minutes and a Lifetime",
+      "captionZh": "晚间特别节目开播，演播室红灯亮起，建舅、范师傅与梅姨并肩坐在话筒前。",
+      "keywords": [
+        "two minutes",
+        "lifetime",
+        "live",
+        "on air",
+        "broadcast",
+        "studio",
+        "那两分钟",
+        "直播",
+        "开播",
+        "话筒"
+      ],
+      "speakers": [
+        "Mei",
+        "Jian",
+        "Fan"
+      ],
+      "moods": [
+        "smile",
+        "surprise"
+      ],
+      "prompt": "Dramatic heartwarming anime CG inside the glowing evening radio studio: host Mei, bus driver Jian, and audio master Fan seated around sleek broadcast microphones beneath a glowing warm red on-air lamp."
+    },
+    {
+      "id": "cet4_p053",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "接过空拍的温暖人声",
+      "titleEn": "A Voice Across the Gap",
+      "captionZh": "旧磁带播完留下两秒轻柔空拍，建舅沉稳开口接过当年的话头，全城电波顿时沸腾。",
+      "keywords": [
+        "across",
+        "gap",
+        "voice",
+        "speak",
+        "tape",
+        "live",
+        "空拍",
+        "接过",
+        "声音",
+        "电波"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Emotional close-up inside the warm broadcast studio: veteran driver Uncle Jian leaning calmly toward the condenser microphone speaking from the heart as audio meters glow warmly."
+    },
+    {
+      "id": "cet4_p054",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "导播间玻璃后的竖拇指",
+      "titleEn": "Thumbs-Up Behind Studio Glass",
+      "captionZh": "隔音玻璃外，小本与连妹妹看着不断闪动的听众热线灯，开心地向室内竖起大拇指。",
+      "keywords": [
+        "glass",
+        "control room",
+        "ben",
+        "phone",
+        "call",
+        "happy",
+        "导播间",
+        "热线",
+        "竖拇指",
+        "玻璃"
+      ],
+      "speakers": [
+        "Ben",
+        "Lian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Joyful view through the radio studio soundproof glass showing intern Ben and Lian celebrating excitedly beside flashing amber call-in buttons."
+    },
+    {
+      "id": "cet4_p055",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "旋转黑胶流淌出的老旋律",
+      "titleEn": "Spinning Vinyl Melody Live",
+      "captionZh": "范师傅轻轻放下唱针，那首藏在二十年前天气预报后的老歌清澈流淌进千家万户。",
+      "keywords": [
+        "vinyl",
+        "needle",
+        "song",
+        "melody",
+        "play",
+        "fan",
+        "唱针",
+        "黑胶",
+        "旋律",
+        "流淌"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Poetic close-up of a stylus needle resting gracefully on a glossy spinning vinyl record bathed in warm amber studio lighting."
+    },
+    {
+      "id": "cet4_p056",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "夜班车厢里微笑的乘客",
+      "titleEn": "Smiling Passengers on Night Bus",
+      "captionZh": "同一时刻，驶过滨海大道的夜班公交车广播里响起熟悉的报站与老歌，乘客纷纷会心一笑。",
+      "keywords": [
+        "night bus",
+        "passenger",
+        "listen",
+        "smile",
+        "ride",
+        "broadcast",
+        "夜班车",
+        "乘客",
+        "听见",
+        "会心一笑"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm evening anime interior of a moving city bus where tired commuters look up with gentle surprised smiles as nostalgic radio music plays softly from overhead speakers."
+    },
+    {
+      "id": "cet4_p057",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "家家户户亮起的窗灯与电波",
+      "titleEn": "Town Windows Glowing to the Broadcast",
+      "captionZh": "晚风吹过静谧社区，一扇扇透出暖光的居民窗后都有收音机同步亮着微光。",
+      "keywords": [
+        "town",
+        "windows",
+        "listeners",
+        "night",
+        "warm",
+        "home",
+        "家家户户",
+        "窗灯",
+        "听众",
+        "夜晚"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sweeping Makoto-Shinkai evening aerial view of a cozy coastal town with hundreds of warm golden apartment windows glowing peacefully beneath a deep clear starry indigo sky."
+    },
+    {
+      "id": "cet4_p058",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "响个不停的听众点歌热线",
+      "titleEn": "Flashing Listener Phone Lines",
+      "captionZh": "控制台一排听众热线灯次第亮起，街坊们纷纷打进电话补上那年没来得及说出的谢谢。",
+      "keywords": [
+        "phone",
+        "call",
+        "ring",
+        "thank",
+        "messages",
+        "waiting",
+        "热线",
+        "电话",
+        "谢谢",
+        "还有几句话"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Lively warm radio desk close-up with four soft amber telephone line indicator buttons glowing cheerfully beside a handwritten call log."
+    },
+    {
+      "id": "cet4_p059",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "椅子吱呀一声里的真切笑意",
+      "titleEn": "The Sound of a Real Chair",
+      "captionZh": "建舅笑着往后一靠，老木椅轻轻吱呀响了一声，所有人都笑了起来，电波温柔得像在客厅。",
+      "keywords": [
+        "real chair",
+        "chair",
+        "laugh",
+        "warm",
+        "natural",
+        "studio",
+        "椅子",
+        "真的会响",
+        "笑",
+        "客厅"
+      ],
+      "speakers": [
+        "Jian",
+        "Mei"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm candid anime CG in the studio: Mei, Jian, and Fan sharing genuine relaxed laughter around the microphone desk as golden light fills the cozy room."
+    },
+    {
+      "id": "cet4_p060",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "节目尾声前的六分钟抉择",
+      "titleEn": "Choosing How to Fill the Final Six Minutes",
+      "captionZh": "最后六分钟将至，还有好几条听众口信等着播报，梅姨望向你等待最终编排决定。",
+      "keywords": [
+        "final",
+        "six minutes",
+        "choice",
+        "decide",
+        "messages",
+        "queue",
+        "六分钟",
+        "抉择",
+        "决定",
+        "编排"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Focused warm moment at the radio studio mixing console: Mei looking warmly toward you with three neat listener message slips held in her hand as the studio clock nears the final segment."
+    },
+    {
+      "id": "cet4_p061",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "电波里的最后一站报站",
+      "titleEn": "The Last Stop on Air",
+      "captionZh": "节目最后两分钟，建舅用最熟悉温和的语调念出当年夜班末站站名，为全城道晚安。",
+      "keywords": [
+        "last stop",
+        "on air",
+        "goodnight",
+        "announce",
+        "final",
+        "bus",
+        "最后一站",
+        "电波",
+        "晚安",
+        "报站"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Poetic glowing radio studio close-up as Uncle Jian speaks warmly into the illuminated microphone, delivering a tender goodnight announcement across the town."
+    },
+    {
+      "id": "cet4_p062",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "退信第二行终于补上的名字",
+      "titleEn": "Filling In the Second Line",
+      "captionZh": "直播结束前，梅姨在退信空白的第二行工整写下今晚每一位接线与赴约听众的名字。",
+      "keywords": [
+        "second line",
+        "write",
+        "name",
+        "letter",
+        "complete",
+        "pen",
+        "第二行",
+        "写下",
+        "名字",
+        "补上"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Touching macro shot of a fountain pen writing neatly onto the second line of a vintage cream envelope beneath the warm studio desk lamp (no readable text)."
+    },
+    {
+      "id": "cet4_p063",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "面包房送来宵夜热面包",
+      "titleEn": "Late-Night Bread Delivered to Studio",
+      "captionZh": "节目刚一落幕，街角面包师傅提着热乎乎的宵夜吐司推门而入，满屋飘香。",
+      "keywords": [
+        "bread",
+        "night",
+        "deliver",
+        "share",
+        "warm",
+        "bakery",
+        "宵夜",
+        "热面包",
+        "飘香",
+        "推门"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy evening celebration inside the radio station lobby as a smiling baker brings in a basket of warm steaming pastries for the tired happy broadcast crew."
+    },
+    {
+      "id": "cet4_p064",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "关掉红灯后的长长舒气",
+      "titleEn": "Exhaling After Going Off Air",
+      "captionZh": "演播室提示灯温柔熄灭，大家摘下耳机相视一笑，耳边还回荡着听众的祝福。",
+      "keywords": [
+        "off air",
+        "finish",
+        "relief",
+        "headphones",
+        "smile",
+        "done",
+        "熄灭",
+        "摘下耳机",
+        "舒气",
+        "结束"
+      ],
+      "speakers": [
+        "Mei",
+        "Ben"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Relaxed joyful studio moment right after sign-off: Mei and Ben lifting off their headphones with bright satisfied smiles under soft warm lamps."
+    },
+    {
+      "id": "cet4_p065",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把新老磁带并排归档",
+      "titleEn": "Archiving Old and New Tapes Together",
+      "captionZh": "把二十年前的首播带与今晚的新录音并排摆上唱片架，两段时光从此紧紧相连。",
+      "keywords": [
+        "archive",
+        "tape",
+        "together",
+        "shelf",
+        "memory",
+        "keep",
+        "磁带",
+        "并排",
+        "归档",
+        "相连"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm close-up of Master Fan neatly placing two clean cassette cases side by side on the glowing wooden studio archive shelf."
+    },
+    {
+      "id": "cet4_p066",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "夜风里明亮的广播站招牌",
+      "titleEn": "Glowing Radio Station Sign at Night",
+      "captionZh": "走出广播站，二楼透出温柔橘光的窗户像黑夜里一座小小的灯塔。",
+      "keywords": [
+        "station",
+        "night",
+        "window",
+        "glow",
+        "street",
+        "quiet",
+        "广播站",
+        "夜风",
+        "灯塔",
+        "暖光"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Serene anime evening exterior of the cozy two-story brick community radio station glowing warmly against a clear starry night sky."
+    },
+    {
+      "id": "cet4_p067",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "末班公交亮灯驶过海滨路",
+      "titleEn": "Last Bus Gliding Along Coast Road",
+      "captionZh": "建舅开着末班车轻轻鸣了一声友善的短笛，暖黄车窗滑过静谧的滨海夜路。",
+      "keywords": [
+        "bus",
+        "night",
+        "road",
+        "home",
+        "coast",
+        "light",
+        "末班车",
+        "驶过",
+        "夜路",
+        "归家"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cinematic night-time anime view of a warmly lit blue-and-white bus gliding smoothly along a quiet coastal avenue beside shimmering harbor reflections."
+    },
+    {
+      "id": "cet4_p068",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "每周六如约响起的新专栏",
+      "titleEn": "Weekly Saturday Listener Hour",
+      "captionZh": "从这个周六起，社区电台多了一档《第二行留给你》专栏，专播街坊们迟到的问候。",
+      "keywords": [
+        "saturday",
+        "new",
+        "show",
+        "column",
+        "weekly",
+        "listeners",
+        "周六",
+        "新专栏",
+        "问候",
+        "结局"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright joyful Saturday morning inside the community radio studio: Mei smiling warmly behind the microphone beside a fresh stack of colorful listener letters."
+    },
+    {
+      "id": "cet4_p069",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "范师傅修好的复古落地收音机",
+      "titleEn": "Master Fan's Restored Radio",
+      "captionZh": "范师傅亲手修好一台温润木壳老收音机摆在广播站门厅，随时放给路过街坊听。",
+      "keywords": [
+        "fan",
+        "restore",
+        "radio",
+        "hall",
+        "gift",
+        "music",
+        "修好",
+        "老收音机",
+        "范师傅",
+        "门厅"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sunlit radio station lobby featuring a gleaming restored mid-century wooden floor radio beside potted greenery and the welcoming wooden chair."
+    },
+    {
+      "id": "cet4_p070",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "建舅驾驶座旁的新小挂件",
+      "titleEn": "Little Radio Charm in Jian's Bus",
+      "captionZh": "建舅在驾驶座旁挂了一枚迷你话筒小挂件，每次发车前都笑得格外爽朗。",
+      "keywords": [
+        "jian",
+        "bus",
+        "charm",
+        "drive",
+        "happy",
+        "morning",
+        "建舅",
+        "挂件",
+        "发车",
+        "爽朗"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm morning sunlight inside Uncle Jian's city bus cab showing a cute tiny silver microphone keychain swaying gently beside the windshield as clear sky shines ahead."
+    },
+    {
+      "id": "cet4_p071",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "头炉面包配早间点歌单",
+      "titleEn": "Morning Bread & Song Requests",
+      "captionZh": "老面包房门口新设了一只蓝色小木箱，街坊买早点时可以顺手投进点歌纸条。",
+      "keywords": [
+        "bakery",
+        "box",
+        "song",
+        "morning",
+        "bread",
+        "neighbors",
+        "面包房",
+        "木箱",
+        "点歌",
+        "早点"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Charming sunny bakery entrance with a cute sky-blue wooden suggestion box mounted beside fresh pastry baskets and smiling morning shoppers."
+    },
+    {
+      "id": "cet4_p072",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "两道门间的暖茶小桌",
+      "titleEn": "Tea Table Between Two Doors",
+      "captionZh": "两道玻璃门间的木椅旁添了一只小圆几，常年备着温热的柠檬水与留言卡。",
+      "keywords": [
+        "chair",
+        "table",
+        "tea",
+        "welcome",
+        "doors",
+        "kind",
+        "木椅",
+        "小桌",
+        "暖茶",
+        "留言卡"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright welcoming glass vestibule of the radio station with the wooden chair, a tidy round side table holding a clear glass carafe, cups, and blank note cards."
+    },
+    {
+      "id": "cet4_p073",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "小本独立主持的午后播报",
+      "titleEn": "Ben Hosting His Own Afternoon Slot",
+      "captionZh": "实习生小本戴稳耳机从容推起音量推子，正式接棒午后社区天气与歌单播报。",
+      "keywords": [
+        "ben",
+        "host",
+        "afternoon",
+        "grow",
+        "confident",
+        "radio",
+        "小本",
+        "主持",
+        "午后",
+        "成长"
+      ],
+      "speakers": [
+        "Ben"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Uplifting sunlit studio shot of young intern Ben beaming confidently behind the broadcast console with one hand smoothly adjusting the fader."
+    },
+    {
+      "id": "cet4_p074",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "露丝与罗丝奶奶的电台下午茶",
+      "titleEn": "Afternoon Tea with Ruth and Rose",
+      "captionZh": "露丝、连妹妹和罗丝奶奶聚在阳光露台听着电台回放，笑声融在清爽海风里。",
+      "keywords": [
+        "ruth",
+        "rose",
+        "lian",
+        "tea",
+        "terrace",
+        "laugh",
+        "露丝",
+        "罗丝",
+        "下午茶",
+        "回放"
+      ],
+      "speakers": [
+        "Ruth",
+        "Rose",
+        "Lian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cheerful sunlit cafe terrace scene with Ruth, Lian, and Mrs. Rose smiling over teacups beside a sleek portable radio."
+    },
+    {
+      "id": "cet4_p075",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "不再退回的新明信片墙",
+      "titleEn": "Wall of Delivered Postcards",
+      "captionZh": "广播站走廊整面墙挂满成功送达的听众回信，每一张都写着圆满的回音。",
+      "keywords": [
+        "postcard",
+        "wall",
+        "reply",
+        "deliver",
+        "full",
+        "warm",
+        "明信片",
+        "回信",
+        "送达",
+        "满墙"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Vibrant sunlit radio station hallway wall completely adorned with colorful cheerful postcards and Polaroid snapshots from local listeners (no readable text)."
+    },
+    {
+      "id": "cet4_p076",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晴空下的社区公交海滨环线",
+      "titleEn": "Coastal Bus Loop Under Clear Sky",
+      "captionZh": "蔚蓝海天之间，蓝白涂装的社区公交车沿着海岸大道平稳驶过，满载晨光。",
+      "keywords": [
+        "bus",
+        "coast",
+        "sky",
+        "blue",
+        "morning",
+        "clear",
+        "公交",
+        "海岸",
+        "蓝天",
+        "晴空"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Radiant Makoto-Shinkai daytime panorama of a crisp blue-and-white city bus cruising along a sunlit coastal road beside a sparkling turquoise sea."
+    },
+    {
+      "id": "cet4_p077",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "黑胶店里新添的社区合辑",
+      "titleEn": "Community Tape Compilation Shelf",
+      "captionZh": "修理铺橱窗正中摆出记录小城声音的纪念磁带盒，引来放学路过的学生驻足。",
+      "keywords": [
+        "tape",
+        "window",
+        "shop",
+        "town",
+        "voice",
+        "music",
+        "合辑",
+        "橱窗",
+        "声音",
+        "纪念"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sunny afternoon storefront window of the vintage audio repair shop proudly displaying clean pastel cassette cases and glowing music gear."
+    },
+    {
+      "id": "cet4_p078",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "笔记本里夹着的首播台本",
+      "titleEn": "First-Night Script in Notebook",
+      "captionZh": "合上四级词汇与采访笔记本，里面妥帖夹着今晚特别节目的手写流程单。",
+      "keywords": [
+        "script",
+        "notebook",
+        "memory",
+        "keep",
+        "study",
+        "word",
+        "台本",
+        "笔记本",
+        "纪念",
+        "词汇"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit desk still-life of an open study notebook with a neatly folded broadcast cue card and studio headphones resting beside a sunlit window."
+    },
+    {
+      "id": "cet4_p079",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "社区广播站全员大合影",
+      "titleEn": "Community Radio Cast Finale",
+      "captionZh": "晴朗午后广播站门前，Lena 与梅姨、建舅、范师傅、小本、露丝、连妹妹笑着合影。",
+      "keywords": [
+        "everyone",
+        "together",
+        "all",
+        "cast",
+        "smile",
+        "finale",
+        "合影",
+        "大家",
+        "一起",
+        "广播站"
+      ],
+      "speakers": [
+        "Lena",
+        "Mei",
+        "Jian",
+        "Fan",
+        "Ben",
+        "Ruth",
+        "Lian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Joyful sunlit group finale CG outside the charming brick community radio station: Lena smiling brightly alongside host Mei, Uncle Jian, Master Fan, Ben, Ruth, and Lian waving happily."
+    },
+    {
+      "id": "cet4_p080",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 演播室温柔微笑",
+      "titleEn": "Lena · Warm Studio Smile",
+      "captionZh": "站在柔暖话筒灯旁的 Lena 露出清澈笑意，陪你在电波故事里掌握每一个四级词汇。",
+      "keywords": [
+        "lena",
+        "smile",
+        "happy",
+        "glad",
+        "radio",
+        "微笑",
+        "开心",
+        "伴读"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Standing warmly inside the community radio studio beside a broadcast microphone, bare hands holding a script folder, bright friendly smile."
+    },
+    {
+      "id": "cet4_p081",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 戴耳机专注审听",
+      "titleEn": "Lena · Focused Listening",
+      "captionZh": "戴着监听耳机的 Lena 微微侧首，认真分辨旧磁带里每一个细微词句与停顿。",
+      "keywords": [
+        "lena",
+        "listen",
+        "headphone",
+        "think",
+        "check",
+        "审听",
+        "耳机",
+        "专注"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Wearing sleek studio headphones at an audio console, bare hand resting lightly near one earcup with calm focused eyes."
+    },
+    {
+      "id": "cet4_p082",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 发现信中线索",
+      "titleEn": "Lena · Surprised Discovery",
+      "captionZh": "翻开退回信封看见熟悉落款的那一刻，Lena 眼里闪过清亮惊喜的光。",
+      "keywords": [
+        "lena",
+        "surprise",
+        "clue",
+        "letter",
+        "find",
+        "发现",
+        "惊喜",
+        "线索"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Holding a folded vintage cream letter with bare hands in warm lamp light, eyes widening softly in pleasant discovery."
+    },
+    {
+      "id": "cet4_p083",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 认真整理节目稿",
+      "titleEn": "Lena · Writing Broadcast Notes",
+      "captionZh": "在台灯下提笔顺稿，Lena 细心保留住每位普通街坊最真挚的原话。",
+      "keywords": [
+        "lena",
+        "write",
+        "draft",
+        "note",
+        "pen",
+        "写",
+        "顺稿",
+        "记录"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Seated at a warm oak studio desk writing crisp annotations with a fountain pen in a notebook, bare hands, calm gentle concentration."
+    },
+    {
+      "id": "cet4_p084",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 清晨微风街头采风",
+      "titleEn": "Lena · Morning Street Walk",
+      "captionZh": "清早抱着录音机走过老街，微风吹起酒红围巾，眼里盛着明朗的晨光。",
+      "keywords": [
+        "lena",
+        "morning",
+        "street",
+        "walk",
+        "breeze",
+        "清晨",
+        "老街",
+        "采风"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Walking cheerfully down a sunlit coastal neighborhood street holding a compact field recorder in bare hands as morning breeze lifts her scarf."
+    },
+    {
+      "id": "cet4_p085",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 雨窗前轻声感怀",
+      "titleEn": "Lena · Quiet Rain Reflection",
+      "captionZh": "望着雨夜窗外闪烁的街灯，Lena 神情柔软安静，体味电波里二十年的牵挂。",
+      "keywords": [
+        "lena",
+        "rain",
+        "night",
+        "quiet",
+        "sad",
+        "memory",
+        "雨",
+        "感怀",
+        "安静"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "sad"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Standing thoughtfully beside a rain-streaked radio studio window at twilight, warm indoor lamp glowing softly behind her."
+    },
+    {
+      "id": "cet4_p086",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 直播成功后的浅笑",
+      "titleEn": "Lena · Blushing Relief Smile",
+      "captionZh": "听到听众热线此起彼伏的感谢，Lena 泛起淡淡红晕露出温柔松快的笑容。",
+      "keywords": [
+        "lena",
+        "blush",
+        "thank",
+        "relief",
+        "warm",
+        "感谢",
+        "欣慰",
+        "浅笑"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "blush",
+        "smile"
+      ],
+      "prompt": "Lena (19yo anime young woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, charcoal-olive short jacket over cream knit top, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Warm glowing portrait inside the radio lobby, subtle soft blush and relieved joyful smile, bare hand adjusting her silver glasses."
+    },
+    {
+      "id": "cet4_p087",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "梅姨 · 温柔知性的电台主播",
+      "titleEn": "Mei · Warm Radio Host",
+      "captionZh": "声音清润的梅姨戴着耳机坐在话筒前，总能用最妥帖的话接住每位听众的心事。",
+      "keywords": [
+        "mei",
+        "host",
+        "radio",
+        "voice",
+        "warm",
+        "梅姨",
+        "主播",
+        "电台"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of graceful 44yo female community radio host Mei with soft shoulder-length dark hair, warm rose-beige knit sweater, studio headphones resting around her neck, gentle wise smile."
+    },
+    {
+      "id": "cet4_p088",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "梅姨 · 专注编排节目单",
+      "titleEn": "Mei · Careful Producer",
+      "captionZh": "面对紧迫的八点直播倒计时，梅姨沉稳推敲每一段录音的衔接节奏。",
+      "keywords": [
+        "mei",
+        "plan",
+        "schedule",
+        "think",
+        "program",
+        "梅姨",
+        "编排",
+        "核对"
+      ],
+      "speakers": [
+        "Mei"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of radio host Mei leaning over a glowing studio mixing desk examining a cue sheet with calm focused eyes."
+    },
+    {
+      "id": "cet4_p089",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "建舅 · 厚道热心的老司机",
+      "titleEn": "Uncle Jian · Veteran Bus Driver",
+      "captionZh": "穿着整洁浅蓝制服衬衫的建舅笑容朴实温暖，开了一辈子街坊们最安心的公交车。",
+      "keywords": [
+        "jian",
+        "driver",
+        "bus",
+        "uncle",
+        "kind",
+        "建舅",
+        "司机",
+        "公交"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of warmhearted 54yo bus driver Uncle Jian in a crisp light-blue transit uniform shirt and dark navy vest, friendly crinkles around kind eyes at a sunlit bus depot."
+    },
+    {
+      "id": "cet4_p090",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "建舅 · 回忆雨夜深情",
+      "titleEn": "Uncle Jian · Reflective Storyteller",
+      "captionZh": "谈起二十年前冒雨守在末班车上的那个夜晚，建舅神色真挚动人。",
+      "keywords": [
+        "jian",
+        "remember",
+        "night",
+        "rain",
+        "story",
+        "建舅",
+        "回忆",
+        "那一夜"
+      ],
+      "speakers": [
+        "Jian"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of Uncle Jian seated calmly in the golden light of the radio studio speaking softly and sincerely beside a microphone."
+    },
+    {
+      "id": "cet4_p091",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "范师傅 · 沉静匠心的调音师",
+      "titleEn": "Master Fan · Audio Technician",
+      "captionZh": "戴半框眼镜的范师傅手艺精湛，一听底噪就能准确调出最清澈怀旧的音色。",
+      "keywords": [
+        "fan",
+        "master",
+        "repair",
+        "audio",
+        "sound",
+        "范师傅",
+        "调音师",
+        "修理"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Expressive anime character portrait of skilled 58yo audio repair master Fan wearing half-rim spectacles and a neat slate work apron over a plaid shirt inside his glowing vintage electronics workshop."
+    },
+    {
+      "id": "cet4_p092",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "范师傅 · 听见老歌展颜",
+      "titleEn": "Master Fan · Joyful Playback",
+      "captionZh": "听见清理后的首播旋律完好重现，平时寡言的范师傅露出了孩童般的爽朗笑容。",
+      "keywords": [
+        "fan",
+        "smile",
+        "song",
+        "music",
+        "happy",
+        "范师傅",
+        "老歌",
+        "笑"
+      ],
+      "speakers": [
+        "Fan"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of Master Fan smiling brightly with eyes crinkled in delight beside a warm spinning turntable."
+    },
+    {
+      "id": "cet4_p093",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "小本 · 充满干劲的实习生",
+      "titleEn": "Ben · Enthusiastic Intern",
+      "captionZh": "挂着大耳机的年轻男生小本手脚麻利，跑采访、接热线永远冲在最前面。",
+      "keywords": [
+        "ben",
+        "intern",
+        "young",
+        "help",
+        "mic",
+        "小本",
+        "实习生",
+        "热线"
+      ],
+      "speakers": [
+        "Ben"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of upbeat 20yo male radio intern Ben with tousled dark hair, casual olive overshirt, studio headphones around his neck, holding a portable recorder eagerly."
+    },
+    {
+      "id": "cet4_p094",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "露丝 · 细心的广播资料员",
+      "titleEn": "Ruth · Thoughtful Archivist",
+      "captionZh": "温婉耐心的露丝熟悉每一柜老听众来信，总能在关键时刻找出缺失的线索。",
+      "keywords": [
+        "ruth",
+        "archive",
+        "letter",
+        "careful",
+        "kind",
+        "露丝",
+        "来信",
+        "资料"
+      ],
+      "speakers": [
+        "Ruth"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of gentle 28yo anime woman Ruth in a soft cream blouse and navy cardigan holding neatly tied stacks of listener postcards in warm light."
+    },
+    {
+      "id": "cet4_p095",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "连妹妹 · 爽朗的邻家搭档",
+      "titleEn": "Lian · Cheerful Neighbor",
+      "captionZh": "爱笑的连妹妹熟悉街角面包房与每条公交站，总带来热腾腾的干劲与好消息。",
+      "keywords": [
+        "lian",
+        "friend",
+        "cheerful",
+        "bakery",
+        "street",
+        "连",
+        "热心",
+        "街坊"
+      ],
+      "speakers": [
+        "Lian"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of bright cheerful 19yo anime girl Lian with a side braid and cozy mustard-beige knit sweater smiling warmly on a sunny neighborhood street."
+    },
+    {
+      "id": "cet4_p096",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "罗丝奶奶 · 忠实老听众",
+      "titleEn": "Mrs. Rose · Devoted Listener",
+      "captionZh": "优雅和蔼的罗丝女士听了二十年社区电台，笔记本里记满每一首陪伴岁月的歌。",
+      "keywords": [
+        "rose",
+        "mrs",
+        "listener",
+        "elder",
+        "song",
+        "罗丝",
+        "听众",
+        "老歌"
+      ],
+      "speakers": [
+        "Rose"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of graceful 66yo woman Mrs. Rose with soft silver waves and a pastel blue cardigan smiling fondly while holding her music notebook."
+    },
+    {
+      "id": "cet4_p097",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "午后暖阳的社区电台走廊",
+      "titleEn": "Sunny Radio Station Hallway",
+      "captionZh": "走廊挂着旧话筒照片与彩色听众明信片，阳光透过窗格铺满温润木地板。",
+      "keywords": [
+        "hallway",
+        "station",
+        "sun",
+        "afternoon",
+        "warm",
+        "走廊",
+        "电台",
+        "阳光"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit community radio station hallway lined with framed vintage broadcast photos and bright wooden flooring."
+    },
+    {
+      "id": "cet4_p098",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "黄昏海岸线与亮灯公交站",
+      "titleEn": "Dusk Coastal Bus Stop",
+      "captionZh": "粉橘色晚霞落满海滨站台，下班归家的人们伴着耳机里轻柔的晚间电波候车。",
+      "keywords": [
+        "dusk",
+        "coast",
+        "bus stop",
+        "evening",
+        "sunset",
+        "黄昏",
+        "海滨",
+        "站台"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Luminous pastel-sunset anime view of a seaside bus stop overlooking shimmering twilight waves with warm shelter lights just turning on."
+    },
+    {
+      "id": "cet4_p099",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "深夜宁静的调音台微光",
+      "titleEn": "Quiet Console Lights at Night",
+      "captionZh": "夜深人静，调音台上柔和的琥珀与翠绿指示灯静静呼吸，守护整座安眠的小城。",
+      "keywords": [
+        "night",
+        "console",
+        "quiet",
+        "glow",
+        "radio",
+        "深夜",
+        "调音台",
+        "安静"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Serene nocturnal anime close-up of a community radio mixing console with soft amber and emerald indicator lights glowing peacefully in dim twilight."
+    },
+    {
+      "id": "cet4_p100",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "雨过天晴的小镇晴空",
+      "titleEn": "Clear Blue Sky After Rain",
+      "captionZh": "雨霁初晴，微风吹散云层，广播站屋顶与海滨大道在通透晴空下闪闪发亮。",
+      "keywords": [
+        "clear",
+        "sky",
+        "rain",
+        "morning",
+        "town",
+        "sun",
+        "雨过天晴",
+        "晴空",
+        "小镇"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Radiant crisp blue-sky panorama of the sunlit coastal town after rain, sparkling rooftops, green avenues, and white drifting clouds."
+    }
+  ]
+}

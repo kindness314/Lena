@@ -10,6 +10,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,7 +54,9 @@ import coil.request.ImageRequest
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
@@ -69,24 +75,58 @@ private data class StageArt(
     val label: String,
 )
 
+private data class ChapterBeatsState(
+    val key: String = "",
+    val beats: List<GalBeat> = emptyList(),
+)
+
+private data class AnimePlanState(
+    val key: String = "",
+    val plan: List<StoryCgEntry?> = emptyList(),
+)
+
 @Composable
 private fun StoryStageLayer(
     stage: StageArt,
+    fallbackBackdropPath: String,
     packKey: String,
+    packRev: Int,
     vm: LenaViewModel,
+    onDecodedPath: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val request = remember(packKey, stage.path) {
+    val request = remember(packKey, packRev, stage.path) {
         ImageRequest.Builder(context)
             .data(vm.resolveStoryArtModel(packKey, stage.path))
-            .memoryCacheKey("story:$packKey:${stage.path}")
+            .memoryCacheKey("story:$packKey:r$packRev:${stage.path}")
             .crossfade(false)
             .build()
     }
     val painter = rememberAsyncImagePainter(model = request)
+    val loadFailed = painter.state is AsyncImagePainter.State.Error
+    LaunchedEffect(stage.path, painter.state) {
+        if (painter.state is AsyncImagePainter.State.Success) {
+            onDecodedPath(stage.path)
+        }
+    }
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF0E0C14))) {
-        if (stage.isCg) {
+        if (loadFailed && stage.isCg && fallbackBackdropPath.isNotBlank() && fallbackBackdropPath != stage.path) {
+            val fbReq = remember(packKey, packRev, fallbackBackdropPath) {
+                ImageRequest.Builder(context)
+                    .data(vm.resolveStoryArtModel(packKey, fallbackBackdropPath))
+                    .memoryCacheKey("story:$packKey:r$packRev:$fallbackBackdropPath")
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = fbReq,
+                contentDescription = stage.label,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (stage.isCg) {
             // 共享同一 painter 实例：底衬与主体同帧就绪，零错帧、零重复解码
             Image(
                 painter = painter,
@@ -117,32 +157,38 @@ private fun StoryStageLayer(
 
 /**
  * 零黑闪、零缩放跳变的剧情舞台切换器：
- * 底层常驻上一帧已就绪画面；新帧待 Coil 解码成功后再平滑淡入，完成后原子替换底层。
+ * 底层常驻上一帧已就绪画面；新帧仅在 Coil 解码成功后才平滑淡入，失败时保留上一有效帧不黑屏。
  */
 @Composable
 private fun ZeroFlickerStoryStage(
     target: StageArt,
+    fallbackBackdropPath: String,
     packKey: String,
+    packRev: Int,
     vm: LenaViewModel,
+    onDecodedPath: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var settled by remember(packKey) { mutableStateOf(target) }
-    var activeFadeTarget by remember(packKey) { mutableStateOf(target) }
-    val incomingAlpha = remember(packKey) { Animatable(0f) }
+    var settled by remember(packKey, packRev) { mutableStateOf(target) }
+    var activeFadeTarget by remember(packKey, packRev) { mutableStateOf(target) }
+    val incomingAlpha = remember(packKey, packRev) { Animatable(0f) }
 
-    val incomingRequest = remember(packKey, target.path) {
+    val incomingRequest = remember(packKey, packRev, target.path) {
         ImageRequest.Builder(context)
             .data(vm.resolveStoryArtModel(packKey, target.path))
-            .memoryCacheKey("story:$packKey:${target.path}")
+            .memoryCacheKey("story:$packKey:r$packRev:${target.path}")
             .crossfade(false)
             .build()
     }
     val incomingPainter = rememberAsyncImagePainter(model = incomingRequest)
-    val incomingReady = incomingPainter.state is AsyncImagePainter.State.Success ||
-        incomingPainter.state is AsyncImagePainter.State.Error
+    // 仅在真正解码成功时淡入，Error 状态绝不覆盖当前有效帧导致黑屏
+    val incomingReady = incomingPainter.state is AsyncImagePainter.State.Success
 
-    LaunchedEffect(target, incomingReady) {
+    LaunchedEffect(target, incomingReady, packRev) {
+        if (incomingReady) {
+            onDecodedPath(target.path)
+        }
         if (target == settled) {
             incomingAlpha.snapTo(0f)
             activeFadeTarget = target
@@ -162,8 +208,11 @@ private fun ZeroFlickerStoryStage(
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF0E0C14))) {
         StoryStageLayer(
             stage = settled,
+            fallbackBackdropPath = fallbackBackdropPath,
             packKey = packKey,
+            packRev = packRev,
             vm = vm,
+            onDecodedPath = onDecodedPath,
         )
         if (target != settled) {
             val effectiveAlpha = if (activeFadeTarget == target) incomingAlpha.value else 0f
@@ -216,6 +265,7 @@ fun StoryScreen(
     val book = ui.state.settings.book
     val packKey = if (book == "cet6_full") "cet6" else book
     val packManifest = ui.storyPackManifests[packKey]
+    val packRev = ui.storyPackRevisions[packKey] ?: 0
     val routeSave = ui.campaign.books[book] ?: BookRouteSave()
     val path = routeSave.path
     val currentScene = remember(ui.story, path) {
@@ -242,6 +292,7 @@ fun StoryScreen(
                 ui = ui,
                 book = book,
                 packKey = packKey,
+                packRev = packRev,
                 packManifest = packManifest,
                 onImportStoryPackZip = { onImportStoryPackZip(packKey) },
                 onBack = { subModeName = StorySubMode.MAIN.name },
@@ -276,9 +327,20 @@ fun StoryScreen(
         return
     }
 
+    val sceneKey = "$book:${path.joinToString(".")}"
     val backdrops = remember(book, path) { GalgameEngine.chapterBackdrops(book, path) }
-    val beats = remember(currentScene, backdrops) { GalgameEngine.buildBeats(currentScene, backdrops) }
-    val readKey = "gal:$book:${path.joinToString(".")}"
+    val beatsState by produceState(initialValue = ChapterBeatsState(), sceneKey, currentScene, backdrops) {
+        val computed = withContext(Dispatchers.Default) {
+            GalgameEngine.buildBeats(currentScene, backdrops)
+        }
+        value = ChapterBeatsState(key = sceneKey, beats = computed)
+    }
+    if (beatsState.key != sceneKey) {
+        Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0C14)))
+        return
+    }
+    val beats = beatsState.beats
+    val readKey = "gal:$sceneKey"
     val initialBeat = (ui.state.reads[readKey] ?: 0).coerceIn(0, (beats.size - 1).coerceAtLeast(0))
 
     // 拆分正文位置（beatIdx）与抉择面板状态（showChoices），绝不跳过每章最后一句
@@ -325,12 +387,35 @@ fun StoryScreen(
         GalBeat(0, "旁白", null, "", "", backdrops.first().file, backdrops.first().label, "neutral")
     }
     val isLastBeat = beats.isEmpty() || beatIdx >= beats.lastIndex
-    val animePlan = remember(book, path, beats, packManifest) {
-        StoryCgCatalog.planAnimeArtForChapter(book, path, beats, packManifest)
+    val planKey = "$sceneKey:r$packRev:${isAnimeStyle}"
+    val animePlanState by produceState(
+        initialValue = AnimePlanState(),
+        planKey,
+        isAnimeStyle,
+        book,
+        path,
+        beats,
+        packManifest,
+        packRev,
+    ) {
+        val computed = if (!isAnimeStyle || beats.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
+                StoryCgCatalog.planAnimeArtForChapter(book, path, beats, packManifest, packRev = packRev)
+            }
+        }
+        value = AnimePlanState(key = planKey, plan = computed)
     }
-    val milestoneCg = animePlan.getOrNull(beatIdx)
-    LaunchedEffect(milestoneCg?.id) {
-        milestoneCg?.let { vm.unlockStoryCg(it.id) }
+    val animePlan = if (animePlanState.key == planKey) animePlanState.plan else emptyList()
+    val milestoneCg = if (isAnimeStyle) animePlan.getOrNull(beatIdx) else null
+    var lastDecodedPath by remember(packKey, packRev) { mutableStateOf("") }
+    LaunchedEffect(isAnimeStyle, milestoneCg?.id, milestoneCg?.filePath, lastDecodedPath, path) {
+        if (isAnimeStyle && milestoneCg != null && lastDecodedPath == milestoneCg.filePath &&
+            StoryCgCatalog.canUnlockCgOnBeat(milestoneCg, path)
+        ) {
+            vm.unlockStoryCg(milestoneCg.id)
+        }
     }
     // 两套画风彻底独立：
     // - 精致二次元模式（anime）：全程只展示 9:16 二次元 CG/场景/角色图语义驱动体系，绝不混入原版漫画式小人立绘；
@@ -350,7 +435,7 @@ fun StoryScreen(
 
     // 预加载后续 3 句的场景/CG/立绘到 Coil 内存缓存，保证切图 0ms 即时淡入不黑闪
     val preloadContext = LocalContext.current
-    LaunchedEffect(beatIdx, readKey, packKey, castMode, pinnedOutfit, hideSprite, animePlan, isAnimeStyle) {
+    LaunchedEffect(beatIdx, readKey, packKey, packRev, castMode, pinnedOutfit, hideSprite, animePlan, isAnimeStyle) {
         val loader = Coil.imageLoader(preloadContext)
         val upcomingPaths = LinkedHashSet<String>()
         for (offset in 1..3) {
@@ -369,7 +454,7 @@ fun StoryScreen(
             loader.enqueue(
                 ImageRequest.Builder(preloadContext)
                     .data(vm.resolveStoryArtModel(packKey, rel))
-                    .memoryCacheKey("story:$packKey:$rel")
+                    .memoryCacheKey("story:$packKey:r$packRev:$rel")
                     .build(),
             )
         }
@@ -422,8 +507,11 @@ fun StoryScreen(
         // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（零黑闪、零缩放跳变平滑切换）
         ZeroFlickerStoryStage(
             target = stageArt,
+            fallbackBackdropPath = beat.backdropFile,
             packKey = packKey,
+            packRev = packRev,
             vm = vm,
+            onDecodedPath = { decoded -> lastDecodedPath = decoded },
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -454,10 +542,10 @@ fun StoryScreen(
         ) { currentSprite ->
             if (currentSprite != null) {
                 val spriteCtx = LocalContext.current
-                val spriteReq = remember(packKey, currentSprite) {
+                val spriteReq = remember(packKey, packRev, currentSprite) {
                     ImageRequest.Builder(spriteCtx)
                         .data(vm.resolveStoryArtModel(packKey, currentSprite))
-                        .memoryCacheKey("story:$packKey:$currentSprite")
+                        .memoryCacheKey("story:$packKey:r$packRev:$currentSprite")
                         .crossfade(false)
                         .build()
                 }
@@ -1424,7 +1512,7 @@ private fun HudPill(label: String, active: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 剧情 CG 画廊与按词书可选下载扩展图包管理页。 */
+/** 剧情 CG 画廊与按词书可选下载扩展图包管理页（LazyVerticalGrid 虚拟化渲染 + 分类筛选）。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun StoryGalleryPane(
@@ -1432,17 +1520,29 @@ private fun StoryGalleryPane(
     ui: LenaUiState,
     book: String,
     packKey: String,
+    packRev: Int,
     packManifest: StoryPackManifest?,
     onImportStoryPackZip: () -> Unit,
     onBack: () -> Unit,
 ) {
     val allCgs = remember(book, packManifest) { StoryCgCatalog.cgsForBook(book, packManifest) }
     val unlocked = ui.nativePrefs.unlockedCgs
-    val unlockedCount = allCgs.count { it.id in unlocked }
+    val unlockedCount = remember(allCgs, unlocked) { allCgs.count { it.id in unlocked } }
     val packState = ui.storyPackStates[packKey] ?: StoryPackInstallState.NotInstalled
     var viewingCg by remember { mutableStateOf<StoryCgEntry?>(null) }
+    var filterKind by rememberSaveable(packKey) { mutableStateOf("all") }
     var showCustomUrl by rememberSaveable(packKey) { mutableStateOf(false) }
     var customUrl by rememberSaveable(packKey) { mutableStateOf(vm.storyArtPacks.packUrlForBook(packKey)) }
+
+    val filteredCgs = remember(allCgs, unlocked, filterKind) {
+        when (filterKind) {
+            "unlocked" -> allCgs.filter { it.id in unlocked }
+            "cg" -> allCgs.filter { it.kind == "cg" }
+            "bg" -> allCgs.filter { it.kind == "bg" || it.kind == "scene" }
+            "char" -> allCgs.filter { it.kind == "char" }
+            else -> allCgs
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -1463,83 +1563,86 @@ private fun StoryGalleryPane(
         )
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 按词书可选下载高清 CG / 扩充立绘扩展图包
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "本册高清 CG 与扩充图包（可选下载）",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    when (packState) {
-                        is StoryPackInstallState.NotInstalled, is StoryPackInstallState.Failed -> {
-                            val hint = if (packState is StoryPackInstallState.Failed) {
-                                packState.reason
-                            } else {
-                                "基础版已内置精选 CG；下载本册扩展图包可解锁完整 100+ 剧情 CG 与扩充人物场景图，不占用安装包体积。"
-                            }
-                            Text(
-                                text = hint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (packState is StoryPackInstallState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Button(onClick = { vm.downloadStoryPack(packKey, customUrl) }) { Text("下载本册图包") }
-                                OutlinedButton(onClick = onImportStoryPackZip) { Text("导入本机 .zip") }
-                                TextButton(onClick = { showCustomUrl = !showCustomUrl }) {
-                                    Text(if (showCustomUrl) "收起地址" else "自定义镜像")
+            item(key = "pack_header", span = { GridItemSpan(2) }) {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "本册高清 CG 与扩充图包（可选下载）",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        when (packState) {
+                            is StoryPackInstallState.NotInstalled, is StoryPackInstallState.Failed -> {
+                                val hint = if (packState is StoryPackInstallState.Failed) {
+                                    packState.reason
+                                } else {
+                                    "6 册词书均已上线 100+ 精致二次元 9:16 扩展图包，按需下载不占用安装包体积。"
+                                }
+                                Text(
+                                    text = hint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (packState is StoryPackInstallState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(onClick = { vm.downloadStoryPack(packKey, customUrl) }) { Text("下载本册图包") }
+                                    OutlinedButton(onClick = onImportStoryPackZip) { Text("导入本机 .zip") }
+                                    TextButton(onClick = { showCustomUrl = !showCustomUrl }) {
+                                        Text(if (showCustomUrl) "收起地址" else "自定义镜像")
+                                    }
+                                }
+                                if (showCustomUrl) {
+                                    OutlinedTextField(
+                                        value = customUrl,
+                                        onValueChange = { customUrl = it },
+                                        singleLine = true,
+                                        label = { Text("扩展图包地址（.zip）") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                    )
                                 }
                             }
-                            if (showCustomUrl) {
-                                OutlinedTextField(
-                                    value = customUrl,
-                                    onValueChange = { customUrl = it },
-                                    singleLine = true,
-                                    label = { Text("扩展图包地址（.zip）") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textStyle = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
 
-                        is StoryPackInstallState.Downloading -> {
-                            val pct = if (packState.totalBytes > 0L) {
-                                (packState.downloadedBytes.toFloat() / packState.totalBytes.toFloat()).coerceIn(0f, 1f)
-                            } else 0f
-                            val dlMb = String.format(Locale.US, "%.1f", packState.downloadedBytes / (1024.0 * 1024.0))
-                            Text("正在下载扩展图包（已下载 $dlMb MB）…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            if (packState.totalBytes > 0L) {
-                                LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
-                            } else {
+                            is StoryPackInstallState.Downloading -> {
+                                val pct = if (packState.totalBytes > 0L) {
+                                    (packState.downloadedBytes.toFloat() / packState.totalBytes.toFloat()).coerceIn(0f, 1f)
+                                } else 0f
+                                val dlMb = String.format(Locale.US, "%.1f", packState.downloadedBytes / (1024.0 * 1024.0))
+                                Text("正在下载扩展图包（已下载 $dlMb MB）…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                if (packState.totalBytes > 0L) {
+                                    LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                                OutlinedButton(onClick = { vm.cancelStoryPackDownload(packKey) }) { Text("取消下载") }
+                            }
+
+                            is StoryPackInstallState.Extracting -> {
+                                Text(packState.currentFile.ifBlank { "正在解压图包…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
-                            OutlinedButton(onClick = { vm.cancelStoryPackDownload(packKey) }) { Text("取消下载") }
-                        }
 
-                        is StoryPackInstallState.Extracting -> {
-                            Text(packState.currentFile.ifBlank { "正在解压图包…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-
-                        is StoryPackInstallState.Ready -> {
-                            val mb = String.format(Locale.US, "%.1f MB", packState.diskBytes / (1024.0 * 1024.0))
-                            Text(
-                                text = "已安装本册扩展图包 · 共 ${packState.imageCount} 张高清图 · 占用 $mb",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onImportStoryPackZip) { Text("更新图包 .zip") }
-                                TextButton(onClick = { vm.deleteStoryPack(packKey) }) {
-                                    Text("删除释放空间", color = MaterialTheme.colorScheme.error)
+                            is StoryPackInstallState.Ready -> {
+                                val mb = String.format(Locale.US, "%.1f MB", packState.diskBytes / (1024.0 * 1024.0))
+                                Text(
+                                    text = "已安装本册扩展图包 · 共 ${packState.imageCount} 张高清图 · 占用 $mb",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { vm.downloadStoryPack(packKey, customUrl) }) { Text("重新下载更新") }
+                                    OutlinedButton(onClick = onImportStoryPackZip) { Text("导入新 .zip") }
+                                    TextButton(onClick = { vm.deleteStoryPack(packKey) }) {
+                                        Text("删除释放空间", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -1547,72 +1650,122 @@ private fun StoryGalleryPane(
                 }
             }
 
-            if (allCgs.isEmpty()) {
-                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("本册 CG 正在制作中", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = "当前优先首批上线了六级《盐线以北》精选 CG，切换词书至六级即可体验，或后续下载本册扩展图包。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (allCgs.isNotEmpty()) {
+                item(key = "filter_bar", span = { GridItemSpan(2) }) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val filters = listOf(
+                            "all" to "全部 (${allCgs.size})",
+                            "unlocked" to "已解锁 ($unlockedCount)",
+                            "cg" to "剧情CG",
+                            "bg" to "场景",
+                            "char" to "角色",
                         )
+                        filters.forEach { (key, label) ->
+                            FilterChip(
+                                selected = filterKind == key,
+                                onClick = { filterKind = key },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (allCgs.isEmpty()) {
+                item(key = "empty_pack", span = { GridItemSpan(2) }) {
+                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("尚未安装本册二次元图包", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "6 册词书均已上线 100+ 精致二次元 9:16 扩展图包，点击上方「下载本册图包」或导入本机 .zip 即可解锁全套画廊与语义配图。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else if (filteredCgs.isEmpty()) {
+                item(key = "empty_filter", span = { GridItemSpan(2) }) {
+                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("该分类暂无匹配项", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "继续阅读主线或切换上方筛选项即可浏览更多图鉴。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             } else {
-                allCgs.chunked(2).forEach { rowCgs ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowCgs.forEach { cg ->
-                            val isUnlocked = cg.id in unlocked
-                            ElevatedCard(
+                gridItems(filteredCgs, key = { it.id }) { cg ->
+                    val isUnlocked = cg.id in unlocked
+                    ElevatedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (isUnlocked) viewingCg = cg
+                                else vm.showToast(cg.unlockHint)
+                            },
+                    ) {
+                        Column {
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        if (isUnlocked) viewingCg = cg
-                                        else vm.showToast(cg.unlockHint)
-                                    },
+                                    .fillMaxWidth()
+                                    .aspectRatio(3f / 4f)
+                                    .background(Color(0xFF181520)),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Column {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(3f / 4f)
-                                            .background(Color(0xFF181520)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (isUnlocked) {
-                                            AsyncImage(
-                                                model = vm.resolveStoryArtModel(packKey, cg.filePath),
-                                                contentDescription = cg.titleZh,
-                                                contentScale = ContentScale.Crop,
-                                                alignment = Alignment.TopCenter,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else {
-                                            Text(
-                                                text = "第 ${cg.chapterIdx + 1} 章待解锁",
-                                                color = Color(0x99F6F2EB),
-                                                style = MaterialTheme.typography.labelMedium,
-                                            )
-                                        }
+                                if (isUnlocked) {
+                                    val thumbCtx = LocalContext.current
+                                    val thumbReq = remember(packKey, packRev, cg.filePath) {
+                                        ImageRequest.Builder(thumbCtx)
+                                            .data(vm.resolveStoryArtModel(packKey, cg.filePath))
+                                            .memoryCacheKey("story:$packKey:r$packRev:${cg.filePath}")
+                                            .crossfade(true)
+                                            .build()
                                     }
-                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = if (isUnlocked) cg.titleZh else "未解锁 CG",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            text = if (isUnlocked) cg.titleEn else cg.unlockHint,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                        )
+                                    AsyncImage(
+                                        model = thumbReq,
+                                        contentDescription = cg.titleZh,
+                                        contentScale = ContentScale.Crop,
+                                        alignment = Alignment.TopCenter,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    val lockLabel = when {
+                                        cg.chapterIdx >= 0 -> "第 ${cg.chapterIdx + 1} 章待解锁"
+                                        cg.kind == "char" -> "角色特典待解锁"
+                                        else -> "场景特典待解锁"
                                     }
+                                    Text(
+                                        text = lockLabel,
+                                        color = Color(0x99F6F2EB),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
                                 }
                             }
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (isUnlocked) cg.titleZh else "未解锁 CG",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (isUnlocked) cg.titleEn else cg.unlockHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        if (rowCgs.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -1620,6 +1773,14 @@ private fun StoryGalleryPane(
     }
 
     viewingCg?.let { cg ->
+        val fullCtx = LocalContext.current
+        val fullReq = remember(packKey, packRev, cg.filePath) {
+            ImageRequest.Builder(fullCtx)
+                .data(vm.resolveStoryArtModel(packKey, cg.filePath))
+                .memoryCacheKey("story:$packKey:r$packRev:${cg.filePath}")
+                .crossfade(false)
+                .build()
+        }
         Dialog(
             onDismissRequest = { viewingCg = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1639,7 +1800,7 @@ private fun StoryGalleryPane(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     AsyncImage(
-                        model = vm.resolveStoryArtModel(packKey, cg.filePath),
+                        model = fullReq,
                         contentDescription = cg.titleZh,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier

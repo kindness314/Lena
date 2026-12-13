@@ -254,32 +254,52 @@ object GalgameEngine {
         }
     }
 
-    /** 根据当前句子真实提到的地点/意象匹配最贴合的场景图，大幅提升图文关联度。 */
+    private val BG_STATION_RE = Regex("\\b(?:nanbu station|railway|train|platform|ticket|dispatch)\\b|南埠站|车站|站台|铁轨|列车")
+    private val BG_RAIN_WET_RE = Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip)\\b|雨|冻雨|暴雨")
+    private val BG_HEARING_RE = Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif|panel)\\b|听证|议会|话筒|广播|录音室")
+    private val BG_CLINIC_RE = Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage)\\b|医务室|诊所|医院|病房")
+    private val BG_ARCHIVE_RE = Regex("\\b(?:archive|library|shelf|shelves|register|ledger|cabinet|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册")
+    private val BG_CLASSROOM_RE = Regex("\\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\\b|教室|黑板|课桌|讲台")
+    private val BG_ATELIER_RE = Regex("\\b(?:atelier|art room|canvas|easel|paint|sketch)\\b|美术教室|画室|画架")
+    private val BG_STAGE_RE = Regex("\\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\\b|礼堂|舞台|排练|剧场")
+    private val BG_YARD_RE = Regex("\\b(?:playground|schoolyard|campus|school gate|bell)\\b|操场|校门|校园")
+    private val BG_CORRIDOR_RE = Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道")
+    private val BG_STORAGE_RE = Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory)\\b|库房|仓库|器材室|储藏室")
+    private val BG_SHIP_RE = Regex("\\b(?:cabin|ferry|cargo|deck|harbor|harbour|wharf|pier|port|vessel|sailor|ship)\\b|船舱|码头|港口|轮渡|船舷")
+    private val BG_SHIP_IN_RE = Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道")
+    private val BG_COAST_RE = Regex("\\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\\b|盐田|海岸|海堤|潮汐|沙滩|落日")
+    private val BG_BRIDGE_RE = Regex("\\b(?:bridge|overpass|railing)\\b|大桥|桥面|栏杆")
+    private val BG_RIVER_RE = Regex("\\b(?:river|stream|canal|waterway|creek)\\b|河道|溪流|运河|河边")
+    private val BG_BANK_RE = Regex("\\b(?:lake|pond|boardwalk|park|bank)\\b|湖边|栈道|公园|堤岸")
+    private val BG_CAFE_RE = Regex("\\b(?:cafe|coffee|bakery|terrace|tea|mug)\\b|咖啡馆|咖啡|茶馆")
+    private val BG_SHOP_RE = Regex("\\b(?:shop|store|market|stall|counter|merchant|textile)\\b|小店|铺子|集市|商铺|商店")
+    private val BG_SHOP_STREET_RE = Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道")
+    private val BG_MEETING_RE = Regex("\\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\\b|会议室|办公室|委员会|律师")
+    private val BG_RAIN_STREET_RE = Regex("\\b(?:rain|storm|downpour|puddle|umbrella)\\b|大雨|暴雨|雨巷|雨夜")
+
+    /** 根据当前句子真实提到的地点/意象匹配最贴合的场景图，大幅提升图文关联度（预编译正则，零重复开销）。 */
     private fun inferContextualBackdrop(en: String, zh: String): BackdropInfo? {
         val text = "$en $zh".lowercase()
         return when {
-            Regex("\\b(?:nanbu station|railway|train|platform|ticket|dispatch)\\b|南埠站|车站|站台|铁轨|列车").containsMatchIn(text) ->
-                if (Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip)\\b|雨|冻雨|暴雨").containsMatchIn(text)) RAINY_STATION else STATION
-            Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif|panel)\\b|听证|议会|话筒|广播|录音室").containsMatchIn(text) -> MICROPHONES
-            Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage)\\b|医务室|诊所|医院|病房").containsMatchIn(text) -> CLINIC
-            Regex("\\b(?:archive|library|shelf|shelves|register|ledger|cabinet|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册").containsMatchIn(text) -> SHELVES
-            Regex("\\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\\b|教室|黑板|课桌|讲台").containsMatchIn(text) -> CLASSROOM
-            Regex("\\b(?:atelier|art room|canvas|easel|paint|sketch)\\b|美术教室|画室|画架").containsMatchIn(text) -> ART_ROOM
-            Regex("\\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\\b|礼堂|舞台|排练|剧场").containsMatchIn(text) -> STAGE
-            Regex("\\b(?:playground|schoolyard|campus|school gate|bell)\\b|操场|校门|校园").containsMatchIn(text) -> SCHOOL_YARD
-            Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道").containsMatchIn(text) -> SCHOOL_HALL
-            Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory)\\b|库房|仓库|器材室|储藏室").containsMatchIn(text) -> STORAGE
-            Regex("\\b(?:cabin|ferry|cargo|deck|harbor|harbour|wharf|pier|port|vessel|sailor|ship)\\b|船舱|码头|港口|轮渡|船舷").containsMatchIn(text) ->
-                if (Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道").containsMatchIn(text)) SHIP else DECK
-            Regex("\\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\\b|盐田|海岸|海堤|潮汐|沙滩|落日").containsMatchIn(text) -> COAST
-            Regex("\\b(?:bridge|overpass|railing)\\b|大桥|桥面|栏杆").containsMatchIn(text) -> BRIDGE
-            Regex("\\b(?:river|stream|canal|waterway|creek)\\b|河道|溪流|运河|河边").containsMatchIn(text) -> RIVER
-            Regex("\\b(?:lake|pond|boardwalk|park|bank)\\b|湖边|栈道|公园|堤岸").containsMatchIn(text) -> BANK
-            Regex("\\b(?:cafe|coffee|bakery|terrace|tea|mug)\\b|咖啡馆|咖啡|茶馆").containsMatchIn(text) -> CAFE
-            Regex("\\b(?:shop|store|market|stall|counter|merchant|textile)\\b|小店|铺子|集市|商铺|商店").containsMatchIn(text) ->
-                if (Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道").containsMatchIn(text)) SHOPS else STOREFRONT
-            Regex("\\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\\b|会议室|办公室|委员会|律师").containsMatchIn(text) -> MEETING
-            Regex("\\b(?:rain|storm|downpour|puddle|umbrella)\\b|大雨|暴雨|雨巷|雨夜").containsMatchIn(text) -> RAIN_STREET
+            BG_STATION_RE.containsMatchIn(text) -> if (BG_RAIN_WET_RE.containsMatchIn(text)) RAINY_STATION else STATION
+            BG_HEARING_RE.containsMatchIn(text) -> MICROPHONES
+            BG_CLINIC_RE.containsMatchIn(text) -> CLINIC
+            BG_ARCHIVE_RE.containsMatchIn(text) -> SHELVES
+            BG_CLASSROOM_RE.containsMatchIn(text) -> CLASSROOM
+            BG_ATELIER_RE.containsMatchIn(text) -> ART_ROOM
+            BG_STAGE_RE.containsMatchIn(text) -> STAGE
+            BG_YARD_RE.containsMatchIn(text) -> SCHOOL_YARD
+            BG_CORRIDOR_RE.containsMatchIn(text) -> SCHOOL_HALL
+            BG_STORAGE_RE.containsMatchIn(text) -> STORAGE
+            BG_SHIP_RE.containsMatchIn(text) -> if (BG_SHIP_IN_RE.containsMatchIn(text)) SHIP else DECK
+            BG_COAST_RE.containsMatchIn(text) -> COAST
+            BG_BRIDGE_RE.containsMatchIn(text) -> BRIDGE
+            BG_RIVER_RE.containsMatchIn(text) -> RIVER
+            BG_BANK_RE.containsMatchIn(text) -> BANK
+            BG_CAFE_RE.containsMatchIn(text) -> CAFE
+            BG_SHOP_RE.containsMatchIn(text) -> if (BG_SHOP_STREET_RE.containsMatchIn(text)) SHOPS else STOREFRONT
+            BG_MEETING_RE.containsMatchIn(text) -> MEETING
+            BG_RAIN_STREET_RE.containsMatchIn(text) -> RAIN_STREET
             else -> null
         }
     }
@@ -563,7 +583,7 @@ object GalgameEngine {
                     currentBg = matchedBg
                     lastSwitchBeat = beats.size
                 }
-            } else if (isNewParagraph && pIdx > 0 && pIdx % 5 == 0 && beats.size - lastSwitchBeat >= 3) {
+            } else if (matchedBg == null && isNewParagraph && pIdx > 0 && pIdx % 5 == 0 && beats.size - lastSwitchBeat >= 3) {
                 val nextBg = safeBgs[(pIdx / 5) % safeBgs.size]
                 if (nextBg != currentBg) {
                     currentBg = nextBg

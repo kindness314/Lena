@@ -1,0 +1,2893 @@
+{
+  "book": "toefl",
+  "bookLabel": "托福",
+  "version": 2,
+  "items": [
+    {
+      "id": "toefl_p001",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "盘带上的最后一分钟",
+      "titleEn": "The Last Minute on the Reel",
+      "captionZh": "大学音频档案馆柔和灯光下，复古开盘机缓缓转动，最后那一分钟的沉默藏着关键故事。",
+      "keywords": [
+        "last minute",
+        "reel",
+        "tape",
+        "silence",
+        "archive",
+        "play",
+        "盘带",
+        "最后一分钟",
+        "沉默",
+        "开盘机"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Atmospheric university sound archive listening studio at dusk: a gleaming vintage silver reel-to-reel magnetic tape recorder spinning smoothly beneath warm amber VU meters as bare hands hover thoughtfully near the play button."
+    },
+    {
+      "id": "toefl_p002",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "请保留这段沉默",
+      "titleEn": "Please Leave the Silence In",
+      "captionZh": "波形屏上一段长达七秒的平静直线并非失误，而是受访者在说出真相前屏住的那口气。",
+      "keywords": [
+        "leave",
+        "silence",
+        "breath",
+        "closed",
+        "pause",
+        "waveform",
+        "保留",
+        "沉默",
+        "那口气",
+        "停顿"
+      ],
+      "speakers": [
+        "Teresa",
+        "June"
+      ],
+      "moods": [
+        "think",
+        "sad"
+      ],
+      "prompt": "Poetic anime close-up of a sleek studio monitor displaying a luminous cyan audio waveform with a distinct quiet flat gap in the center beside handwritten transcript pages (no readable text)."
+    },
+    {
+      "id": "toefl_p003",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把最后一分钟放给梅尔听",
+      "titleEn": "Playing the Final Minute for Mel",
+      "captionZh": "在试听室里戴上双副监听耳机，把未删节的最后一分钟完整放给策展人梅尔细听。",
+      "keywords": [
+        "mel",
+        "play",
+        "listen",
+        "final minute",
+        "curator",
+        "headphones",
+        "梅尔",
+        "试听",
+        "放给",
+        "耳机"
+      ],
+      "speakers": [
+        "Mel",
+        "Teresa"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Intimate cozy sound-booth CG: composed curator Mel wearing studio monitor headphones listening intently with furrowed brow beside senior archivist Teresa at the reel-to-reel console."
+    },
+    {
+      "id": "toefl_p004",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "谁可以按下播放键",
+      "titleEn": "Who Is Allowed to Press Play?",
+      "captionZh": "面对尚未公开的口述盘带，档案员与学生围绕权限、知情同意与公共记忆展开认真讨论。",
+      "keywords": [
+        "press play",
+        "allowed",
+        "who",
+        "access",
+        "permission",
+        "consent",
+        "播放键",
+        "谁可以",
+        "权限",
+        "同意"
+      ],
+      "speakers": [
+        "Teresa",
+        "June",
+        "Eli"
+      ],
+      "moods": [
+        "think",
+        "angry"
+      ],
+      "prompt": "University archive seminar table bathed in cool library window light: three focused researchers debating earnestly beside a boxed archival magnetic tape reel."
+    },
+    {
+      "id": "toefl_p005",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "食堂长桌上的老访谈录音",
+      "titleEn": "Cafeteria Interview Recording",
+      "captionZh": "泛黄照片记录着当年热闹的大学食堂长桌，受访者在碗盘轻碰声中讲出心声。",
+      "keywords": [
+        "cafeteria",
+        "interview",
+        "table",
+        "transcript",
+        "student",
+        "dining",
+        "食堂",
+        "访谈",
+        "文字稿",
+        "学生"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Warm nostalgic sunlit university dining hall table with a vintage tabletop cassette microphone beside ceramic coffee mugs and neat notebook pages."
+    },
+    {
+      "id": "toefl_p006",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "钟响后的十一秒钟",
+      "titleEn": "Eleven Seconds After the Bell",
+      "captionZh": "校园钟楼整点钟声落下整整十一秒后，实地录音里隐约传来了另一处广场的回响。",
+      "keywords": [
+        "eleven seconds",
+        "bell",
+        "tower",
+        "field",
+        "recording",
+        "echo",
+        "钟响",
+        "十一秒",
+        "钟楼",
+        "实地录音"
+      ],
+      "speakers": [
+        "Nia"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Crisp twilight campus view looking up at an ivy-draped brick university bell tower ringing softly against a clear indigo dusk sky as sound waves seem to linger in the cool air."
+    },
+    {
+      "id": "toefl_p007",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "说‘关了’之前的那口气",
+      "titleEn": "The Breath Before 'Closed'",
+      "captionZh": "对照两版文字稿才发现，删去两秒吸气声竟彻底改变了那句“关了”背后的犹豫与无奈。",
+      "keywords": [
+        "breath",
+        "closed",
+        "edit",
+        "meaning",
+        "transcript",
+        "change",
+        "关了",
+        "那口气",
+        "文字稿",
+        "语义"
+      ],
+      "speakers": [
+        "Eli",
+        "June"
+      ],
+      "moods": [
+        "surprise",
+        "sad"
+      ],
+      "prompt": "Sharp anime close-up of two side-by-side printed interview transcripts under a brass study lamp with subtle red pencil brackets highlighting an edited pause (no readable text)."
+    },
+    {
+      "id": "toefl_p008",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晚饭后的安静图书馆",
+      "titleEn": "At the Library After Supper",
+      "captionZh": "晚饭后的大学图书馆透出温润绿灯罩光晕，高大书架间只剩翻页声与耳机轻响。",
+      "keywords": [
+        "library",
+        "supper",
+        "evening",
+        "lamp",
+        "read",
+        "study",
+        "晚饭后",
+        "图书馆",
+        "台灯",
+        "安静"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Iconic cozy university library reading hall after supper: rows of glowing classic emerald-green banker's lamps illuminating polished oak tables and towering bookshelves."
+    },
+    {
+      "id": "toefl_p009",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "开盘磁带恒温档案库",
+      "titleEn": "Climate-Controlled Tape Vault",
+      "captionZh": "整排恒温金属架上码放着编目清晰的开盘磁带方盒，保存着半个世纪的校园口述史。",
+      "keywords": [
+        "vault",
+        "reel",
+        "shelf",
+        "archive",
+        "box",
+        "history",
+        "磁带库",
+        "档案库",
+        "书架",
+        "编目"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean crisp university audio archive vault with sleek steel shelving holding neatly cataloged cream magnetic tape reel boxes under clear cool lighting (no readable text)."
+    },
+    {
+      "id": "toefl_p010",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "校园银杏林与红砖教学楼",
+      "titleEn": "University Quad in Crisp Autumn",
+      "captionZh": "秋阳穿过大学主草坪的橡树与银杏，学生们抱着书本穿过红砖拱廊走向图书馆。",
+      "keywords": [
+        "campus",
+        "quad",
+        "university",
+        "student",
+        "walk",
+        "tree",
+        "校园",
+        "大学",
+        "学生",
+        "教学楼"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Vibrant Makoto-Shinkai university campus quadrangle in crisp autumn daylight, red-brick academic buildings, golden-green trees, clear azure sky."
+    },
+    {
+      "id": "toefl_p011",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "安静的个人预约试听间",
+      "titleEn": "Supervised Listening Booth",
+      "captionZh": "木质吸音墙与柔软耳机营造出专注空间，供预约听众完整聆听未剪辑的原始录音。",
+      "keywords": [
+        "booth",
+        "supervised",
+        "listening",
+        "appointment",
+        "quiet",
+        "room",
+        "试听间",
+        "预约",
+        "受监督",
+        "隔音"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Modern-warm wooden acoustic listening booth inside a university archive featuring a clean desk, studio headphones, and a frosted glass window."
+    },
+    {
+      "id": "toefl_p012",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "名为‘夜窗’的现代美术展厅",
+      "titleEn": "Night Window Art Gallery",
+      "captionZh": "极简洁白的大学美术展厅内，柔和聚光灯投向一面为声音作品留白的静谧展墙。",
+      "keywords": [
+        "gallery",
+        "night window",
+        "wall",
+        "space",
+        "exhibition",
+        "art",
+        "展厅",
+        "夜窗",
+        "展墙",
+        "展览"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Refined minimalist contemporary university gallery interior: luminous matte-white walls, warm recessed ceiling spotlights, sleek wooden viewing bench, peaceful contemplative stillness."
+    },
+    {
+      "id": "toefl_p013",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "暮色微凉的大学中央广场",
+      "titleEn": "Campus Square at Dusk",
+      "captionZh": "石砌广场周围亮起暖黄路灯，钟楼整点声顺着开阔风廊传遍校园角落。",
+      "keywords": [
+        "square",
+        "bell",
+        "dusk",
+        "campus",
+        "sound",
+        "wind",
+        "广场",
+        "钟声",
+        "暮色",
+        "校园"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Atmospheric blue-hour view across a spacious stone-paved university square framed by glowing library windows and the tall brick clock tower."
+    },
+    {
+      "id": "toefl_p014",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "校园广播社旧录音间",
+      "titleEn": "Old Campus Radio Room",
+      "captionZh": "玻璃隔断里摆着老式话筒与盘带机，墙上贴着历届校园声音采集队的合影。",
+      "keywords": [
+        "radio",
+        "recording",
+        "campus",
+        "old",
+        "mic",
+        "room",
+        "录音间",
+        "话筒",
+        "采集"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Nostalgic cozy college radio recording studio with warm wooden acoustic slats, classic suspended broadcast microphone, and sunlit dusty windows."
+    },
+    {
+      "id": "toefl_p015",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "雨后明亮的大学食堂窗边",
+      "titleEn": "Sunlit Campus Cafeteria Window",
+      "captionZh": "午后人少的食堂靠窗长桌干净明亮，咖啡香气伴着窗外新绿树影令人心安。",
+      "keywords": [
+        "cafeteria",
+        "window",
+        "coffee",
+        "table",
+        "afternoon",
+        "quiet",
+        "食堂",
+        "窗边",
+        "午后"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Airy sunlit college cafeteria seating beside tall rain-washed windows, tidy wooden tables, steaming coffee mugs, and bright green campus trees outside."
+    },
+    {
+      "id": "toefl_p016",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "留下来守着盘带的人",
+      "titleEn": "Who Stayed Behind",
+      "captionZh": "闭馆钟响后，特蕾莎、琼、伊莱与妮娅仍留在试听室灯光下，分头追溯四段声音来源。",
+      "keywords": [
+        "stayed behind",
+        "who",
+        "teresa",
+        "june",
+        "eli",
+        "nia",
+        "archive",
+        "留了下来",
+        "特蕾莎",
+        "琼",
+        "伊莱",
+        "妮娅"
+      ],
+      "speakers": [
+        "Teresa",
+        "June",
+        "Eli",
+        "Nia"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Warm atmospheric evening inside the university sound archive: four dedicated researchers gathered around an illuminated reel-to-reel table planning their verification tracks."
+    },
+    {
+      "id": "toefl_p017",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "写着两个名字的调阅申请",
+      "titleEn": "The Request in Two Names",
+      "captionZh": "调阅受限原始盘带的申请表上工整签下两个名字，既是对档案负责也是对受访者负责。",
+      "keywords": [
+        "request",
+        "two names",
+        "sign",
+        "form",
+        "access",
+        "trust",
+        "两个名字",
+        "申请",
+        "调阅",
+        "签字"
+      ],
+      "speakers": [
+        "Teresa",
+        "June"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Clean sunlit archive counter close-up: bare hands placing a formal cream archive access form bearing two neat signatures beside a brass desk bell (no readable text)."
+    },
+    {
+      "id": "toefl_p018",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "等我打电话的深夜约定",
+      "titleEn": "Until I Call",
+      "captionZh": "临走前受访者轻声说“等我打电话确认后再公开”，话筒旁的便签牢牢记着这个承诺。",
+      "keywords": [
+        "until i call",
+        "call",
+        "phone",
+        "wait",
+        "promise",
+        "consent",
+        "等我打电话",
+        "电话",
+        "约定",
+        "承诺"
+      ],
+      "speakers": [
+        "Camila",
+        "Miriam"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ],
+      "prompt": "Intimate evening office desk lit by a single warm lamp: a sleek landline telephone resting beside a folded handwritten consent note and a wristwatch."
+    },
+    {
+      "id": "toefl_p019",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "钥匙交到哪里的三难抉择",
+      "titleEn": "Three Places to Put the Key",
+      "captionZh": "装有未删节母带的防潮柜钥匙该交由馆长、独立委员还是受访者家属共同保管？",
+      "keywords": [
+        "three places",
+        "key",
+        "vault",
+        "custody",
+        "decide",
+        "safe",
+        "钥匙",
+        "交到哪里",
+        "保管",
+        "决定"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Crisp anime still-life of a sleek brushed-steel archive vault key resting cleanly at the center of three labeled linen custody folders under cool overhead light."
+    },
+    {
+      "id": "toefl_p020",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "并排比对的两版文字稿",
+      "titleEn": "Comparing Two Transcript Versions",
+      "captionZh": "把初剪文字稿与完整逐字稿摊在长桌上，一字一句核对被省略的停顿与语气词。",
+      "keywords": [
+        "two",
+        "transcript",
+        "compare",
+        "annotate",
+        "note",
+        "word",
+        "两版",
+        "文字稿",
+        "加注",
+        "比对"
+      ],
+      "speakers": [
+        "June"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Sunlit library table overhead shot showing two neat printed transcripts side by side with tidy blue pencil margin annotations and a clear ruler (no readable text)."
+    },
+    {
+      "id": "toefl_p021",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "剪辑日志里的细微时间戳",
+      "titleEn": "Timestamps in the Edit Log",
+      "captionZh": "伊莱翻开当年的剪辑记录本，找到那一处为了压缩展厅时长而切掉七秒的精确记号。",
+      "keywords": [
+        "edit log",
+        "eli",
+        "cut",
+        "mistake",
+        "log",
+        "timestamp",
+        "剪辑记录",
+        "伊莱",
+        "剪辑",
+        "失误"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "sad",
+        "surprise"
+      ],
+      "prompt": "Close-up of audio editor Eli's bare hands opening a worn spiral studio edit logbook beneath a soft desk lamp, pointing to a marked edit splice (no readable text)."
+    },
+    {
+      "id": "toefl_p022",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "妮娅举起指向性采音话筒",
+      "titleEn": "Nia Field-Recording the Bell",
+      "captionZh": "声景设计师妮娅在暮色广场举起毛绒防风指向话筒，采集钟楼回响做声学比对。",
+      "keywords": [
+        "nia",
+        "field",
+        "microphone",
+        "bell",
+        "acoustic",
+        "compare",
+        "妮娅",
+        "实地录音",
+        "钟声",
+        "比对"
+      ],
+      "speakers": [
+        "Nia"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Crisp twilight campus square CG: focused young female sound designer Nia wearing studio headphones holding a furry-windscreen shotgun microphone aimed cleanly toward the brick bell tower."
+    },
+    {
+      "id": "toefl_p023",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "诺亚在旧广播库查找参考带",
+      "titleEn": "Noah Checking Reference Reels",
+      "captionZh": "校园电台档案员诺亚爬上木梯，在顶层架上找到来源明确的历史钟声参考盘带。",
+      "keywords": [
+        "noah",
+        "reference",
+        "reel",
+        "source",
+        "bell",
+        "ladder",
+        "诺亚",
+        "来源明确",
+        "参考",
+        "盘带"
+      ],
+      "speakers": [
+        "Noah"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Warm sunlit archive shelves: helpful young male student Noah standing on a wooden library rolling ladder carefully retrieving a vintage labeled tape box."
+    },
+    {
+      "id": "toefl_p024",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "卡米拉整理母亲的旧信件",
+      "titleEn": "Camila Reviewing Family Letters",
+      "captionZh": "受访者亲属卡米拉在安静咖啡座翻看旧日书信，思索是否愿意把完整故事公之于众。",
+      "keywords": [
+        "camila",
+        "letter",
+        "family",
+        "think",
+        "decide",
+        "public",
+        "卡米拉",
+        "信",
+        "公开",
+        "思索"
+      ],
+      "speakers": [
+        "Camila"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ],
+      "prompt": "Gentle window-lit cafe table where composed anime woman Camila reads an old folded letter thoughtfully beside a quiet cup of tea."
+    },
+    {
+      "id": "toefl_p025",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "米里亚姆细听原始访谈",
+      "titleEn": "Miriam Listening to the Raw Tape",
+      "captionZh": "退休教员米里亚姆戴着耳机静静听完那段熟悉的食堂访谈，眼神泛起温柔怀念。",
+      "keywords": [
+        "miriam",
+        "listen",
+        "raw",
+        "interview",
+        "memory",
+        "gentle",
+        "米里亚姆",
+        "访谈",
+        "原始",
+        "怀念"
+      ],
+      "speakers": [
+        "Miriam"
+      ],
+      "moods": [
+        "sad",
+        "smile"
+      ],
+      "prompt": "Touching evening listening-booth scene: silver-haired professor Miriam wearing studio headphones listening peacefully with eyes glistening softly."
+    },
+    {
+      "id": "toefl_p026",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "把注明日期的陈述一同归档",
+      "titleEn": "Archiving Dated Statements Together",
+      "captionZh": "将受访者手写签日期的说明信与原始录音一并装入无酸保护盒，确保语境永不残缺。",
+      "keywords": [
+        "dated",
+        "statement",
+        "archive",
+        "together",
+        "context",
+        "box",
+        "注明日期",
+        "陈述",
+        "归档",
+        "完整"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Crisp close-up of bare hands placing a dated signed statement sheet neatly beside a magnetic tape reel inside an archival cream conservation box."
+    },
+    {
+      "id": "toefl_p027",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "穿过秋日拱廊走向展厅",
+      "titleEn": "Walking Through Arcade to Gallery",
+      "captionZh": "抱着文字稿与声谱分析图，穿行在光影斑驳的红砖拱廊间奔赴美术展厅现场。",
+      "keywords": [
+        "arcade",
+        "gallery",
+        "walk",
+        "autumn",
+        "carry",
+        "go",
+        "拱廊",
+        "展厅",
+        "走"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Scenic sunlit university brick cloister walkway with two students striding gracefully through bright golden-shadowed arches carrying archival folders."
+    },
+    {
+      "id": "toefl_p028",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "对照文字稿重听食堂访谈",
+      "titleEn": "Listening with the Cafeteria Transcript",
+      "captionZh": "桌上摊着当年食堂访谈的完整逐字稿，耳机里清楚听见杯碟轻响与片刻真挚停顿。",
+      "keywords": [
+        "cafeteria",
+        "transcript",
+        "interview",
+        "listen",
+        "compare",
+        "食堂",
+        "访谈",
+        "文字稿",
+        "对照"
+      ],
+      "speakers": [
+        "June",
+        "Teresa"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Warm library desk scene: grad student June following a printed interview transcript line by line with a pencil while listening intently through sleek monitor headphones."
+    },
+    {
+      "id": "toefl_p029",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "为预约受监督试听拨款",
+      "titleEn": "Funding Supervised Listening Access",
+      "captionZh": "规划一间安静舒适的预约试听间，既保护受访者隐私，又让认真研究的人听见全貌。",
+      "keywords": [
+        "supervised",
+        "appointment",
+        "fund",
+        "booth",
+        "privacy",
+        "access",
+        "预约",
+        "受监督",
+        "试听",
+        "拨款"
+      ],
+      "speakers": [
+        "Teresa",
+        "Mel"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Architectural cozy interior of a sunlit wood-paneled university listening room with a tidy booking ledger, two comfortable chairs, and precision playback gear."
+    },
+    {
+      "id": "toefl_p030",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "咖啡杯旁的诚实补注",
+      "titleEn": "Honest Footnotes Beside Coffee",
+      "captionZh": "在两版文字稿旁细致添上注脚，清楚说明哪几秒在公开播音时被剪去、原因何在。",
+      "keywords": [
+        "footnote",
+        "annotate",
+        "honest",
+        "note",
+        "transcript",
+        "explain",
+        "加注",
+        "说明",
+        "两版",
+        "诚实"
+      ],
+      "speakers": [
+        "June"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean overhead desk shot showing crisp fountain-pen footnotes neatly added in the right margin of a printed transcript beside a warm porcelain coffee cup (no readable text)."
+    },
+    {
+      "id": "toefl_p031",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "受访者亲笔签下的开放范围",
+      "titleEn": "Signed Access Scope Sheet",
+      "captionZh": "受访者在明晰的授权选项上勾出“仅限馆内预约完整试听”，脸上露出放心的笑意。",
+      "keywords": [
+        "scope",
+        "consent",
+        "sign",
+        "trust",
+        "safe",
+        "privacy",
+        "授权",
+        "放心",
+        "隐私",
+        "范围"
+      ],
+      "speakers": [
+        "Miriam"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm reassuring meeting across a sunlit library desk as Miriam signs a clear archive permission sheet with calm confidence."
+    },
+    {
+      "id": "toefl_p032",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "食堂角落仍保留的旧木桌",
+      "titleEn": "The Same Old Cafeteria Corner",
+      "captionZh": "重访当年录下访谈的食堂靠窗木桌，午后阳光一如往昔般安静温暖。",
+      "keywords": [
+        "corner",
+        "cafeteria",
+        "same",
+        "table",
+        "sun",
+        "memory",
+        "食堂",
+        "旧木桌",
+        "往昔",
+        "角落"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "sad"
+      ],
+      "prompt": "Nostalgic sunlit corner table by tall university cafeteria windows where gentle afternoon light traces across warm worn wood."
+    },
+    {
+      "id": "toefl_p033",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "耳机分线器里的共同倾听",
+      "titleEn": "Shared Listening Through Splitter",
+      "captionZh": "一副音频分线器连起两副监听耳机，档案员与策展人同步听完了沉默里的全部份量。",
+      "keywords": [
+        "splitter",
+        "two",
+        "headphones",
+        "share",
+        "listen",
+        "together",
+        "分线器",
+        "共同",
+        "一起听",
+        "耳机"
+      ],
+      "speakers": [
+        "Teresa",
+        "Mel"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Intimate studio close-up of two studio headphone plugs joined cleanly into a silver dual audio splitter on an oak desk beside spinning magnetic tape."
+    },
+    {
+      "id": "toefl_p034",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "标出语义变化的剪辑日志",
+      "titleEn": "Marking Semantic Shifts in Edit Log",
+      "captionZh": "伊莱在剪辑波形旁标出那处两秒删节，清楚展现语气如何从犹豫变成了决绝。",
+      "keywords": [
+        "semantic",
+        "change",
+        "edit log",
+        "eli",
+        "mark",
+        "shift",
+        "语义变化",
+        "剪辑记录",
+        "伊莱",
+        "标出"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "think",
+        "sad"
+      ],
+      "prompt": "Crisp anime studio workstation: audio editor Eli leaning forward at a glowing dual-monitor audio console marking a subtle semantic splice point in his edit notebook."
+    },
+    {
+      "id": "toefl_p035",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "伊莱署名说明剪辑失误",
+      "titleEn": "Eli Signing the Editorial Erratum",
+      "captionZh": "没有推诿也未隐瞒，伊莱郑重在勘误说明上签下自己的名字，承认当年剪辑过急。",
+      "keywords": [
+        "eli",
+        "sign",
+        "mistake",
+        "erratum",
+        "honest",
+        "responsibility",
+        "署名",
+        "说明",
+        "失误",
+        "伊莱"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "sad",
+        "smile"
+      ],
+      "prompt": "Dignified warm close-up in the studio: young audio editor Eli holding a pen steadily as he signs a crisp editorial correction note with quiet integrity."
+    },
+    {
+      "id": "toefl_p036",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "将选段与受限剪辑记录关联",
+      "titleEn": "Linking Excerpt to Restricted Log",
+      "captionZh": "把展厅播放的精选片段与档案库受限剪辑日志建立编号索引，方便学者溯源核查。",
+      "keywords": [
+        "link",
+        "excerpt",
+        "restricted",
+        "index",
+        "log",
+        "scholar",
+        "关联",
+        "选段",
+        "索引",
+        "溯源"
+      ],
+      "speakers": [
+        "Eli",
+        "Teresa"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean bright archival desk where neat index cards link exhibition audio excerpts cleanly to numbered studio edit-log binders."
+    },
+    {
+      "id": "toefl_p037",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "剪辑台前的一段红白拼接胶带",
+      "titleEn": "Splicing Tape on the Editing Block",
+      "captionZh": "铝制磁带剪接槽里留着老式白色拼接胶带，诉说着手工剪辑年代的每一次取舍。",
+      "keywords": [
+        "splice",
+        "tape",
+        "block",
+        "cut",
+        "reel",
+        "manual",
+        "拼接",
+        "剪接",
+        "磁带",
+        "取舍"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Macro anime artwork of a precision silver magnetic-tape splicing block holding dark brown audio tape and crisp white splicing tape under warm studio light."
+    },
+    {
+      "id": "toefl_p038",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "深夜剪辑室里的清醒咖啡",
+      "titleEn": "Late-Night Coffee at Editing Console",
+      "captionZh": "深夜微凉，伊莱和琼在蓝白屏幕微光前并肩复核最后一段原始音轨，咖啡还冒着热气。",
+      "keywords": [
+        "night",
+        "coffee",
+        "screen",
+        "check",
+        "eli",
+        "june",
+        "深夜",
+        "复核",
+        "音轨",
+        "咖啡"
+      ],
+      "speakers": [
+        "Eli",
+        "June"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ],
+      "prompt": "Cozy midnight university audio studio lit by soft cyan waveform displays and a warm desk lamp as Eli and June review printouts side by side."
+    },
+    {
+      "id": "toefl_p039",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "还原完整呼吸后的清澈回放",
+      "titleEn": "Clear Playback with Breath Restored",
+      "captionZh": "把被剪掉的那口气原封不动接回音轨，再次回放时，整段叙述瞬间有了血肉温度。",
+      "keywords": [
+        "restore",
+        "breath",
+        "full",
+        "warm",
+        "playback",
+        "human",
+        "还原",
+        "呼吸",
+        "温度",
+        "回放"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Relieved warm moment in the audio booth as Eli smiles softly listening to the restored unedited recording flowing smoothly across glowing amber meters."
+    },
+    {
+      "id": "toefl_p040",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "辨认实地录音里的钟声",
+      "titleEn": "Identifying the Bell in Field Tape",
+      "captionZh": "妮娅把实地录音放慢细听，从背景风声里辨认出钟楼低沉独特的泛音尾韵。",
+      "keywords": [
+        "identify",
+        "bell",
+        "field",
+        "recording",
+        "nia",
+        "overtone",
+        "辨认",
+        "钟声",
+        "实地录音",
+        "泛音"
+      ],
+      "speakers": [
+        "Nia"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ],
+      "prompt": "Focused anime CG in the acoustics lab: sound designer Nia wearing headphones studying colorful spectrogram frequency bands on a crisp screen while adjusting playback."
+    },
+    {
+      "id": "toefl_p041",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "拿钟声与来源明确录音比对",
+      "titleEn": "Comparing Verified Bell Recordings",
+      "captionZh": "诺亚找出校园广播库标注精确地点的历史钟声盘带，与神秘录音逐秒叠合比对。",
+      "keywords": [
+        "compare",
+        "source",
+        "bell",
+        "noah",
+        "match",
+        "evidence",
+        "比对",
+        "来源明确",
+        "佐证",
+        "诺亚"
+      ],
+      "speakers": [
+        "Nia",
+        "Noah"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Collaborative sunlit lab scene: Nia and Noah leaning eagerly over twin acoustic waveform displays comparing bell-chime echoes side by side."
+    },
+    {
+      "id": "toefl_p042",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "保留两个可能地点的严谨记录",
+      "titleEn": "Preserving Both Possible Locations",
+      "captionZh": "声学比对指向南广场与旧图书馆两处回音相近的地点，你们诚实保留两者不妄下定论。",
+      "keywords": [
+        "two",
+        "locations",
+        "possible",
+        "both",
+        "honest",
+        "record",
+        "两个",
+        "地点",
+        "保留",
+        "严谨"
+      ],
+      "speakers": [
+        "Nia",
+        "Noah"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean overhead campus acoustic map showing two softly circled courtyard zones connected by neat dotted distance arcs to the central bell tower (no readable text)."
+    },
+    {
+      "id": "toefl_p043",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "钟声传遍黄昏石砌广场",
+      "titleEn": "The Sound Reaches the Square",
+      "captionZh": "傍晚整点钟声浑厚响起，顺着晚风温柔拂过广场长椅、喷泉与归途上的学生。",
+      "keywords": [
+        "sound",
+        "reaches",
+        "square",
+        "bell",
+        "evening",
+        "campus",
+        "声音",
+        "到达广场",
+        "广场",
+        "钟声"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Sweeping golden-violet sunset view across the grand stone university square as warm light catches the bell tower and students pause to listen."
+    },
+    {
+      "id": "toefl_p044",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "声谱图上优美的余韵曲线",
+      "titleEn": "Spectrogram of Bell Harmonics",
+      "captionZh": "暗蓝底色上绽开金橘与淡青色声谱条纹，将看不见的十一秒余韵化作清晰证据。",
+      "keywords": [
+        "spectrogram",
+        "curve",
+        "frequency",
+        "acoustic",
+        "proof",
+        "声谱",
+        "曲线",
+        "佐证",
+        "声学"
+      ],
+      "speakers": [],
+      "moods": [
+        "surprise",
+        "think"
+      ],
+      "prompt": "Artistic crisp close-up of a luminous sapphire-and-gold audio spectrogram displaying clear harmonic bell overtones fading gracefully across eleven seconds (no readable text)."
+    },
+    {
+      "id": "toefl_p045",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "旧图书馆石阶上的回声测试",
+      "titleEn": "Echo Test on Old Library Steps",
+      "captionZh": "妮娅与诺亚拿着便携录音机站在旧图书馆石阶旁，静等下一次整点钟声验证回响。",
+      "keywords": [
+        "steps",
+        "library",
+        "echo",
+        "test",
+        "wait",
+        "bell",
+        "石阶",
+        "回声",
+        "验证",
+        "图书馆"
+      ],
+      "speakers": [
+        "Nia",
+        "Noah"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Crisp afternoon scene on classic stone university library steps: Nia holding a windscreen field mic while Noah watches his stopwatch waiting for the hourly bell."
+    },
+    {
+      "id": "toefl_p046",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "给七秒沉默留出一面墙",
+      "titleEn": "Seven Seconds of Wall Space",
+      "captionZh": "策展人梅尔在《夜窗》展厅特意空出一整面洁白展墙，只悬一副耳机与简短留白说明。",
+      "keywords": [
+        "seven seconds",
+        "wall space",
+        "wall",
+        "gallery",
+        "silence",
+        "mel",
+        "七秒钟",
+        "一面墙",
+        "留白",
+        "展厅"
+      ],
+      "speakers": [
+        "Mel"
+      ],
+      "moods": [
+        "surprise",
+        "smile"
+      ],
+      "prompt": "Stunning minimalist contemporary gallery CG: an expansive sunlit white exhibition wall holding a single sleek pair of studio headphones mounted gracefully above a small cream bench."
+    },
+    {
+      "id": "toefl_p047",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "展厅里的一声真切发问",
+      "titleEn": "A Question in the Gallery",
+      "captionZh": "预展现场，一位学生听完七秒沉默后摘下耳机轻声发问：为什么当年没人听完这句话？",
+      "keywords": [
+        "question",
+        "gallery",
+        "visitor",
+        "student",
+        "headphones",
+        "ask",
+        "展厅里",
+        "一问",
+        "发问",
+        "摘下耳机"
+      ],
+      "speakers": [],
+      "moods": [
+        "think",
+        "sad"
+      ],
+      "prompt": "Moving intimate moment in the quiet bright gallery: a young university student holding exhibition headphones in both hands asking a quiet heartfelt question to curator Mel."
+    },
+    {
+      "id": "toefl_p048",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "展墙柔和光晕下的声音装置",
+      "titleEn": "Minimalist Sound Installation",
+      "captionZh": "微暖顶光洒在极简金属耳机挂架与安静木凳上，邀请每位路过者慢下来倾听七秒。",
+      "keywords": [
+        "installation",
+        "sound",
+        "bench",
+        "light",
+        "listen",
+        "calm",
+        "装置",
+        "声音",
+        "倾听",
+        "慢下来"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Refined gallery photography-style anime art showing a sleek brushed-brass headphone mount and quiet oak gallery bench bathed in calm warm spotlight."
+    },
+    {
+      "id": "toefl_p049",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "夜窗展览的蓝靛海报样张",
+      "titleEn": "Night Window Exhibition Poster",
+      "captionZh": "美术系印出深蓝暮色窗影主题的《夜窗》展览画册封面，克制典雅不喧宾夺主。",
+      "keywords": [
+        "night window",
+        "poster",
+        "catalog",
+        "blue",
+        "design",
+        "exhibit",
+        "夜窗",
+        "海报",
+        "画册",
+        "设计"
+      ],
+      "speakers": [
+        "Mel"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Artistic sunlit gallery desk showing an elegant indigo-and-cream minimalist exhibition catalog featuring a lone glowing window silhouette (no readable text)."
+    },
+    {
+      "id": "toefl_p050",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "在展签旁放上档案检索二维码",
+      "titleEn": "Archive Reference Card on Wall",
+      "captionZh": "洁白展签角落附上档案馆完整盘带索引编号，让想深入了解的观众随时预约全本。",
+      "keywords": [
+        "card",
+        "label",
+        "reference",
+        "archive",
+        "full",
+        "visitor",
+        "展签",
+        "索引",
+        "预约",
+        "全本"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean crisp close-up of a minimalist cream museum wall label mounted neatly beside sleek listening headphones (no readable text)."
+    },
+    {
+      "id": "toefl_p051",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "闭馆前静坐长凳试听全盘",
+      "titleEn": "Listening Through the Whole Reel",
+      "captionZh": "布展结束的傍晚，你独自坐在展厅长凳上戴起耳机，从头至尾听完了整盘带子。",
+      "keywords": [
+        "whole reel",
+        "through",
+        "bench",
+        "quiet",
+        "evening",
+        "listen",
+        "整盘带子",
+        "从头听",
+        "长凳",
+        "安静"
+      ],
+      "speakers": [],
+      "moods": [
+        "sad",
+        "smile"
+      ],
+      "prompt": "Serene contemplative dusk CG in the empty art gallery: Lena seated quietly on the wooden gallery bench wearing headphones bathed in soft pale-blue window twilight."
+    },
+    {
+      "id": "toefl_p052",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "档案评审委员会的公开讨论",
+      "titleEn": "Archive Review Panel Hearing",
+      "captionZh": "图书馆顶层研讨厅内，教授、档案员、学生与家属代表齐聚长桌，共议盘带公开尺度。",
+      "keywords": [
+        "panel",
+        "review",
+        "committee",
+        "public",
+        "discuss",
+        "ethics",
+        "评审",
+        "讨论",
+        "公开",
+        "伦理"
+      ],
+      "speakers": [
+        "Teresa",
+        "Mel"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Bright wood-paneled university library seminar room: faculty, archivists, and students seated around a long oak table discussing archival ethics with open binders."
+    },
+    {
+      "id": "toefl_p053",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "特蕾莎阐述档案伦理底线",
+      "titleEn": "Teresa on Archival Ethics",
+      "captionZh": "资深档案员特蕾莎从容陈述：保存历史不意味着剥夺当事人的语境与沉默权。",
+      "keywords": [
+        "teresa",
+        "ethics",
+        "silence",
+        "right",
+        "archive",
+        "preserve",
+        "特蕾莎",
+        "伦理",
+        "沉默",
+        "语境"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "neutral",
+        "angry"
+      ],
+      "prompt": "Poised authoritative anime CG in the sunlit seminar room: senior archivist Teresa speaking calmly with clear conviction beside an archival tape box."
+    },
+    {
+      "id": "toefl_p054",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "卡米拉在会上表达家属心声",
+      "titleEn": "Camila Speaking for the Family",
+      "captionZh": "卡米拉平静告诉在座师生：只要保留完整停顿与说明，母亲的声音值得被温柔听见。",
+      "keywords": [
+        "camila",
+        "family",
+        "mother",
+        "voice",
+        "consent",
+        "gentle",
+        "卡米拉",
+        "家属",
+        "值得",
+        "声音"
+      ],
+      "speakers": [
+        "Camila"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Deeply sincere anime CG in the library seminar room: Camila speaking gently with dignified warmth while listeners nod with quiet respect."
+    },
+    {
+      "id": "toefl_p055",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "伊莱当众宣读剪辑勘误说明",
+      "titleEn": "Eli Presenting the Edit Erratum",
+      "captionZh": "伊莱站起身坦诚宣读自己署名的剪辑勘误，赢得全桌学者与同学的尊重掌声。",
+      "keywords": [
+        "eli",
+        "honest",
+        "erratum",
+        "respect",
+        "admit",
+        "clear",
+        "伊莱",
+        "勘误",
+        "坦诚",
+        "尊重"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Heartening university seminar moment: audio editor Eli reading his signed correction statement candidly while colleagues offer warm approving nods."
+    },
+    {
+      "id": "toefl_p056",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "妮娅播放钟声比对声景",
+      "titleEn": "Nia Playing the Bell Comparison",
+      "captionZh": "会议室音箱传出清澈钟声与十一秒回响，所有人都直观听懂了那段严谨的声学佐证。",
+      "keywords": [
+        "nia",
+        "bell",
+        "play",
+        "evidence",
+        "acoustic",
+        "clear",
+        "妮娅",
+        "钟声",
+        "播放",
+        "佐证"
+      ],
+      "speakers": [
+        "Nia"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Crisp seminar scene: sound designer Nia playing synchronized bell recordings on a neat laptop beside a portable studio monitor speaker."
+    },
+    {
+      "id": "toefl_p057",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "琼递上双版对照注释本",
+      "titleEn": "June Presenting Annotated Transcripts",
+      "captionZh": "研究生琼把两版带完整注脚的文字稿分发到每位委员面前，清晰还原每处语义差。",
+      "keywords": [
+        "june",
+        "transcript",
+        "annotated",
+        "hand out",
+        "research",
+        "琼",
+        "注释本",
+        "文字稿",
+        "还原"
+      ],
+      "speakers": [
+        "June"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Capable grad student June placing crisp bound annotated transcript booklets neatly across the sunlit oak seminar table."
+    },
+    {
+      "id": "toefl_p058",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "窗外夜色渐浓的图书馆尖顶",
+      "titleEn": "Library Spire Against Evening Sky",
+      "captionZh": "研讨持续到黄昏，图书馆尖顶与钟楼在澄澈深蓝暮色里亮起温润灯光。",
+      "keywords": [
+        "evening",
+        "library",
+        "spire",
+        "dusk",
+        "campus",
+        "light",
+        "黄昏",
+        "图书馆",
+        "暮色",
+        "灯光"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral"
+      ],
+      "prompt": "Atmospheric Makoto-Shinkai dusk silhouette of the grand brick university library and bell tower glowing warm amber under a clear deep-blue sky."
+    },
+    {
+      "id": "toefl_p059",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "桌上并置的三枚保管签章",
+      "titleEn": "Three Custody Seals on the Table",
+      "captionZh": "展厅有限公开、预约全本试听、或由双签保管钥匙——最终治理方案等待定夺。",
+      "keywords": [
+        "three",
+        "custody",
+        "key",
+        "seal",
+        "choice",
+        "decide",
+        "保管",
+        "钥匙",
+        "方案",
+        "定夺"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Clean dramatic overhead shot of three crisp archival governance proposals beside a gleaming steel vault key on the oak seminar table (no readable text)."
+    },
+    {
+      "id": "toefl_p060",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "决定钥匙去向的静默时刻",
+      "titleEn": "Choosing Where the Key Goes",
+      "captionZh": "评审表决前夕，大家将那枚档案柜钥匙轻放桌心，共同守护这段跨越时间的对话。",
+      "keywords": [
+        "key",
+        "choice",
+        "decision",
+        "vault",
+        "trust",
+        "together",
+        "钥匙",
+        "抉择",
+        "守护",
+        "共同"
+      ],
+      "speakers": [
+        "Teresa",
+        "June"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Poetic close-up inside the warm seminar room: bare hands resting thoughtfully near the polished steel tape-vault key on the oak table."
+    },
+    {
+      "id": "toefl_p061",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": 4,
+      "kind": "cg",
+      "titleZh": "双签保管协议正式落笔",
+      "titleEn": "Signing the Dual-Custody Agreement",
+      "captionZh": "档案员、学生代表与家属在透明清晰的保管与试听协议上共同落笔，建立长久信任。",
+      "keywords": [
+        "agreement",
+        "sign",
+        "dual",
+        "trust",
+        "protocol",
+        "ethics",
+        "协议",
+        "签字",
+        "信任",
+        "保管"
+      ],
+      "speakers": [
+        "Teresa",
+        "Camila"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit close-up of a fountain pen completing a joint signature on a crisp archive stewardship charter (no readable text)."
+    },
+    {
+      "id": "toefl_p062",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "重新封存的完整原始母带",
+      "titleEn": "Resealing the Uncut Master Reel",
+      "captionZh": "未删节的原始开盘母带经过高精度无损备份后，被妥帖装回恒温防潮盒永久珍藏。",
+      "keywords": [
+        "master",
+        "reel",
+        "preserve",
+        "backup",
+        "safe",
+        "uncut",
+        "母带",
+        "备份",
+        "珍藏",
+        "完整"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Satisfying clean archive shot of a pristine silver magnetic tape reel nestled safely inside a fresh cream conservation clamshell box."
+    },
+    {
+      "id": "toefl_p063",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "展厅预展夜亮起的‘夜窗’",
+      "titleEn": "Night Window Opening Preview",
+      "captionZh": "开幕前夜，《夜窗》展厅亮起清透温柔的光晕，那面留白七秒的展墙静候第一批听众。",
+      "keywords": [
+        "night window",
+        "opening",
+        "preview",
+        "gallery",
+        "glow",
+        "ready",
+        "夜窗",
+        "开幕",
+        "预展",
+        "展墙"
+      ],
+      "speakers": [
+        "Mel"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Breathtaking evening preview inside the refined white gallery: curator Mel standing proudly beside the glowing minimalist sound-wall installation."
+    },
+    {
+      "id": "toefl_p064",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晚风吹过灯火通明的广场",
+      "titleEn": "Evening Breeze Across Lit Square",
+      "captionZh": "走出图书馆，校园广场灯火柔和，整点钟声再次悠悠响起，仿佛回应着今晚的约定。",
+      "keywords": [
+        "square",
+        "bell",
+        "evening",
+        "breeze",
+        "warm",
+        "campus",
+        "广场",
+        "钟声",
+        "晚风",
+        "灯火"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Peaceful starry twilight walk across the sunlit-warm university quad with glowing library arches and clear cobalt sky."
+    },
+    {
+      "id": "toefl_p065",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "米里亚姆微笑按下播放键",
+      "titleEn": "Miriam Pressing Play Herself",
+      "captionZh": "最终按下开幕播放键的，正是当年亲历者的代表——把讲述权真正交还给本人。",
+      "keywords": [
+        "miriam",
+        "press play",
+        "play",
+        "smile",
+        "owner",
+        "voice",
+        "按下播放键",
+        "米里亚姆",
+        "交还",
+        "微笑"
+      ],
+      "speakers": [
+        "Miriam"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Deeply moving anime CG in the listening studio: silver-haired Miriam smiling serenely as her hand gently presses the brushed-aluminum play key on the vintage reel recorder."
+    },
+    {
+      "id": "toefl_p066",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "校园咖啡馆里的深夜庆功",
+      "titleEn": "Late-Night Cocoa After Approval",
+      "captionZh": "一切尘埃落定，研究小组围坐校园咖啡馆喝着热可可，轻声复盘今晚学到的每一课。",
+      "keywords": [
+        "coffee",
+        "cocoa",
+        "team",
+        "night",
+        "warm",
+        "relief",
+        "咖啡",
+        "热可可",
+        "复盘",
+        "放松"
+      ],
+      "speakers": [
+        "June",
+        "Eli",
+        "Nia",
+        "Noah"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Cozy evening cafe booth glowing warm amber: June, Eli, Nia, and Noah clinking warm mugs happily with relaxed proud smiles."
+    },
+    {
+      "id": "toefl_p067",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "繁星下的红砖钟楼",
+      "titleEn": "Starlit University Bell Tower",
+      "captionZh": "清澈星空下，红砖钟楼静静守望校园，每一段被认真倾听的沉默都有了归宿。",
+      "keywords": [
+        "star",
+        "bell tower",
+        "night",
+        "peace",
+        "campus",
+        "quiet",
+        "繁星",
+        "钟楼",
+        "宁静",
+        "归宿"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Serene Makoto-Shinkai night sky sparkling with stars above the iconic brick university bell tower."
+    },
+    {
+      "id": "toefl_p068",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "《夜窗》展厅静谧开幕",
+      "titleEn": "Night Window Gallery Opening",
+      "captionZh": "开幕当日，来自校内外的听众在七秒留白展墙前戴上耳机，安静听完那段震撼人心的沉默。",
+      "keywords": [
+        "opening",
+        "gallery",
+        "listeners",
+        "silence",
+        "wall",
+        "end",
+        "开幕",
+        "展厅",
+        "倾听",
+        "结局"
+      ],
+      "speakers": [
+        "Mel"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Refined luminous gallery opening finale: attentive visitors standing peacefully before the sunlit white sound wall listening through studio headphones in shared reverence."
+    },
+    {
+      "id": "toefl_p069",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "开放预约的明亮试听室",
+      "titleEn": "Public Supervised Listening Room",
+      "captionZh": "崭新落成的受监督试听室迎来了第一位预约学者，原始盘带与完整注脚一并呈上。",
+      "keywords": [
+        "listening room",
+        "appointment",
+        "scholar",
+        "open",
+        "archive",
+        "试听室",
+        "预约",
+        "学者",
+        "开放"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Sunlit modern acoustic listening booth where a grateful young researcher listens calmly to archival audio alongside neatly bound annotated transcripts."
+    },
+    {
+      "id": "toefl_p070",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "并排陈列的原始带与勘误志",
+      "titleEn": "Master Copy & Editorial Notes",
+      "captionZh": "档案架上，完整录音副本与伊莱署名的剪辑说明并排收藏，成为新闻与档案课的经典范例。",
+      "keywords": [
+        "copy",
+        "erratum",
+        "class",
+        "teach",
+        "honest",
+        "archive",
+        "范例",
+        "勘误",
+        "收藏",
+        "诚实"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Clean sunlit seminar table displaying archival listening boxes and open editorial-ethics notebooks used by a new class of university students."
+    },
+    {
+      "id": "toefl_p071",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "广场声景地图正式上线",
+      "titleEn": "Campus Soundscape Map Unveiled",
+      "captionZh": "妮娅与诺亚合作的校园历史钟声与广场声景互动图在图书馆大厅正式展出。",
+      "keywords": [
+        "soundscape",
+        "map",
+        "nia",
+        "noah",
+        "bell",
+        "library",
+        "声景",
+        "地图",
+        "钟声",
+        "展出"
+      ],
+      "speakers": [
+        "Nia",
+        "Noah"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Bright sunlit university library atrium featuring a sleek illuminated acoustic campus map panel as Nia and Noah smile proudly beside visiting students."
+    },
+    {
+      "id": "toefl_p072",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晚饭后座无虚席的图书馆",
+      "titleEn": "Warm Library Evening Full of Readers",
+      "captionZh": "晚饭后的图书馆依旧灯火温柔，更多学生开始学会慢下来倾听史料里的留白。",
+      "keywords": [
+        "library",
+        "supper",
+        "students",
+        "read",
+        "warm",
+        "future",
+        "晚饭后",
+        "图书馆",
+        "学生",
+        "倾听"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Glowing inviting evening panorama inside the grand university library reading room filled with focused students beneath emerald banker's lamps."
+    },
+    {
+      "id": "toefl_p073",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "卡米拉送来新整理的家书录音",
+      "titleEn": "Camila Donating Family Tapes",
+      "captionZh": "因为看见档案团队的真诚与克制，卡米拉微笑着把更多家族口述磁带郑重托付档案馆。",
+      "keywords": [
+        "camila",
+        "donate",
+        "trust",
+        "family",
+        "tape",
+        "gift",
+        "卡米拉",
+        "托付",
+        "信任",
+        "磁带"
+      ],
+      "speakers": [
+        "Camila",
+        "Teresa"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Heartwarming bright archive lobby moment: Camila placing a neat box of family oral-history cassettes warmly into archivist Teresa's hands."
+    },
+    {
+      "id": "toefl_p074",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "琼发表的口述史研究论文",
+      "titleEn": "June's Published Oral History Paper",
+      "captionZh": "研究生琼在学术研讨会上分享了完整保留沉默语境的方法论，赢得热烈掌声。",
+      "keywords": [
+        "june",
+        "paper",
+        "publish",
+        "seminar",
+        "academic",
+        "research",
+        "琼",
+        "论文",
+        "研讨会",
+        "学术"
+      ],
+      "speakers": [
+        "June"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Uplifting sunlit university lecture room: grad student June smiling confidently at the podium presenting her oral-history research to attentive peers."
+    },
+    {
+      "id": "toefl_p075",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "重新传遍广场的清亮钟声",
+      "titleEn": "Clear Bell Ringing Across Campus",
+      "captionZh": "晴朗正午，清亮钟声越过绿树与红砖飞向蓝天，广场上洋溢着年轻明快的笑声。",
+      "keywords": [
+        "bell",
+        "square",
+        "noon",
+        "clear",
+        "campus",
+        "bright",
+        "钟声",
+        "广场",
+        "正午",
+        "晴朗"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Radiant midday Makoto-Shinkai campus scene with sunlight gleaming off the brick bell tower and cheerful students strolling across the open stone square."
+    },
+    {
+      "id": "toefl_p076",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "两把妥善归位的档案柜钥匙",
+      "titleEn": "Vault Keys Safely Filed",
+      "captionZh": "清晰透明的借阅登记簿旁，那枚档案柜钥匙安安静静挂在双签保管箱内。",
+      "keywords": [
+        "keys",
+        "vault",
+        "safe",
+        "ledger",
+        "transparent",
+        "order",
+        "钥匙",
+        "归位",
+        "登记簿",
+        "妥善"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Crisp sunlit archive office shot showing a tidy wooden key cabinet beside an open leather access logbook."
+    },
+    {
+      "id": "toefl_p077",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "秋阳洒满的大学林荫大道",
+      "titleEn": "Sunlit University Autumn Avenue",
+      "captionZh": "微风卷起金黄落叶，林荫道尽头的图书馆与美术馆在清澈晴空下熠熠生辉。",
+      "keywords": [
+        "autumn",
+        "avenue",
+        "campus",
+        "sun",
+        "leaves",
+        "walk",
+        "秋阳",
+        "林荫道",
+        "大学",
+        "晴空"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Glorious golden-autumn university boulevard lined with glowing maple and ginkgo trees under a brilliant sapphire sky."
+    },
+    {
+      "id": "toefl_p078",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "书桌上的盘带书签与托福笔记",
+      "titleEn": "Reel Bookmark & Study Notes",
+      "captionZh": "翻开写满学术词汇的托福笔记本，一枚精致的复古盘带金属书签静静闪光。",
+      "keywords": [
+        "notebook",
+        "bookmark",
+        "study",
+        "academic",
+        "word",
+        "memory",
+        "笔记本",
+        "书签",
+        "学术",
+        "词汇"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Warm sunlit desk still-life of an open study notebook with a delicate silver reel-shaped metal bookmark beside sleek studio headphones."
+    },
+    {
+      "id": "toefl_p079",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "大学广场秋日全员大合影",
+      "titleEn": "University Archive Cast Finale",
+      "captionZh": "秋阳澄澈的大学广场上，Lena 与特蕾莎、琼、伊莱、妮娅、诺亚、梅尔并肩微笑合影。",
+      "keywords": [
+        "everyone",
+        "together",
+        "all",
+        "campus",
+        "smile",
+        "finale",
+        "合影",
+        "大家",
+        "一起",
+        "广场"
+      ],
+      "speakers": [
+        "Lena",
+        "Teresa",
+        "June",
+        "Eli",
+        "Nia",
+        "Noah",
+        "Mel"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Heartwarming golden-afternoon group finale CG in the sunlit brick university square beneath the bell tower: Lena smiling warmly alongside Teresa, June, Eli, Nia, Noah, and Mel."
+    },
+    {
+      "id": "toefl_p080",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 学院风温柔微笑",
+      "titleEn": "Lena · University Cardigan Smile",
+      "captionZh": "穿着米白针织开衫与深色百褶裙的 Lena 抱着档案夹微笑，散发清澈从容的学术气质。",
+      "keywords": [
+        "lena",
+        "smile",
+        "campus",
+        "happy",
+        "glad",
+        "微笑",
+        "学院",
+        "伴读"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Standing on the sunlit university brick arcade holding an archival binder with bare hands, warm clear intellectual smile."
+    },
+    {
+      "id": "toefl_p081",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 试听室专注研读",
+      "titleEn": "Lena · Focused in Listening Room",
+      "captionZh": "在翠绿台灯下翻阅双版文字稿，Lena 细细推敲每个托福学术词的准确语境。",
+      "keywords": [
+        "lena",
+        "think",
+        "read",
+        "transcript",
+        "study",
+        "academic",
+        "研读",
+        "思考",
+        "文字稿"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Seated at a warm oak library desk beneath a classic emerald banker's lamp reading annotated transcripts with bare hands, calm focused eyes."
+    },
+    {
+      "id": "toefl_p082",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 听见沉默里的转折",
+      "titleEn": "Lena · Hearing the Unspoken Pause",
+      "captionZh": "戴着监听耳机听见那七秒静默的一刻，Lena 轻屏呼吸露出了然与震动。",
+      "keywords": [
+        "lena",
+        "surprise",
+        "silence",
+        "listen",
+        "hear",
+        "realize",
+        "听见",
+        "沉默",
+        "震动"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "surprise"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Wearing sleek studio monitor headphones beside a spinning reel-to-reel tape machine, violet-grey eyes widening softly in deep realization."
+    },
+    {
+      "id": "toefl_p083",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 研讨会上沉稳发声",
+      "titleEn": "Lena · Composed Academic Debate",
+      "captionZh": "面对效率至上的删节主张，Lena 条理分明地捍卫原始语境与学术诚实。",
+      "keywords": [
+        "lena",
+        "firm",
+        "argue",
+        "ethics",
+        "honest",
+        "debate",
+        "诚实",
+        "辩论",
+        "捍卫"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Leaning poised at a bright university seminar table articulating a clear academic argument, bare hand resting cleanly on her notes."
+    },
+    {
+      "id": "toefl_p084",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 暮色广场仰听钟声",
+      "titleEn": "Lena · Listening to Dusk Bells",
+      "captionZh": "站在秋风微凉的大学广场仰望钟楼，酒红围巾轻拂，神情沉静悠远。",
+      "keywords": [
+        "lena",
+        "dusk",
+        "bell",
+        "square",
+        "quiet",
+        "sad",
+        "钟声",
+        "广场",
+        "暮色"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Standing in the cool blue-twilight campus square looking peacefully up toward the illuminated brick bell tower as breeze lifts her scarf."
+    },
+    {
+      "id": "toefl_p085",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 暖茶陪伴倾听故事",
+      "titleEn": "Lena · Gentle Listener with Tea",
+      "captionZh": "双手轻捧温热陶瓷杯，Lena 柔和地望向你，静静接住每一段被珍藏的记忆。",
+      "keywords": [
+        "lena",
+        "tea",
+        "listen",
+        "warm",
+        "gentle",
+        "memory",
+        "热茶",
+        "倾听",
+        "温柔"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Seated beside a bright campus cafe window holding a warm ceramic cup gently with both bare hands, soft compassionate smile."
+    },
+    {
+      "id": "toefl_p086",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 开幕成功后的明朗浅笑",
+      "titleEn": "Lena · Bright Opening Relief",
+      "captionZh": "看见《夜窗》展厅赢得真挚共鸣，Lena 脸颊泛起淡淡暖意露出清亮笑颜。",
+      "keywords": [
+        "lena",
+        "blush",
+        "opening",
+        "relief",
+        "proud",
+        "thank",
+        "开幕",
+        "欣慰",
+        "笑颜"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "blush",
+        "smile"
+      ],
+      "prompt": "Lena (20yo anime university researcher woman, dark indigo-slate short bob hair, thin silver round glasses, violet-grey eyes, smart casual cream knit cardigan over crisp white collar shirt, dark pleated skirt, muted wine-red scarf, BARE HANDS, never gloves). Warm sunlit portrait inside the minimalist white gallery, subtle soft blush and radiant happy smile, bare hand adjusting her silver glasses."
+    },
+    {
+      "id": "toefl_p087",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "特蕾莎 · 沉稳资深档案员",
+      "titleEn": "Teresa · Senior Audio Archivist",
+      "captionZh": "戴银框眼镜的特蕾莎举止克制干练，守护大学声音档案馆的每一盘母带与伦理规范。",
+      "keywords": [
+        "teresa",
+        "archivist",
+        "reel",
+        "ethics",
+        "senior",
+        "特蕾莎",
+        "档案员",
+        "伦理"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of poised 46yo female university archivist Teresa with neat dark-silver hair in a sleek bun, fine glasses, navy blazer over cream turtleneck, holding a tape reel box."
+    },
+    {
+      "id": "toefl_p088",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "特蕾莎 · 欣慰认可的微笑",
+      "titleEn": "Teresa · Warm Approving Smile",
+      "captionZh": "看到年轻研究者认真核清每一条出处，平日严谨的特蕾莎露出温和赞许的笑意。",
+      "keywords": [
+        "teresa",
+        "smile",
+        "approve",
+        "proud",
+        "trust",
+        "特蕾莎",
+        "微笑",
+        "认可"
+      ],
+      "speakers": [
+        "Teresa"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of archivist Teresa smiling warmly in the sunlit library hall beside neatly cataloged audio shelves."
+    },
+    {
+      "id": "toefl_p089",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "琼 · 细心敏锐的研究生",
+      "titleEn": "June · Dedicated Grad Researcher",
+      "captionZh": "抱着厚厚逐字稿的研究生琼眼神清亮，最擅长从细微文字差异里读出真实脉络。",
+      "keywords": [
+        "june",
+        "student",
+        "research",
+        "transcript",
+        "grad",
+        "琼",
+        "研究生",
+        "文字稿"
+      ],
+      "speakers": [
+        "June"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of bright 23yo female graduate student June with wavy dark hair half-pinned back, soft sage knit sweater over collared shirt, holding annotated transcripts in a sunlit library."
+    },
+    {
+      "id": "toefl_p090",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "伊莱 · 坦诚负责的音频剪辑师",
+      "titleEn": "Eli · Honest Audio Editor",
+      "captionZh": "穿深灰连帽卫衣配夹克的音频剪辑师伊莱勇于直面旧日疏漏，以诚实赢得尊重。",
+      "keywords": [
+        "eli",
+        "editor",
+        "audio",
+        "edit",
+        "honest",
+        "伊莱",
+        "剪辑",
+        "负责"
+      ],
+      "speakers": [
+        "Eli"
+      ],
+      "moods": [
+        "think",
+        "sad"
+      ],
+      "prompt": "Expressive anime character portrait of earnest 24yo male audio editor Eli with neat dark hair, charcoal overshirt, headphones draped over his shoulders, sincere thoughtful eyes in a warm studio."
+    },
+    {
+      "id": "toefl_p091",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "妮娅 · 敏锐的声景设计师",
+      "titleEn": "Nia · Acoustic Sound Designer",
+      "captionZh": "热衷实地采音的妮娅背着便携录音包，能从十一秒余韵里听出广场风向与建筑回声。",
+      "keywords": [
+        "nia",
+        "sound",
+        "acoustic",
+        "field",
+        "bell",
+        "妮娅",
+        "声景",
+        "采音"
+      ],
+      "speakers": [
+        "Nia"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ],
+      "prompt": "Expressive anime character portrait of creative 22yo female sound designer Nia with stylish short dark-brown hair, rust-toned utility jacket, holding a compact field recorder and headphones on campus."
+    },
+    {
+      "id": "toefl_p092",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "诺亚 · 热心的校园电台档案员",
+      "titleEn": "Noah · Campus Radio Archivist",
+      "captionZh": "熟悉每一架历史盘带的诺亚笑容亲切，总能精准找出来源确凿的参考录音。",
+      "keywords": [
+        "noah",
+        "radio",
+        "archive",
+        "source",
+        "help",
+        "诺亚",
+        "电台",
+        "参考"
+      ],
+      "speakers": [
+        "Noah"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of friendly 21yo male student Noah in a navy varsity cardigan and glasses holding a vintage cataloged reel box in warm library light."
+    },
+    {
+      "id": "toefl_p093",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "梅尔 · 独具慧眼的策展人",
+      "titleEn": "Mel · Thoughtful Gallery Curator",
+      "captionZh": "一身简约深色大衣的策展人梅尔相信真正的艺术敢于为七秒真实沉默留出一整面墙。",
+      "keywords": [
+        "mel",
+        "curator",
+        "gallery",
+        "night window",
+        "art",
+        "梅尔",
+        "策展人",
+        "展厅"
+      ],
+      "speakers": [
+        "Mel"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of refined 38yo gallery curator Mel in a sleek minimalist black coat and cream scarf standing gracefully inside a bright contemporary art gallery."
+    },
+    {
+      "id": "toefl_p094",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "卡米拉 · 温厚坚定的受访家属",
+      "titleEn": "Camila · Family Representative",
+      "captionZh": "神态从容的卡米拉既珍惜亲人的隐私，也愿在充分尊重语境的前提下分享珍贵记忆。",
+      "keywords": [
+        "camila",
+        "family",
+        "trust",
+        "gentle",
+        "memory",
+        "卡米拉",
+        "家属",
+        "分享"
+      ],
+      "speakers": [
+        "Camila"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ],
+      "prompt": "Expressive anime character portrait of graceful 34yo woman Camila in a warm camel trench coat holding an old envelope gently beside sunlit library windows."
+    },
+    {
+      "id": "toefl_p095",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "米里亚姆 · 慈和睿智的退休教授",
+      "titleEn": "Miriam · Retired Professor",
+      "captionZh": "银发整齐的米里亚姆见证了校园几十年的变迁，她的温和肯定为整场展览画下句点。",
+      "keywords": [
+        "miriam",
+        "professor",
+        "elder",
+        "wise",
+        "history",
+        "米里亚姆",
+        "教授",
+        "前辈"
+      ],
+      "speakers": [
+        "Miriam"
+      ],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Expressive anime character portrait of dignified 68yo retired professor Miriam with silver hair, soft teal shawl, and wise gentle eyes smiling peacefully in warm light."
+    },
+    {
+      "id": "toefl_p096",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "阳光倾泻的大学阶梯讲堂",
+      "titleEn": "Sunlit University Lecture Hall",
+      "captionZh": "木质阶梯教室静谧明亮，阳光穿过高窗洒在课桌与讲台上，充满求知氛围。",
+      "keywords": [
+        "lecture",
+        "hall",
+        "class",
+        "university",
+        "study",
+        "讲堂",
+        "教室",
+        "大学"
+      ],
+      "speakers": [],
+      "moods": [
+        "neutral",
+        "think"
+      ],
+      "prompt": "Clean sunlit wood-paneled university lecture hall bathed in crisp diagonal afternoon sunbeams across neat rows of tiered oak desks."
+    },
+    {
+      "id": "toefl_p097",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "安静的磁带数字化工作台",
+      "titleEn": "Tape Digitization Desk",
+      "captionZh": "开盘机旁连着高解析数字采集器，把易损的老磁带稳妥转存为清晰的现代档案。",
+      "keywords": [
+        "digital",
+        "transfer",
+        "tape",
+        "preserve",
+        "work",
+        "数字化",
+        "转存",
+        "保护"
+      ],
+      "speakers": [],
+      "moods": [
+        "think"
+      ],
+      "prompt": "Sleek sunlit archival digitization desk combining a vintage aluminum reel-to-reel deck with a clean modern audio interface and glowing waveform screen."
+    },
+    {
+      "id": "toefl_p098",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "暮色微雨中的大学图书拱门",
+      "titleEn": "Rainy Library Archway at Dusk",
+      "captionZh": "细雨轻敲红砖拱门，图书馆暖黄灯火透过高大玻璃窗照亮石板小路。",
+      "keywords": [
+        "rain",
+        "arch",
+        "library",
+        "dusk",
+        "path",
+        "雨",
+        "拱门",
+        "图书馆"
+      ],
+      "speakers": [],
+      "moods": [
+        "sad",
+        "neutral"
+      ],
+      "prompt": "Atmospheric blue-twilight rain falling gently across a brick university library archway with warm golden reading-room light spilling onto wet stones."
+    },
+    {
+      "id": "toefl_p099",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "晴朗清晨的校园草坪长椅",
+      "titleEn": "Sunny Campus Lawn Bench",
+      "captionZh": "清早露水微闪，校园草坪木长椅旁飘过清脆鸟鸣，适合静静复习学术笔记。",
+      "keywords": [
+        "lawn",
+        "morning",
+        "bench",
+        "park",
+        "fresh",
+        "草坪",
+        "长椅",
+        "清晨"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Crisp refreshing morning anime view of a sunlit green university quadrangle lawn with a clean wooden bench under leafy oak trees."
+    },
+    {
+      "id": "toefl_p100",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "金霞漫天的大学美术馆露台",
+      "titleEn": "Golden Sunset at Gallery Terrace",
+      "captionZh": "展厅外露台迎着金粉色晚霞，远处的钟楼与秋林在温柔暮光里静默如画。",
+      "keywords": [
+        "terrace",
+        "sunset",
+        "gallery",
+        "gold",
+        "view",
+        "露台",
+        "晚霞",
+        "美术馆"
+      ],
+      "speakers": [],
+      "moods": [
+        "smile"
+      ],
+      "prompt": "Breathtaking golden-rose sunset panorama seen from a modern university art gallery terrace overlooking autumn trees and the distant campus bell tower."
+    }
+  ]
+}

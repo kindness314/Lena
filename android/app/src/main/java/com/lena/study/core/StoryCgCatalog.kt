@@ -200,7 +200,11 @@ object StoryCgCatalog {
                 captionZh = item.captionZh,
                 filePath = item.filePath,
                 isBundled = false,
-                unlockHint = item.unlockHint.ifBlank { "推进第 ${(item.chapterIdx.coerceAtLeast(0)) + 1} 章剧情解锁" },
+                unlockHint = item.unlockHint.ifBlank {
+                    if (item.chapterIdx >= 0) "推进第 ${item.chapterIdx + 1} 章剧情解锁"
+                    else if (item.kind == "char") "阅读本册角色对话解锁"
+                    else "阅读本册剧情场景解锁"
+                },
                 keywords = item.keywords,
                 speakers = item.speakers,
                 moods = item.moods,
@@ -244,17 +248,34 @@ object StoryCgCatalog {
         )
     }
 
+    private val compiledCache = java.util.concurrent.ConcurrentHashMap<String, List<CompiledEntry>>()
+
+    private fun compileEntriesCached(cacheKey: String, entries: List<StoryCgEntry>): List<CompiledEntry> {
+        return compiledCache.getOrPut(cacheKey) { compileEntries(entries) }
+    }
+
+    /** 独立的永久收藏解锁资格判定：避免跨章语义借用提前剧透或误解锁其他支线/结局 CG。 */
+    fun canUnlockCgOnBeat(cg: StoryCgEntry, path: List<Int>): Boolean {
+        val chapterIdx = path.size
+        val missionIdx = path.getOrNull(1) ?: -1
+        if (cg.chapterIdx >= 0 && cg.chapterIdx != chapterIdx) return false
+        if (cg.missionIdx != -1 && (chapterIdx < 2 || cg.missionIdx != missionIdx)) return false
+        return true
+    }
+
     /**
      * 整章语义驱动配图规划器（精致二次元模式核心）：
-     * 结合当前句子的真实关键词、说话人、情绪、章节支线归属与新鲜度，
-     * 确定性地为整章每一句匹配最贴合内容的二次元 CG/场景/角色图，并带最小停留防抖；
-     * 前后翻页（上一句/下一句）结果完全一致，下载 100+ 扩展图包后自动全量参与匹配。
+     * 1. 严格剧透隔离：非结局章绝不展示结局 CG，未选支线/不同支线绝不串台他线专属 CG；
+     * 2. 结合当前句子的真实关键词、说话人、情绪、章节支线归属与灵动防停滞衰减，
+     *    确定性地为整章每一句匹配最贴合内容的二次元 CG/场景/角色图；
+     * 3. 前后翻页（上一句/下一句）结果完全一致，下载 100+ 扩展图包后自动全量参与匹配。
      */
     fun planAnimeArtForChapter(
         book: String,
         path: List<Int>,
         beats: List<GalBeat>,
         manifest: StoryPackManifest?,
+        packRev: Int = 0,
     ): List<StoryCgEntry?> {
         if (beats.isEmpty()) return emptyList()
         val allBookCgs = cgsForBook(book, manifest)
@@ -262,7 +283,18 @@ object StoryCgCatalog {
 
         val chapterIdx = path.size
         val missionIdx = path.getOrNull(1) ?: -1
-        val compiled = compileEntries(allBookCgs)
+        val normalizedBook = if (book == "cet6_full") "cet6" else book
+        val cacheKey = "$normalizedBook:r$packRev:${manifest?.version ?: 0}:${allBookCgs.size}:${allBookCgs.lastOrNull()?.id.orEmpty()}"
+        val compiledAll = compileEntriesCached(cacheKey, allBookCgs)
+        // 剧透与支线资格过滤：非结局章隐藏结局专属 CG；未选支线或已选其他支线时排除他线专属 CG
+        val compiled = compiledAll.filter { c ->
+            val e = c.entry
+            val isEndingSpoiler = e.chapterIdx == 5 && e.kind == "cg" && chapterIdx < 5
+            val isWrongMission = e.missionIdx != -1 && (missionIdx == -1 || e.missionIdx != missionIdx)
+            !isEndingSpoiler && !isWrongMission
+        }
+        if (compiled.isEmpty()) return List(beats.size) { null }
+
         val result = ArrayList<StoryCgEntry?>(beats.size)
         val lastUsedBeat = HashMap<String, Int>()
         var current: CompiledEntry? = null
@@ -282,15 +314,15 @@ object StoryCgCatalog {
                 val e = c.entry
                 var score = 0
 
-                // 1. 章节与支线归属（避免其他支线专属 CG 串台）
-                if (e.missionIdx != -1 && missionIdx != -1 && e.missionIdx != missionIdx) {
-                    score -= 36
-                } else if (e.missionIdx != -1 && e.missionIdx == missionIdx && e.chapterIdx == chapterIdx) {
+                // 1. 章节与支线归属（当前章与通用图优先，他章非关键图仅作弱兜底）
+                if (e.missionIdx != -1 && e.missionIdx == missionIdx && e.chapterIdx == chapterIdx) {
                     score += 24
                 } else if (e.chapterIdx == chapterIdx) {
-                    score += 14
+                    score += 16
                 } else if (e.chapterIdx == -1) {
                     score += 8
+                } else if (e.missionIdx != -1 && chapterIdx < 2) {
+                    score -= 10
                 }
 
                 // 2. 强锚定关键节拍（章节开场或核心桥段首句强锚定，次句轻微延续，不压过正文语义切换）
@@ -316,17 +348,17 @@ object StoryCgCatalog {
 
                 // 4. 说话人与情绪贴合（对话句切对应角色二次元特写/神态）
                 if (speakerLower.isNotEmpty() && speakerLower in c.speakersLower) {
-                    score += 22
+                    score += 20
                 }
                 if (moodLower.isNotEmpty() && moodLower in c.moodsLower) {
-                    score += 8
+                    score += 7
                 }
 
-                // 5. 防重复与新鲜度（让 100+ 图包自然铺开，不在两张图间反复横跳）
+                // 5. 灵动防停滞与新鲜度：驻留超过 4 句即逐步衰减（即便持续命中弱词也不僵死在一张图上）
                 val prevUse = lastUsedBeat[e.id]
                 if (c.entry.id == current?.entry?.id) {
-                    if (dwell < 3) score += 6
-                    else if (dwell >= 7 && kwHits == 0) score -= ((dwell - 6) * 3).coerceAtMost(18)
+                    if (dwell < 2) score += 6
+                    else if (dwell >= 5) score -= ((dwell - 4) * 5).coerceAtMost(28)
                 } else if (prevUse != null && i - prevUse <= 10) {
                     score -= 14
                 }
@@ -347,9 +379,9 @@ object StoryCgCatalog {
                 dwell++
                 current
             } else {
-                val strongSemanticJump = bestScore >= currentScore + 15
-                val steadySwitch = dwell >= 3 && bestScore >= currentScore + 5
-                val refreshSwitch = dwell >= 8 && bestScore >= currentScore
+                val strongSemanticJump = bestScore >= currentScore + 14
+                val steadySwitch = dwell >= 2 && bestScore >= currentScore + 5
+                val refreshSwitch = dwell >= 6 && bestScore >= currentScore - 2
                 if (strongSemanticJump || steadySwitch || refreshSwitch) {
                     dwell = 1
                     best

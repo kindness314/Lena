@@ -122,17 +122,35 @@ class GalgameEngineTest {
         assertTrue(quests.any { it.id == "cet6:q_cg_first" && it.done })
         assertTrue(quests.any { it.id == "cet6:q_route1" && it.done })
 
-        // 语义驱动规划器：台词提到诊所/医生、渡船/盐秤、听证/地籍图时精准切换对应二次元画面
+        // 语义驱动规划器：未选支线时严禁泄露他线专属 CG；进入对应支线后精准切换对应二次元画面
         val semanticBeats = listOf(
             GalBeat(0, "旁白", null, "The first freezing rain of December hit Nanbu Station.", "十二月的冻雨落进南埠站。", "salt-station-rain.webp", "雨夜车站", "sad"),
             GalBeat(1, "旁白", null, "Rain dripped along the loose seam of the roof.", "雨水顺着松开的接缝滴落。", "salt-station-rain.webp", "雨夜车站", "sad"),
             GalBeat(2, "旁白", null, "Dr. Luo handed a clean cup beside the oxygen cylinder in the clinic ward.", "罗医生在诊所留观室递来干净茶杯。", "clinic.webp", "医务室", "neutral"),
             GalBeat(3, "旁白", null, "At the council hearing, she turned the cadastral map to the hall.", "听证会场长桌前，她把地籍图转向观众。", "microphone-room.webp", "听证会", "angry"),
         )
-        val plan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), semanticBeats, null)
-        assertEquals(4, plan.size)
-        assertEquals("cg_cet6_01_station_rain", plan[0]?.id)
-        assertEquals("cg_cet6_07_clinic_cup", plan[2]?.id)
-        assertEquals("cg_cet6_05_cadastral_hearing", plan[3]?.id)
+        val ch1Plan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), semanticBeats, null)
+        assertEquals(4, ch1Plan.size)
+        assertEquals("cg_cet6_01_station_rain", ch1Plan[0]?.id)
+        assertFalse(ch1Plan.any { it?.id == "cg_cet6_07_clinic_cup" }) // 第 1 章未选支线，不剧透第 3 章诊所支线 CG
+        assertEquals("cg_cet6_05_cadastral_hearing", ch1Plan[3]?.id)
+
+        val ch3ClinicBranchPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 3), semanticBeats, null)
+        assertEquals("cg_cet6_07_clinic_cup", ch3ClinicBranchPlan[2]?.id)
+
+        // 永久解锁资格隔离：第 1 章内语义借用他章 CG 不会提前解锁他章或结局 CG
+        val ch3Clinic = baseCgs.first { it.id == "cg_cet6_07_clinic_cup" }
+        val ch6Ending = baseCgs.first { it.id == "cg_cet6_06_salt_dawn_ending" }
+        assertFalse(StoryCgCatalog.canUnlockCgOnBeat(ch3Clinic, emptyList()))
+        assertTrue(StoryCgCatalog.canUnlockCgOnBeat(ch3Clinic, listOf(0, 3)))
+        assertFalse(StoryCgCatalog.canUnlockCgOnBeat(ch6Ending, emptyList()))
+        assertTrue(StoryCgCatalog.canUnlockCgOnBeat(ch6Ending, listOf(0, 0, 0, 0, 0)))
+
+        // 剧透隔离：非结局章即使出现 dawn/sea wall 也不展示结局 CG
+        val spoilerBeats = listOf(
+            GalBeat(0, "旁白", null, "Dawn sunlight over the salt pond sea wall horizon.", "盐池海堤破晓霞光。", "salt-coast-dusk.webp", "海堤", "smile"),
+        )
+        val ch1SpoilerPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), spoilerBeats, null)
+        assertFalse(ch1SpoilerPlan.any { it?.id == "cg_cet6_06_salt_dawn_ending" })
     }
 }

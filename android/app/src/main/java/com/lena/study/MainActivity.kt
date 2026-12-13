@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
     private val importStoryPackLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        val book = pendingStoryPackBook ?: "cet6"
+        val book = pendingStoryPackBook ?: vm.ui.value.state.settings.book.let { if (it == "cet6_full") "cet6" else it }
         pendingStoryPackBook = null
         if (uri == null) return@registerForActivityResult
         vm.importStoryPackZip(book) { contentResolver.openInputStream(uri) }
@@ -205,8 +205,14 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Intent.EXTRA_TEXT)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingStoryPackBook?.let { outState.putString("pending_story_pack_book", it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingStoryPackBook = savedInstanceState?.getString("pending_story_pack_book")
         enableEdgeToEdge()
         handleShareIntent(intent)
         setContent {

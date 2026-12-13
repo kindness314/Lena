@@ -157,7 +157,7 @@ fun VoiceChatPane(
         shadowPlaying = false
     }
 
-    fun handleTranscribedText(recognized: String) {
+    fun handleTranscribedText(recognized: String, allowAutoSend: Boolean = true) {
         val clean = recognized.trim()
         if (clean.isEmpty()) return
         val combined = listOf(draft.trim(), clean).filter { it.isNotEmpty() }.joinToString(" ")
@@ -165,11 +165,9 @@ fun VoiceChatPane(
             vm.showToast("草稿已超过 $VOICE_DRAFT_LIMIT 字上限，请先发送或缩短后再说")
             return
         }
-        if (ui.voiceConfig.autoSendAfterStt) {
-            draft = ""
-            vm.sendVoiceChat(combined, autoPlayReply = true)
-        } else {
-            draft = combined
+        draft = combined
+        if (allowAutoSend && ui.voiceConfig.autoSendAfterStt) {
+            vm.sendVoiceChat(combined, autoPlayReply = true, onSent = { draft = "" })
         }
     }
 
@@ -297,7 +295,7 @@ fun VoiceChatPane(
 
     fun startDeviceSpeechRecognition(asHold: Boolean) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            if (ui.voiceConfig.sttModel.isNotBlank()) {
+            if (!ui.nativePrefs.strictOfflineVoice && ui.voiceConfig.sttModel.isNotBlank()) {
                 vm.showToast("本机无系统语音识别服务，已自动切用供应商转写")
                 startMediaRecorder(
                     target = voiceRecFile,
@@ -310,6 +308,8 @@ fun VoiceChatPane(
                     },
                     onFail = { err -> vm.showToast("无法启动麦克风：${err.message ?: "请检查权限"}") },
                 )
+            } else if (ui.nativePrefs.strictOfflineVoice) {
+                vm.showToast("已开启离线隐私模式且本机无语音识别服务，请直接输入英文发送")
             } else {
                 vm.showToast("本机未安装语音识别服务，请在「供应商」填写转写模型或直接输入英文")
             }
@@ -336,7 +336,9 @@ fun VoiceChatPane(
                 voiceHoldMode = false
                 voiceSlideCancelArmed = false
                 if (partial.isNotEmpty()) {
-                    handleTranscribedText(partial)
+                    // 识别异常中断时仅回填草稿，绝不把残句自动发给 AI
+                    handleTranscribedText(partial, allowAutoSend = false)
+                    vm.showToast("识别中断，已将听到的内容回填草稿")
                 } else if (error != SpeechRecognizer.ERROR_CLIENT) {
                     val hintMsg = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清英文，请靠近麦克风重试"
@@ -348,15 +350,18 @@ fun VoiceChatPane(
             }
 
             override fun onResults(results: Bundle?) {
-                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val finalText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.trim().orEmpty()
-                    .ifEmpty { livePartialTranscript.trim() }
+                val partialFallback = livePartialTranscript.trim()
                 destroyDeviceRecognizer()
                 voiceRecording = false
                 voiceHoldMode = false
                 voiceSlideCancelArmed = false
-                if (text.isNotEmpty()) {
-                    handleTranscribedText(text)
+                if (finalText.isNotEmpty()) {
+                    handleTranscribedText(finalText, allowAutoSend = true)
+                } else if (partialFallback.isNotEmpty()) {
+                    handleTranscribedText(partialFallback, allowAutoSend = false)
+                    vm.showToast("识别结果不完整，已回填草稿请确认后发送")
                 } else {
                     vm.showToast("未识别到英文内容，请重试")
                 }
@@ -377,6 +382,9 @@ fun VoiceChatPane(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (ui.nativePrefs.strictOfflineVoice) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
         }
         runCatching {
             recognizer.startListening(intent)
@@ -407,6 +415,8 @@ fun VoiceChatPane(
             }
             if (useDeviceStt) {
                 startDeviceSpeechRecognition(asHold)
+            } else if (ui.nativePrefs.strictOfflineVoice) {
+                vm.showToast("已开启离线隐私模式，禁止上传录音到外部语音供应商，请切回本机识别或手动输入")
             } else {
                 startMediaRecorder(
                     target = voiceRecFile,
@@ -777,6 +787,10 @@ fun VoiceChatPane(
                     FilterChip(
                         selected = useDeviceStt,
                         onClick = {
+                            if (useDeviceStt && ui.nativePrefs.strictOfflineVoice) {
+                                vm.showToast("离线隐私模式已开启，禁止切换为供应商转写")
+                                return@FilterChip
+                            }
                             val next = if (useDeviceStt) "provider" else "device"
                             vm.updateVoiceModePrefs { it.copy(sttSource = next) }
                         },
@@ -792,6 +806,10 @@ fun VoiceChatPane(
                     FilterChip(
                         selected = ui.voiceConfig.replyTtsSource != "provider",
                         onClick = {
+                            if (ui.voiceConfig.replyTtsSource != "provider" && ui.nativePrefs.strictOfflineVoice) {
+                                vm.showToast("离线隐私模式已开启，禁止切换为供应商播报")
+                                return@FilterChip
+                            }
                             val next = if (ui.voiceConfig.replyTtsSource == "provider") "local" else "provider"
                             vm.updateVoiceModePrefs { it.copy(replyTtsSource = next) }
                         },

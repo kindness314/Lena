@@ -76,6 +76,7 @@ data class LenaUiState(
     val kokoroState: KokoroInstallState = KokoroInstallState.NotInstalled,
     val storyPackStates: Map<String, StoryPackInstallState> = emptyMap(),
     val storyPackManifests: Map<String, StoryPackManifest> = emptyMap(),
+    val storyPackRevisions: Map<String, Int> = emptyMap(),
 )
 
 class LenaViewModel(application: Application) : AndroidViewModel(application) {
@@ -96,6 +97,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private var bootFinished = false
     private val stateTransitionLock = Mutex()
     private var bookSwitchJob: Job? = null
+    private var pendingBookTarget: String? = null
     private val bookSwitchSeq = AtomicLong(0L)
     private var storyLoadJob: Job? = null
 
@@ -106,7 +108,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private var voiceClient: VoiceClient? = null
     private var voiceOpJob: Job? = null
     private var kokoroJob: Job? = null
-    private var storyPackJob: Job? = null
+    private val storyPackJobs = mutableMapOf<String, Job>()
 
     init {
         stateRepo.onWriteError = { msg -> showToast(msg) }
@@ -118,6 +120,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching {
                 val bootSnap = withContext(Dispatchers.IO) {
+                    val loadedStateRes = stateRepo.loadStateResult()
+                    val activeBookOnBoot = (loadedStateRes as? LoadResult.Ok)?.value?.settings?.book ?: "cet6"
+                    val activePackKey = if (activeBookOnBoot == "cet6_full") "cet6" else activeBookOnBoot
                     val loadedVoiceConfig = stateRepo.loadVoiceConfig()
                     val loadedVoiceToken = if (loadedVoiceConfig.persistToken) {
                         voiceSecrets.loadToken().orEmpty()
@@ -126,7 +131,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         ""
                     }
                     BootSnapshot(
-                        stateRes = stateRepo.loadStateResult(),
+                        stateRes = loadedStateRes,
                         campRes = stateRepo.loadCampaignResult(),
                         dailyWordle = stateRepo.loadDailyWordle(),
                         nativePrefs = stateRepo.loadNativePrefs(),
@@ -136,8 +141,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         voiceToken = loadedVoiceToken,
                         voiceHasSavedToken = loadedVoiceConfig.persistToken && voiceSecrets.hasSavedToken(),
                         kokoroState = kokoro.currentInstallState(),
-                        storyPackStates = BOOK_IDS.associateWith { b -> storyArtPacks.currentPackState(b) },
-                        storyPackManifests = BOOK_IDS.mapNotNull { b -> storyArtPacks.loadDownloadedManifest(b)?.let { b to it } }.toMap(),
+                        storyPackStates = mapOf(activePackKey to storyArtPacks.currentPackState(activePackKey)),
+                        storyPackManifests = storyArtPacks.loadDownloadedManifest(activePackKey)?.let { mapOf(activePackKey to it) } ?: emptyMap(),
                     )
                 }
                 val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken, loadedKokoroState, loadedPackStates, loadedPackManifests) = bootSnap
@@ -245,6 +250,19 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     LenaWidgetProvider.requestUpdate(app, snapshot = preparedState)
+                    // 后台异步扫描其余词书扩展图包，不阻塞冷启动首帧
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val activePackKey = if (activeBook == "cet6_full") "cet6" else activeBook
+                        val otherKeys = BOOK_IDS.map { if (it == "cet6_full") "cet6" else it }.distinct().filter { it != activePackKey }
+                        val extraStates = otherKeys.associateWith { k -> storyArtPacks.currentPackState(k) }
+                        val extraManifests = otherKeys.mapNotNull { k -> storyArtPacks.loadDownloadedManifest(k)?.let { k to it } }.toMap()
+                        _ui.update { cur ->
+                            cur.copy(
+                                storyPackStates = extraStates + cur.storyPackStates,
+                                storyPackManifests = extraManifests + cur.storyPackManifests,
+                            )
+                        }
+                    }
                     // 模型已安装时在后台静默预热 Kokoro，避免首次点击试听冷加载等待
                     if (loadedKokoroState is KokoroInstallState.Ready && nativePrefs.kokoroEnabled) {
                         viewModelScope.launch(Dispatchers.IO) {
@@ -550,88 +568,120 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadStoryPack(book: String, customUrl: String = "") {
-        if (storyPackJob?.isActive == true) {
-            showToast("当前已有图包正在下载中")
+        val key = if (book.equals("cet6_full", ignoreCase = true)) "cet6" else book.lowercase()
+        if (storyPackJobs[key]?.isActive == true) {
+            showToast("当前词书图包正在下载中")
             return
         }
-        val key = book.lowercase()
-        storyPackJob = viewModelScope.launch {
+        storyPackJobs[key] = viewModelScope.launch {
             val res = storyArtPacks.downloadAndInstallPack(key, customUrl) { st ->
                 _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
             }
             res.onSuccess { ready ->
                 val manifest = withContext(Dispatchers.IO) { storyArtPacks.loadDownloadedManifest(key) }
-                _ui.update {
-                    it.copy(
-                        storyPackStates = it.storyPackStates + (key to ready),
-                        storyPackManifests = if (manifest != null) it.storyPackManifests + (key to manifest) else it.storyPackManifests,
+                _ui.update { cur ->
+                    val nextManifests = if (manifest != null) cur.storyPackManifests + (key to manifest) else cur.storyPackManifests - key
+                    val nextRev = (cur.storyPackRevisions[key] ?: 0) + 1
+                    cur.copy(
+                        storyPackStates = cur.storyPackStates + (key to ready),
+                        storyPackManifests = nextManifests,
+                        storyPackRevisions = cur.storyPackRevisions + (key to nextRev),
                     )
                 }
                 showToast("已安装 ${BOOK_LABELS[key] ?: key} 扩展图包（${ready.imageCount} 张高清图）")
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 val msg = err.message ?: "图包下载失败"
-                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to StoryPackInstallState.Failed(msg))) }
+                val diskState = withContext(Dispatchers.IO) { storyArtPacks.currentPackState(key) }
+                val uiState = if (diskState is StoryPackInstallState.Ready) diskState else StoryPackInstallState.Failed(msg)
+                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to uiState)) }
                 showToast(msg)
             }
         }
     }
 
     fun cancelStoryPackDownload(book: String) {
-        storyPackJob?.cancel()
-        storyPackJob = null
-        val key = book.lowercase()
-        val st = storyArtPacks.currentPackState(key)
-        _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
-        showToast("已取消图包下载")
+        val key = if (book.equals("cet6_full", ignoreCase = true)) "cet6" else book.lowercase()
+        val prevJob = storyPackJobs[key]
+        storyPackJobs[key] = viewModelScope.launch {
+            prevJob?.cancel()
+            prevJob?.join()
+            val st = withContext(Dispatchers.IO) { storyArtPacks.currentPackState(key) }
+            _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
+            showToast("已取消图包下载")
+        }
     }
 
     fun importStoryPackZip(book: String, openStream: () -> java.io.InputStream?) {
-        if (storyPackJob?.isActive == true) {
-            showToast("当前已有图包任务正在进行中")
+        val key = if (book.equals("cet6_full", ignoreCase = true)) "cet6" else book.lowercase()
+        if (storyPackJobs[key]?.isActive == true) {
+            showToast("当前词书图包任务正在进行中")
             return
         }
-        val key = book.lowercase()
-        storyPackJob = viewModelScope.launch {
+        storyPackJobs[key] = viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                val ins = openStream() ?: return@withContext Result.failure<StoryPackInstallState.Ready>(
-                    IllegalStateException("无法打开所选 .zip 图包"),
-                )
-                ins.use { stream ->
-                    storyArtPacks.installFromZipStream(key, stream) { st ->
-                        _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
+                try {
+                    val ins = openStream() ?: return@withContext Result.failure<StoryPackInstallState.Ready>(
+                        IllegalStateException("无法打开所选 .zip 图包"),
+                    )
+                    ins.use { stream ->
+                        storyArtPacks.installFromZipStream(key, stream) { st ->
+                            _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to st)) }
+                        }
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
                 }
             }
             res.onSuccess { ready ->
                 val manifest = withContext(Dispatchers.IO) { storyArtPacks.loadDownloadedManifest(key) }
-                _ui.update {
-                    it.copy(
-                        storyPackStates = it.storyPackStates + (key to ready),
-                        storyPackManifests = if (manifest != null) it.storyPackManifests + (key to manifest) else it.storyPackManifests,
+                _ui.update { cur ->
+                    val nextManifests = if (manifest != null) cur.storyPackManifests + (key to manifest) else cur.storyPackManifests - key
+                    val nextRev = (cur.storyPackRevisions[key] ?: 0) + 1
+                    cur.copy(
+                        storyPackStates = cur.storyPackStates + (key to ready),
+                        storyPackManifests = nextManifests,
+                        storyPackRevisions = cur.storyPackRevisions + (key to nextRev),
                     )
                 }
                 showToast("本地导入成功（${ready.imageCount} 张高清图）")
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 val msg = err.message ?: "图包导入失败"
-                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to StoryPackInstallState.Failed(msg))) }
+                val diskState = withContext(Dispatchers.IO) { storyArtPacks.currentPackState(key) }
+                val uiState = if (diskState is StoryPackInstallState.Ready) diskState else StoryPackInstallState.Failed(msg)
+                _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to uiState)) }
                 showToast(msg)
             }
         }
     }
 
     fun deleteStoryPack(book: String) {
-        storyPackJob?.cancel()
-        storyPackJob = null
-        val key = book.lowercase()
-        viewModelScope.launch(Dispatchers.IO) {
-            storyArtPacks.deletePack(key)
-            _ui.update {
-                it.copy(
-                    storyPackStates = it.storyPackStates + (key to StoryPackInstallState.NotInstalled),
-                    storyPackManifests = it.storyPackManifests - key,
+        val key = if (book.equals("cet6_full", ignoreCase = true)) "cet6" else book.lowercase()
+        val prevJob = storyPackJobs[key]
+        storyPackJobs[key] = viewModelScope.launch {
+            prevJob?.cancel()
+            prevJob?.join()
+            val (deleted, diskState, manifest) = withContext(Dispatchers.IO) {
+                val ok = storyArtPacks.deletePack(key)
+                Triple(ok, storyArtPacks.currentPackState(key), storyArtPacks.loadDownloadedManifest(key))
+            }
+            _ui.update { cur ->
+                val nextManifests = if (manifest != null) cur.storyPackManifests + (key to manifest) else cur.storyPackManifests - key
+                val nextRev = (cur.storyPackRevisions[key] ?: 0) + 1
+                cur.copy(
+                    storyPackStates = cur.storyPackStates + (key to diskState),
+                    storyPackManifests = nextManifests,
+                    storyPackRevisions = cur.storyPackRevisions + (key to nextRev),
                 )
             }
-            showToast("已删除 ${BOOK_LABELS[key] ?: key} 扩展图包")
+            if (deleted && diskState is StoryPackInstallState.NotInstalled) {
+                showToast("已删除 ${BOOK_LABELS[key] ?: key} 扩展图包")
+            } else {
+                showToast("未能完全删除图包文件，请稍后重试")
+            }
         }
     }
 
@@ -781,6 +831,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun transcribeVoiceFile(audioFile: java.io.File, promptHint: String, onTranscribed: (String) -> Unit) {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            showToast("已开启离线隐私模式，禁止上传录音到外部语音供应商")
+            return
+        }
         val client = voiceClient ?: run {
             showToast("请先配置语音供应商")
             return
@@ -799,6 +853,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 onTranscribed(text)
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 val msg = err.message ?: "转写失败，请重试或手动输入英文"
                 _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
                 showToast(msg)
@@ -856,6 +911,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 val msg = err.message ?: "发送失败，请检查网络或配置"
                 _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
                 showToast(msg)
@@ -866,7 +922,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     fun playVoiceReply(replyText: String) {
         val cfg = _ui.value.voiceConfig
         val client = voiceClient
-        if (cfg.replyTtsSource != "provider" || client == null || cfg.ttsModel.isBlank()) {
+        if (_ui.value.nativePrefs.strictOfflineVoice || cfg.replyTtsSource != "provider" || client == null || cfg.ttsModel.isBlank()) {
             speak(replyText)
             return
         }
@@ -888,6 +944,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 tts.playAudioBytes(clip.bytes, rate = rate).await()
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 val msg = err.message ?: "供应商语音合成失败"
                 _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = "$msg，已改用本机朗读") }
                 showToast("$msg，已回退本机朗读")
@@ -1273,7 +1330,17 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectBook(bookId: String) {
-        if (bookId !in BOOK_IDS || bookId == _ui.value.state.settings.book) return
+        if (bookId !in BOOK_IDS) return
+        if (bookId == _ui.value.state.settings.book && pendingBookTarget == null) return
+        if (bookId == _ui.value.state.settings.book && pendingBookTarget != null) {
+            // 用户快速 A -> B -> A，取消进行中的 B 切换任务并回到 A
+            bookSwitchSeq.incrementAndGet()
+            bookSwitchJob?.cancel()
+            pendingBookTarget = null
+            _ui.update { it.copy(bookSwitching = false) }
+            return
+        }
+        pendingBookTarget = bookId
         val seq = bookSwitchSeq.incrementAndGet()
         bookSwitchJob?.cancel()
         storyLoadJob?.cancel()
@@ -1301,6 +1368,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     val nextState = ensureTodayChat(switched, words, sentences, chatEx)
                     stateRepo.saveState(nextState)
+                    pendingBookTarget = null
                     _ui.update {
                         it.copy(
                             state = nextState,
@@ -1316,7 +1384,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     LenaWidgetProvider.requestUpdate(app, snapshot = nextState)
                     ensureStoryLoaded(forceRetry = true)
                 }.onFailure { err ->
+                    if (err is kotlinx.coroutines.CancellationException) throw err
                     if (bookSwitchSeq.get() == seq) {
+                        pendingBookTarget = null
                         _ui.update { it.copy(bookSwitching = false) }
                         showToast("切换词书失败：${err.message ?: "请稍后重试"}")
                     }

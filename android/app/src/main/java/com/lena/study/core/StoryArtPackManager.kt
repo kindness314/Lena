@@ -66,6 +66,7 @@ class StoryArtPackManager(context: Context) {
         private val ALLOWED_EXTS = setOf("webp", "png", "jpg", "jpeg", "json")
         private const val MAX_PACK_FILES = 1200
         private const val MAX_SINGLE_FILE_BYTES = 12L * 1024L * 1024L
+        private const val MAX_TOTAL_PACK_BYTES = 128L * 1024L * 1024L
     }
 
     fun packUrlForBook(book: String): String = "$STORY_PACK_RELEASE_BASE/lena-story-pack-${book.lowercase()}.zip"
@@ -116,74 +117,82 @@ class StoryArtPackManager(context: Context) {
         onProgress: (StoryPackInstallState) -> Unit,
     ): Result<StoryPackInstallState.Ready> = withContext(Dispatchers.IO) {
         val tmpZip = File(appContext.cacheDir, "story_pack_${book}_${UUID.randomUUID()}.zip.tmp")
-        runCatching {
-            val cleanUrl = customUrl.trim().ifEmpty { packUrlForBook(book) }
-            require(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) {
-                "图包下载地址必须以 http:// 或 https:// 开头"
-            }
-            onProgress(StoryPackInstallState.Downloading(0L, 0L))
-            var currentUrl = cleanUrl
-            var hops = 0
-            var conn: HttpURLConnection? = null
-            try {
-                while (true) {
-                    coroutineContext.ensureActive()
-                    conn?.disconnect()
-                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 20_000
-                        readTimeout = 45_000
-                        instanceFollowRedirects = false
-                        requestMethod = "GET"
-                        setRequestProperty("User-Agent", "LenaStudy/2.6 (Android)")
-                    }
-                    conn = c
-                    val code = c.responseCode
-                    if (code in 300..399) {
-                        val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
-                        if (++hops > 6) error("重定向次数过多")
-                        currentUrl = URL(URL(currentUrl), loc).toString()
-                        continue
-                    }
-                    if (code == 404) {
-                        error("该词书的扩展图包暂未上架远程 Release（HTTP 404），可先体验内置 CG 或通过本机 .zip 导入")
-                    }
-                    if (code !in 200..299) {
-                        error("图包下载失败（HTTP $code），可切换镜像地址或导入本机 .zip")
-                    }
-                    break
+        try {
+            runCatching {
+                val cleanUrl = customUrl.trim().ifEmpty { packUrlForBook(book) }
+                require(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) {
+                    "图包下载地址必须以 http:// 或 https:// 开头"
                 }
-                val activeConn = conn!!
-                val total = activeConn.contentLengthLong.coerceAtLeast(0L)
-                var downloaded = 0L
-                var lastEmit = 0L
-                FileOutputStream(tmpZip).use { fos ->
-                    activeConn.inputStream.use { ins ->
-                        val buf = ByteArray(32 * 1024)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val n = ins.read(buf)
-                            if (n <= 0) break
-                            fos.write(buf, 0, n)
-                            downloaded += n
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmit >= 200L) {
-                                lastEmit = now
-                                onProgress(StoryPackInstallState.Downloading(downloaded, total))
+                onProgress(StoryPackInstallState.Downloading(0L, 0L))
+                var currentUrl = cleanUrl
+                var hops = 0
+                var conn: HttpURLConnection? = null
+                try {
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        conn?.disconnect()
+                        val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 20_000
+                            readTimeout = 45_000
+                            instanceFollowRedirects = false
+                            requestMethod = "GET"
+                            setRequestProperty("User-Agent", "LenaStudy/2.7 (Android)")
+                        }
+                        conn = c
+                        val code = c.responseCode
+                        if (code in 300..399) {
+                            val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
+                            if (++hops > 6) error("重定向次数过多")
+                            currentUrl = URL(URL(currentUrl), loc).toString()
+                            continue
+                        }
+                        if (code == 404) {
+                            error("该词书的扩展图包暂未上架远程 Release（HTTP 404），可先体验内置 CG 或通过本机 .zip 导入")
+                        }
+                        if (code !in 200..299) {
+                            error("图包下载失败（HTTP $code），可切换镜像地址或导入本机 .zip")
+                        }
+                        break
+                    }
+                    val activeConn = conn!!
+                    val total = activeConn.contentLengthLong.coerceAtLeast(0L)
+                    if (total > MAX_TOTAL_PACK_BYTES) {
+                        error("图包体积超过 128 MB 安全上限，已中止下载")
+                    }
+                    var downloaded = 0L
+                    var lastEmit = 0L
+                    FileOutputStream(tmpZip).use { fos ->
+                        activeConn.inputStream.use { ins ->
+                            val buf = ByteArray(32 * 1024)
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val n = ins.read(buf)
+                                if (n <= 0) break
+                                downloaded += n
+                                if (downloaded > MAX_TOTAL_PACK_BYTES) {
+                                    error("图包体积超过 128 MB 安全上限，已中止下载")
+                                }
+                                fos.write(buf, 0, n)
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmit >= 200L) {
+                                    lastEmit = now
+                                    onProgress(StoryPackInstallState.Downloading(downloaded, total))
+                                }
                             }
                         }
+                        fos.flush()
                     }
-                    fos.flush()
+                } finally {
+                    conn?.disconnect()
                 }
-            } finally {
-                conn?.disconnect()
-            }
 
-            FileInputStream(tmpZip).use { fis ->
-                extractZipAtomic(book, fis, onProgress)
+                FileInputStream(tmpZip).use { fis ->
+                    extractZipAtomic(book, fis, onProgress)
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
             }
-        }.onFailure { err ->
-            if (err is CancellationException) throw err
-        }.also {
+        } finally {
             runCatching { tmpZip.delete() }
         }
     }
@@ -240,11 +249,14 @@ class StoryArtPackManager(context: Context) {
                             if (n <= 0) break
                             fileBytes += n
                             if (fileBytes > MAX_SINGLE_FILE_BYTES) error("单张图片过大，已中断解压")
+                            totalBytes += n
+                            if (totalBytes > MAX_TOTAL_PACK_BYTES) {
+                                error("图包解压总体积超过 128 MB 安全上限，已中止安装")
+                            }
                             fos.write(buf, 0, n)
                         }
                         fos.flush()
                     }
-                    totalBytes += fileBytes
                     if (ext != "json") extractedImages++
                 }
             }
@@ -252,16 +264,51 @@ class StoryArtPackManager(context: Context) {
                 error("压缩包中未发现有效图片资源（支持 .webp / .png / .jpg）")
             }
 
+            // 替换正式目录前先校验 cg_manifest.json 完整性与词书归属，防止错书安装或坏清单覆盖旧包
+            val manifestFile = File(staging, "cg_manifest.json")
+            if (manifestFile.exists()) {
+                val parsed = runCatching {
+                    json.decodeFromString<StoryPackManifest>(manifestFile.readText(Charsets.UTF_8))
+                }.getOrElse { error("图包清单 cg_manifest.json 格式损坏，已中止安装") }
+                val normalizedTarget = if (book.equals("cet6_full", ignoreCase = true)) "cet6" else book.lowercase()
+                val manifestBook = parsed.book.trim().lowercase()
+                if (manifestBook.isEmpty()) {
+                    error("图包清单缺少词书归属标识，已中止安装")
+                }
+                if (manifestBook != normalizedTarget && manifestBook != book.lowercase()) {
+                    val expectedLabel = BOOK_LABELS[normalizedTarget] ?: normalizedTarget
+                    val actualLabel = BOOK_LABELS[manifestBook] ?: manifestBook
+                    error("图包归属不匹配：当前词书为「$expectedLabel」，所选图包属于「$actualLabel」")
+                }
+                val missingCount = parsed.cgs.count { item ->
+                    val rel = item.filePath.trimStart('/')
+                    if (rel.isEmpty() || rel.contains("..")) return@count true
+                    val f = File(staging, rel).canonicalFile
+                    !f.path.startsWith(canonicalStaging.path + File.separator) || !f.isFile || f.length() <= 0L
+                }
+                if (parsed.cgs.isNotEmpty() && missingCount > 0) {
+                    error("图包清单中有 $missingCount 张图片缺失或为空，已中止安装")
+                }
+            }
+
             val dest = bookDir(book)
             val backup = File(rootDir, "${book.lowercase()}_old_${UUID.randomUUID()}")
-            if (dest.exists() && !dest.renameTo(backup)) {
-                dest.deleteRecursively()
+            val hadExisting = dest.exists()
+            if (hadExisting && !dest.renameTo(backup)) {
+                error("无法备份当前图包目录，已保留原图包未覆盖")
             }
             if (!staging.renameTo(dest)) {
-                if (backup.exists()) backup.renameTo(dest)
+                if (hadExisting && backup.exists()) {
+                    val restored = backup.renameTo(dest)
+                    if (!restored) {
+                        error("无法保存新图包且恢复旧图包失败，请重试下载")
+                    }
+                }
                 error("无法保存图包目录，请检查手机剩余空间")
             }
-            runCatching { if (backup.exists()) backup.deleteRecursively() }
+            if (hadExisting) {
+                runCatching { if (backup.exists()) backup.deleteRecursively() }
+            }
             return StoryPackInstallState.Ready(imageCount = extractedImages, diskBytes = totalBytes)
         } catch (err: Throwable) {
             runCatching { staging.deleteRecursively() }
