@@ -139,9 +139,9 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
     val mistakenWordKeys = remember(seed) { mutableSetOf<String>() }
     var toast by remember(seed) { mutableStateOf("点击任意一对英汉（含高频短语）立即开始 60 秒连消") }
 
-    // 切后台时自动暂停倒计时，回前台点击任意词即可恢复
+    // 切后台时自动暂停倒计时，绑定 seed 防止第二局仍持有第一局闭包
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, seed) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE && running && !finished) {
                 running = false

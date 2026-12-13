@@ -503,6 +503,19 @@ fun ReviewScreen(
                             }
                         }
                     }
+                } else if (quizWrongCommitted) {
+                    // 四选一答错已即时记分：切回闪卡模式也不允许对同一题重复评分
+                    Button(
+                        onClick = {
+                            pos++
+                            revealed = false
+                            showHint = false
+                            quizPicked = null
+                            quizWrongCommitted = false
+                        },
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    ) { Text("已记入错词重考 · 下一题") }
                 } else if (!revealed) {
                     Button(
                         onClick = { revealed = true },

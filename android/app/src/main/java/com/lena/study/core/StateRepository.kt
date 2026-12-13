@@ -18,6 +18,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 sealed class LoadResult<out T> {
@@ -28,16 +29,15 @@ sealed class LoadResult<out T> {
 
 class StateRepository(context: Context) {
     private val filesDir: File = context.filesDir
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-        encodeDefaults = true
-    }
+    private val json = sharedJson
 
     // 专用单线程串行磁盘写队列：避免主线程卡顿，同时严格保证写入顺序与原子性
     private val ioExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "lena-state-io").apply { isDaemon = true }
     }
+
+    // 损坏文件写入保护锁：损坏存档被用户明确恢复或重置前，拒绝任何自动覆写
+    private val writeProtectedFiles = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     var onWriteError: ((String) -> Unit)? = null
@@ -49,15 +49,20 @@ class StateRepository(context: Context) {
     private val importedFile = File(filesDir, "lena_imported_articles_v1.json")
     private val preImportStateFile = File(filesDir, "lena_state_pre_import.json")
     private val preImportCampaignFile = File(filesDir, "lena_campaign_pre_import.json")
+    private val preImportPrefsFile = File(filesDir, "lena_prefs_pre_import.json")
 
     private fun bakFileOf(file: File): File = File(file.parentFile, "${file.name}.bak")
 
-    private fun writeAtomic(file: File, content: String) {
+    fun clearAllCorruptProtections() {
+        writeProtectedFiles.clear()
+    }
+
+    private fun writeAtomic(file: File, content: String, rotateBak: Boolean = true) {
         val parent = file.parentFile ?: filesDir
         if (!parent.exists()) parent.mkdirs()
 
-        // 覆盖前先保留一份上一次可用的 .bak 副本
-        if (file.exists() && file.length() > 0L) {
+        // 仅在旧主文件未被标记损坏且非空时才轮换为 .bak，防止损坏主文件覆盖完好的 .bak
+        if (rotateBak && file.exists() && file.length() > 0L && !writeProtectedFiles.contains(file.name)) {
             runCatching {
                 Files.copy(file.toPath(), bakFileOf(file).toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
@@ -82,7 +87,9 @@ class StateRepository(context: Context) {
     }
 
     private fun enqueueWrite(file: File, label: String, encode: () -> String) {
+        if (writeProtectedFiles.contains(file.name)) return
         ioExecutor.execute {
+            if (writeProtectedFiles.contains(file.name)) return@execute
             runCatching {
                 val encoded = encode()
                 writeAtomic(file, encoded)
@@ -92,31 +99,41 @@ class StateRepository(context: Context) {
         }
     }
 
-    private fun writeSync(file: File, encode: () -> String): Result<Unit> = runCatching {
+    private fun writeSync(file: File, encode: () -> String, forceUnprotect: Boolean = false): Result<Unit> = runCatching {
         val future = ioExecutor.submit<Unit> {
-            writeAtomic(file, encode())
+            if (forceUnprotect) writeProtectedFiles.remove(file.name)
+            writeAtomic(file, encode(), rotateBak = !forceUnprotect)
         }
         future.get()
     }
 
     private inline fun <reified T> loadWithRecovery(
         file: File,
+        validateRaw: (String) -> Unit = {},
         sanitize: (T) -> T = { it },
     ): LoadResult<T> {
+        fun tryDecode(target: File): Result<T> = runCatching {
+            val raw = target.readText(Charsets.UTF_8)
+            validateRaw(raw)
+            sanitize(json.decodeFromString<T>(raw))
+        }
+
         if (!file.exists()) {
             val bak = bakFileOf(file)
             if (bak.exists()) {
-                val fromBak = runCatching { sanitize(json.decodeFromString<T>(bak.readText(Charsets.UTF_8))) }.getOrNull()
-                if (fromBak != null) return LoadResult.Ok(fromBak, recoveredFromBackup = true)
+                val fromBak = tryDecode(bak).getOrNull()
+                if (fromBak != null) {
+                    runCatching { Files.copy(bak.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+                    return LoadResult.Ok(fromBak, recoveredFromBackup = true)
+                }
             }
             return LoadResult.Missing
         }
-        val primary = runCatching {
-            sanitize(json.decodeFromString<T>(file.readText(Charsets.UTF_8)))
-        }
+
+        val primary = tryDecode(file)
         if (primary.isSuccess) return LoadResult.Ok(primary.getOrThrow())
 
-        // 主文件损坏：先原样保留 .corrupt，再尝试从 .bak 恢复，绝不静默丢数据
+        // 主文件损坏：原样留存 .corrupt 副本，绝不让损坏主文件去污染 .bak
         val corruptCopy = File(file.parentFile ?: filesDir, "${file.name}.${System.currentTimeMillis()}.corrupt")
         val preserved = runCatching {
             Files.copy(file.toPath(), corruptCopy.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -125,20 +142,25 @@ class StateRepository(context: Context) {
 
         val bak = bakFileOf(file)
         if (bak.exists()) {
-            val fromBak = runCatching {
-                sanitize(json.decodeFromString<T>(bak.readText(Charsets.UTF_8)))
-            }.getOrNull()
+            val fromBak = tryDecode(bak).getOrNull()
             if (fromBak != null) {
+                // 立即用完好的 .bak 修复主文件，确保后续写盘轮换不会拿损坏文件覆盖 .bak
+                runCatching { Files.copy(bak.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
                 return LoadResult.Ok(fromBak, recoveredFromBackup = true)
             }
         }
+        writeProtectedFiles.add(file.name)
         return LoadResult.Corrupted(
             reason = primary.exceptionOrNull()?.message ?: "本地存档格式损坏",
             preservedPath = preserved,
         )
     }
 
-    fun loadStateResult(): LoadResult<AppState> = loadWithRecovery(stateFile) { sanitizeAppState(it).first }
+    fun loadStateResult(): LoadResult<AppState> = loadWithRecovery(
+        file = stateFile,
+        validateRaw = { raw -> validateCoreStateJson(raw) },
+        sanitize = { sanitizeAppState(it).first },
+    )
 
     fun loadState(): AppState = when (val res = loadStateResult()) {
         is LoadResult.Ok -> res.value
@@ -149,10 +171,17 @@ class StateRepository(context: Context) {
         enqueueWrite(stateFile, "学习记录") { json.encodeToString(state) }
     }
 
-    fun saveStateSync(state: AppState): Result<Unit> =
-        writeSync(stateFile) { json.encodeToString(state) }
+    fun saveStateSync(state: AppState, forceUnprotect: Boolean = false): Result<Unit> =
+        writeSync(stateFile, { json.encodeToString(state) }, forceUnprotect = forceUnprotect)
 
-    fun loadCampaignResult(): LoadResult<BookCampaign> = loadWithRecovery(campaignFile) { sanitizeBookCampaign(it) }
+    fun loadCampaignResult(): LoadResult<BookCampaign> = loadWithRecovery(
+        file = campaignFile,
+        validateRaw = { raw ->
+            val obj = json.parseToJsonElement(raw) as? JsonObject ?: error("剧情存档根节点无效")
+            require(obj["version"] != null) { "剧情存档缺少 version 字段" }
+        },
+        sanitize = { sanitizeBookCampaign(it) },
+    )
 
     fun loadCampaign(): BookCampaign = when (val res = loadCampaignResult()) {
         is LoadResult.Ok -> res.value
@@ -163,8 +192,8 @@ class StateRepository(context: Context) {
         enqueueWrite(campaignFile, "剧情进度") { json.encodeToString(campaign) }
     }
 
-    fun saveCampaignSync(campaign: BookCampaign): Result<Unit> =
-        writeSync(campaignFile) { json.encodeToString(campaign) }
+    fun saveCampaignSync(campaign: BookCampaign, forceUnprotect: Boolean = false): Result<Unit> =
+        writeSync(campaignFile, { json.encodeToString(campaign) }, forceUnprotect = forceUnprotect)
 
     fun loadDailyWordle(): DailyWordleRecord = when (val res = loadWithRecovery<DailyWordleRecord>(wordleFile)) {
         is LoadResult.Ok -> res.value
@@ -184,8 +213,16 @@ class StateRepository(context: Context) {
         enqueueWrite(prefsFile, "本地偏好") { json.encodeToString(prefs) }
     }
 
-    fun loadImportedArticlesResult(): LoadResult<List<ImportedArticle>> =
-        loadWithRecovery(importedFile) { list -> list.take(MAX_IMPORT_ARTICLES) }
+    fun saveNativePrefsSync(prefs: NativePrefs, forceUnprotect: Boolean = false): Result<Unit> =
+        writeSync(prefsFile, { json.encodeToString(prefs) }, forceUnprotect = forceUnprotect)
+
+    fun loadImportedArticlesResult(): LoadResult<List<ImportedArticle>> = loadWithRecovery(
+        file = importedFile,
+        validateRaw = { raw ->
+            require(json.parseToJsonElement(raw) is JsonArray) { "自导入文章列表格式损坏" }
+        },
+        sanitize = { list -> list.take(MAX_IMPORT_ARTICLES) },
+    )
 
     fun loadImportedArticles(): List<ImportedArticle> = when (val res = loadImportedArticlesResult()) {
         is LoadResult.Ok -> res.value
@@ -196,26 +233,48 @@ class StateRepository(context: Context) {
         enqueueWrite(importedFile, "自导入文章") { json.encodeToString(articles) }
     }
 
-    fun saveImportedArticlesSync(articles: List<ImportedArticle>): Result<Unit> =
-        writeSync(importedFile) { json.encodeToString(articles) }
-
     fun hasPreImportSnapshot(): Boolean = preImportStateFile.exists()
 
-    fun savePreImportSnapshot(state: AppState, campaign: BookCampaign): Result<Unit> = runCatching {
-        writeSync(preImportStateFile) { json.encodeToString(state) }.getOrThrow()
-        writeSync(preImportCampaignFile) { json.encodeToString(campaign) }.getOrThrow()
+    fun savePreImportSnapshot(state: AppState, campaign: BookCampaign, nativePrefs: NativePrefs): Result<Unit> = runCatching {
+        writeSync(preImportStateFile, { json.encodeToString(state) }, forceUnprotect = true).getOrThrow()
+        writeSync(preImportCampaignFile, { json.encodeToString(campaign) }, forceUnprotect = true).getOrThrow()
+        writeSync(preImportPrefsFile, { json.encodeToString(nativePrefs) }, forceUnprotect = true).getOrThrow()
     }
 
-    fun loadPreImportSnapshot(): Result<Pair<AppState, BookCampaign?>> = runCatching {
+    fun loadPreImportSnapshot(): Result<Triple<AppState, BookCampaign?, NativePrefs?>> = runCatching {
         require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
         val st = sanitizeAppState(json.decodeFromString<AppState>(preImportStateFile.readText(Charsets.UTF_8))).first
         val camp = if (preImportCampaignFile.exists()) {
             runCatching { sanitizeBookCampaign(json.decodeFromString<BookCampaign>(preImportCampaignFile.readText(Charsets.UTF_8))) }.getOrNull()
         } else null
-        st to camp
+        val prefs = if (preImportPrefsFile.exists()) {
+            runCatching { json.decodeFromString<NativePrefs>(preImportPrefsFile.readText(Charsets.UTF_8)) }.getOrNull()
+        } else null
+        Triple(st, camp, prefs)
     }
 
-    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份（自动同步 NativePrefs 常用偏好进 prefs）。 */
+    /** 事务式提交三份状态（学习记录、剧情、偏好），任一落盘失败自动用导入前快照回滚磁盘。 */
+    fun commitWorkspaceTransaction(
+        state: AppState,
+        campaign: BookCampaign?,
+        nativePrefs: NativePrefs,
+        rollbackState: AppState,
+        rollbackCampaign: BookCampaign,
+        rollbackPrefs: NativePrefs,
+    ): Result<Unit> = runCatching {
+        try {
+            saveStateSync(state, forceUnprotect = true).getOrThrow()
+            if (campaign != null) saveCampaignSync(campaign, forceUnprotect = true).getOrThrow()
+            saveNativePrefsSync(nativePrefs, forceUnprotect = true).getOrThrow()
+        } catch (err: Throwable) {
+            runCatching { saveStateSync(rollbackState, forceUnprotect = true) }
+            runCatching { saveCampaignSync(rollbackCampaign, forceUnprotect = true) }
+            runCatching { saveNativePrefsSync(rollbackPrefs, forceUnprotect = true) }
+            throw err
+        }
+    }
+
+    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份。 */
     fun exportBackupJson(
         state: AppState,
         campaign: BookCampaign,
@@ -242,9 +301,8 @@ class StateRepository(context: Context) {
         return json.encodeToString(backup)
     }
 
-    /** 严格结构校验 + 预览摘要（拦截 `{}`、无关 JSON、超限文件与类型错误）。 */
-    fun inspectBackupJson(raw: String): Result<BackupPreview> = runCatching {
-        val (state, camp, warnings) = parseBackupStrict(raw)
+    fun inspectBackupJson(raw: String, currentCampaign: BookCampaign = BookCampaign()): Result<BackupPreview> = runCatching {
+        val (state, camp, warnings) = parseBackupStrict(raw, currentCampaign)
         val routes = camp?.books?.values?.sumOf { it.completed.size } ?: 0
         BackupPreview(
             wordCount = state.words.size,
@@ -256,8 +314,8 @@ class StateRepository(context: Context) {
         )
     }
 
-    fun parseBackupJson(raw: String): Pair<AppState, BookCampaign?> {
-        val (state, camp, _) = parseBackupStrict(raw)
+    fun parseBackupJson(raw: String, currentCampaign: BookCampaign = BookCampaign()): Pair<AppState, BookCampaign?> {
+        val (state, camp, _) = parseBackupStrict(raw, currentCampaign)
         return state to camp
     }
 
@@ -270,10 +328,16 @@ class StateRepository(context: Context) {
         private val ISO_DAY_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
         private val MAX_BRANCH_PER_DEPTH = intArrayOf(1, 4, 2, 1, 3)
 
-        fun parseBackupStrict(raw: String): Triple<AppState, BookCampaign?, List<String>> {
-            val bytes = raw.toByteArray(Charsets.UTF_8).size
-            require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+        // 与 Web src/core/book-campaign.ts:22 完全一致的旧版 v1 剧情选择 ID 映射表
+        private val LEGACY_V1_CHOICES = listOf(
+            listOf("unseal"),
+            listOf("ferry", "gate", "school", "clinic"),
+            listOf("publish", "protect"),
+            listOf("testify"),
+            listOf("commons", "charter", "retreat"),
+        )
 
+        private fun validateCoreStateJson(raw: String): JsonObject {
             val rootEl = runCatching { sharedJson.parseToJsonElement(raw) }.getOrElse {
                 throw IllegalArgumentException("文件不是合法的 JSON 格式")
             }
@@ -282,14 +346,30 @@ class StateRepository(context: Context) {
 
             val version = root["v"]?.let { el ->
                 runCatching { el.jsonPrimitive.intOrNull }.getOrNull()
-            } ?: throw IllegalArgumentException("缺少备份版本号字段 v（请确认选择了 Lena 导出的备份文件）")
+            } ?: throw IllegalArgumentException("缺少版本号字段 v（请确认选择了 Lena 备份文件）")
             require(version == 1) { "不支持的备份版本 v$version" }
 
-            require(root["words"] is JsonObject) { "备份缺少有效的学习记录字段 words" }
-            require(root["chat"] is JsonObject) { "备份缺少有效的聊天记录字段 chat" }
-            require(root["settings"] is JsonObject) { "备份缺少有效的设置字段 settings" }
-            require(root["goals"] is JsonArray) { "备份缺少有效的目标字段 goals" }
+            require(root["words"] is JsonObject) { "缺少有效的学习记录字段 words" }
+            val chatObj = root["chat"] as? JsonObject
+                ?: throw IllegalArgumentException("缺少有效的聊天记录字段 chat")
+            require(chatObj["msgs"] is JsonArray) { "chat 缺少有效的消息数组 msgs" }
+            val settingsObj = root["settings"] as? JsonObject
+                ?: throw IllegalArgumentException("缺少有效的设置字段 settings")
+            require(runCatching { settingsObj["quota"]?.jsonPrimitive?.intOrNull }.getOrNull() != null) {
+                "settings 缺少有效的每日目标字段 quota"
+            }
+            require(root["goals"] is JsonArray) { "缺少有效的目标数组 goals" }
+            return root
+        }
 
+        fun parseBackupStrict(
+            raw: String,
+            currentCampaign: BookCampaign = BookCampaign(),
+        ): Triple<AppState, BookCampaign?, List<String>> {
+            val bytes = raw.toByteArray(Charsets.UTF_8).size
+            require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+
+            val root = validateCoreStateJson(raw)
             val backup = sharedJson.decodeFromString<WorkspaceBackup>(raw)
             val rawState = AppState(
                 v = 1,
@@ -308,6 +388,10 @@ class StateRepository(context: Context) {
                 prefs = backup.prefs,
             )
             val (cleanState, warnings) = sanitizeAppState(rawState)
+            // 若原备份包含聊天消息，但清洗后全部失效，则拒绝该损坏备份
+            if (backup.chat.msgs.isNotEmpty() && cleanState.chat.msgs.isEmpty()) {
+                throw IllegalArgumentException("备份中的聊天消息结构均已损坏，已拒绝导入")
+            }
             val mutableWarnings = warnings.toMutableList()
 
             val rawCampObj = root["campaign"] as? JsonObject
@@ -316,8 +400,8 @@ class StateRepository(context: Context) {
                 when (cVer) {
                     2 -> backup.campaign?.let { sanitizeBookCampaign(it) }
                     1 -> {
-                        val migrated = migrateLegacyCampaignV1(rawCampObj, backup.campaign)
-                        mutableWarnings.add("检测到旧版 v1 剧情存档，已自动迁移路线进度")
+                        val migrated = migrateLegacyCampaignV1(currentCampaign, rawCampObj)
+                        mutableWarnings.add("检测到旧版 v1 剧情存档，已按 Web 规范迁移六级路线进度")
                         migrated
                     }
                     else -> {
@@ -353,16 +437,18 @@ class StateRepository(context: Context) {
                 val w = msg.w.trim()
                 val opts = msg.opts.map { it.trim() }.filter { it.isNotEmpty() }
                 if (w.isEmpty() || opts.size < 2) return@forEachIndexed
-                var id = msg.id.trim().ifEmpty { "msg_${idx}_$w" }
-                if (!usedIds.add(id)) {
-                    id = "${id}_$idx"
-                    usedIds.add(id)
+                val baseId = msg.id.trim().ifEmpty { "msg_${idx}_$w" }
+                var uniqueId = baseId
+                var suffix = 1
+                while (!usedIds.add(uniqueId)) {
+                    uniqueId = "${baseId}_$suffix"
+                    suffix++
                 }
                 val cleanCorrect = msg.correct.coerceIn(0, opts.lastIndex)
                 val cleanPicked = msg.picked?.takeIf { it in opts.indices }
                 cleanMsgs.add(
                     msg.copy(
-                        id = id,
+                        id = uniqueId,
                         w = w,
                         opts = opts,
                         correct = cleanCorrect,
@@ -468,12 +554,11 @@ class StateRepository(context: Context) {
                 .filterKeys { it in BOOK_IDS }
                 .mapValues { (_, save) ->
                     val cleanPath = sanitizePath(save.path)
-                    // 仅保留真正存在多个分支选项的节点（depth 1/2/4）
+                    // 保留全部合法多分支分叉节点（最多 13 个，不截断）
                     val cleanForks = save.forks
                         .map { sanitizePath(it) }
                         .filter { p -> p.size < MAX_BRANCH_PER_DEPTH.size && MAX_BRANCH_PER_DEPTH[p.size] > 1 }
                         .distinct()
-                        .takeLast(12)
                     val cleanCompleted = save.completed
                         .map { sanitizePath(it) }
                         .filter { it.size == MAX_BRANCH_PER_DEPTH.size }
@@ -499,11 +584,11 @@ class StateRepository(context: Context) {
 
         /**
          * 与 Web `src/core/book-campaign.ts` 完全一致的任务簿三元组协议 `[wordId, attempts, correct]`：
-         * - attempts >= 1, 0 <= correct <= attempts, 按 wordId 去重聚合；
+         * - 使用 Long 防溢出，不截断词数上限；
          * - 同时自动兼容迁移旧版 Android 写入的 `[word, 0|1, epochMs]` 格式。
          */
         fun sanitizeJournal(raw: List<List<JsonPrimitive>>): List<List<JsonPrimitive>> {
-            val agg = LinkedHashMap<String, Pair<Int, Int>>()
+            val agg = LinkedHashMap<String, Pair<Long, Long>>()
             for (row in raw) {
                 if (row.size != 3) continue
                 val id = row[0].content.trim()
@@ -511,24 +596,20 @@ class StateRepository(context: Context) {
                 val n1 = row[1].longOrNull ?: continue
                 val n2 = row[2].longOrNull ?: continue
                 if (n2 >= 1_000_000_000_000L && (n1 == 0L || n1 == 1L)) {
-                    // 旧版 Android `[word, 0|1, timestamp]` -> 聚合为 `[word, attempts, correct]`
-                    val prev = agg[id] ?: (0 to 0)
-                    agg[id] = (prev.first + 1) to (prev.second + n1.toInt())
+                    val prev = agg[id] ?: (0L to 0L)
+                    agg[id] = (prev.first + 1L) to (prev.second + n1)
                 } else {
-                    val attempts = n1.toInt()
-                    val correct = n2.toInt()
-                    if (attempts < 1 || correct < 0 || correct > attempts) continue
+                    if (n1 < 1L || n2 < 0L || n2 > n1) continue
                     val prev = agg[id]
-                    if (prev == null) agg[id] = attempts to correct
-                    else agg[id] = (prev.first + attempts) to (prev.second + correct)
+                    if (prev == null) agg[id] = n1 to n2
+                    else agg[id] = (prev.first + n1) to (prev.second + n2)
                 }
             }
             return agg.entries.map { (id, pair) ->
                 listOf(JsonPrimitive(id), JsonPrimitive(pair.first), JsonPrimitive(pair.second))
-            }.takeLast(500)
+            }
         }
 
-        /** 合并本机 NativePrefs 到 Web `prefs` JsonObject（保留所有未知 Web 字段）。 */
         fun mergeNativePrefsIntoWebJson(existing: JsonElement?, np: NativePrefs): JsonObject {
             val base = (existing as? JsonObject)?.toMutableMap() ?: mutableMapOf()
             base["reviewStyle"] = JsonPrimitive(np.reviewStyle)
@@ -544,7 +625,6 @@ class StateRepository(context: Context) {
             return JsonObject(base)
         }
 
-        /** 从导入的 Web `prefs` 同步常用偏好到本地 NativePrefs（未提供字段保持本机原值）。 */
         fun applyWebPrefsToNative(webPrefs: JsonElement?, current: NativePrefs): NativePrefs {
             val obj = webPrefs as? JsonObject ?: return current
             val bestMap = (obj["arcadeBest"] as? JsonObject)?.mapNotNull { (k, v) ->
@@ -570,29 +650,39 @@ class StateRepository(context: Context) {
             )
         }
 
-        private fun migrateLegacyCampaignV1(rawObj: JsonObject, decoded: BookCampaign?): BookCampaign {
-            val base = decoded?.let { sanitizeBookCampaign(it) } ?: BookCampaign()
+        /** 对齐 Web `src/core/book-campaign.ts:117-128`，基于当前本机剧情存档迁移 v1 六级路线，不破坏其他词书剧情。 */
+        private fun migrateLegacyCampaignV1(current: BookCampaign, rawObj: JsonObject): BookCampaign {
+            val base = sanitizeBookCampaign(current)
             val choicesArr = rawObj["choices"] as? JsonArray ?: return base
-            // 参照 Web src/core/book-campaign.ts 迁移 v1 遗留六级选择链
-            val legacyLevels = listOf(
-                listOf("open"),
-                listOf("harbor", "river", "school", "clinic"),
-                listOf("public", "quiet"),
-                listOf("proceed"),
-                listOf("publish", "archive", "negotiate"),
-            )
             val path = mutableListOf<Int>()
+            val forks = mutableListOf<List<Int>>()
             for (el in choicesArr) {
                 val id = runCatching { el.jsonPrimitive.content }.getOrNull() ?: break
-                val level = legacyLevels.getOrNull(path.size) ?: break
+                val depth = path.size
+                val level = LEGACY_V1_CHOICES.getOrNull(depth) ?: break
                 val idx = level.indexOf(id)
                 if (idx < 0) break
+                if (MAX_BRANCH_PER_DEPTH[depth] > 1) forks.add(path.toList())
                 path.add(idx)
             }
-            if (path.isEmpty()) return base
-            val cet6 = base.books["cet6"] ?: BookRouteSave()
-            val nextCompleted = if (path.size == 5 && !cet6.completed.contains(path)) cet6.completed + listOf(path) else cet6.completed
-            return base.copy(books = base.books + ("cet6" to cet6.copy(path = path, completed = nextCompleted)))
+            val prevCet6 = base.books["cet6"] ?: BookRouteSave()
+            val nextCompleted = if (path.size == 5 && !prevCet6.completed.contains(path)) {
+                prevCet6.completed + listOf(path)
+            } else prevCet6.completed
+            val nextSave = prevCet6.copy(
+                path = path,
+                forks = (prevCet6.forks + forks).distinct(),
+                completed = nextCompleted,
+            )
+            val rawJournal = (rawObj["journal"] as? JsonArray)?.mapNotNull { rowEl ->
+                (rowEl as? JsonArray)?.mapNotNull { cell -> cell as? JsonPrimitive }
+            }.orEmpty()
+            val mergedJournal = if (rawJournal.isNotEmpty()) sanitizeJournal(rawJournal) else base.journal
+            return base.copy(
+                version = 2,
+                books = base.books + ("cet6" to nextSave),
+                journal = mergedJournal,
+            )
         }
     }
 }

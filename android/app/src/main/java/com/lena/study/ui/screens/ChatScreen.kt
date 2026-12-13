@@ -182,10 +182,19 @@ fun ChatScreen(
 
     val currentMsg = chat.msgs.getOrNull(chat.idx)
 
-    LaunchedEffect(currentMsg?.id, shadowBarVisible) {
+    LaunchedEffect(currentMsg?.id) {
         stopShadowRecorder()
         stopShadowPlayer()
-        if (!shadowBarVisible) hasRecording = false
+        runCatching { recFile.delete() }
+        hasRecording = false
+    }
+
+    LaunchedEffect(shadowBarVisible) {
+        if (!shadowBarVisible) {
+            stopShadowRecorder()
+            stopShadowPlayer()
+            hasRecording = false
+        }
     }
 
     LaunchedEffect(isRecording) {
@@ -303,7 +312,7 @@ fun ChatScreen(
                 }
             }
 
-            itemsIndexed(visibleMsgs, key = { _, m -> m.id }) { idx, msg ->
+            itemsIndexed(visibleMsgs, key = { _, m -> "chat_msg_${m.id}" }) { idx, msg ->
                 val isCurrent = idx == chat.idx
                 val isBlindHidden = isCurrent && ui.state.settings.blindChat && blindRevealedId != msg.id
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

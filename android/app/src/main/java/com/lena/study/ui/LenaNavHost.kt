@@ -86,7 +86,8 @@ fun LenaNavHost(
         }
     }
 
-    LaunchedEffect(activeTab) {
+    LaunchedEffect(activeTab, ui.loading, ui.state.settings.book) {
+        if (ui.loading) return@LaunchedEffect
         vm.stopTts()
         if (activeTab == MainTab.STORY) vm.ensureStoryLoaded()
         if (activeTab == MainTab.READ) vm.ensureReaderLoaded()

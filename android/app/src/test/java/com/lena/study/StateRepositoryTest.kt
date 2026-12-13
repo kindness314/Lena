@@ -102,8 +102,9 @@ class StateRepositoryTest {
             "{}",
             """{"foo":"bar"}""",
             """{"v":1}""",
-            """{"v":2,"words":{},"chat":{},"settings":{},"goals":[]}""",
-            """{"v":1,"words":[],"chat":{},"settings":{},"goals":[]}""",
+            """{"v":1,"words":{},"chat":{},"settings":{},"goals":[]}""",
+            """{"v":2,"words":{},"chat":{"msgs":[]},"settings":{"quota":12},"goals":[]}""",
+            """{"v":1,"words":[],"chat":{"msgs":[]},"settings":{"quota":12},"goals":[]}""",
             "not json at all",
         )
         for (raw in badPayloads) {
@@ -118,13 +119,19 @@ class StateRepositoryTest {
               "chat": {"day": "2026-12-13", "msgs": [], "idx": 0},
               "settings": {"quota": 12, "newCap": 8, "book": "cet6"},
               "goals": [],
-              "campaign": {"version": 1, "choices": ["open", "harbor", "public"]}
+              "campaign": {"version": 1, "choices": ["unseal", "ferry", "publish"]}
             }
         """.trimIndent()
-        val (st, camp, warnings) = StateRepository.parseBackupStrict(valid)
+        val existingCamp = BookCampaign(
+            version = 2,
+            books = mapOf("ielts" to BookRouteSave(path = listOf(0, 2))),
+        )
+        val (st, camp, warnings) = StateRepository.parseBackupStrict(valid, existingCamp)
         assertEquals(1, st.words.size)
         assertEquals(2, camp!!.version)
         assertEquals(listOf(0, 0, 0), camp.books["cet6"]!!.path)
+        // 验证迁移 v1 六级剧情时不破坏已有其他词书剧情
+        assertEquals(listOf(0, 2), camp.books["ielts"]!!.path)
         assertTrue(warnings.any { it.contains("v1") })
     }
 

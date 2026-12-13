@@ -27,13 +27,11 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 /**
- * 原生双轨英语朗读引擎（异步非阻塞 + 严格焦点管理 + 播放完成事件 + 严格离线隐私保护）：
- * 1. 优先播放本地缓存 MP3（IO 线程 prepare，启动前在锁内二次核对版本号杜绝抢播）；
- * 2. 允许在线音频且非强制离线时：拉取标准发音（流式限流 <= 1.5 MB）；
- * 3. 严格离线模式或自导入私人文档：绝不访问外部语音接口，并严格过滤系统本地离线语音；
- * 4. 系统 TTS 注册 UtteranceProgressListener，播完/出错/取消时自动归还音频焦点并通知自动连播。
+ * 原生双轨英语朗读引擎（三态初始化 + 严格焦点归属 + Deferred 直接返回 + 严格离线隐私保护）。
  */
 class TtsManager(context: Context) : TextToSpeech.OnInitListener {
+    private enum class InitState { PENDING, READY, FAILED }
+
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val cacheDir = File(appContext.cacheDir, "audio").apply { mkdirs() }
@@ -46,7 +44,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = TextToSpeech(appContext, this)
     @Volatile
-    private var ttsReady: Boolean = false
+    private var initState: InitState = InitState.PENDING
 
     private data class PendingUtterance(
         val text: String,
@@ -78,12 +76,12 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
-            ttsReady = false
+            initState = InitState.FAILED
             pendingOffline?.let { completeGen(it.gen, false) }
             pendingOffline = null
             return
         }
-        ttsReady = true
+        initState = InitState.READY
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
             override fun onDone(utteranceId: String?) {
@@ -158,24 +156,29 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 )
                 .firstOrNull()
             if (best != null) {
-                engine.voice = best
-                true
+                val setCode = engine.setVoice(best)
+                val activeVoice = engine.voice
+                if (strictOffline) {
+                    setCode == TextToSpeech.SUCCESS && (activeVoice == null || !activeVoice.isNetworkConnectionRequired)
+                } else {
+                    true
+                }
             } else {
                 !strictOffline
             }
         }.getOrDefault(!strictOffline)
     }
 
-    fun speak(
+    fun speakWithHandle(
         text: String,
         enabled: Boolean = true,
         rate: Float = 1.0f,
         accent: String = "us",
         onlineAudio: Boolean = true,
         forceOffline: Boolean = false,
-    ): Long {
+    ): CompletableDeferred<Boolean> {
         val clean = text.trim().replace(Regex("\\s+"), " ")
-        if (!enabled || clean.isEmpty()) return 0L
+        if (!enabled || clean.isEmpty()) return CompletableDeferred(false)
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
         val gen = generation.incrementAndGet()
         stopInternal()
@@ -208,12 +211,18 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 speakSystem(clean, safeRate, accent, gen, strictOffline = false)
             }
         }
-        return gen
+        return deferred
     }
 
-    suspend fun awaitCompletion(gen: Long): Boolean {
-        if (gen <= 0L) return false
-        return completions[gen]?.await() ?: false
+    fun speak(
+        text: String,
+        enabled: Boolean = true,
+        rate: Float = 1.0f,
+        accent: String = "us",
+        onlineAudio: Boolean = true,
+        forceOffline: Boolean = false,
+    ) {
+        speakWithHandle(text, enabled, rate, accent, onlineAudio, forceOffline)
     }
 
     private fun isShortPhrase(text: String): Boolean {
@@ -248,7 +257,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 connectTimeout = 2500
                 readTimeout = 3500
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.1")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.2")
             }
             if (conn.responseCode != 200) return false
             val ct = conn.contentType.orEmpty().lowercase()
@@ -294,10 +303,6 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             completeGen(gen, false)
             return
         }
-        if (!requestFocus()) {
-            completeGen(gen, false)
-            return
-        }
         var localMp: MediaPlayer? = null
         val started = try {
             val mp = MediaPlayer()
@@ -308,7 +313,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 synchronized(playerLock) {
                     if (mediaPlayer === finished) {
                         mediaPlayer = null
-                        abandonFocus()
+                        if (generation.get() == gen) abandonFocus()
                     }
                 }
                 runCatching { finished.release() }
@@ -318,7 +323,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 synchronized(playerLock) {
                     if (mediaPlayer === errored) {
                         mediaPlayer = null
-                        abandonFocus()
+                        if (generation.get() == gen) abandonFocus()
                     }
                 }
                 runCatching { errored.release() }
@@ -330,10 +335,10 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 true
             }
             mp.prepare()
-            // 在 start() 之前于锁内再次检查 generation，彻底杜绝旧请求抢播
+            // 锁内校验 generation 后再申请焦点并启动，彻底杜绝旧请求抢播与误放新请求焦点
             var committed = false
             synchronized(playerLock) {
-                if (generation.get() == gen) {
+                if (generation.get() == gen && requestFocus()) {
                     mediaPlayer?.let { prev ->
                         runCatching {
                             if (prev.isPlaying) prev.stop()
@@ -356,13 +361,17 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             true
         } catch (_: Throwable) {
             runCatching { localMp?.release() }
-            abandonFocus()
+            if (generation.get() == gen) abandonFocus()
             false
         }
 
         if (!started) {
             runCatching { file.delete() }
-            speakSystem(fallbackText, rate, accent, gen, strictOffline)
+            if (generation.get() == gen) {
+                speakSystem(fallbackText, rate, accent, gen, strictOffline)
+            } else {
+                completeGen(gen, false)
+            }
         }
     }
 
@@ -377,9 +386,17 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             completeGen(gen, false)
             return
         }
-        if (!ttsReady) {
-            pendingOffline = PendingUtterance(text, rate, accent, gen, strictOffline)
-            return
+        when (initState) {
+            InitState.FAILED -> {
+                onOfflineUnavailable?.invoke("本机系统语音引擎初始化失败，无法离线朗读")
+                completeGen(gen, false)
+                return
+            }
+            InitState.PENDING -> {
+                pendingOffline = PendingUtterance(text, rate, accent, gen, strictOffline)
+                return
+            }
+            InitState.READY -> Unit
         }
         val engine = tts ?: run {
             completeGen(gen, false)
@@ -391,16 +408,22 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             completeGen(gen, false)
             return
         }
-        if (!requestFocus()) {
-            completeGen(gen, false)
-            return
-        }
-        engine.setSpeechRate(rate)
-        engine.stop()
-        val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lena_$gen")
-        if (code != TextToSpeech.SUCCESS) {
-            abandonFocus()
-            completeGen(gen, false)
+        synchronized(playerLock) {
+            if (generation.get() != gen) {
+                completeGen(gen, false)
+                return
+            }
+            if (!requestFocus()) {
+                completeGen(gen, false)
+                return
+            }
+            engine.setSpeechRate(rate)
+            engine.stop()
+            val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lena_$gen")
+            if (code != TextToSpeech.SUCCESS) {
+                if (generation.get() == gen) abandonFocus()
+                completeGen(gen, false)
+            }
         }
     }
 
@@ -467,7 +490,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     fun shutdown() {
         generation.incrementAndGet()
         stopInternal()
-        ttsReady = false
+        initState = InitState.FAILED
         runCatching { tts?.shutdown() }
         tts = null
         scope.cancel()

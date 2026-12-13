@@ -98,7 +98,7 @@ fun WordDetailSheet(
                     }
                 }
                 if (ui.state.settings.sound) {
-                    FilledTonalIconButton(onClick = { onSpeak(headword, false) }) {
+                    FilledTonalIconButton(onClick = { onSpeak(headword, request.isUserImported) }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_volume),
                             contentDescription = "朗读 $headword",
@@ -163,7 +163,7 @@ fun WordDetailSheet(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSpeak(en, false) },
+                                .clickable { onSpeak(en, request.isUserImported) },
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(en, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
@@ -178,7 +178,7 @@ fun WordDetailSheet(
                 Text("词形变化", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     info.forms.forEach { form ->
-                        SuggestionChip(onClick = { onSpeak(form, false) }, label = { Text(form) })
+                        SuggestionChip(onClick = { onSpeak(form, request.isUserImported) }, label = { Text(form) })
                     }
                 }
             }

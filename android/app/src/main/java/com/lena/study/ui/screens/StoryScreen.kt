@@ -127,9 +127,9 @@ fun StoryScreen(
         if (stopAudio) vm.stopTts()
     }
 
-    // 切后台或弹窗打开时统一暂停自动连播
+    // 切后台或切换章节时统一暂停自动连播
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, readKey) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 autoPlay = false
@@ -168,7 +168,11 @@ fun StoryScreen(
         if (!autoPlay || showChoices) return@LaunchedEffect
         if (ui.state.settings.sound && beat.en.isNotBlank()) {
             val finished = vm.speakAndAwait(beat.en)
-            if (!autoPlay || !finished) return@LaunchedEffect
+            if (!finished) {
+                autoPlay = false
+                return@LaunchedEffect
+            }
+            if (!autoPlay) return@LaunchedEffect
             delay(550L)
         } else {
             val waitMs = (2200L + beat.en.length * 42L).coerceIn(3000L, 8500L)
@@ -868,7 +872,16 @@ private fun StoryLettersPane(
         vm.saveStoryLettersProgress(sceneId, lineIdx, visited)
     }
 
-    val scene = letters.scenes[sceneId] ?: letters.scenes[letters.start]!!
+    val scene = letters.scenes[sceneId] ?: letters.scenes[letters.start]
+    if (scene == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("雨夜来信场景数据异常")
+                OutlinedButton(onClick = onBack) { Text("返回主线") }
+            }
+        }
+        return
+    }
     val line = scene.lines.getOrNull(lineIdx) ?: emptyList()
     val speaker = line.getOrNull(0).orEmpty().ifBlank { "旁白" }
     val rawText = line.getOrNull(1).orEmpty()

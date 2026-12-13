@@ -74,13 +74,13 @@ fun ReadScreen(
         }
         if (openedArticle?.id == id) return@LaunchedEffect
         loadingArticle = true
-        val loaded = vm.loadArticle(id)
+        val loaded = runCatching { vm.loadArticle(id) }.getOrNull()
         loadingArticle = false
         if (loaded != null) {
             openedArticle = loaded
         } else {
             openedArticleId = null
-            vm.showToast("未找到该文章，可能已被删除")
+            vm.showToast("未找到该文章，可能已被删除或读取失败")
         }
     }
 
@@ -106,14 +106,14 @@ fun ReadScreen(
     fun openArticleById(id: String, sourceHint: String) {
         scope.launch {
             loadingArticle = true
-            val art = vm.loadArticle(id)
+            val art = runCatching { vm.loadArticle(id) }.getOrNull()
             loadingArticle = false
             if (art != null) {
                 openedArticleSource = sourceHint
                 openedArticle = art
                 openedArticleId = art.id
             } else {
-                vm.showToast("无法打开该文章，可能已被移除")
+                vm.showToast("无法打开该文章，可能已被移除或读取失败")
             }
         }
     }
@@ -585,17 +585,11 @@ private fun ArticleReaderView(
     val headerOffset = if (hasMetaHeader) 1 else 0
     val isUserImported = sourceType == "imported" || article.id.startsWith("user_")
 
-    // 精准恢复正文段落号 + 段内滚动偏移（自动忽略 Web 大像素值避免跳文末）
+    // 仅从本机结构化 readerPositions 恢复位置，绝不猜测 Web scrollY 像素单位
     val savedNativePos = remember(article.id) { ui.nativePrefs.readerPositions[article.id] }
     val initialListIdx = remember(article.id, savedNativePos, headerOffset) {
         val maxPara = (article.paragraphs.size - 1).coerceAtLeast(0)
-        val para = when {
-            savedNativePos != null -> savedNativePos.paraIndex.coerceIn(0, maxPara)
-            else -> {
-                val legacy = ui.state.reads[article.id]
-                if (legacy != null && legacy in 1..article.paragraphs.size) (legacy - 1) else 0
-            }
-        }
+        val para = savedNativePos?.paraIndex?.coerceIn(0, maxPara) ?: 0
         if (para == 0 && (savedNativePos?.scrollOffset ?: 0) == 0) 0 else para + headerOffset
     }
     val initialScrollOffset = remember(article.id, savedNativePos) {
@@ -606,18 +600,28 @@ private fun ArticleReaderView(
         initialFirstVisibleItemScrollOffset = initialScrollOffset,
     )
 
-    // 滚动防抖合并落盘（扣除 meta_header，同时保存段内像素偏移）
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, article.id) {
-        delay(550L)
-        val paraIdx = (listState.firstVisibleItemIndex - headerOffset).coerceAtLeast(0)
+    fun persistCurrentPosition() {
+        val rawIdx = listState.firstVisibleItemIndex
+        val onHeader = hasMetaHeader && rawIdx == 0
+        val paraIdx = if (onHeader) 0 else (rawIdx - headerOffset).coerceAtLeast(0)
+        val safeOffset = if (onHeader) 0 else listState.firstVisibleItemScrollOffset.coerceAtLeast(0)
         vm.saveReaderPosition(
             id = article.id,
             source = sourceType,
             title = article.title,
             paraIndex = paraIdx,
-            scrollOffset = listState.firstVisibleItemScrollOffset,
+            scrollOffset = safeOffset,
             totalParas = article.paragraphs.size,
         )
+    }
+
+    // 滚动防抖落盘 + 退出文章时立刻补存，杜绝 550ms 内退出丢最后位置
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, article.id) {
+        delay(550L)
+        persistCurrentPosition()
+    }
+    DisposableEffect(article.id) {
+        onDispose { persistCurrentPosition() }
     }
 
     val usePrecomputed = ui.state.settings.book == "cet6" && article.keyWords.isNotEmpty()

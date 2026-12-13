@@ -124,11 +124,22 @@ async function main() {
       "utf8",
     );
 
-    // 3. 核验全部核心资产非空后再替换目标目录
+    // 3. 核验全部核心资产非空后再安全替换（先暂存旧目录，替换失败可自动回滚）
     verifyStaging();
 
-    fs.rmSync(OUT_DIR, { recursive: true, force: true });
-    fs.renameSync(STAGE_DIR, OUT_DIR);
+    const backupOld = OUT_DIR + ".old";
+    fs.rmSync(backupOld, { recursive: true, force: true });
+    const hadOld = fs.existsSync(OUT_DIR);
+    if (hadOld) fs.renameSync(OUT_DIR, backupOld);
+    try {
+      fs.renameSync(STAGE_DIR, OUT_DIR);
+      if (hadOld) fs.rmSync(backupOld, { recursive: true, force: true });
+    } catch (swapErr) {
+      if (hadOld && !fs.existsSync(OUT_DIR) && fs.existsSync(backupOld)) {
+        fs.renameSync(backupOld, OUT_DIR);
+      }
+      throw swapErr;
+    }
   } catch (err) {
     fs.rmSync(STAGE_DIR, { recursive: true, force: true });
     throw err;
