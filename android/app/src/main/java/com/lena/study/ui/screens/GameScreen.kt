@@ -10,17 +10,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.lena.study.R
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
@@ -61,7 +68,8 @@ fun GameScreen(
     ui: LenaUiState,
     onJumpTab: (MainTab) -> Unit,
 ) {
-    var mode by remember { mutableStateOf(ArcadeMode.BLITZ) }
+    var modeName by rememberSaveable { mutableStateOf(ArcadeMode.BLITZ.name) }
+    val mode = ArcadeMode.entries.firstOrNull { it.name == modeName } ?: ArcadeMode.BLITZ
     val queueCount = ui.state.gameQueue.size
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -88,7 +96,7 @@ fun GameScreen(
             ArcadeMode.entries.forEach { m ->
                 Tab(
                     selected = mode == m,
-                    onClick = { mode = m },
+                    onClick = { modeName = m.name },
                     text = { Text(m.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 )
             }
@@ -128,7 +136,21 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
     var newRecord by remember(seed) { mutableStateOf(false) }
     val seenWaveWords = remember(seed) { mutableSetOf<String>() }
     val missedWords = remember(seed) { mutableStateListOf<Word>() }
+    val mistakenWordKeys = remember(seed) { mutableSetOf<String>() }
     var toast by remember(seed) { mutableStateOf("点击任意一对英汉（含高频短语）立即开始 60 秒连消") }
+
+    // 切后台时自动暂停倒计时，回前台点击任意词即可恢复
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && running && !finished) {
+                running = false
+                toast = "已自动暂停，点击任意词卡继续连消"
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val bestScore = ui.nativePrefs.arcadeBest["blitz"] ?: 0
 
@@ -166,7 +188,10 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
             toast = "连击 ×$mult · +${10 * mult} 分"
             vm.playSfx(if (streak >= 3) SfxManager.Kind.COMBO else SfxManager.Kind.GOOD, streak)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (pair != null) vm.rateWord(pair.word.w, RecallRating.GOOD)
+            if (pair != null) {
+                val rating = if (pair.word.w in mistakenWordKeys) RecallRating.HARD else RecallRating.GOOD
+                vm.rateWord(pair.word.w, rating)
+            }
             selectedEnId = null
             selectedZhId = null
             if (matchedIds.size >= pairs.size) {
@@ -175,8 +200,9 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
             }
         } else {
             val wrongPair = pairs.firstOrNull { it.id == enId }
-            if (wrongPair != null && missedWords.none { it.w == wrongPair.word.w }) {
-                missedWords.add(wrongPair.word)
+            if (wrongPair != null) {
+                mistakenWordKeys.add(wrongPair.word.w)
+                if (missedWords.none { it.w == wrongPair.word.w }) missedWords.add(wrongPair.word)
             }
             streak = 0
             toast = "配对不对，再试一次"
@@ -315,6 +341,7 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
     val tiles = remember(seed, word.w) { GameEngine.scrambleWord(target) }
     val chosenIndices = remember(seed, word.w) { mutableStateListOf<Int>() }
     var solved by remember(seed, word.w) { mutableStateOf(false) }
+    var hadWrongOrder by remember(seed, word.w) { mutableStateOf(false) }
     var toast by remember(seed, word.w) { mutableStateOf("按顺序点字母拼出单词") }
 
     val built = chosenIndices.map { tiles[it] }.joinToString("")
@@ -328,9 +355,10 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
                 toast = "拼对了！${word.w} · 当前连胜 $streak"
                 vm.playSfx(if (streak >= 3) SfxManager.Kind.COMBO else SfxManager.Kind.GOOD, streak)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                vm.rateWord(word.w, RecallRating.GOOD)
+                vm.rateWord(word.w, if (hadWrongOrder) RecallRating.HARD else RecallRating.GOOD)
                 vm.speak(word.w)
             } else {
+                hadWrongOrder = true
                 toast = "顺序差一点，点上方已放字母可退回"
                 vm.playSfx(SfxManager.Kind.BAD)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -444,7 +472,16 @@ private fun PhraseAgentPane(vm: LenaViewModel, ui: LenaUiState) {
         pool.firstNotNullOfOrNull { w ->
             GameEngine.buildAgentQuestion(w, ui.words, ui.sentences, ui.details)
         }?.also { seenWords.add(it.word.w) }
-    } ?: return
+    }
+    if (question == null) {
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("当前词书暂未匹配到新的短语填空题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Button(onClick = { seenWords.clear(); seed++ }) { Text("重置题池再出勤") }
+            }
+        }
+        return
+    }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -548,8 +585,10 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
     val usedFreeWords = remember(book) { mutableSetOf<String>() }
     val bestStreak = ui.nativePrefs.arcadeBest["wordle"] ?: 0
 
-    val word = remember(dailyMode, roundKey, ui.words) {
-        val seed = if (dailyMode && !dailyCompleted) "daily-wordle:$dailyKey" else null
+    // 绑定会话固定日期，避免跨零点把昨天的每日题错写到新日期
+    val sessionDailyKey = remember(book, roundKey, dailyMode) { dailyKey }
+    val word = remember(dailyMode, sessionDailyKey, roundKey, ui.words) {
+        val seed = if (dailyMode && !dailyCompleted) "daily-wordle:$sessionDailyKey" else null
         val exclude = if (seed == null) usedFreeWords + vm.pendingChatWords() else emptySet()
         GameEngine.pickWordleCandidate(ui.words, exclude, seed)?.also {
             if (seed == null) usedFreeWords.add(it.w)
@@ -611,7 +650,7 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
             vm.updateHighScore("wordle", winStreak)
             vm.playSfx(SfxManager.Kind.WIN)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (dailyMode) vm.markDailyWordleDone(dailyKey)
+            if (dailyMode) vm.markDailyWordleDone(sessionDailyKey)
             vm.rateWord(word.w, RecallRating.GOOD)
             vm.speak(word.w)
             toast = "破译成功！答案正是 ${word.w} · 连胜 $winStreak"
@@ -620,7 +659,7 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
             winStreak = 0
             vm.playSfx(SfxManager.Kind.BAD)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (dailyMode) vm.markDailyWordleDone(dailyKey)
+            if (dailyMode) vm.markDailyWordleDone(sessionDailyKey)
             vm.rateWord(word.w, RecallRating.AGAIN, softLapse = true)
             vm.speak(word.w)
             toast = "机会用完，答案是 ${word.w}"
@@ -671,6 +710,18 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                             WordleMark.ABSENT -> Color(0xFF6B6770)
                             null -> MaterialTheme.colorScheme.surface
                         }
+                        val stateDesc = when (m) {
+                            WordleMark.CORRECT -> "位置正确"
+                            WordleMark.PRESENT -> "存在但位置错误"
+                            WordleMark.ABSENT -> "不在单词中"
+                            null -> if (ch.isNotEmpty()) "待提交" else "空"
+                        }
+                        val symbolHint = when (m) {
+                            WordleMark.CORRECT -> "✓"
+                            WordleMark.PRESENT -> "•"
+                            WordleMark.ABSENT -> "×"
+                            null -> ""
+                        }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -678,13 +729,26 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(bg)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                .semantics {
+                                    contentDescription = "第 ${r + 1} 行第 ${c + 1} 格，${ch.ifEmpty { "空" }}，$stateDesc"
+                                },
                         ) {
                             Text(
                                 text = ch,
                                 fontWeight = FontWeight.Bold,
                                 color = if (m != null) Color.White else MaterialTheme.colorScheme.onSurface,
                             )
+                            if (symbolHint.isNotEmpty()) {
+                                Text(
+                                    text = symbolHint,
+                                    fontSize = 9.sp,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(end = 3.dp, top = 1.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -727,6 +791,12 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                                 )
                                 null -> ButtonDefaults.filledTonalButtonColors()
                             }
+                            val keyDesc = when (km) {
+                                WordleMark.CORRECT -> "字母 ${ch.uppercaseChar()}，位置正确"
+                                WordleMark.PRESENT -> "字母 ${ch.uppercaseChar()}，存在但位置错"
+                                WordleMark.ABSENT -> "字母 ${ch.uppercaseChar()}，不在单词中"
+                                null -> "字母 ${ch.uppercaseChar()}"
+                            }
                             FilledTonalButton(
                                 onClick = {
                                     if (current.length < len) {
@@ -736,7 +806,10 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                                 },
                                 colors = keyColors,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.weight(1f).height(42.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .semantics { contentDescription = keyDesc },
                             ) { Text(ch.uppercaseChar().toString(), fontWeight = FontWeight.SemiBold) }
                         }
                         if (idx == 2) {

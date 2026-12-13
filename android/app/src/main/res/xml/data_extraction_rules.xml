@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="lena_imported_articles_v1.json" />
+        <exclude domain="file" path="lena_imported_articles_v1.json.bak" />
+        <exclude domain="file" path="lena_state_pre_import.json" />
+        <exclude domain="file" path="lena_campaign_pre_import.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="lena_state_pre_import.json" />
+        <exclude domain="file" path="lena_campaign_pre_import.json" />
+    </device-transfer>
+</data-extraction-rules>

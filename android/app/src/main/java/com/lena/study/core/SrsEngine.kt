@@ -3,9 +3,9 @@ package com.lena.study.core
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.round
 import kotlin.math.roundToLong
 
 enum class RecallRating { AGAIN, HARD, GOOD, EASY }
@@ -30,7 +30,9 @@ object SrsEngine {
     private val BOX_DAYS = doubleArrayOf(1.0, 2.0, 4.0, 7.0, 15.0, 30.0)
 
     private fun clamp(v: Double, lo: Double, hi: Double): Double = min(hi, max(lo, v))
-    private fun round1(v: Double): Double = round(v * 10.0) / 10.0
+    // 与 JS Math.round (floor(x + 0.5)) 保持严格一致，避免 JVM 银行家舍入导致跨端漂移
+    private fun jsRound(v: Double): Double = floor(v + 0.5)
+    private fun round1(v: Double): Double = jsRound(v * 10.0) / 10.0
 
     private fun deriveStability(s: WordState): Double {
         val stored = s.s
@@ -90,7 +92,7 @@ object SrsEngine {
         val nextBox = min(s.box + 1, INTERVALS.lastIndex)
         if (s.box >= INTERVALS.lastIndex) {
             val factor = clamp(2.1 - (prevD - 5.0) * 0.08, 1.4, 2.3)
-            val nextS = clamp(round(max(30.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
+            val nextS = clamp(jsRound(max(30.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
             return WordState(
                 box = nextBox,
                 due = now + (nextS * DAY_MS).roundToLong(),
@@ -109,7 +111,7 @@ object SrsEngine {
             due = now + INTERVALS[nextBox],
             seen = s.seen + 1,
             wrong = s.wrong,
-            s = max(baseDays, round(prevS * 1.4)),
+            s = max(baseDays, jsRound(prevS * 1.4)),
             d = clamp(round1(prevD - 0.15), 1.0, 10.0),
             lapses = lapses,
             last = now,
@@ -196,7 +198,7 @@ object SrsEngine {
         var interval = INTERVALS[box]
         if (s.box >= INTERVALS.lastIndex - 1) {
             val factor = clamp(2.6 - (prevD - 5.0) * 0.08, 1.8, 2.8)
-            val days = clamp(round(max(15.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
+            val days = clamp(jsRound(max(15.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
             interval = max(interval, (days * DAY_MS).roundToLong())
         }
         interval = max(interval, goodNext.due - now + DAY_MS)
@@ -205,7 +207,7 @@ object SrsEngine {
             due = now + interval,
             seen = s.seen + 1,
             wrong = s.wrong,
-            s = clamp(round(interval.toDouble() / DAY_MS), 2.0, MAX_STABILITY_DAYS),
+            s = clamp(jsRound(interval.toDouble() / DAY_MS), 2.0, MAX_STABILITY_DAYS),
             d = clamp(round1(prevD - 0.4), 1.0, 10.0),
             lapses = lapses,
             last = now,

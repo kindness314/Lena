@@ -20,10 +20,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.lena.study.core.MAX_BACKUP_BYTES
+import com.lena.study.core.MAX_IMPORT_TEXT_BYTES
 import com.lena.study.core.SrsEngine
 import com.lena.study.ui.LenaNavHost
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.theme.LenaTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 class MainActivity : ComponentActivity() {
     private val vm: LenaViewModel by viewModels()
@@ -34,16 +42,21 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        runCatching {
-            val payload = vm.exportBackupJson()
-            contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(payload.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: error("无法写入目标文件")
-        }.onSuccess {
-            Toast.makeText(this, "备份已导出成功", Toast.LENGTH_SHORT).show()
-        }.onFailure { err ->
-            Toast.makeText(this, "导出失败：${err.message}", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = vm.exportBackupJson()
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: error("无法写入目标文件")
+                }
+            }
+            res.onSuccess {
+                Toast.makeText(this@MainActivity, "备份已导出成功", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "导出失败：${err.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -51,15 +64,23 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        runCatching {
-            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: error("无法读取所选文件")
-        }.onSuccess { raw ->
-            vm.importBackupJson(raw)
-                .onSuccess { msg -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
-                .onFailure { err -> Toast.makeText(this, "导入失败：${err.message}", Toast.LENGTH_LONG).show() }
-        }.onFailure { err ->
-            Toast.makeText(this, "读取失败：${err.message}", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val declared = queryFileSize(uri)
+                    if (declared != null && declared > MAX_BACKUP_BYTES) {
+                        error("备份文件超过 6 MB 上限")
+                    }
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        readUtf8WithByteLimit(input, MAX_BACKUP_BYTES, "备份文件超过 6 MB 上限")
+                    } ?: error("无法读取所选文件")
+                }
+            }
+            res.onSuccess { raw ->
+                vm.prepareBackupImport(raw)
+            }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "读取备份失败：${err.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -67,13 +88,25 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        runCatching {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: error("无法读取该文档")
-            val name = queryDisplayName(uri)?.removeSuffix(".txt")?.removeSuffix(".md") ?: ""
-            vm.importUserArticle(title = name, rawBody = text, openReaderTab = true)
-        }.onFailure { err ->
-            Toast.makeText(this, "导入文档失败：${err.message}", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val declared = queryFileSize(uri)
+                    if (declared != null && declared > MAX_IMPORT_TEXT_BYTES) {
+                        error("文档超过 512 KB 上限，请拆分成较小章节导入")
+                    }
+                    val text = contentResolver.openInputStream(uri)?.use { input ->
+                        readUtf8WithByteLimit(input, MAX_IMPORT_TEXT_BYTES, "文档超过 512 KB 上限")
+                    } ?: error("无法读取该文档")
+                    val name = queryDisplayName(uri)?.removeSuffix(".txt")?.removeSuffix(".md") ?: ""
+                    name to text
+                }
+            }
+            res.onSuccess { (name, text) ->
+                vm.importUserArticle(title = name, rawBody = text, openReaderTab = true)
+            }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "导入文档失败：${err.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -91,9 +124,29 @@ class MainActivity : ComponentActivity() {
         pendingNotifyPermCallback = null
     }
 
+    private fun readUtf8WithByteLimit(input: InputStream, maxBytes: Int, overLimitMsg: String): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) throw IllegalArgumentException(overLimitMsg)
+            out.write(buf, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     private fun queryDisplayName(uri: Uri): String? = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
+    private fun queryFileSize(uri: Uri): Long? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
         }
     }.getOrNull()
 

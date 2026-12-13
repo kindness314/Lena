@@ -481,7 +481,10 @@ object GalgameEngine {
         while (i < aligned.size) {
             val cur = aligned[i]
             val next = aligned.getOrNull(i + 1)
-            if (next != null && cur.first.length + next.first.length <= 180 && cur.second.length + next.second.length <= 75) {
+            val curSpeaker = extractSpeakerName(cur.first, cur.second)
+            val nextSpeaker = next?.let { extractSpeakerName(it.first, it.second) }
+            val differentSpeakers = curSpeaker != null && nextSpeaker != null && curSpeaker != nextSpeaker
+            if (next != null && !differentSpeakers && cur.first.length + next.first.length <= 180 && cur.second.length + next.second.length <= 75) {
                 out.add("${cur.first} ${next.first}" to "${cur.second}${next.second}")
                 i += 2
             } else {

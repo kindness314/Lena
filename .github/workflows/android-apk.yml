@@ -40,14 +40,14 @@ jobs:
           gradle-version: "8.11.1"
           gradle-home-cache-cleanup: true
 
-      - name: Run Kotlin unit tests & assemble native Debug APK
+      - name: Run Kotlin unit tests & assemble native Release APK (R8 minified)
         working-directory: android
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
 
-      - name: Upload native Android APK artifact
+      - name: Upload native Android Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lena-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: lena-android-release-apk
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 30

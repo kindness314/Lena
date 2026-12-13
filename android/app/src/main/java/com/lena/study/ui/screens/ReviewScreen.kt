@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -34,6 +35,7 @@ private data class ReviewUndo(
     val word: String,
     val prevWord: WordState?,
     val prevChat: ChatSession,
+    val prevBookChats: Map<String, BookChatSnapshot>,
     val prevGameQueue: List<String>,
     val prevPos: Int,
     val prevMissedCount: Int,
@@ -48,10 +50,12 @@ fun ReviewScreen(
     onJumpTab: (MainTab) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    var mode by remember { mutableStateOf(ReviewQueueMode.DUE) }
-    var audioOnly by remember { mutableStateOf(false) }
+    var modeName by rememberSaveable { mutableStateOf(ReviewQueueMode.DUE.name) }
+    val mode = ReviewQueueMode.entries.firstOrNull { it.name == modeName } ?: ReviewQueueMode.DUE
+    var audioOnly by rememberSaveable { mutableStateOf(false) }
     var roundKey by remember { mutableIntStateOf(0) }
     var autoSwitchedOnce by remember(ui.state.settings.book) { mutableStateOf(false) }
+    val effectiveAudioOnly = audioOnly && ui.state.settings.sound
 
     val quizStyle = ui.nativePrefs.reviewStyle == "quiz"
 
@@ -66,11 +70,11 @@ fun ReviewScreen(
             if (mode == ReviewQueueMode.DUE && dueList.isEmpty()) {
                 when {
                     mistakeList.isNotEmpty() -> {
-                        mode = ReviewQueueMode.MISTAKES
+                        modeName = ReviewQueueMode.MISTAKES.name
                         roundKey++
                     }
                     recentList.isNotEmpty() -> {
-                        mode = ReviewQueueMode.RECENT
+                        modeName = ReviewQueueMode.RECENT.name
                         roundKey++
                     }
                 }
@@ -93,20 +97,22 @@ fun ReviewScreen(
     var revealed by remember(mode, roundKey, pos) { mutableStateOf(false) }
     var showHint by remember(mode, roundKey, pos) { mutableStateOf(false) }
     var quizPicked by remember(mode, roundKey, pos) { mutableStateOf<Int?>(null) }
+    var quizWrongCommitted by remember(mode, roundKey, pos) { mutableStateOf(false) }
     var lastUndo by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf<ReviewUndo?>(null) }
     var missedCount by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
 
     val currentItem = queue.getOrNull(pos)
 
-    LaunchedEffect(pos, audioOnly, mode, roundKey) {
-        if (audioOnly && currentItem != null) {
+    LaunchedEffect(pos, effectiveAudioOnly, mode, roundKey) {
+        if (effectiveAudioOnly && currentItem != null) {
             vm.speak(currentItem.word.w)
         }
     }
 
-    fun submitRating(word: Word, rating: RecallRating, isRetry: Boolean) {
+    fun recordRating(word: Word, rating: RecallRating, isRetry: Boolean, advance: Boolean) {
         val prevWord = ui.state.words[word.w]
         val prevChat = ui.state.chat
+        val prevBookChats = ui.state.bookChats
         val prevGameQueue = ui.state.gameQueue
         val prevMissed = missedCount
         var requeuedAt: Int? = null
@@ -126,21 +132,29 @@ fun ReviewScreen(
             word = word.w,
             prevWord = prevWord,
             prevChat = prevChat,
+            prevBookChats = prevBookChats,
             prevGameQueue = prevGameQueue,
             prevPos = pos,
             prevMissedCount = prevMissed,
             requeuedAt = requeuedAt,
         )
-        pos++
-        revealed = false
-        showHint = false
-        quizPicked = null
+        if (advance) {
+            pos++
+            revealed = false
+            showHint = false
+            quizPicked = null
+            quizWrongCommitted = false
+        }
+    }
+
+    fun submitRating(word: Word, rating: RecallRating, isRetry: Boolean) {
+        recordRating(word, rating, isRetry, advance = true)
     }
 
     fun undoLast() {
         val u = lastUndo ?: return
         lastUndo = null
-        vm.restoreWordSnapshot(u.word, u.prevWord, u.prevChat, u.prevGameQueue)
+        vm.restoreWordSnapshot(u.word, u.prevWord, u.prevChat, u.prevGameQueue, u.prevBookChats)
         if (u.requeuedAt != null && u.requeuedAt < queue.size && queue[u.requeuedAt].isRetry) {
             queue.removeAt(u.requeuedAt)
         }
@@ -148,6 +162,7 @@ fun ReviewScreen(
         pos = u.prevPos
         revealed = false
         quizPicked = null
+        quizWrongCommitted = false
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -183,8 +198,14 @@ fun ReviewScreen(
                     Text(if (quizStyle) "四选一" else "闪卡", style = MaterialTheme.typography.labelMedium)
                 }
                 FilterChip(
-                    selected = audioOnly,
-                    onClick = { audioOnly = !audioOnly },
+                    selected = effectiveAudioOnly,
+                    onClick = {
+                        if (!ui.state.settings.sound) {
+                            vm.showToast("请先在「我的 → 设置」开启英语朗读发音，再使用听音模式")
+                        } else {
+                            audioOnly = !audioOnly
+                        }
+                    },
                     label = { Text("听音") },
                     modifier = Modifier.padding(end = 10.dp),
                 )
@@ -202,17 +223,17 @@ fun ReviewScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = mode == ReviewQueueMode.DUE,
-                    onClick = { mode = ReviewQueueMode.DUE; roundKey++ },
+                    onClick = { modeName = ReviewQueueMode.DUE.name; roundKey++ },
                     label = { Text("到期必刷 ${dueList.size}") },
                 )
                 FilterChip(
                     selected = mode == ReviewQueueMode.MISTAKES,
-                    onClick = { mode = ReviewQueueMode.MISTAKES; roundKey++ },
+                    onClick = { modeName = ReviewQueueMode.MISTAKES.name; roundKey++ },
                     label = { Text("错词攻坚 ${mistakeList.size}") },
                 )
                 FilterChip(
                     selected = mode == ReviewQueueMode.RECENT,
-                    onClick = { mode = ReviewQueueMode.RECENT; roundKey++ },
+                    onClick = { modeName = ReviewQueueMode.RECENT.name; roundKey++ },
                     label = { Text("今日巩固 ${recentList.size}") },
                 )
             }
@@ -245,7 +266,10 @@ fun ReviewScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { roundKey++ }) {
+                            Button(onClick = {
+                                if (dueList.isNotEmpty()) modeName = ReviewQueueMode.DUE.name
+                                roundKey++
+                            }) {
                                 Text(if (dueList.isNotEmpty()) "再刷一批到期词" else "再来一轮")
                             }
                             if (lastUndo != null) {
@@ -313,7 +337,7 @@ fun ReviewScreen(
                             }
                         }
 
-                        if (audioOnly && !revealed) {
+                        if (effectiveAudioOnly && !revealed) {
                             Text("听音辨词", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text("先凭读音回想拼写与意思，再选择释义或翻面核对。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
@@ -426,10 +450,14 @@ fun ReviewScreen(
                                                 quizPicked = oIdx
                                                 revealed = true
                                                 val ok = oIdx == quizCorrectIdx
-                                                vm.playSfx(if (ok) SfxManager.Kind.GOOD else SfxManager.Kind.BAD)
-                                                haptic.performHapticFeedback(
-                                                    if (ok) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
-                                                )
+                                                if (ok) {
+                                                    vm.playSfx(SfxManager.Kind.GOOD)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                } else if (!quizWrongCommitted) {
+                                                    // 答错即刻写入 SRS 并回流重考，避免切走页面漏记错词
+                                                    quizWrongCommitted = true
+                                                    recordRating(word, RecallRating.AGAIN, currentItem.isRetry, advance = false)
+                                                }
                                             },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(10.dp),
@@ -443,7 +471,7 @@ fun ReviewScreen(
                     } else {
                         val right = quizPicked == quizCorrectIdx
                         Text(
-                            text = if (right) "选对了，巩固成功！" else "正确答案是「${quizOptions.getOrElse(quizCorrectIdx) { word.zh }}」，已安排本轮重考。",
+                            text = if (right) "选对了！选择掌握程度以提交评分并进入下一题：" else "正确答案是「${quizOptions.getOrElse(quizCorrectIdx) { word.zh }}」，已立即记入本轮重考。",
                             color = if (right) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -462,7 +490,13 @@ fun ReviewScreen(
                                 ) { Text("秒懂 · 延长间隔") }
                             } else {
                                 Button(
-                                    onClick = { submitRating(word, RecallRating.AGAIN, currentItem.isRetry) },
+                                    onClick = {
+                                        pos++
+                                        revealed = false
+                                        showHint = false
+                                        quizPicked = null
+                                        quizWrongCommitted = false
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                                 ) { Text("记住了 · 下一题") }

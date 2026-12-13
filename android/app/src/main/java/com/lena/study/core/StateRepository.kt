@@ -3,11 +3,31 @@ package com.lena.study.core
 import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.Executors
 
+sealed class LoadResult<out T> {
+    data object Missing : LoadResult<Nothing>()
+    data class Ok<T>(val value: T, val recoveredFromBackup: Boolean = false) : LoadResult<T>()
+    data class Corrupted(val reason: String, val preservedPath: String? = null) : LoadResult<Nothing>()
+}
+
 class StateRepository(context: Context) {
+    private val filesDir: File = context.filesDir
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -19,89 +39,189 @@ class StateRepository(context: Context) {
         Thread(r, "lena-state-io").apply { isDaemon = true }
     }
 
-    private val stateFile = File(context.filesDir, "lena_state_v1.json")
-    private val campaignFile = File(context.filesDir, "lena_campaign_v2.json")
-    private val wordleFile = File(context.filesDir, "lena_wordle_daily_v1.json")
-    private val prefsFile = File(context.filesDir, "lena_native_prefs_v1.json")
-    private val importedFile = File(context.filesDir, "lena_imported_articles_v1.json")
+    @Volatile
+    var onWriteError: ((String) -> Unit)? = null
+
+    private val stateFile = File(filesDir, "lena_state_v1.json")
+    private val campaignFile = File(filesDir, "lena_campaign_v2.json")
+    private val wordleFile = File(filesDir, "lena_wordle_daily_v1.json")
+    private val prefsFile = File(filesDir, "lena_native_prefs_v1.json")
+    private val importedFile = File(filesDir, "lena_imported_articles_v1.json")
+    private val preImportStateFile = File(filesDir, "lena_state_pre_import.json")
+    private val preImportCampaignFile = File(filesDir, "lena_campaign_pre_import.json")
+
+    private fun bakFileOf(file: File): File = File(file.parentFile, "${file.name}.bak")
 
     private fun writeAtomic(file: File, content: String) {
-        val tmp = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
-        tmp.writeText(content, Charsets.UTF_8)
-        if (!tmp.renameTo(file)) {
-            file.writeText(content, Charsets.UTF_8)
-            tmp.delete()
+        val parent = file.parentFile ?: filesDir
+        if (!parent.exists()) parent.mkdirs()
+
+        // 覆盖前先保留一份上一次可用的 .bak 副本
+        if (file.exists() && file.length() > 0L) {
+            runCatching {
+                Files.copy(file.toPath(), bakFileOf(file).toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+
+        val tmp = File(parent, "${file.name}.${UUID.randomUUID()}.tmp")
+        try {
+            FileOutputStream(tmp).use { fos ->
+                fos.write(content.toByteArray(Charsets.UTF_8))
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (err: Throwable) {
+            runCatching { tmp.delete() }
+            throw err
         }
     }
 
-    private fun enqueueWrite(file: File, encoded: String) {
+    private fun enqueueWrite(file: File, label: String, encode: () -> String) {
         ioExecutor.execute {
-            runCatching { writeAtomic(file, encoded) }
+            runCatching {
+                val encoded = encode()
+                writeAtomic(file, encoded)
+            }.onFailure { err ->
+                onWriteError?.invoke("保存${label}失败：${err.message ?: "存储不可用"}")
+            }
         }
     }
 
-    fun loadState(): AppState {
-        if (!stateFile.exists()) return AppState()
-        return runCatching {
-            json.decodeFromString<AppState>(stateFile.readText(Charsets.UTF_8))
-        }.getOrDefault(AppState())
+    private fun writeSync(file: File, encode: () -> String): Result<Unit> = runCatching {
+        val future = ioExecutor.submit<Unit> {
+            writeAtomic(file, encode())
+        }
+        future.get()
+    }
+
+    private inline fun <reified T> loadWithRecovery(
+        file: File,
+        sanitize: (T) -> T = { it },
+    ): LoadResult<T> {
+        if (!file.exists()) {
+            val bak = bakFileOf(file)
+            if (bak.exists()) {
+                val fromBak = runCatching { sanitize(json.decodeFromString<T>(bak.readText(Charsets.UTF_8))) }.getOrNull()
+                if (fromBak != null) return LoadResult.Ok(fromBak, recoveredFromBackup = true)
+            }
+            return LoadResult.Missing
+        }
+        val primary = runCatching {
+            sanitize(json.decodeFromString<T>(file.readText(Charsets.UTF_8)))
+        }
+        if (primary.isSuccess) return LoadResult.Ok(primary.getOrThrow())
+
+        // 主文件损坏：先原样保留 .corrupt，再尝试从 .bak 恢复，绝不静默丢数据
+        val corruptCopy = File(file.parentFile ?: filesDir, "${file.name}.${System.currentTimeMillis()}.corrupt")
+        val preserved = runCatching {
+            Files.copy(file.toPath(), corruptCopy.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            corruptCopy.absolutePath
+        }.getOrNull()
+
+        val bak = bakFileOf(file)
+        if (bak.exists()) {
+            val fromBak = runCatching {
+                sanitize(json.decodeFromString<T>(bak.readText(Charsets.UTF_8)))
+            }.getOrNull()
+            if (fromBak != null) {
+                return LoadResult.Ok(fromBak, recoveredFromBackup = true)
+            }
+        }
+        return LoadResult.Corrupted(
+            reason = primary.exceptionOrNull()?.message ?: "本地存档格式损坏",
+            preservedPath = preserved,
+        )
+    }
+
+    fun loadStateResult(): LoadResult<AppState> = loadWithRecovery(stateFile) { sanitizeAppState(it).first }
+
+    fun loadState(): AppState = when (val res = loadStateResult()) {
+        is LoadResult.Ok -> res.value
+        else -> AppState()
     }
 
     fun saveState(state: AppState) {
-        val encoded = runCatching { json.encodeToString(state) }.getOrNull() ?: return
-        enqueueWrite(stateFile, encoded)
+        enqueueWrite(stateFile, "学习记录") { json.encodeToString(state) }
     }
 
-    fun loadCampaign(): BookCampaign {
-        if (!campaignFile.exists()) return BookCampaign()
-        return runCatching {
-            json.decodeFromString<BookCampaign>(campaignFile.readText(Charsets.UTF_8))
-        }.getOrDefault(BookCampaign())
+    fun saveStateSync(state: AppState): Result<Unit> =
+        writeSync(stateFile) { json.encodeToString(state) }
+
+    fun loadCampaignResult(): LoadResult<BookCampaign> = loadWithRecovery(campaignFile) { sanitizeBookCampaign(it) }
+
+    fun loadCampaign(): BookCampaign = when (val res = loadCampaignResult()) {
+        is LoadResult.Ok -> res.value
+        else -> BookCampaign()
     }
 
     fun saveCampaign(campaign: BookCampaign) {
-        val encoded = runCatching { json.encodeToString(campaign) }.getOrNull() ?: return
-        enqueueWrite(campaignFile, encoded)
+        enqueueWrite(campaignFile, "剧情进度") { json.encodeToString(campaign) }
     }
 
-    fun loadDailyWordle(): DailyWordleRecord {
-        if (!wordleFile.exists()) return DailyWordleRecord()
-        return runCatching {
-            json.decodeFromString<DailyWordleRecord>(wordleFile.readText(Charsets.UTF_8))
-        }.getOrDefault(DailyWordleRecord())
+    fun saveCampaignSync(campaign: BookCampaign): Result<Unit> =
+        writeSync(campaignFile) { json.encodeToString(campaign) }
+
+    fun loadDailyWordle(): DailyWordleRecord = when (val res = loadWithRecovery<DailyWordleRecord>(wordleFile)) {
+        is LoadResult.Ok -> res.value
+        else -> DailyWordleRecord()
     }
 
     fun saveDailyWordle(record: DailyWordleRecord) {
-        val encoded = runCatching { json.encodeToString(record) }.getOrNull() ?: return
-        enqueueWrite(wordleFile, encoded)
+        enqueueWrite(wordleFile, "每日猜词记录") { json.encodeToString(record) }
     }
 
-    fun loadNativePrefs(): NativePrefs {
-        if (!prefsFile.exists()) return NativePrefs()
-        return runCatching {
-            json.decodeFromString<NativePrefs>(prefsFile.readText(Charsets.UTF_8))
-        }.getOrDefault(NativePrefs())
+    fun loadNativePrefs(): NativePrefs = when (val res = loadWithRecovery<NativePrefs>(prefsFile)) {
+        is LoadResult.Ok -> res.value
+        else -> NativePrefs()
     }
 
     fun saveNativePrefs(prefs: NativePrefs) {
-        val encoded = runCatching { json.encodeToString(prefs) }.getOrNull() ?: return
-        enqueueWrite(prefsFile, encoded)
+        enqueueWrite(prefsFile, "本地偏好") { json.encodeToString(prefs) }
     }
 
-    fun loadImportedArticles(): List<ImportedArticle> {
-        if (!importedFile.exists()) return emptyList()
-        return runCatching {
-            json.decodeFromString<List<ImportedArticle>>(importedFile.readText(Charsets.UTF_8))
-        }.getOrDefault(emptyList())
+    fun loadImportedArticlesResult(): LoadResult<List<ImportedArticle>> =
+        loadWithRecovery(importedFile) { list -> list.take(MAX_IMPORT_ARTICLES) }
+
+    fun loadImportedArticles(): List<ImportedArticle> = when (val res = loadImportedArticlesResult()) {
+        is LoadResult.Ok -> res.value
+        else -> emptyList()
     }
 
     fun saveImportedArticles(articles: List<ImportedArticle>) {
-        val encoded = runCatching { json.encodeToString(articles) }.getOrNull() ?: return
-        enqueueWrite(importedFile, encoded)
+        enqueueWrite(importedFile, "自导入文章") { json.encodeToString(articles) }
     }
 
-    /** 导出与 Web 版 Lena v2.1 完全互通的 JSON 备份（完整透传 story 与 prefs 字段）。 */
-    fun exportBackupJson(state: AppState, campaign: BookCampaign): String {
+    fun saveImportedArticlesSync(articles: List<ImportedArticle>): Result<Unit> =
+        writeSync(importedFile) { json.encodeToString(articles) }
+
+    fun hasPreImportSnapshot(): Boolean = preImportStateFile.exists()
+
+    fun savePreImportSnapshot(state: AppState, campaign: BookCampaign): Result<Unit> = runCatching {
+        writeSync(preImportStateFile) { json.encodeToString(state) }.getOrThrow()
+        writeSync(preImportCampaignFile) { json.encodeToString(campaign) }.getOrThrow()
+    }
+
+    fun loadPreImportSnapshot(): Result<Pair<AppState, BookCampaign?>> = runCatching {
+        require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
+        val st = sanitizeAppState(json.decodeFromString<AppState>(preImportStateFile.readText(Charsets.UTF_8))).first
+        val camp = if (preImportCampaignFile.exists()) {
+            runCatching { sanitizeBookCampaign(json.decodeFromString<BookCampaign>(preImportCampaignFile.readText(Charsets.UTF_8))) }.getOrNull()
+        } else null
+        st to camp
+    }
+
+    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份（自动同步 NativePrefs 常用偏好进 prefs）。 */
+    fun exportBackupJson(
+        state: AppState,
+        campaign: BookCampaign,
+        nativePrefs: NativePrefs = NativePrefs(),
+    ): String {
+        val mergedPrefs = mergeNativePrefsIntoWebJson(state.prefs, nativePrefs)
         val backup = WorkspaceBackup(
             v = 1,
             words = state.words,
@@ -116,46 +236,363 @@ class StateRepository(context: Context) {
             tasks = state.tasks,
             visitDays = state.visitDays,
             story = state.story,
-            prefs = state.prefs,
-            campaign = campaign,
+            prefs = mergedPrefs,
+            campaign = sanitizeBookCampaign(campaign),
         )
         return json.encodeToString(backup)
     }
 
-    fun parseBackupJson(raw: String): Pair<AppState, BookCampaign?> {
-        require(raw.length <= 6 * 1024 * 1024) { "备份文件超过 6 MB 上限" }
-        val backup = json.decodeFromString<WorkspaceBackup>(raw)
-        require(backup.v == 1) { "不支持的备份版本 v${backup.v}" }
-        val clampedQuota = backup.settings.quota.coerceIn(5, 30)
-        val clampedNewCap = backup.settings.newCap.coerceIn(1, clampedQuota)
-        val clampedRate = backup.settings.speechRate.coerceIn(0.6f, 1.5f)
-        val cleanState = AppState(
-            v = 1,
-            words = backup.words,
-            chat = backup.chat,
-            storySeen = backup.storySeen.coerceAtLeast(0),
-            storySceneId = backup.storySceneId,
-            bookChats = backup.bookChats,
-            gameQueue = backup.gameQueue.takeLast(200),
-            goals = backup.goals.take(50),
-            settings = backup.settings.copy(
-                quota = clampedQuota,
-                newCap = clampedNewCap,
-                speechRate = clampedRate,
-            ),
-            reads = backup.reads,
-            tasks = backup.tasks,
-            visitDays = backup.visitDays.distinct().sorted().takeLast(365),
-            story = backup.story,
-            prefs = backup.prefs,
+    /** 严格结构校验 + 预览摘要（拦截 `{}`、无关 JSON、超限文件与类型错误）。 */
+    fun inspectBackupJson(raw: String): Result<BackupPreview> = runCatching {
+        val (state, camp, warnings) = parseBackupStrict(raw)
+        val routes = camp?.books?.values?.sumOf { it.completed.size } ?: 0
+        BackupPreview(
+            wordCount = state.words.size,
+            book = state.settings.book,
+            completedRoutes = routes,
+            readCount = state.reads.keys.count { !it.startsWith("gal:") },
+            goalCount = state.goals.size,
+            warnings = warnings,
         )
-        val camp = backup.campaign?.let { c ->
-            when (c.version) {
-                2 -> c
-                1 -> c.copy(version = 2)
-                else -> null
-            }
+    }
+
+    fun parseBackupJson(raw: String): Pair<AppState, BookCampaign?> {
+        val (state, camp, _) = parseBackupStrict(raw)
+        return state to camp
+    }
+
+    companion object {
+        private val sharedJson = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            encodeDefaults = true
         }
-        return cleanState to camp
+        private val ISO_DAY_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+        private val MAX_BRANCH_PER_DEPTH = intArrayOf(1, 4, 2, 1, 3)
+
+        fun parseBackupStrict(raw: String): Triple<AppState, BookCampaign?, List<String>> {
+            val bytes = raw.toByteArray(Charsets.UTF_8).size
+            require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+
+            val rootEl = runCatching { sharedJson.parseToJsonElement(raw) }.getOrElse {
+                throw IllegalArgumentException("文件不是合法的 JSON 格式")
+            }
+            val root = rootEl as? JsonObject
+                ?: throw IllegalArgumentException("备份根节点必须是 JSON 对象")
+
+            val version = root["v"]?.let { el ->
+                runCatching { el.jsonPrimitive.intOrNull }.getOrNull()
+            } ?: throw IllegalArgumentException("缺少备份版本号字段 v（请确认选择了 Lena 导出的备份文件）")
+            require(version == 1) { "不支持的备份版本 v$version" }
+
+            require(root["words"] is JsonObject) { "备份缺少有效的学习记录字段 words" }
+            require(root["chat"] is JsonObject) { "备份缺少有效的聊天记录字段 chat" }
+            require(root["settings"] is JsonObject) { "备份缺少有效的设置字段 settings" }
+            require(root["goals"] is JsonArray) { "备份缺少有效的目标字段 goals" }
+
+            val backup = sharedJson.decodeFromString<WorkspaceBackup>(raw)
+            val rawState = AppState(
+                v = 1,
+                words = backup.words,
+                chat = backup.chat,
+                storySeen = backup.storySeen,
+                storySceneId = backup.storySceneId,
+                bookChats = backup.bookChats,
+                gameQueue = backup.gameQueue,
+                goals = backup.goals,
+                settings = backup.settings,
+                reads = backup.reads,
+                tasks = backup.tasks,
+                visitDays = backup.visitDays,
+                story = backup.story,
+                prefs = backup.prefs,
+            )
+            val (cleanState, warnings) = sanitizeAppState(rawState)
+            val mutableWarnings = warnings.toMutableList()
+
+            val rawCampObj = root["campaign"] as? JsonObject
+            val camp: BookCampaign? = if (rawCampObj != null) {
+                val cVer = runCatching { rawCampObj["version"]?.jsonPrimitive?.intOrNull }.getOrNull()
+                when (cVer) {
+                    2 -> backup.campaign?.let { sanitizeBookCampaign(it) }
+                    1 -> {
+                        val migrated = migrateLegacyCampaignV1(rawCampObj, backup.campaign)
+                        mutableWarnings.add("检测到旧版 v1 剧情存档，已自动迁移路线进度")
+                        migrated
+                    }
+                    else -> {
+                        mutableWarnings.add("未识别的剧情存档版本（v${cVer ?: "?"}），已保留本机剧情进度")
+                        null
+                    }
+                }
+            } else null
+
+            return Triple(cleanState, camp, mutableWarnings)
+        }
+
+        fun sanitizeWordState(ws: WordState): WordState {
+            val cleanBox = ws.box.coerceIn(0, SrsEngine.INTERVALS.lastIndex)
+            val cleanS = ws.s?.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(0.5, 240.0)
+            val cleanD = ws.d?.takeIf { it.isFinite() }?.coerceIn(1.0, 10.0)
+            return WordState(
+                box = cleanBox,
+                due = ws.due.coerceAtLeast(0L),
+                seen = ws.seen.coerceAtLeast(0),
+                wrong = ws.wrong.coerceAtLeast(0),
+                s = cleanS,
+                d = cleanD,
+                lapses = ws.lapses?.coerceAtLeast(0),
+                last = ws.last?.coerceAtLeast(0L),
+            )
+        }
+
+        fun sanitizeChatSession(session: ChatSession): ChatSession {
+            val usedIds = mutableSetOf<String>()
+            val cleanMsgs = mutableListOf<ChatMsg>()
+            session.msgs.forEachIndexed { idx, msg ->
+                val w = msg.w.trim()
+                val opts = msg.opts.map { it.trim() }.filter { it.isNotEmpty() }
+                if (w.isEmpty() || opts.size < 2) return@forEachIndexed
+                var id = msg.id.trim().ifEmpty { "msg_${idx}_$w" }
+                if (!usedIds.add(id)) {
+                    id = "${id}_$idx"
+                    usedIds.add(id)
+                }
+                val cleanCorrect = msg.correct.coerceIn(0, opts.lastIndex)
+                val cleanPicked = msg.picked?.takeIf { it in opts.indices }
+                cleanMsgs.add(
+                    msg.copy(
+                        id = id,
+                        w = w,
+                        opts = opts,
+                        correct = cleanCorrect,
+                        picked = cleanPicked,
+                    ),
+                )
+            }
+            val cleanIdx = session.idx.coerceIn(0, cleanMsgs.size)
+            val cleanDay = if (ISO_DAY_RE.matches(session.day)) session.day else ""
+            return ChatSession(day = cleanDay, msgs = cleanMsgs, idx = cleanIdx)
+        }
+
+        fun sanitizeAppState(st: AppState): Pair<AppState, List<String>> {
+            val warnings = mutableListOf<String>()
+            val cleanWords = st.words
+                .filterKeys { it.isNotBlank() }
+                .mapValues { (_, v) -> sanitizeWordState(v) }
+
+            val cleanChat = sanitizeChatSession(st.chat)
+            val cleanBookChats = st.bookChats
+                .filterKeys { it in BOOK_IDS }
+                .mapValues { (_, snap) ->
+                    BookChatSnapshot(
+                        chat = sanitizeChatSession(snap.chat),
+                        storySeen = snap.storySeen.coerceAtLeast(0),
+                    )
+                }
+
+            val cleanBook = st.settings.book.takeIf { it in BOOK_IDS } ?: "cet6"
+            if (cleanBook != st.settings.book) {
+                warnings.add("未识别的词书「${st.settings.book}」已回退为六级")
+            }
+            val cleanQuota = st.settings.quota.coerceIn(5, 30)
+            val cleanNewCap = st.settings.newCap.coerceIn(1, cleanQuota)
+            val cleanRate = st.settings.speechRate
+                .takeIf { it.isFinite() }
+                ?.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE) ?: 1.0f
+            val cleanAccent = if (st.settings.accent == "gb") "gb" else "us"
+            val cleanTheme = st.settings.theme.takeIf { it in setOf("auto", "light", "dark") } ?: "auto"
+
+            val cleanGoals = st.goals
+                .filter { it.name.isNotBlank() && ISO_DAY_RE.matches(it.date.take(10)) }
+                .distinctBy { it.id.ifBlank { "${it.name}:${it.date}" } }
+                .take(50)
+
+            val cleanReads = st.reads
+                .filterKeys { it.isNotBlank() }
+                .mapValues { (_, v) -> v.coerceAtLeast(0) }
+
+            val cleanTasks = st.tasks.filterKeys { ISO_DAY_RE.matches(it) }
+            val cleanVisitDays = st.visitDays
+                .filter { ISO_DAY_RE.matches(it) }
+                .distinct()
+                .sorted()
+                .takeLast(365)
+
+            val cleanQueue = st.gameQueue
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .takeLast(200)
+
+            val cleaned = AppState(
+                v = 1,
+                words = cleanWords,
+                chat = cleanChat,
+                storySeen = st.storySeen.coerceAtLeast(0),
+                storySceneId = st.storySceneId,
+                bookChats = cleanBookChats,
+                gameQueue = cleanQueue,
+                goals = cleanGoals,
+                settings = st.settings.copy(
+                    quota = cleanQuota,
+                    newCap = cleanNewCap,
+                    speechRate = cleanRate,
+                    accent = cleanAccent,
+                    theme = cleanTheme,
+                    book = cleanBook,
+                ),
+                reads = cleanReads,
+                tasks = cleanTasks,
+                visitDays = cleanVisitDays,
+                story = st.story,
+                prefs = st.prefs,
+            )
+            return cleaned to warnings
+        }
+
+        fun sanitizePath(raw: List<Int>): List<Int> {
+            val out = mutableListOf<Int>()
+            for (idx in raw) {
+                val depth = out.size
+                if (depth >= MAX_BRANCH_PER_DEPTH.size) break
+                val maxBranches = MAX_BRANCH_PER_DEPTH[depth]
+                if (idx !in 0 until maxBranches) break
+                out.add(idx)
+            }
+            return out
+        }
+
+        fun sanitizeBookCampaign(camp: BookCampaign): BookCampaign {
+            val cleanBooks = camp.books
+                .filterKeys { it in BOOK_IDS }
+                .mapValues { (_, save) ->
+                    val cleanPath = sanitizePath(save.path)
+                    // 仅保留真正存在多个分支选项的节点（depth 1/2/4）
+                    val cleanForks = save.forks
+                        .map { sanitizePath(it) }
+                        .filter { p -> p.size < MAX_BRANCH_PER_DEPTH.size && MAX_BRANCH_PER_DEPTH[p.size] > 1 }
+                        .distinct()
+                        .takeLast(12)
+                    val cleanCompleted = save.completed
+                        .map { sanitizePath(it) }
+                        .filter { it.size == MAX_BRANCH_PER_DEPTH.size }
+                        .distinct()
+                    val cleanReadChapters = save.readChapters
+                        .filter { it in 0..MAX_BRANCH_PER_DEPTH.size }
+                        .distinct()
+                        .sorted()
+                    BookRouteSave(
+                        path = cleanPath,
+                        forks = cleanForks,
+                        completed = cleanCompleted,
+                        readChapters = cleanReadChapters,
+                    )
+                }
+            return BookCampaign(
+                version = 2,
+                translation = camp.translation,
+                books = cleanBooks,
+                journal = sanitizeJournal(camp.journal),
+            )
+        }
+
+        /**
+         * 与 Web `src/core/book-campaign.ts` 完全一致的任务簿三元组协议 `[wordId, attempts, correct]`：
+         * - attempts >= 1, 0 <= correct <= attempts, 按 wordId 去重聚合；
+         * - 同时自动兼容迁移旧版 Android 写入的 `[word, 0|1, epochMs]` 格式。
+         */
+        fun sanitizeJournal(raw: List<List<JsonPrimitive>>): List<List<JsonPrimitive>> {
+            val agg = LinkedHashMap<String, Pair<Int, Int>>()
+            for (row in raw) {
+                if (row.size != 3) continue
+                val id = row[0].content.trim()
+                if (id.isEmpty()) continue
+                val n1 = row[1].longOrNull ?: continue
+                val n2 = row[2].longOrNull ?: continue
+                if (n2 >= 1_000_000_000_000L && (n1 == 0L || n1 == 1L)) {
+                    // 旧版 Android `[word, 0|1, timestamp]` -> 聚合为 `[word, attempts, correct]`
+                    val prev = agg[id] ?: (0 to 0)
+                    agg[id] = (prev.first + 1) to (prev.second + n1.toInt())
+                } else {
+                    val attempts = n1.toInt()
+                    val correct = n2.toInt()
+                    if (attempts < 1 || correct < 0 || correct > attempts) continue
+                    val prev = agg[id]
+                    if (prev == null) agg[id] = attempts to correct
+                    else agg[id] = (prev.first + attempts) to (prev.second + correct)
+                }
+            }
+            return agg.entries.map { (id, pair) ->
+                listOf(JsonPrimitive(id), JsonPrimitive(pair.first), JsonPrimitive(pair.second))
+            }.takeLast(500)
+        }
+
+        /** 合并本机 NativePrefs 到 Web `prefs` JsonObject（保留所有未知 Web 字段）。 */
+        fun mergeNativePrefsIntoWebJson(existing: JsonElement?, np: NativePrefs): JsonObject {
+            val base = (existing as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+            base["reviewStyle"] = JsonPrimitive(np.reviewStyle)
+            base["galCastMode"] = JsonPrimitive(np.galCastMode)
+            base["galOutfit"] = JsonPrimitive(np.galPinnedOutfit)
+            base["galHideSprite"] = JsonPrimitive(np.galHideSprite)
+            base["galShowZh"] = JsonPrimitive(np.galShowZh)
+            base["readerFontSize"] = JsonPrimitive(np.readerFontSize)
+            base["readerLineScale"] = JsonPrimitive(np.readerLineScale)
+            if (np.arcadeBest.isNotEmpty()) {
+                base["arcadeBest"] = JsonObject(np.arcadeBest.mapValues { (_, v) -> JsonPrimitive(v) })
+            }
+            return JsonObject(base)
+        }
+
+        /** 从导入的 Web `prefs` 同步常用偏好到本地 NativePrefs（未提供字段保持本机原值）。 */
+        fun applyWebPrefsToNative(webPrefs: JsonElement?, current: NativePrefs): NativePrefs {
+            val obj = webPrefs as? JsonObject ?: return current
+            val bestMap = (obj["arcadeBest"] as? JsonObject)?.mapNotNull { (k, v) ->
+                val score = runCatching { v.jsonPrimitive.intOrNull }.getOrNull()
+                if (score != null && score >= 0) k to score else null
+            }?.toMap()
+            return current.copy(
+                reviewStyle = runCatching { obj["reviewStyle"]?.jsonPrimitive?.content }.getOrNull()
+                    ?.takeIf { it == "flashcard" || it == "quiz" } ?: current.reviewStyle,
+                galCastMode = runCatching { obj["galCastMode"]?.jsonPrimitive?.content }.getOrNull()
+                    ?.takeIf { it == "auto" || it == "lena" } ?: current.galCastMode,
+                galPinnedOutfit = runCatching { obj["galOutfit"]?.jsonPrimitive?.content }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: current.galPinnedOutfit,
+                galHideSprite = runCatching { obj["galHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+                    ?: current.galHideSprite,
+                galShowZh = runCatching { obj["galShowZh"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+                    ?: current.galShowZh,
+                readerFontSize = runCatching { obj["readerFontSize"]?.jsonPrimitive?.intOrNull }.getOrNull()
+                    ?.coerceIn(15, 24) ?: current.readerFontSize,
+                readerLineScale = runCatching { obj["readerLineScale"]?.jsonPrimitive?.floatOrNull }.getOrNull()
+                    ?.coerceIn(1.4f, 2.0f) ?: current.readerLineScale,
+                arcadeBest = if (bestMap != null) current.arcadeBest + bestMap else current.arcadeBest,
+            )
+        }
+
+        private fun migrateLegacyCampaignV1(rawObj: JsonObject, decoded: BookCampaign?): BookCampaign {
+            val base = decoded?.let { sanitizeBookCampaign(it) } ?: BookCampaign()
+            val choicesArr = rawObj["choices"] as? JsonArray ?: return base
+            // 参照 Web src/core/book-campaign.ts 迁移 v1 遗留六级选择链
+            val legacyLevels = listOf(
+                listOf("open"),
+                listOf("harbor", "river", "school", "clinic"),
+                listOf("public", "quiet"),
+                listOf("proceed"),
+                listOf("publish", "archive", "negotiate"),
+            )
+            val path = mutableListOf<Int>()
+            for (el in choicesArr) {
+                val id = runCatching { el.jsonPrimitive.content }.getOrNull() ?: break
+                val level = legacyLevels.getOrNull(path.size) ?: break
+                val idx = level.indexOf(id)
+                if (idx < 0) break
+                path.add(idx)
+            }
+            if (path.isEmpty()) return base
+            val cet6 = base.books["cet6"] ?: BookRouteSave()
+            val nextCompleted = if (path.size == 5 && !cet6.completed.contains(path)) cet6.completed + listOf(path) else cet6.completed
+            return base.copy(books = base.books + ("cet6" to cet6.copy(path = path, completed = nextCompleted)))
+        }
     }
 }

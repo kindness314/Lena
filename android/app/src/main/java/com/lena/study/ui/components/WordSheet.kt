@@ -23,7 +23,7 @@ import com.lena.study.ui.WordSheetRequest
 fun WordDetailSheet(
     request: WordSheetRequest,
     ui: LenaUiState,
-    onSpeak: (String) -> Unit,
+    onSpeak: (text: String, forceOffline: Boolean) -> Unit,
     onAddChat: (Word) -> Boolean,
     onAddGame: (Word) -> Boolean,
     onDismiss: () -> Unit,
@@ -98,7 +98,7 @@ fun WordDetailSheet(
                     }
                 }
                 if (ui.state.settings.sound) {
-                    FilledTonalIconButton(onClick = { onSpeak(headword) }) {
+                    FilledTonalIconButton(onClick = { onSpeak(headword, false) }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_volume),
                             contentDescription = "朗读 $headword",
@@ -163,7 +163,7 @@ fun WordDetailSheet(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSpeak(en) },
+                                .clickable { onSpeak(en, false) },
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(en, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
@@ -178,7 +178,7 @@ fun WordDetailSheet(
                 Text("词形变化", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     info.forms.forEach { form ->
-                        SuggestionChip(onClick = { onSpeak(form) }, label = { Text(form) })
+                        SuggestionChip(onClick = { onSpeak(form, false) }, label = { Text(form) })
                     }
                 }
             }
@@ -189,7 +189,7 @@ fun WordDetailSheet(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSpeak(exEn) },
+                        .clickable { onSpeak(exEn, request.isUserImported) },
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(exEn, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif))
@@ -198,6 +198,13 @@ fun WordDetailSheet(
                                 text = if (exSrc != null) "$exZh（$exSrc）" else exZh,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (request.isUserImported) {
+                            Text(
+                                text = "隐私保护：自导入文档例句仅使用本机离线语音朗读，不上传外部服务。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }

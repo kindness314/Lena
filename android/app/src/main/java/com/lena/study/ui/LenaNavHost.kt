@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,6 +15,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.lena.study.R
+import com.lena.study.core.BOOK_LABELS
+import kotlinx.coroutines.delay
 import com.lena.study.ui.components.WordDetailSheet
 import com.lena.study.ui.screens.*
 
@@ -58,14 +61,27 @@ fun LenaNavHost(
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
-    var activeTab by remember { mutableStateOf(MainTab.CHAT) }
+    var activeTabName by rememberSaveable { mutableStateOf(MainTab.CHAT.name) }
+    val activeTab = MainTab.entries.firstOrNull { it.name == activeTabName } ?: MainTab.CHAT
     val saveableHolder = rememberSaveableStateHolder()
-    val dueCount = remember(ui.words, ui.state.words) { vm.dueWords().size }
+    var dueClockTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ui.state.words) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val nextDue = ui.state.words.values
+                .filter { it.seen + it.wrong > 0 && it.due > now }
+                .minOfOrNull { it.due }
+            val waitMs = if (nextDue != null) (nextDue - now + 1000L).coerceIn(5_000L, 60_000L) else 60_000L
+            delay(waitMs)
+            dueClockTick++
+        }
+    }
+    val dueCount = remember(ui.words, ui.state.words, dueClockTick) { vm.dueWords().size }
 
     LaunchedEffect(ui.pendingOpenTab) {
         val target = ui.pendingOpenTab
         if (target != null) {
-            activeTab = target
+            activeTabName = target.name
             vm.consumePendingOpenTab()
         }
     }
@@ -105,7 +121,7 @@ fun LenaNavHost(
                     MainTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = activeTab == tab,
-                            onClick = { activeTab = tab },
+                            onClick = { activeTabName = tab.name },
                             icon = {
                                 if (tab == MainTab.REVIEW && dueCount > 0) {
                                     BadgedBox(badge = { Badge { Text(if (dueCount > 99) "99+" else dueCount.toString()) } }) {
@@ -129,18 +145,18 @@ fun LenaNavHost(
                     MainTab.CHAT -> ChatScreen(
                         vm = vm,
                         ui = ui,
-                        onJumpTab = { activeTab = it },
+                        onJumpTab = { activeTabName = it.name },
                         onRequestAudioPermission = onRequestAudioPermission,
                     )
                     MainTab.REVIEW -> ReviewScreen(
                         vm = vm,
                         ui = ui,
-                        onJumpTab = { activeTab = it },
+                        onJumpTab = { activeTabName = it.name },
                     )
                     MainTab.GAME -> GameScreen(
                         vm = vm,
                         ui = ui,
-                        onJumpTab = { activeTab = it },
+                        onJumpTab = { activeTabName = it.name },
                     )
                     MainTab.STORY -> StoryScreen(
                         vm = vm,
@@ -157,7 +173,7 @@ fun LenaNavHost(
                         onExportBackup = onExportBackup,
                         onImportBackup = onImportBackup,
                         onRequestNotificationPermission = onRequestNotificationPermission,
-                        onJumpTab = { activeTab = it },
+                        onJumpTab = { activeTabName = it.name },
                     )
                 }
             }
@@ -168,10 +184,55 @@ fun LenaNavHost(
         WordDetailSheet(
             request = req,
             ui = ui,
-            onSpeak = { vm.speak(it) },
+            onSpeak = { text, offline -> vm.speak(text, forceOffline = offline) },
             onAddChat = { vm.enqueueWordToChat(it) },
             onAddGame = { vm.enqueueWordToGame(it) },
             onDismiss = { vm.closeWordModal() },
+        )
+    }
+
+    ui.pendingBackupImport?.let { pending ->
+        val p = pending.preview
+        AlertDialog(
+            onDismissRequest = { vm.dismissBackupImport() },
+            title = { Text("确认恢复此备份？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("备份包含：${p.wordCount} 个单词记录 · 词书「${BOOK_LABELS[p.book] ?: p.book}」· 已完成 ${p.completedRoutes} 条剧情路线 · ${p.readCount} 篇阅读 · ${p.goalCount} 个目标。")
+                    Text(
+                        text = "覆盖前会自动保留一份本机当前快照（可在「我的 → 设置」一键回退）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (p.warnings.isNotEmpty()) {
+                        Text(
+                            text = "注意：${p.warnings.joinToString("；")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { vm.confirmBackupImport() }) { Text("确认恢复") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.dismissBackupImport() }) { Text("取消") }
+            },
+        )
+    }
+
+    ui.corruptedNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("本地存档需要恢复") },
+            text = { Text(notice) },
+            confirmButton = {
+                Button(onClick = onImportBackup) { Text("导入备份") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.confirmResetCorruptedState() }) { Text("重新开始") }
+            },
         )
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +24,8 @@ import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -56,7 +59,8 @@ fun ProfileScreen(
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onJumpTab: (MainTab) -> Unit,
 ) {
-    var subTab by remember { mutableStateOf(ProfileSubTab.PROGRESS) }
+    var subTabName by rememberSaveable { mutableStateOf(ProfileSubTab.PROGRESS.name) }
+    val subTab = ProfileSubTab.entries.firstOrNull { it.name == subTabName } ?: ProfileSubTab.PROGRESS
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -71,7 +75,7 @@ fun ProfileScreen(
             ProfileSubTab.entries.forEach { tab ->
                 Tab(
                     selected = subTab == tab,
-                    onClick = { subTab = tab },
+                    onClick = { subTabName = tab.name },
                     text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
@@ -181,8 +185,8 @@ private fun ProgressPane(
         }
     }
 
-    // 近 30 天足迹（不设断签清零）
-    val days = remember { SrsEngine.last30Days() }
+    // 近 30 天足迹（不设断签清零，随日期自动刷新）
+    val days = remember(today) { SrsEngine.last30Days() }
     val visitSet = st.visitDays.toSet()
     val visitedInWindow = days.count { it.toString() in visitSet }
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -217,7 +221,7 @@ private fun ProgressPane(
     }
 
     // 考试倒计时目标（原生 DatePickerDialog 任选日期 + 删除撤销）
-    var goalName by remember { mutableStateOf("") }
+    var goalName by rememberSaveable { mutableStateOf("") }
     var goalDate by remember { mutableStateOf(LocalDate.now().plusDays(90)) }
     var showDatePicker by remember { mutableStateOf(false) }
     var lastDeletedGoal by remember { mutableStateOf<Goal?>(null) }
@@ -317,6 +321,10 @@ private fun WordbooksPane(
     val active = ui.state.settings.book
     val totalTouched = ui.state.words.values.count { SrsEngine.isTouched(it) }
 
+    if (ui.bookSwitching) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(8.dp)) {
             BOOK_IDS.forEach { id ->
@@ -368,9 +376,13 @@ private fun SettingsPane(
 ) {
     val s = ui.state.settings
     val np = ui.nativePrefs
-    var sliderRate by remember(s.speechRate) { mutableFloatStateOf(s.speechRate.coerceIn(0.6f, 1.3f)) }
+    var sliderRate by remember(s.speechRate) { mutableFloatStateOf(s.speechRate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)) }
     var cacheRefreshKey by remember { mutableIntStateOf(0) }
-    val (cacheFiles, cacheBytes) = remember(cacheRefreshKey) { vm.audioCacheStats() }
+    var cacheStats by remember { mutableStateOf(0 to 0L) }
+    LaunchedEffect(cacheRefreshKey) {
+        cacheStats = withContext(Dispatchers.IO) { vm.audioCacheStats() }
+    }
+    val (cacheFiles, cacheBytes) = cacheStats
     val cacheMb = String.format(Locale.US, "%.1f MB", cacheBytes / (1024.0 * 1024.0))
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -403,9 +415,27 @@ private fun SettingsPane(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("标准人声发音优先", fontWeight = FontWeight.Medium)
-                    Text("播过一次自动缓存本地离线秒播；无网自动切系统朗读", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("词库与公开文本会向有道/百度请求标准人声并缓存本地；自导入私人文档默认仅走本机离线语音。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = s.onlineAudio, onCheckedChange = { v -> vm.updateSettings { it.copy(onlineAudio = v) } })
+                Switch(
+                    checked = s.onlineAudio && !np.strictOfflineVoice,
+                    enabled = !np.strictOfflineVoice,
+                    onCheckedChange = { v -> vm.updateSettings { it.copy(onlineAudio = v) } },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("仅本机离线朗读（隐私模式）", fontWeight = FontWeight.Medium)
+                    Text("关闭所有外部语音请求，仅筛选系统本地离线英文语音包。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = np.strictOfflineVoice,
+                    onCheckedChange = { v -> vm.updateNativePrefs { it.copy(strictOfflineVoice = v) } },
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -435,13 +465,13 @@ private fun SettingsPane(
                 Slider(
                     value = sliderRate,
                     onValueChange = { v ->
-                        sliderRate = (Math.round(v * 20f) / 20f).coerceIn(0.6f, 1.3f)
+                        sliderRate = (Math.round(v * 20f) / 20f).coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
                     },
                     onValueChangeFinished = {
                         vm.updateSettings { it.copy(speechRate = sliderRate) }
                     },
-                    valueRange = 0.6f..1.3f,
-                    steps = 13,
+                    valueRange = MIN_SPEECH_RATE..MAX_SPEECH_RATE,
+                    steps = 14,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(0.75f to "0.75x 慢", 0.9f to "0.9x", 1.0f to "1.0x 标准", 1.15f to "1.15x").forEach { (rate, label) ->
@@ -494,7 +524,7 @@ private fun SettingsPane(
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("每日轻松目标与提醒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("每天聊天总条数：${s.quota} 条 · 新词上限：${s.newCap} 词", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("每天聊天总条数：${s.quota} 条 · 新词上限：${s.newCap} 词（调整后自下一组新词单生效）", color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(5, 8, 12, 16, 20).forEach { q ->
                     FilterChip(
@@ -522,7 +552,7 @@ private fun SettingsPane(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("每日温和复习提醒", fontWeight = FontWeight.Medium)
-                    Text("今日已完成则静默跳过，不打扰", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("约每日 ${np.reminderHour}:00 左右提醒（受系统省电调度影响）；今日已完成则静默跳过。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
                     checked = np.reminderEnabled,
@@ -556,11 +586,11 @@ private fun SettingsPane(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("备份与互通（JSON v2.1）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                text = "全部 6 册词书、10,875 词卡、720 篇小说、1,083 条资讯、雨夜来信番外与 143 种立绘已原生内置在安装包内。备份文件与原 Web 版 Lena 无损互通。",
+                text = "支持导出与导入 Web 版学习记录（单词记忆、聊词进度、目标、剧情路线）；导入前会强制校验并预览摘要，且自动保留本机导入前快照。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onExportBackup) {
                     Icon(painterResource(R.drawable.ic_download), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -570,6 +600,11 @@ private fun SettingsPane(
                     Icon(painterResource(R.drawable.ic_upload), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("导入备份")
+                }
+                if (ui.hasPreImportSnapshot) {
+                    TextButton(onClick = { vm.rollbackLastImport() }) {
+                        Text("回退上次导入")
+                    }
                 }
             }
         }

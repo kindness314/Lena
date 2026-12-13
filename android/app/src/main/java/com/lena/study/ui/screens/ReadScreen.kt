@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,7 @@ import coil.compose.AsyncImage
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class ReadSubTab(val label: String) {
@@ -55,23 +57,65 @@ fun ReadScreen(
     ui: LenaUiState,
     onImportTextFile: () -> Unit,
 ) {
-    var subTab by remember { mutableStateOf(ReadSubTab.BOOKS) }
+    var subTabName by rememberSaveable { mutableStateOf(ReadSubTab.BOOKS.name) }
+    val subTab = ReadSubTab.entries.firstOrNull { it.name == subTabName } ?: ReadSubTab.BOOKS
+    var openedArticleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openedArticleSource by rememberSaveable { mutableStateOf("book") }
     var openedArticle by remember { mutableStateOf<Article?>(null) }
     var loadingArticle by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = openedArticle != null) {
+    // 切 Tab 或旋转屏幕后按 ID 自动恢复正在阅读的文章（不把整篇文章放进 Bundle）
+    LaunchedEffect(openedArticleId) {
+        val id = openedArticleId
+        if (id == null) {
+            openedArticle = null
+            return@LaunchedEffect
+        }
+        if (openedArticle?.id == id) return@LaunchedEffect
+        loadingArticle = true
+        val loaded = vm.loadArticle(id)
+        loadingArticle = false
+        if (loaded != null) {
+            openedArticle = loaded
+        } else {
+            openedArticleId = null
+            vm.showToast("未找到该文章，可能已被删除")
+        }
+    }
+
+    BackHandler(enabled = openedArticleId != null) {
+        openedArticleId = null
         openedArticle = null
     }
 
     if (openedArticle != null) {
         ArticleReaderView(
             article = openedArticle!!,
+            sourceType = openedArticleSource,
             vm = vm,
             ui = ui,
-            onBack = { openedArticle = null },
+            onBack = {
+                openedArticleId = null
+                openedArticle = null
+            },
         )
         return
+    }
+
+    fun openArticleById(id: String, sourceHint: String) {
+        scope.launch {
+            loadingArticle = true
+            val art = vm.loadArticle(id)
+            loadingArticle = false
+            if (art != null) {
+                openedArticleSource = sourceHint
+                openedArticle = art
+                openedArticleId = art.id
+            } else {
+                vm.showToast("无法打开该文章，可能已被移除")
+            }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -96,7 +140,7 @@ fun ReadScreen(
             ReadSubTab.entries.forEach { tab ->
                 Tab(
                     selected = subTab == tab,
-                    onClick = { subTab = tab },
+                    onClick = { subTabName = tab.name },
                     text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
@@ -106,25 +150,25 @@ fun ReadScreen(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
+        if (ui.readerError != null && subTab != ReadSubTab.IMPORTED) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("加载失败：${ui.readerError}", color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { vm.ensureReaderLoaded(forceRetry = true) }) { Text("重新加载") }
+                }
+            }
+            return
+        }
+
         when (subTab) {
             ReadSubTab.BOOKS -> BookshelfPane(
                 ui = ui,
-                onOpenId = { id ->
-                    scope.launch {
-                        loadingArticle = true
-                        val art = vm.loadArticle(id)
-                        loadingArticle = false
-                        if (art != null) {
-                            vm.markArticleRead(art.id, pos = ui.state.reads[art.id] ?: 1, title = art.title)
-                            openedArticle = art
-                        }
-                    }
-                },
+                onOpenId = { id, src -> openArticleById(id, src) },
             )
             ReadSubTab.FEED -> FeedListPane(
                 ui = ui,
                 onOpen = { entry ->
-                    vm.markArticleRead(entry.id, pos = ui.state.reads[entry.id] ?: 1, title = entry.title)
+                    openedArticleSource = "feed"
                     openedArticle = Article(
                         id = entry.id,
                         title = entry.title,
@@ -135,6 +179,7 @@ fun ReadScreen(
                         category = entry.topic,
                         paragraphs = entry.paragraphs,
                     )
+                    openedArticleId = entry.id
                 },
             )
             ReadSubTab.IMPORTED -> ImportedArticlesPane(
@@ -142,9 +187,9 @@ fun ReadScreen(
                 ui = ui,
                 onImportTextFile = onImportTextFile,
                 onOpen = { imp ->
-                    val art = imp.toArticle()
-                    vm.markArticleRead(art.id, pos = ui.state.reads[art.id] ?: 1, title = art.title)
-                    openedArticle = art
+                    openedArticleSource = "imported"
+                    openedArticle = imp.toArticle()
+                    openedArticleId = imp.id
                 },
             )
         }
@@ -154,11 +199,11 @@ fun ReadScreen(
 @Composable
 private fun BookshelfPane(
     ui: LenaUiState,
-    onOpenId: (String) -> Unit,
+    onOpenId: (String, String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var selectedCat by remember { mutableStateOf("全部") }
-    var sortByFit by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedCat by rememberSaveable { mutableStateOf("全部") }
+    var sortByFit by rememberSaveable { mutableStateOf(false) }
 
     val categories = remember(ui.articlesIndex) {
         listOf("全部") + ui.articlesIndex.map { it.category }.filter { it.isNotBlank() }.distinct()
@@ -179,17 +224,26 @@ private fun BookshelfPane(
 
     val lastReadId = ui.nativePrefs.readerLastId
     val lastReadTitle = ui.nativePrefs.readerLastTitle
+    val lastReadSource = ui.nativePrefs.readerLastSource.ifBlank { "book" }
+    val lastPos = ui.nativePrefs.readerPositions[lastReadId]
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (lastReadId.isNotBlank() && lastReadTitle.isNotBlank()) {
-            val savedPara = ui.state.reads[lastReadId] ?: 1
+            val paraLabel = if (lastPos != null) {
+                if (lastPos.completed) "已读完" else "第 ${lastPos.paraIndex + 1} 段"
+            } else "继续"
+            val srcBadge = when (lastReadSource) {
+                "feed" -> "英文资讯"
+                "imported" -> "自导入"
+                else -> "小说"
+            }
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .clickable { onOpenId(lastReadId) },
+                    .clickable { onOpenId(lastReadId, lastReadSource) },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -197,7 +251,7 @@ private fun BookshelfPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("继续阅读", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("继续阅读 · $srcBadge", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(
                             text = lastReadTitle,
                             maxLines = 1,
@@ -207,7 +261,7 @@ private fun BookshelfPane(
                         )
                     }
                     Text(
-                        text = "第 $savedPara 段",
+                        text = paraLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -256,8 +310,15 @@ private fun BookshelfPane(
             items(filtered, key = { it.id }) { item ->
                 val gid = Regex("ebooks/(\\d+)").find(item.url)?.groupValues?.getOrNull(1)
                 val hasCover = gid != null && gid in ui.coverGids
+                val rp = ui.nativePrefs.readerPositions[item.id]
+                val statusTag = when {
+                    rp?.completed == true -> " · 已读完"
+                    rp != null -> " · 阅读中"
+                    ui.state.reads.containsKey(item.id) -> " · 阅读中"
+                    else -> ""
+                }
                 Column(
-                    modifier = Modifier.clickable { onOpenId(item.id) },
+                    modifier = Modifier.clickable { onOpenId(item.id, "book") },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(
@@ -288,7 +349,7 @@ private fun BookshelfPane(
                     }
                     Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                     Text(
-                        text = "${item.wordCount} 词${if (ui.state.reads.containsKey(item.id)) " · 已读" else ""}",
+                        text = "${item.wordCount} 词$statusTag",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -303,9 +364,9 @@ private fun FeedListPane(
     ui: LenaUiState,
     onOpen: (FeedEntry) -> Unit,
 ) {
-    var filter by remember { mutableStateOf("all") }
-    var selectedSource by remember { mutableStateOf("全部来源") }
-    var query by remember { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var selectedSource by rememberSaveable { mutableStateOf("全部来源") }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val sources = remember(ui.feed) {
         listOf("全部来源") + ui.feed.map { it.source }.filter { it.isNotBlank() }.distinct().take(16)
@@ -358,6 +419,12 @@ private fun FeedListPane(
             modifier = Modifier.weight(1f),
         ) {
             items(filtered, key = { it.id }) { entry ->
+                val rp = ui.nativePrefs.readerPositions[entry.id]
+                val readBadge = when {
+                    rp?.completed == true -> "已读完"
+                    rp != null || ui.state.reads.containsKey(entry.id) -> "阅读中"
+                    else -> null
+                }
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -367,8 +434,8 @@ private fun FeedListPane(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(entry.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(entry.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (ui.state.reads.containsKey(entry.id)) {
-                                Text("已读", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            if (readBadge != null) {
+                                Text(readBadge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
                         Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -402,7 +469,7 @@ private fun ImportedArticlesPane(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("导入自己的英文材料", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "支持导入本地 TXT / Markdown 文档、粘贴真题段落，或直接在手机浏览器/其他 App 选中文本点击「分享到 Lena 阅读器」，自动标注当前词书生词。",
+                    text = "支持本地 TXT / Markdown（上限 512 KB）、粘贴真题，或从其他 App 分享到 Lena。自导入文档仅保存在本机且不上传云端备份，例句朗读默认强制离线。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -503,28 +570,54 @@ private fun ImportedArticlesPane(
 @Composable
 private fun ArticleReaderView(
     article: Article,
+    sourceType: String,
     vm: LenaViewModel,
     ui: LenaUiState,
     onBack: () -> Unit,
 ) {
-    var showZh by remember(article.id) { mutableStateOf(false) }
-    var onlyUnknown by remember(article.id) { mutableStateOf(true) }
+    var showZh by rememberSaveable(article.id) { mutableStateOf(false) }
+    var onlyUnknown by rememberSaveable(article.id) { mutableStateOf(true) }
     var collected by remember(article.id) { mutableStateOf(false) }
 
     val fontSizeSp = ui.nativePrefs.readerFontSize.coerceIn(15, 24)
     val lineScale = ui.nativePrefs.readerLineScale.coerceIn(1.4f, 2.0f)
+    val hasMetaHeader = article.author.isNotBlank() || article.source.isNotBlank()
+    val headerOffset = if (hasMetaHeader) 1 else 0
+    val isUserImported = sourceType == "imported" || article.id.startsWith("user_")
 
-    // 精准恢复上次读到的段落索引
-    val initialParaIdx = remember(article.id) {
-        ((ui.state.reads[article.id] ?: 1) - 1).coerceIn(0, (article.paragraphs.size - 1).coerceAtLeast(0))
-    }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialParaIdx)
-
-    LaunchedEffect(listState.firstVisibleItemIndex, article.id) {
-        val currentPara = (listState.firstVisibleItemIndex + 1).coerceAtLeast(1)
-        if (currentPara != ui.state.reads[article.id]) {
-            vm.markArticleRead(article.id, pos = currentPara, title = article.title)
+    // 精准恢复正文段落号 + 段内滚动偏移（自动忽略 Web 大像素值避免跳文末）
+    val savedNativePos = remember(article.id) { ui.nativePrefs.readerPositions[article.id] }
+    val initialListIdx = remember(article.id, savedNativePos, headerOffset) {
+        val maxPara = (article.paragraphs.size - 1).coerceAtLeast(0)
+        val para = when {
+            savedNativePos != null -> savedNativePos.paraIndex.coerceIn(0, maxPara)
+            else -> {
+                val legacy = ui.state.reads[article.id]
+                if (legacy != null && legacy in 1..article.paragraphs.size) (legacy - 1) else 0
+            }
         }
+        if (para == 0 && (savedNativePos?.scrollOffset ?: 0) == 0) 0 else para + headerOffset
+    }
+    val initialScrollOffset = remember(article.id, savedNativePos) {
+        savedNativePos?.scrollOffset?.coerceAtLeast(0) ?: 0
+    }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialListIdx,
+        initialFirstVisibleItemScrollOffset = initialScrollOffset,
+    )
+
+    // 滚动防抖合并落盘（扣除 meta_header，同时保存段内像素偏移）
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, article.id) {
+        delay(550L)
+        val paraIdx = (listState.firstVisibleItemIndex - headerOffset).coerceAtLeast(0)
+        vm.saveReaderPosition(
+            id = article.id,
+            source = sourceType,
+            title = article.title,
+            paraIndex = paraIdx,
+            scrollOffset = listState.firstVisibleItemScrollOffset,
+            totalParas = article.paragraphs.size,
+        )
     }
 
     val usePrecomputed = ui.state.settings.book == "cet6" && article.keyWords.isNotEmpty()
@@ -584,14 +677,19 @@ private fun ArticleReaderView(
                                 .map { it.lemma!! }
                         }.distinct()
                     }
+                    val alreadyInChat = ui.state.chat.msgs.map { it.w.lowercase() }.toSet()
                     val wordsByLow = ui.words.associateBy { it.w.lowercase() }
+                    // 先排除已掌握与今日聊天已有词，再取 6 个，避免前 6 个重复把后续生词挤掉
                     val batch = candidates
-                        .filter { w -> SrsEngine.stageOf(ui.state.words[w]) != WordStage.MASTERED }
+                        .filter { w ->
+                            !alreadyInChat.contains(w.lowercase()) &&
+                                SrsEngine.stageOf(ui.state.words[w]) != WordStage.MASTERED
+                        }
                         .mapNotNull { w -> wordsByLow[w.lowercase()] }
                         .take(6)
                     val added = vm.enqueueWordsToChat(batch)
                     collected = true
-                    vm.showToast(if (added > 0) "已将 $added 个本篇生词加入今日聊天" else "本篇生词都已在今天队列中")
+                    vm.showToast(if (added > 0) "已将 $added 个本篇生词加入今日聊天" else "本篇待学生词都已在今日聊天队列中")
                 },
             ) { Text(if (collected) "已收生词" else "收生词") }
         }
@@ -607,7 +705,7 @@ private fun ArticleReaderView(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (article.author.isNotBlank() || article.source.isNotBlank()) {
+            if (hasMetaHeader) {
                 item(key = "meta_header") {
                     Text(
                         text = listOf(article.author, article.source).filter { it.isNotBlank() }.joinToString(" · "),
@@ -622,7 +720,7 @@ private fun ArticleReaderView(
                     WordDetailsHelper.annotateText(para, ui.forms, ui.lookup, highlightPool)
                 }
                 val paraZh = article.paragraphsZh.getOrNull(idx)
-                val annotated = remember(tokens, onlyUnknown, ui.state.words, accent, fg, para, paraZh) {
+                val annotated = remember(tokens, onlyUnknown, ui.state.words, accent, fg, para, paraZh, isUserImported) {
                     buildAnnotatedString {
                         tokens.forEach { tok ->
                             val isMastered = tok.lemma != null && SrsEngine.stageOf(ui.state.words[tok.lemma]) == WordStage.MASTERED
@@ -638,8 +736,18 @@ private fun ArticleReaderView(
                                         tag = "WORD",
                                         styles = TextLinkStyles(style = style),
                                         linkInteractionListener = {
-                                            val ctxSentence = WordDetailsHelper.extractContextSentence(para, tok.text) ?: para
-                                            vm.openWordModal(tok.lemma, surface = tok.text, contextEn = ctxSentence, contextZh = paraZh)
+                                            val ctxSentence = WordDetailsHelper.extractContextSentence(
+                                                paragraph = para,
+                                                surface = tok.text,
+                                                charOffset = tok.startOffset,
+                                            ) ?: para
+                                            vm.openWordModal(
+                                                word = tok.lemma,
+                                                surface = tok.text,
+                                                contextEn = ctxSentence,
+                                                contextZh = paraZh,
+                                                isUserImported = isUserImported,
+                                            )
                                         },
                                     ),
                                 ) { append(tok.text) }

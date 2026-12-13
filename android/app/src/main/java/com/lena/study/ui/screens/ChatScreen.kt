@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,10 +25,13 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
 import com.lena.study.R
 import com.lena.study.core.ChatMsg
@@ -36,6 +40,7 @@ import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
 import com.lena.study.ui.theme.*
+import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
@@ -76,9 +81,9 @@ fun ChatScreen(
     val wxGreen = if (dark) WxGreenDark else WxGreenLight
 
     val listState = rememberLazyListState()
-    var inputText by remember { mutableStateOf("") }
+    var inputText by rememberSaveable { mutableStateOf("") }
     var extraNotes by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
-    var challengeWord by remember { mutableStateOf<String?>(null) }
+    var challengeWord by rememberSaveable { mutableStateOf<String?>(null) }
     var blindRevealedId by remember { mutableStateOf<String?>(null) }
     var lastAnswerAtMs by remember { mutableLongStateOf(0L) }
 
@@ -111,8 +116,10 @@ fun ChatScreen(
     }
 
     fun startShadowRecording() {
+        stopShadowRecorder()
         stopShadowPlayer()
         vm.stopTts()
+        var created: MediaRecorder? = null
         runCatching {
             if (recFile.exists()) recFile.delete()
             val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -121,8 +128,9 @@ fun ChatScreen(
                 @Suppress("DEPRECATION")
                 MediaRecorder()
             }
+            created = rec
             rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setOutputFormat(MediaRecorder.MPEG_4)
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             rec.setAudioSamplingRate(22050)
             rec.setAudioEncodingBitRate(48000)
@@ -133,7 +141,9 @@ fun ChatScreen(
             isRecording = true
             hasRecording = false
         }.onFailure { err ->
-            stopShadowRecorder()
+            runCatching { created?.release() }
+            recorderRef = null
+            isRecording = false
             vm.showToast("无法启动录音：${err.message ?: "请检查麦克风权限"}")
         }
     }
@@ -146,36 +156,65 @@ fun ChatScreen(
         stopShadowRecorder()
         stopShadowPlayer()
         vm.stopTts()
+        var created: MediaPlayer? = null
         runCatching {
-            val mp = MediaPlayer().apply {
-                setDataSource(recFile.absolutePath)
-                setOnCompletionListener {
-                    stopShadowPlayer()
-                }
-                setOnErrorListener { _, _, _ ->
-                    stopShadowPlayer()
-                    true
-                }
-                prepare()
-                start()
+            val mp = MediaPlayer()
+            created = mp
+            mp.setDataSource(recFile.absolutePath)
+            mp.setOnCompletionListener {
+                stopShadowPlayer()
             }
+            mp.setOnErrorListener { _, _, _ ->
+                stopShadowPlayer()
+                true
+            }
+            mp.prepare()
+            mp.start()
             playerRef = mp
             isPlayingSelf = true
         }.onFailure {
-            stopShadowPlayer()
+            runCatching { created?.release() }
+            playerRef = null
+            isPlayingSelf = false
             vm.showToast("回放失败，请重新录制")
         }
     }
 
-    DisposableEffect(Unit) {
+    val currentMsg = chat.msgs.getOrNull(chat.idx)
+
+    LaunchedEffect(currentMsg?.id, shadowBarVisible) {
+        stopShadowRecorder()
+        stopShadowPlayer()
+        if (!shadowBarVisible) hasRecording = false
+    }
+
+    LaunchedEffect(isRecording) {
+        if (isRecording) {
+            delay(30_000L)
+            if (isRecording) {
+                stopShadowRecorder()
+                vm.showToast("单次跟读已达 30 秒上限，已自动保存")
+            }
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                stopShadowRecorder()
+                stopShadowPlayer()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             stopShadowRecorder()
             stopShadowPlayer()
             runCatching { recFile.delete() }
         }
     }
 
-    val currentMsg = chat.msgs.getOrNull(chat.idx)
     val remaining = (chat.msgs.size - chat.idx).coerceAtLeast(0)
     val visibleMsgs = remember(chat.msgs, chat.idx) {
         chat.msgs.take((chat.idx + 1).coerceAtMost(chat.msgs.size))
@@ -427,6 +466,7 @@ fun ChatScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     OutlinedButton(
+                        enabled = !isRecording,
                         onClick = { vm.speak(currentMsg.en.ifBlank { currentMsg.w }) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
@@ -500,8 +540,10 @@ fun ChatScreen(
                                         val now = System.currentTimeMillis()
                                         if (now - lastAnswerAtMs < 380L) return@OutlinedButton
                                         lastAnswerAtMs = now
+                                        stopShadowRecorder()
+                                        stopShadowPlayer()
                                         blindRevealedId = null
-                                        val right = vm.answerCurrentChat(optIndex)
+                                        val right = vm.answerCurrentChat(optIndex, currentMsg.id)
                                         haptic.performHapticFeedback(
                                             if (right) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
                                         )
@@ -584,18 +626,29 @@ private fun handleChatSubmit(
         onClearChallenge()
         onAppend(
             false,
-            if (hit) "很自然！成功把「$challengeWord」用进句子里了，随手造句最容易形成长期记忆。"
+            if (hit) "成功用到了「$challengeWord」（或其词形变化）！试着大声念一遍，随手造句最容易形成长期记忆。"
             else "句子不错，不过还没看到「$challengeWord」（或词形变化），现在也可以直接发词查义。",
         )
         return
     }
 
-    // 2. 匹配当前题中文选项直接作答
+    // 2. 匹配当前题中文选项直接作答（精确优先，部分匹配仅在唯一命中时提交）
     if (currentMsg != null) {
-        val idx = currentMsg.opts.indexOfFirst { it == raw || (raw.length >= 2 && it.contains(raw)) }
-        if (idx >= 0) {
-            vm.answerCurrentChat(idx)
+        val exactIdx = currentMsg.opts.indexOfFirst { it == raw }
+        if (exactIdx >= 0) {
+            vm.answerCurrentChat(exactIdx, currentMsg.id)
             return
+        }
+        if (raw.length >= 2) {
+            val partial = currentMsg.opts.indices.filter { currentMsg.opts[it].contains(raw) }
+            if (partial.size == 1) {
+                vm.answerCurrentChat(partial.first(), currentMsg.id)
+                return
+            } else if (partial.size > 1) {
+                onAppend(true, raw)
+                onAppend(false, "「$raw」同时匹配了多个选项，请直接点下方完整选项确认。")
+                return
+            }
         }
     }
 

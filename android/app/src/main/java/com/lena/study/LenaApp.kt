@@ -24,6 +24,13 @@ class LenaApp : Application() {
         sfx = SfxManager()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            dataRepo.trimSecondaryCaches()
+        }
+    }
+
     override fun onTerminate() {
         tts.shutdown()
         sfx.release()

@@ -9,28 +9,30 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.lena.study.MainActivity
 import com.lena.study.R
+import com.lena.study.core.AppState
 import com.lena.study.core.BOOK_LABELS
 import com.lena.study.core.SrsEngine
 import com.lena.study.core.StateRepository
 
 class LenaWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        updateAll(context, appWidgetManager, appWidgetIds)
+        updateAll(context, appWidgetManager, appWidgetIds, snapshot = null)
     }
 
     companion object {
-        fun requestUpdate(context: Context) {
+        /** 进程内更新直接传入最新内存快照，避免与异步落盘队列发生旧档竞态。 */
+        fun requestUpdate(context: Context, snapshot: AppState? = null) {
             runCatching {
                 val mgr = AppWidgetManager.getInstance(context)
                 val ids = mgr.getAppWidgetIds(ComponentName(context, LenaWidgetProvider::class.java))
                 if (ids.isNotEmpty()) {
-                    updateAll(context, mgr, ids)
+                    updateAll(context, mgr, ids, snapshot = snapshot)
                 }
             }
         }
 
-        private fun updateAll(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-            val state = StateRepository(context).loadState()
+        private fun updateAll(context: Context, mgr: AppWidgetManager, ids: IntArray, snapshot: AppState?) {
+            val state = snapshot ?: StateRepository(context).loadState()
             val now = System.currentTimeMillis()
             val today = SrsEngine.localDay(now)
             val currentAnswered = if (state.chat.day == today) state.chat.idx else 0
@@ -38,12 +40,8 @@ class LenaWidgetProvider : AppWidgetProvider() {
                 if (snap.chat.day == today) snap.chat.idx else 0
             }
             val answered = currentAnswered + otherAnswered
-            val total = if (state.chat.day == today && state.chat.msgs.isNotEmpty()) {
-                state.chat.msgs.size
-            } else {
-                state.settings.quota
-            }
-            val due = state.words.values.count { ws ->
+            val targetQuota = state.settings.quota.coerceIn(5, 30)
+            val dueAll = state.words.values.count { ws ->
                 SrsEngine.isTouched(ws) && ws.due <= now
             }
             val bookLabel = BOOK_LABELS[state.settings.book] ?: "六级"
@@ -61,10 +59,10 @@ class LenaWidgetProvider : AppWidgetProvider() {
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.lena_widget).apply {
                     setTextViewText(R.id.widget_title, "Lena · $bookLabel")
-                    setTextViewText(R.id.widget_progress, "今日已聊 $answered / $total 条")
+                    setTextViewText(R.id.widget_progress, "今日已聊 $answered 条 · 目标 $targetQuota 条")
                     setTextViewText(
                         R.id.widget_due,
-                        if (due > 0) "到期复习 $due 个词 · 点此继续" else "到期词已清空 · 点此续聊",
+                        if (dueAll > 0) "全词库到期 $dueAll 个词 · 点此继续" else "全词库到期词已清空 · 点此续聊",
                     )
                     setOnClickPendingIntent(R.id.widget_root, pendingIntent)
                 }

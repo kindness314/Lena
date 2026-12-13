@@ -3,8 +3,8 @@
  * 雨夜来信番外、143 种立绘清单与全部 WebP 立绘/背景/封面）导出到 `android/app/src/main/assets/`。
  *
  * 特点：
- * - 不在 Git 中重复存 25+ MB 二进制资源，`android/app/src/main/assets/` 已加入 `.gitignore`；
- * - 本地或 GitHub Actions 构建 APK 前执行 `npm run android:assets` 即可零误差同步最新数据。
+ * - 先导出到临时 staging 目录并做完整性核验，全部通过后再原子替换目标目录，失败时不破坏原有可用资产；
+ * - 不在 Git 中重复存 25+ MB 二进制资源，`android/app/src/main/assets/` 已加入 `.gitignore`。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -13,9 +13,10 @@ import { build } from "esbuild";
 
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, "android", "app", "src", "main", "assets");
-const OUT_DATA = path.join(OUT_DIR, "data");
-const OUT_STORIES = path.join(OUT_DATA, "stories");
-const OUT_ART = path.join(OUT_DIR, "art");
+const STAGE_DIR = path.join(ROOT, "android", "app", "src", "main", "assets.staging");
+const STAGE_DATA = path.join(STAGE_DIR, "data");
+const STAGE_STORIES = path.join(STAGE_DATA, "stories");
+const STAGE_ART = path.join(STAGE_DIR, "art");
 const TMP_BUNDLE = path.join(ROOT, ".tmp", "android-asset-exporter.mjs");
 
 const BOOKS = ["zk", "gk", "cet4", "cet6", "ielts", "toefl"];
@@ -50,58 +51,91 @@ async function loadTsExports() {
   return import(pathToFileURL(TMP_BUNDLE).href + `?t=${Date.now()}`);
 }
 
+function verifyStaging() {
+  const required = [
+    "data/words.json",
+    "data/wordbooks.json",
+    "data/forms.json",
+    "data/lookup.json",
+    "data/word-details.json",
+    "data/sentences.json",
+    "data/articles-index.json",
+    "data/feed.json",
+    "data/story-letters.json",
+    "data/sprites.json",
+    "data/covers-index.json",
+    ...BOOKS.map((b) => `data/stories/${b}.json`),
+  ];
+  for (const rel of required) {
+    const p = path.join(STAGE_DIR, rel);
+    if (!fs.existsSync(p) || fs.statSync(p).size === 0) {
+      throw new Error(`Missing or empty exported asset: ${rel}`);
+    }
+  }
+}
+
 async function main() {
-  fs.rmSync(OUT_DIR, { recursive: true, force: true });
-  fs.mkdirSync(OUT_STORIES, { recursive: true });
-  fs.mkdirSync(OUT_ART, { recursive: true });
+  fs.rmSync(STAGE_DIR, { recursive: true, force: true });
+  fs.mkdirSync(STAGE_STORIES, { recursive: true });
+  fs.mkdirSync(STAGE_ART, { recursive: true });
 
-  // 1. 复制 public/data 与 public/art 静态资产
-  copyDir(path.join(ROOT, "public", "data"), OUT_DATA);
-  copyDir(path.join(ROOT, "public", "art"), OUT_ART);
+  try {
+    // 1. 复制 public/data 与 public/art 静态资产到 staging
+    copyDir(path.join(ROOT, "public", "data"), STAGE_DATA);
+    copyDir(path.join(ROOT, "public", "art"), STAGE_ART);
 
-  // 2. 导出 TypeScript 中内置的 6 册主线剧情、雨夜来信、143 立绘清单与封面索引
-  const mod = await loadTsExports();
+    // 2. 导出 TypeScript 中内置的 6 册主线剧情、雨夜来信、143 立绘清单与封面索引
+    const mod = await loadTsExports();
 
-  for (const book of BOOKS) {
-    const story = await mod.loadBookStory(book);
+    for (const book of BOOKS) {
+      const story = await mod.loadBookStory(book);
+      fs.writeFileSync(
+        path.join(STAGE_STORIES, `${book}.json`),
+        JSON.stringify(story),
+        "utf8",
+      );
+    }
+
     fs.writeFileSync(
-      path.join(OUT_STORIES, `${book}.json`),
-      JSON.stringify(story),
+      path.join(STAGE_DATA, "story-letters.json"),
+      JSON.stringify({
+        chapters: mod.CHAPTERS,
+        glossary: mod.GLOSSARY,
+        endings: mod.ENDINGS,
+        start: mod.STORY_START,
+        scenes: mod.STORY,
+      }),
       "utf8",
     );
+
+    fs.writeFileSync(
+      path.join(STAGE_DATA, "sprites.json"),
+      JSON.stringify({
+        catalog: mod.SPRITE_CATALOG,
+        characters: mod.CHARACTER_META,
+        lenaOutfits: mod.LENA_OUTFITS,
+      }),
+      "utf8",
+    );
+
+    fs.writeFileSync(
+      path.join(STAGE_DATA, "covers-index.json"),
+      JSON.stringify([...mod.COVER_GIDS]),
+      "utf8",
+    );
+
+    // 3. 核验全部核心资产非空后再替换目标目录
+    verifyStaging();
+
+    fs.rmSync(OUT_DIR, { recursive: true, force: true });
+    fs.renameSync(STAGE_DIR, OUT_DIR);
+  } catch (err) {
+    fs.rmSync(STAGE_DIR, { recursive: true, force: true });
+    throw err;
+  } finally {
+    fs.rmSync(TMP_BUNDLE, { force: true });
   }
 
-  fs.writeFileSync(
-    path.join(OUT_DATA, "story-letters.json"),
-    JSON.stringify({
-      chapters: mod.CHAPTERS,
-      glossary: mod.GLOSSARY,
-      endings: mod.ENDINGS,
-      start: mod.STORY_START,
-      scenes: mod.STORY,
-    }),
-    "utf8",
-  );
-
-  fs.writeFileSync(
-    path.join(OUT_DATA, "sprites.json"),
-    JSON.stringify({
-      catalog: mod.SPRITE_CATALOG,
-      characters: mod.CHARACTER_META,
-      lenaOutfits: mod.LENA_OUTFITS,
-    }),
-    "utf8",
-  );
-
-  fs.writeFileSync(
-    path.join(OUT_DATA, "covers-index.json"),
-    JSON.stringify([...mod.COVER_GIDS]),
-    "utf8",
-  );
-
-  fs.rmSync(TMP_BUNDLE, { force: true });
-
-  // 统计导出体积与文件数
   let totalFiles = 0;
   let totalBytes = 0;
   function walk(dir) {

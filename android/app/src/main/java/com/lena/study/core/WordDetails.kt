@@ -16,6 +16,7 @@ data class TextToken(
     val text: String,
     val lemma: String? = null,
     val isTarget: Boolean = false,
+    val startOffset: Int = 0,
 )
 
 object WordDetailsHelper {
@@ -100,27 +101,38 @@ object WordDetailsHelper {
         var cursor = 0
         for (m in WORD_REGEX.findAll(text)) {
             if (m.range.first > cursor) {
-                out.add(TextToken(text.substring(cursor, m.range.first)))
+                out.add(TextToken(text.substring(cursor, m.range.first), startOffset = cursor))
             }
             val raw = m.value
             val lemma = resolveWord(raw, forms, lookup) ?: raw.lowercase()
             val hit = targets.contains(lemma) || targets.contains(raw) || targets.contains(raw.lowercase())
-            out.add(TextToken(text = raw, lemma = lemma, isTarget = hit))
+            out.add(TextToken(text = raw, lemma = lemma, isTarget = hit, startOffset = m.range.first))
             cursor = m.range.last + 1
         }
         if (cursor < text.length) {
-            out.add(TextToken(text.substring(cursor)))
+            out.add(TextToken(text.substring(cursor), startOffset = cursor))
         }
         return out
     }
 
-    /** 从整段英文中提取包含目标词形的完整原句，供点词查义卡片展示当前语境。 */
-    fun extractContextSentence(paragraph: String, surface: String): String? {
+    /** 从整段英文中按点击偏移优先定位包含目标词形的完整原句，避免同段多次出现同一词时总抽第一句。 */
+    fun extractContextSentence(paragraph: String, surface: String, charOffset: Int = -1): String? {
         val trimmed = paragraph.trim()
         val cleanSurface = surface.trim()
         if (trimmed.isEmpty() || cleanSurface.isEmpty()) return null
-        val targetRe = Regex("(?<![A-Za-z])${Regex.escape(cleanSurface)}(?![A-Za-z])", RegexOption.IGNORE_CASE)
         val sentences = GalgameEngine.splitEnSentences(trimmed)
+        if (charOffset >= 0 && sentences.size > 1) {
+            var searchFrom = 0
+            for (s in sentences) {
+                val idx = paragraph.indexOf(s, searchFrom)
+                if (idx >= 0) {
+                    val end = idx + s.length
+                    if (charOffset in idx..end) return s
+                    searchFrom = end
+                }
+            }
+        }
+        val targetRe = Regex("(?<![A-Za-z])${Regex.escape(cleanSurface)}(?![A-Za-z])", RegexOption.IGNORE_CASE)
         return sentences.firstOrNull { targetRe.containsMatchIn(it) } ?: trimmed.take(240)
     }
 }

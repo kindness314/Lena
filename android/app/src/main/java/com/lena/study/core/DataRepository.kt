@@ -2,6 +2,8 @@ package com.lena.study.core
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -35,23 +37,39 @@ class DataRepository(private val context: Context) {
     @Volatile private var coverGidsCache: Set<String>? = null
     @Volatile private var storyLettersCache: StoryLettersFile? = null
 
+    private val baseWordsLock = Mutex()
+    private val wordbooksLock = Mutex()
+    private val formsLock = Mutex()
+    private val lookupLock = Mutex()
+    private val detailsLock = Mutex()
+    private val baseSentencesLock = Mutex()
+
     private val bookSentencesCache = ConcurrentHashMap<String, Map<String, List<List<String>>>>()
     private val chatExamplesCache = ConcurrentHashMap<String, Map<String, List<ChatContextExample>>>()
     private val storyCache = ConcurrentHashMap<String, BookStory>()
-    private val articleCategoryCache = ConcurrentHashMap<String, List<Article>>()
+
+    // 有界 LRU 缓存：最多保留 4 个最近访问的小说分类，避免连续翻阅导致常驻内存膨胀
+    private val articleCategoryLock = Any()
+    private val articleCategoryLru = object : LinkedHashMap<String, List<Article>>(6, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Article>>?): Boolean = size > 4
+    }
 
     private fun readAsset(relPath: String): String =
         context.assets.open(relPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
 
-    suspend fun loadBaseWords(): List<Word> = baseWordsCache ?: withContext(Dispatchers.IO) {
-        baseWordsCache ?: json.decodeFromString<List<Word>>(readAsset("data/words.json")).also {
-            baseWordsCache = it
+    suspend fun loadBaseWords(): List<Word> = baseWordsCache ?: baseWordsLock.withLock {
+        baseWordsCache ?: withContext(Dispatchers.IO) {
+            json.decodeFromString<List<Word>>(readAsset("data/words.json")).also {
+                baseWordsCache = it
+            }
         }
     }
 
-    suspend fun loadWordbooks(): WordbooksFile = wordbooksCache ?: withContext(Dispatchers.IO) {
-        wordbooksCache ?: json.decodeFromString<WordbooksFile>(readAsset("data/wordbooks.json")).also {
-            wordbooksCache = it
+    suspend fun loadWordbooks(): WordbooksFile = wordbooksCache ?: wordbooksLock.withLock {
+        wordbooksCache ?: withContext(Dispatchers.IO) {
+            json.decodeFromString<WordbooksFile>(readAsset("data/wordbooks.json")).also {
+                wordbooksCache = it
+            }
         }
     }
 
@@ -66,14 +84,16 @@ class DataRepository(private val context: Context) {
         }
     }
 
-    suspend fun loadForms(): Map<String, String> = formsCache ?: withContext(Dispatchers.IO) {
-        formsCache ?: json.decodeFromString<Map<String, String>>(readAsset("data/forms.json")).also {
-            formsCache = it
+    suspend fun loadForms(): Map<String, String> = formsCache ?: formsLock.withLock {
+        formsCache ?: withContext(Dispatchers.IO) {
+            json.decodeFromString<Map<String, String>>(readAsset("data/forms.json")).also {
+                formsCache = it
+            }
         }
     }
 
-    suspend fun loadLookup(): Map<String, LookupEntry> = lookupCache ?: withContext(Dispatchers.IO) {
-        lookupCache ?: run {
+    suspend fun loadLookup(): Map<String, LookupEntry> = lookupCache ?: lookupLock.withLock {
+        lookupCache ?: withContext(Dispatchers.IO) {
             val raw = json.decodeFromString<Map<String, LookupEntry>>(readAsset("data/lookup.json")).toMutableMap()
             for (w in loadBaseWords()) {
                 raw.putIfAbsent(w.w, LookupEntry(w.ph, w.pos, w.zh))
@@ -93,23 +113,31 @@ class DataRepository(private val context: Context) {
         }
     }
 
-    suspend fun loadWordDetails(): Map<String, WordDetail> = detailsCache ?: withContext(Dispatchers.IO) {
-        detailsCache ?: json.decodeFromString<Map<String, WordDetail>>(readAsset("data/word-details.json")).also {
-            detailsCache = it
+    suspend fun loadWordDetails(): Map<String, WordDetail> = detailsCache ?: detailsLock.withLock {
+        detailsCache ?: withContext(Dispatchers.IO) {
+            json.decodeFromString<Map<String, WordDetail>>(readAsset("data/word-details.json")).also {
+                detailsCache = it
+            }
         }
     }
 
-    suspend fun loadSentences(book: String): Map<String, List<List<String>>> = withContext(Dispatchers.IO) {
-        val base = baseSentencesCache ?: json.decodeFromString<Map<String, List<List<String>>>>(readAsset("data/sentences.json")).also {
-            baseSentencesCache = it
+    suspend fun loadSentences(book: String): Map<String, List<List<String>>> {
+        val base = baseSentencesCache ?: baseSentencesLock.withLock {
+            baseSentencesCache ?: withContext(Dispatchers.IO) {
+                json.decodeFromString<Map<String, List<List<String>>>>(readAsset("data/sentences.json")).also {
+                    baseSentencesCache = it
+                }
+            }
         }
-        if (book == "cet6") return@withContext base
-        val extra = bookSentencesCache.getOrPut(book) {
-            runCatching {
-                json.decodeFromString<Map<String, List<List<String>>>>(readAsset("data/sentences/$book.json"))
-            }.getOrDefault(emptyMap())
+        if (book == "cet6") return base
+        val extra = withContext(Dispatchers.IO) {
+            bookSentencesCache.getOrPut(book) {
+                runCatching {
+                    json.decodeFromString<Map<String, List<List<String>>>>(readAsset("data/sentences/$book.json"))
+                }.getOrDefault(emptyMap())
+            }
         }
-        if (extra.isEmpty()) base else base + extra
+        return if (extra.isEmpty()) base else base + extra
     }
 
     suspend fun loadChatExamples(book: String): Map<String, List<ChatContextExample>> = withContext(Dispatchers.IO) {
@@ -146,8 +174,11 @@ class DataRepository(private val context: Context) {
 
     suspend fun loadArticleById(id: String): Article? = withContext(Dispatchers.IO) {
         val summary = loadArticlesIndex().firstOrNull { it.id == id } ?: return@withContext null
-        val list = articleCategoryCache.getOrPut(summary.catFile) {
-            json.decodeFromString<List<Article>>(readAsset("data/articles/${summary.catFile}.json"))
+        val cached = synchronized(articleCategoryLock) { articleCategoryLru[summary.catFile] }
+        val list = cached ?: json.decodeFromString<List<Article>>(readAsset("data/articles/${summary.catFile}.json")).also { loaded ->
+            synchronized(articleCategoryLock) {
+                articleCategoryLru[summary.catFile] = loaded
+            }
         }
         list.firstOrNull { it.id == id }
     }
@@ -168,5 +199,10 @@ class DataRepository(private val context: Context) {
         storyLettersCache ?: json.decodeFromString<StoryLettersFile>(readAsset("data/story-letters.json")).also {
             storyLettersCache = it
         }
+    }
+
+    fun trimSecondaryCaches() {
+        synchronized(articleCategoryLock) { articleCategoryLru.clear() }
+        storyCache.clear()
     }
 }

@@ -8,6 +8,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 val BOOK_IDS = listOf("zk", "gk", "cet4", "cet6", "ielts", "toefl")
+const val MIN_SPEECH_RATE = 0.6f
+const val MAX_SPEECH_RATE = 1.35f
+const val MAX_BACKUP_BYTES = 6 * 1024 * 1024
+const val MAX_IMPORT_TEXT_BYTES = 512 * 1024
+const val MAX_IMPORT_CHARS = 120_000
+const val MAX_IMPORT_ARTICLES = 60
 
 val BOOK_LABELS = mapOf(
     "zk" to "中考",
@@ -315,12 +321,22 @@ data class DailyWordleRecord(
 )
 
 @Serializable
+data class ReaderPos(
+    val paraIndex: Int = 0,
+    val scrollOffset: Int = 0,
+    val totalParas: Int = 0,
+    val completed: Boolean = false,
+)
+
+@Serializable
 data class NativePrefs(
     val arcadeBest: Map<String, Int> = emptyMap(),
     val readerFontSize: Int = 18,
     val readerLineScale: Float = 1.65f,
     val readerLastId: String = "",
+    val readerLastSource: String = "",
     val readerLastTitle: String = "",
+    val readerPositions: Map<String, ReaderPos> = emptyMap(),
     val reviewStyle: String = "flashcard",
     val galCastMode: String = "auto",
     val galPinnedOutfit: String = "auto",
@@ -328,6 +344,7 @@ data class NativePrefs(
     val galShowZh: Boolean = true,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
+    val strictOfflineVoice: Boolean = false,
 )
 
 @Serializable
@@ -374,4 +391,18 @@ data class StoryLettersFile(
     val endings: Map<String, String> = emptyMap(),
     val start: String = "door",
     val scenes: Map<String, StoryLetterScene> = emptyMap(),
+)
+
+data class BackupPreview(
+    val wordCount: Int,
+    val book: String,
+    val completedRoutes: Int,
+    val readCount: Int,
+    val goalCount: Int,
+    val warnings: List<String> = emptyList(),
+)
+
+data class PendingBackupImport(
+    val rawJson: String,
+    val preview: BackupPreview,
 )

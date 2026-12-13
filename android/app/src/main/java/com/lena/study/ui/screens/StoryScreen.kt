@@ -12,11 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -28,11 +30,17 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 private enum class StorySubMode(val label: String) {
     MAIN("主线剧情"),
@@ -46,25 +54,46 @@ fun StoryScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
 ) {
-    var subMode by remember { mutableStateOf(StorySubMode.MAIN) }
+    var subModeName by rememberSaveable { mutableStateOf(StorySubMode.MAIN.name) }
+    val subMode = StorySubMode.entries.firstOrNull { it.name == subModeName } ?: StorySubMode.MAIN
+
+    val book = ui.state.settings.book
+    val routeSave = ui.campaign.books[book] ?: BookRouteSave()
+    val path = routeSave.path
+    val currentScene = remember(ui.story, path) {
+        ui.story?.let { GalgameEngine.bookScene(it, path) }
+    }
 
     when (subMode) {
         StorySubMode.JOURNAL -> {
-            BackHandler { subMode = StorySubMode.MAIN }
-            StoryJournalPane(vm = vm, ui = ui, onBack = { subMode = StorySubMode.MAIN })
+            BackHandler { subModeName = StorySubMode.MAIN.name }
+            StoryJournalPane(
+                vm = vm,
+                ui = ui,
+                chapterScene = currentScene,
+                onBack = { subModeName = StorySubMode.MAIN.name },
+            )
             return
         }
         StorySubMode.LETTERS -> {
-            BackHandler { subMode = StorySubMode.MAIN }
-            StoryLettersPane(vm = vm, ui = ui, onBack = { subMode = StorySubMode.MAIN })
+            BackHandler { subModeName = StorySubMode.MAIN.name }
+            StoryLettersPane(vm = vm, ui = ui, onBack = { subModeName = StorySubMode.MAIN.name })
             return
         }
         StorySubMode.MAIN -> Unit
     }
 
-    val book = ui.state.settings.book
     val story = ui.story
-    if (story == null) {
+    if (ui.storyError != null) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("剧情加载失败：${ui.storyError}", color = MaterialTheme.colorScheme.error)
+                Button(onClick = { vm.ensureStoryLoaded(forceRetry = true) }) { Text("重新加载") }
+            }
+        }
+        return
+    }
+    if (story == null || currentScene == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator()
@@ -74,60 +103,82 @@ fun StoryScreen(
         return
     }
 
-    val routeSave = ui.campaign.books[book] ?: BookRouteSave()
-    val path = routeSave.path
     val backdrops = remember(book, path) { GalgameEngine.chapterBackdrops(book, path) }
-    val scene = remember(story, path) { GalgameEngine.bookScene(story, path) }
-    val beats = remember(scene, backdrops) { GalgameEngine.buildBeats(scene, backdrops) }
+    val beats = remember(currentScene, backdrops) { GalgameEngine.buildBeats(currentScene, backdrops) }
     val readKey = "gal:$book:${path.joinToString(".")}"
     val initialBeat = (ui.state.reads[readKey] ?: 0).coerceIn(0, (beats.size - 1).coerceAtLeast(0))
 
+    // 拆分正文位置（beatIdx）与抉择面板状态（showChoices），绝不跳过每章最后一句
     var beatIdx by remember(readKey) { mutableIntStateOf(initialBeat) }
-    var onlyUnknown by remember { mutableStateOf(true) }
+    var showChoices by remember(readKey) { mutableStateOf(beats.isEmpty()) }
+    var onlyUnknown by rememberSaveable { mutableStateOf(true) }
     var hideUi by remember { mutableStateOf(false) }
-    var peekLastLine by remember(readKey) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
     var autoPlay by remember(readKey) { mutableStateOf(false) }
 
-    // 持久化阅读偏好
     val showZh = ui.nativePrefs.galShowZh
     val castMode = ui.nativePrefs.galCastMode
     val pinnedOutfit = ui.nativePrefs.galPinnedOutfit
     val hideSprite = ui.nativePrefs.galHideSprite
 
-    BackHandler(enabled = hideUi || autoPlay) {
-        if (hideUi) hideUi = false
-        else if (autoPlay) autoPlay = false
+    fun pauseAutoPlay(stopAudio: Boolean = true) {
+        autoPlay = false
+        if (stopAudio) vm.stopTts()
+    }
+
+    // 切后台或弹窗打开时统一暂停自动连播
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                autoPlay = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    BackHandler(enabled = hideUi || autoPlay || showChoices) {
+        when {
+            hideUi -> hideUi = false
+            autoPlay -> pauseAutoPlay(true)
+            showChoices -> showChoices = false
+        }
     }
 
     val beat = beats.getOrElse(beatIdx) {
         GalBeat(0, "旁白", null, "", "", backdrops.first().file, backdrops.first().label, "neutral")
     }
-    val isLastBeat = beatIdx >= beats.lastIndex
+    val isLastBeat = beats.isEmpty() || beatIdx >= beats.lastIndex
     val bgFile = beat.backdropFile
     val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite) {
         if (hideSprite) null
         else GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
     }
 
+    // 防抖保存阅读进度，避免连续翻页频繁写盘
     LaunchedEffect(beatIdx, readKey) {
+        delay(350L)
         vm.saveStoryBeat(book, path, beatIdx)
     }
 
-    // 自动连播：根据句长自适应停顿，开启语音时同步朗读，到达末拍自动停下
-    LaunchedEffect(autoPlay, beatIdx, readKey, isLastBeat) {
+    // 基于 TTS 真实播完事件推进自动连播，确保最后一句也能完整朗读后再进入抉择
+    LaunchedEffect(autoPlay, beatIdx, readKey, showChoices) {
+        if (!autoPlay || showChoices) return@LaunchedEffect
+        if (ui.state.settings.sound && beat.en.isNotBlank()) {
+            val finished = vm.speakAndAwait(beat.en)
+            if (!autoPlay || !finished) return@LaunchedEffect
+            delay(550L)
+        } else {
+            val waitMs = (2200L + beat.en.length * 42L).coerceIn(3000L, 8500L)
+            delay(waitMs)
+        }
         if (!autoPlay) return@LaunchedEffect
         if (isLastBeat) {
             autoPlay = false
-            return@LaunchedEffect
-        }
-        if (ui.state.settings.sound && beat.en.isNotBlank()) {
-            vm.speak(beat.en)
-        }
-        val waitMs = (2400L + beat.en.length * 46L).coerceIn(3200L, 9500L)
-        delay(waitMs)
-        if (autoPlay && beatIdx < beats.lastIndex) {
+            showChoices = true
+        } else {
             beatIdx = (beatIdx + 1).coerceAtMost(beats.lastIndex)
         }
     }
@@ -139,13 +190,14 @@ fun StoryScreen(
             .clickable {
                 if (hideUi) {
                     hideUi = false
-                } else if (!isLastBeat) {
-                    autoPlay = false
-                    beatIdx = (beatIdx + 1).coerceAtMost(beats.lastIndex)
+                } else if (!showChoices) {
+                    pauseAutoPlay(false)
+                    if (isLastBeat) showChoices = true
+                    else beatIdx = (beatIdx + 1).coerceAtMost(beats.lastIndex)
                 }
             },
     ) {
-        // 1. 全幅真实场景背景（随剧情地点平滑淡入切换）
+        // 1. 全幅场景背景
         Crossfade(
             targetState = bgFile,
             label = "gal_backdrop",
@@ -173,7 +225,7 @@ fun StoryScreen(
                 ),
         )
 
-        // 2. 8 位角色 × 143 组合立绘（可按偏好隐藏）
+        // 2. 人物立绘
         if (spriteFile != null) {
             Crossfade(
                 targetState = spriteFile,
@@ -208,10 +260,13 @@ fun StoryScreen(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color(0xAA100E18),
-                    modifier = Modifier.clickable { showMenu = true },
+                    modifier = Modifier.clickable {
+                        pauseAutoPlay(true)
+                        showMenu = true
+                    },
                 ) {
                     Text(
-                        text = "第 ${path.size + 1} 章 · ${beatIdx + 1}/${beats.size}",
+                        text = "第 ${path.size + 1} 章 · ${beatIdx + 1}/${beats.size.coerceAtLeast(1)}",
                         color = Color(0xFFF6F2EB),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -222,22 +277,22 @@ fun StoryScreen(
                     HudPill("中译", showZh) { vm.updateNativePrefs { it.copy(galShowZh = !it.galShowZh) } }
                     HudPill("生词", onlyUnknown) { onlyUnknown = !onlyUnknown }
                     HudPill("记录", false) {
-                        autoPlay = false
+                        pauseAutoPlay(true)
                         showLog = true
                     }
                     HudPill("赏图", false) {
-                        autoPlay = false
+                        pauseAutoPlay(true)
                         hideUi = true
                     }
                     HudPill("菜单", false) {
-                        autoPlay = false
+                        pauseAutoPlay(true)
                         showMenu = true
                     }
                 }
             }
 
-            // 4. 分支抉择 / 结局浮层
-            if (isLastBeat && !peekLastLine) {
+            // 4. 分支抉择 / 结局浮层（仅在读完最后一句并显式推进后展示）
+            if (showChoices) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color(0xEB161420),
@@ -254,24 +309,25 @@ fun StoryScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = if (scene.choices.isNotEmpty()) "第 ${path.size + 1} 章 · 做出抉择" else "结局达成",
+                            text = if (currentScene.choices.isNotEmpty()) "第 ${path.size + 1} 章 · 做出抉择" else "结局达成",
                             color = Color(0xFFF2B4C3),
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(
-                            text = "${scene.titleEn}\n${scene.titleZh}",
+                            text = "${currentScene.titleEn}\n${currentScene.titleZh}",
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
                             fontWeight = FontWeight.Bold,
                         )
-                        if (scene.choices.isNotEmpty()) {
-                            scene.choices.forEachIndexed { idx, choice ->
+                        if (currentScene.choices.isNotEmpty()) {
+                            currentScene.choices.forEachIndexed { idx, choice ->
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = Color(0x33FFFFFF),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
+                                            pauseAutoPlay(true)
                                             vm.chooseStoryBranch(book, idx)
                                         },
                                 ) {
@@ -290,8 +346,9 @@ fun StoryScreen(
                                 }
                             }
                         } else {
+                            val distinctEndings = routeSave.completed.mapNotNull { it.lastOrNull() }.distinct().size
                             Text(
-                                text = "已解锁路线 ${routeSave.completed.size} / 24",
+                                text = "已完成路线 ${routeSave.completed.size} / 24 · 已解锁结局类型 $distinctEndings / 3",
                                 color = Color(0xCCF6F2EB),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -299,20 +356,22 @@ fun StoryScreen(
                                 Button(onClick = { vm.rewindStory(book, emptyList()) }) {
                                     Text("开启新路线")
                                 }
-                                OutlinedButton(onClick = { subMode = StorySubMode.JOURNAL }) {
-                                    Text("去任务簿拼写", color = Color.White)
+                                OutlinedButton(onClick = { subModeName = StorySubMode.JOURNAL.name }) {
+                                    Text("练本章词汇", color = Color.White)
                                 }
                             }
                         }
-                        TextButton(onClick = { peekLastLine = true }) {
-                            Text("回看最后一句 / 查生词", color = Color(0xFFF2B4C3))
+                        if (beats.isNotEmpty()) {
+                            TextButton(onClick = { showChoices = false }) {
+                                Text("回看最后一句 / 查生词", color = Color(0xFFF2B4C3))
+                            }
                         }
                     }
                 }
             }
 
-            // 5. 贴底磨砂对话框
-            if (!isLastBeat || peekLastLine) {
+            // 5. 贴底磨砂对话框（正文可独立滚动，确保横屏和大字体下操作栏始终可见）
+            if (!showChoices && beats.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -328,12 +387,12 @@ fun StoryScreen(
                             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text("第 ${path.size + 1} 章", color = Color(0xFFF2B4C3), style = MaterialTheme.typography.labelSmall)
                                 Text(
-                                    text = scene.titleEn,
+                                    text = currentScene.titleEn,
                                     color = Color.White,
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
                                     fontWeight = FontWeight.Bold,
                                 )
-                                Text(scene.titleZh, color = Color(0xCCF6F2EB), style = MaterialTheme.typography.bodySmall)
+                                Text(currentScene.titleZh, color = Color(0xCCF6F2EB), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -372,7 +431,7 @@ fun StoryScreen(
                                         HudPill("朗读", false) { vm.speak(beat.en) }
                                     }
                                     HudPill(if (autoPlay) "停止" else "自动", autoPlay) {
-                                        autoPlay = !autoPlay
+                                        if (autoPlay) pauseAutoPlay(true) else autoPlay = true
                                     }
                                     Text(
                                         text = "${beatIdx + 1}/${beats.size}",
@@ -401,7 +460,7 @@ fun StoryScreen(
                                                     tag = "WORD",
                                                     styles = TextLinkStyles(style = style),
                                                     linkInteractionListener = {
-                                                        autoPlay = false
+                                                        pauseAutoPlay(true)
                                                         vm.openWordModal(tok.lemma, surface = tok.text, contextEn = beat.en, contextZh = beat.zh)
                                                     },
                                                 ),
@@ -415,22 +474,29 @@ fun StoryScreen(
                                 }
                             }
 
-                            Text(
-                                text = annotated,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontFamily = FontFamily.Serif,
-                                    lineHeight = 25.sp,
-                                    color = Color.White,
-                                ),
-                            )
-
-                            if (showZh && beat.zh.isNotBlank()) {
-                                HorizontalDivider(color = Color(0x22FFFFFF))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 210.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Text(
-                                    text = beat.zh,
-                                    color = Color(0xCCF6F2EB),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = annotated,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = FontFamily.Serif,
+                                        lineHeight = 25.sp,
+                                        color = Color.White,
+                                    ),
                                 )
+                                if (showZh && beat.zh.isNotBlank()) {
+                                    HorizontalDivider(color = Color(0x22FFFFFF))
+                                    Text(
+                                        text = beat.zh,
+                                        color = Color(0xCCF6F2EB),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
 
                             Row(
@@ -441,27 +507,34 @@ fun StoryScreen(
                                 TextButton(
                                     enabled = beatIdx > 0,
                                     onClick = {
-                                        autoPlay = false
-                                        peekLastLine = false
+                                        pauseAutoPlay(true)
                                         beatIdx = (beatIdx - 1).coerceAtLeast(0)
                                     },
                                 ) { Text("上一句", color = Color(0xCCF6F2EB)) }
 
                                 TextButton(onClick = {
-                                    autoPlay = false
-                                    peekLastLine = false
+                                    pauseAutoPlay(true)
                                     beatIdx = beats.lastIndex
+                                    showChoices = true
                                 }) {
-                                    Text(if (isLastBeat) "返回抉择" else "跳至抉择", color = Color(0xFFF2B4C3))
+                                    Text(if (currentScene.choices.isNotEmpty()) "跳至抉择" else "查看结局", color = Color(0xFFF2B4C3))
                                 }
 
                                 Button(
                                     onClick = {
-                                        autoPlay = false
-                                        if (isLastBeat) peekLastLine = false
+                                        pauseAutoPlay(true)
+                                        if (isLastBeat) showChoices = true
                                         else beatIdx = (beatIdx + 1).coerceAtMost(beats.lastIndex)
                                     },
-                                ) { Text(if (isLastBeat) "去抉择" else "下一句") }
+                                ) {
+                                    Text(
+                                        when {
+                                            !isLastBeat -> "下一句"
+                                            currentScene.choices.isNotEmpty() -> "去抉择"
+                                            else -> "查看结局"
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -491,6 +564,7 @@ fun StoryScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     beatIdx = b.index
+                                    showChoices = false
                                     showLog = false
                                     if (ui.state.settings.sound) vm.speak(b.en)
                                 },
@@ -502,7 +576,7 @@ fun StoryScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 Text(b.en, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif))
-                                if (b.zh.isNotBlank()) {
+                                if (showZh && b.zh.isNotBlank()) {
                                     Text(b.zh, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -525,21 +599,22 @@ fun StoryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("${story.title.getOrElse(1) { "主线剧情" }} · ${BOOK_LABELS[book] ?: book}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("已完成 ${routeSave.completed.size} / 24 条路线 · 全部路线均 100% 覆盖本册词书。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val distinctEndings = routeSave.completed.mapNotNull { it.lastOrNull() }.distinct().size
+                Text("已完成 ${routeSave.completed.size} / 24 条路线 · 已解锁 $distinctEndings / 3 种结局 · 全部路线 100% 覆盖本册词书。", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Text("剧情衍生模式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = {
                             showMenu = false
-                            subMode = StorySubMode.JOURNAL
+                            subModeName = StorySubMode.JOURNAL.name
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("语境任务簿") }
                     FilledTonalButton(
                         onClick = {
                             showMenu = false
-                            subMode = StorySubMode.LETTERS
+                            subModeName = StorySubMode.LETTERS.name
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("雨夜来信番外") }
@@ -587,18 +662,19 @@ fun StoryScreen(
                 }
 
                 if (routeSave.forks.isNotEmpty()) {
-                    Text("已解锁支线回档点", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("已解锁支线分叉回档点", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         routeSave.forks.forEach { fork ->
                             OutlinedButton(
                                 onClick = {
                                     showMenu = false
+                                    showChoices = false
                                     vm.rewindStory(book, fork)
                                     beatIdx = 0
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             ) {
-                                Text("第 ${fork.size + 1} 章抉择（${fork.joinToString("-")}）", style = MaterialTheme.typography.labelMedium)
+                                Text("第 ${fork.size + 1} 章分叉（${fork.joinToString("-")}）", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -607,6 +683,7 @@ fun StoryScreen(
                 Button(
                     onClick = {
                         showMenu = false
+                        showChoices = false
                         vm.rewindStory(book, emptyList())
                         beatIdx = 0
                     },
@@ -617,26 +694,51 @@ fun StoryScreen(
     }
 }
 
-/** 剧情语境任务簿：从当前词书与剧情例句中出题拼写，走统一 SRS 评分。 */
+/** 剧情语境任务簿：优先抽取刚阅读的当前章节中出现的未掌握目标词，读完即练。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StoryJournalPane(
     vm: LenaViewModel,
     ui: LenaUiState,
+    chapterScene: ResolvedScene?,
     onBack: () -> Unit,
 ) {
     var qSeed by remember { mutableIntStateOf(0) }
     var input by remember(qSeed) { mutableStateOf("") }
     var checked by remember(qSeed) { mutableStateOf<Boolean?>(null) }
 
-    val targetItem = remember(qSeed, ui.words, ui.sentences) {
-        val candidates = ui.words.shuffled()
-        candidates.firstNotNullOfOrNull { w ->
+    val chapterWords = remember(chapterScene, ui.targets, ui.forms, ui.lookup) {
+        if (chapterScene == null) emptySet()
+        else chapterScene.text.flatMap { (en, _) ->
+            WordDetailsHelper.annotateText(en, ui.forms, ui.lookup, ui.targets)
+                .filter { it.isTarget && it.lemma != null }
+                .map { it.lemma!! }
+        }.toSet()
+    }
+
+    val targetItem = remember(qSeed, ui.words, ui.sentences, chapterWords) {
+        val byLow = ui.words.associateBy { it.w.lowercase() }
+        val prioritized = buildList {
+            // 1. 优先本章未掌握目标词
+            val inChapter = chapterWords.mapNotNull { byLow[it.lowercase()] }
+                .filter { SrsEngine.stageOf(ui.state.words[it.w]) != WordStage.MASTERED }
+                .shuffled()
+            addAll(inChapter)
+            // 2. 其次到期与错词
+            addAll(vm.dueWords().shuffled())
+            // 3. 兜底全册词书
+            addAll(ui.words.shuffled())
+        }.distinctBy { it.w }
+
+        prioritized.firstNotNullOfOrNull { w ->
             val key = WordDetailsHelper.resolveEntryKey(ui.sentences, w.w)
             val pair = key?.let { ui.sentences[it]?.firstOrNull() }
             if (pair != null && pair.size >= 2) {
                 val re = Regex("(?<![A-Za-z])${Regex.escape(w.w)}(?![A-Za-z])", RegexOption.IGNORE_CASE)
-                if (re.containsMatchIn(pair[0])) Triple(w, pair[0].replace(re, "______"), pair[1]) else null
+                if (re.containsMatchIn(pair[0])) {
+                    val fromChapter = chapterWords.any { it.equals(w.w, ignoreCase = true) }
+                    QuadItem(w, pair[0].replace(re, "______"), pair[1], fromChapter)
+                } else null
             } else null
         }
     }
@@ -658,8 +760,11 @@ private fun StoryJournalPane(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            val totalJournalAttempts = remember(ui.campaign.journal) {
+                ui.campaign.journal.sumOf { row -> row.getOrNull(1)?.intOrNull ?: 0 }
+            }
             Text(
-                text = "累计已完成 ${ui.campaign.journal.size} 条语境任务记录，判分将按科学间隔自动同步至复习系统。",
+                text = "累计已完成 $totalJournalAttempts 次语境拼写（涉及 ${ui.campaign.journal.size} 个词）· 本章共覆盖 ${chapterWords.size} 个本册词。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -667,11 +772,14 @@ private fun StoryJournalPane(
             if (targetItem == null) {
                 Text("当前词书暂未匹配到可挖空的例句。", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val (word, maskedEn, clueZh) = targetItem
+                val word = targetItem.word
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(maskedEn, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif))
-                        Text(clueZh, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (targetItem.fromChapter) {
+                            Text("来自当前剧情章节", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(targetItem.maskedEn, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif))
+                        Text(targetItem.clueZh, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = "提示：${GameEngine.cleanZh(word.zh)} · 首字母 ${word.w.first()}（共 ${word.w.length} 字母）",
                             style = MaterialTheme.typography.labelMedium,
@@ -713,7 +821,14 @@ private fun StoryJournalPane(
     }
 }
 
-/** 番外篇：雨夜来信（完整交互故事 + 括号词汇注释 + 多结局）。 */
+private data class QuadItem(
+    val word: Word,
+    val maskedEn: String,
+    val clueZh: String,
+    val fromChapter: Boolean,
+)
+
+/** 番外篇：雨夜来信（进度持久化至 state.story，切 Tab/重启不丢前置选项）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StoryLettersPane(
@@ -732,10 +847,26 @@ private fun StoryLettersPane(
         return
     }
 
-    var sceneId by remember { mutableStateOf(letters.start) }
-    var lineIdx by remember(sceneId) { mutableIntStateOf(0) }
-    var visited by remember { mutableStateOf(setOf(letters.start)) }
+    val savedStoryObj = ui.state.story as? JsonObject
+    val savedScene = runCatching { savedStoryObj?.get("sceneId")?.jsonPrimitive?.content }.getOrNull()
+        ?.takeIf { letters.scenes.containsKey(it) } ?: letters.start
+    val savedLine = runCatching { savedStoryObj?.get("lineIdx")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
+    val savedVisited = runCatching {
+        (savedStoryObj?.get("visited") as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }?.toSet()
+    }.getOrNull().orEmpty().ifEmpty { setOf(letters.start) }
+
+    var sceneId by remember { mutableStateOf(savedScene) }
+    var lineIdx by remember(sceneId) {
+        val maxIdx = (letters.scenes[sceneId]?.lines?.lastIndex ?: 0).coerceAtLeast(0)
+        mutableIntStateOf(if (sceneId == savedScene) savedLine.coerceIn(0, maxIdx) else 0)
+    }
+    var visited by remember { mutableStateOf(savedVisited + sceneId) }
     var glossaryTip by remember(sceneId, lineIdx) { mutableStateOf<Pair<String, List<String>>?>(null) }
+
+    LaunchedEffect(sceneId, lineIdx, visited) {
+        delay(250L)
+        vm.saveStoryLettersProgress(sceneId, lineIdx, visited)
+    }
 
     val scene = letters.scenes[sceneId] ?: letters.scenes[letters.start]!!
     val line = scene.lines.getOrNull(lineIdx) ?: emptyList()
@@ -747,7 +878,6 @@ private fun StoryLettersPane(
     val bgFile = if (scene.backdrop == "day") "cafe-terrace.webp" else "salt-station-rain.webp"
     val lenaExpr = when (mood) {
         "smile" -> "smile"
-        "down" -> "neutral"
         else -> "neutral"
     }
     val spriteFile = remember(mood, ui.sprites) {
@@ -873,6 +1003,7 @@ private fun StoryLettersPane(
                             Button(onClick = {
                                 visited = setOf(letters.start)
                                 sceneId = letters.start
+                                lineIdx = 0
                             }) { Text("重读雨夜来信") }
                             OutlinedButton(onClick = onBack) { Text("回主线", color = Color.White) }
                         }
