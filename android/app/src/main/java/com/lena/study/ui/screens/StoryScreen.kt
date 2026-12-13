@@ -2,6 +2,9 @@ package com.lena.study.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -30,13 +35,18 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
@@ -51,6 +61,146 @@ private enum class StorySubMode(val label: String) {
     JOURNAL("任务与拼写"),
     GALLERY("CG画廊"),
     LETTERS("雨夜来信"),
+}
+
+private data class StageArt(
+    val path: String,
+    val isCg: Boolean,
+    val label: String,
+)
+
+@Composable
+private fun StoryStageLayer(
+    stage: StageArt,
+    packKey: String,
+    vm: LenaViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val request = remember(packKey, stage.path) {
+        ImageRequest.Builder(context)
+            .data(vm.resolveStoryArtModel(packKey, stage.path))
+            .memoryCacheKey("story:$packKey:${stage.path}")
+            .crossfade(false)
+            .build()
+    }
+    val painter = rememberAsyncImagePainter(model = request)
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF0E0C14))) {
+        if (stage.isCg) {
+            // 共享同一 painter 实例：底衬与主体同帧就绪，零错帧、零重复解码
+            Image(
+                painter = painter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                alpha = 0.28f,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Image(
+                painter = painter,
+                contentDescription = stage.label,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painter,
+                contentDescription = stage.label,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/**
+ * 零黑闪、零缩放跳变的剧情舞台切换器：
+ * 底层常驻上一帧已就绪画面；新帧待 Coil 解码成功后再平滑淡入，完成后原子替换底层。
+ */
+@Composable
+private fun ZeroFlickerStoryStage(
+    target: StageArt,
+    packKey: String,
+    vm: LenaViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var settled by remember(packKey) { mutableStateOf(target) }
+    var activeFadeTarget by remember(packKey) { mutableStateOf(target) }
+    val incomingAlpha = remember(packKey) { Animatable(0f) }
+
+    val incomingRequest = remember(packKey, target.path) {
+        ImageRequest.Builder(context)
+            .data(vm.resolveStoryArtModel(packKey, target.path))
+            .memoryCacheKey("story:$packKey:${target.path}")
+            .crossfade(false)
+            .build()
+    }
+    val incomingPainter = rememberAsyncImagePainter(model = incomingRequest)
+    val incomingReady = incomingPainter.state is AsyncImagePainter.State.Success ||
+        incomingPainter.state is AsyncImagePainter.State.Error
+
+    LaunchedEffect(target, incomingReady) {
+        if (target == settled) {
+            incomingAlpha.snapTo(0f)
+            activeFadeTarget = target
+            return@LaunchedEffect
+        }
+        if (!incomingReady) {
+            incomingAlpha.snapTo(0f)
+            return@LaunchedEffect
+        }
+        incomingAlpha.snapTo(0f)
+        activeFadeTarget = target
+        incomingAlpha.animateTo(1f, animationSpec = tween(durationMillis = 300))
+        settled = target
+        incomingAlpha.snapTo(0f)
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF0E0C14))) {
+        StoryStageLayer(
+            stage = settled,
+            packKey = packKey,
+            vm = vm,
+        )
+        if (target != settled) {
+            val effectiveAlpha = if (activeFadeTarget == target) incomingAlpha.value else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = effectiveAlpha }
+                    .background(Color(0xFF0E0C14)),
+            ) {
+                if (target.isCg) {
+                    Image(
+                        painter = incomingPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        alpha = 0.28f,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Image(
+                        painter = incomingPainter,
+                        contentDescription = target.label,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Image(
+                        painter = incomingPainter,
+                        contentDescription = target.label,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -180,11 +330,44 @@ fun StoryScreen(
     LaunchedEffect(activeCg?.id) {
         activeCg?.let { vm.unlockStoryCg(it.id) }
     }
-    val bgRelativePath = activeCg?.filePath ?: beat.backdropFile
+    val stageArt = remember(activeCg, beat.backdropFile, beat.backdropLabel) {
+        if (activeCg != null) {
+            StageArt(path = activeCg.filePath, isCg = true, label = activeCg.titleZh)
+        } else {
+            StageArt(path = beat.backdropFile, isCg = false, label = beat.backdropLabel)
+        }
+    }
     val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite, activeCg) {
         // 触发全幅 CG 演出时隐藏叠加立绘，让 CG 完整构图不被遮挡
         if (hideSprite || activeCg != null) null
         else GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
+    }
+
+    // 预加载后续 3 句的场景/CG/立绘到 Coil 内存缓存，保证切图 0ms 即时淡入不黑闪
+    val preloadContext = LocalContext.current
+    LaunchedEffect(beatIdx, readKey, packKey, castMode, pinnedOutfit, hideSprite, packManifest) {
+        val loader = Coil.imageLoader(preloadContext)
+        val upcomingPaths = LinkedHashSet<String>()
+        for (offset in 1..3) {
+            val idx = beatIdx + offset
+            if (idx !in beats.indices) break
+            val nextBeat = beats[idx]
+            val nextCg = StoryCgCatalog.matchCgForBeat(book, path, idx, packManifest)
+            upcomingPaths.add(nextCg?.filePath ?: nextBeat.backdropFile)
+            if (!hideSprite && nextCg == null) {
+                GalgameEngine.resolveSpritePath(book, nextBeat, ui.sprites.catalog, castMode, pinnedOutfit)?.let {
+                    upcomingPaths.add(it)
+                }
+            }
+        }
+        for (rel in upcomingPaths) {
+            loader.enqueue(
+                ImageRequest.Builder(preloadContext)
+                    .data(vm.resolveStoryArtModel(packKey, rel))
+                    .memoryCacheKey("story:$packKey:$rel")
+                    .build(),
+            )
+        }
     }
 
     // 防抖保存阅读进度，避免连续翻页频繁写盘
@@ -231,42 +414,13 @@ fun StoryScreen(
                 }
             },
     ) {
-        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（以 TopCenter 对齐确保人物面部和核心主体完整展示不被裁切）
-        Crossfade(
-            targetState = bgRelativePath,
-            label = "gal_backdrop",
+        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（零黑闪、零缩放跳变平滑切换）
+        ZeroFlickerStoryStage(
+            target = stageArt,
+            packKey = packKey,
+            vm = vm,
             modifier = Modifier.fillMaxSize(),
-        ) { currentPath ->
-            if (activeCg != null) {
-                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0C14))) {
-                    // 柔暗全屏底衬，保证异形屏两侧不露黑边
-                    AsyncImage(
-                        model = vm.resolveStoryArtModel(packKey, currentPath),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        alpha = 0.28f,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // 主体 100% 完整 Fit 贴顶展示，横图竖图均不裁切任何边缘
-                    AsyncImage(
-                        model = vm.resolveStoryArtModel(packKey, currentPath),
-                        contentDescription = activeCg.titleZh,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            } else {
-                AsyncImage(
-                    model = vm.resolveStoryArtModel(packKey, currentPath),
-                    contentDescription = beat.backdropLabel,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -282,19 +436,28 @@ fun StoryScreen(
                 ),
         )
 
-        // 2. 人物立绘
-        if (spriteFile != null) {
-            Crossfade(
-                targetState = spriteFile,
-                label = "gal_sprite",
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = if (hideUi) 0.dp else 148.dp)
-                    .fillMaxHeight(if (hideUi) 0.78f else 0.56f)
-                    .fillMaxWidth(0.86f),
-            ) { currentSprite ->
+        // 2. 人物立绘（Crossfade 置于判空外层，进出场同样丝滑淡入淡出）
+        Crossfade(
+            targetState = spriteFile,
+            animationSpec = tween(durationMillis = 240),
+            label = "gal_sprite",
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (hideUi) 0.dp else 148.dp)
+                .fillMaxHeight(if (hideUi) 0.78f else 0.56f)
+                .fillMaxWidth(0.86f),
+        ) { currentSprite ->
+            if (currentSprite != null) {
+                val spriteCtx = LocalContext.current
+                val spriteReq = remember(packKey, currentSprite) {
+                    ImageRequest.Builder(spriteCtx)
+                        .data(vm.resolveStoryArtModel(packKey, currentSprite))
+                        .memoryCacheKey("story:$packKey:$currentSprite")
+                        .crossfade(false)
+                        .build()
+                }
                 AsyncImage(
-                    model = vm.resolveStoryArtModel(packKey, currentSprite),
+                    model = spriteReq,
                     contentDescription = beat.speaker,
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomCenter,
@@ -471,19 +634,26 @@ fun StoryScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Surface(shape = RoundedCornerShape(6.dp), color = Color(0x33FFFFFF)) {
                                         Text(
                                             text = beat.speaker,
                                             color = Color(0xFFF6F2EB),
                                             style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         )
                                     }
                                     Text(
-                                        text = beat.backdropLabel,
+                                        text = if (activeCg != null) "CG · ${activeCg.titleZh}" else beat.backdropLabel,
                                         color = Color(0xB3F2B4C3),
                                         style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

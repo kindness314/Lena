@@ -551,13 +551,24 @@ object GalgameEngine {
         val beats = mutableListOf<GalBeat>()
         val safeBgs = chapterBgs.ifEmpty { listOf(RAINY_STATION) }
         var currentBg = safeBgs.first()
+        var lastSwitchBeat = -99
+        var lastPIdx = -1
 
         fun addBeat(en: String, zh: String, pIdx: Int) {
+            val isNewParagraph = pIdx != lastPIdx
+            lastPIdx = pIdx
             val matchedBg = inferContextualBackdrop(en, zh)
-            if (matchedBg != null) {
-                currentBg = matchedBg
-            } else if (pIdx > 0 && pIdx % 5 == 0) {
-                currentBg = safeBgs[(pIdx / 5) % safeBgs.size]
+            if (matchedBg != null && matchedBg != currentBg) {
+                if (beats.isEmpty() || isNewParagraph || beats.size - lastSwitchBeat >= 2) {
+                    currentBg = matchedBg
+                    lastSwitchBeat = beats.size
+                }
+            } else if (isNewParagraph && pIdx > 0 && pIdx % 5 == 0 && beats.size - lastSwitchBeat >= 3) {
+                val nextBg = safeBgs[(pIdx / 5) % safeBgs.size]
+                if (nextBg != currentBg) {
+                    currentBg = nextBg
+                    lastSwitchBeat = beats.size
+                }
             }
             val speakerName = extractSpeakerName(en, zh)
             val isDialogue = en.contains('"') || en.contains('“') || zh.contains('“')

@@ -175,7 +175,10 @@ object StoryCgCatalog {
         return byId.values.toList()
     }
 
-    /** 匹配当前章节与节拍对应的专属剧情 CG（若无匹配返回 null，继续展示普通场景背景）。 */
+    /** 单张剧情 CG 在章节正文中的连续演出句数，结束后平滑切回情境场景与人物立绘。 */
+    const val CG_SHOWCASE_BEATS = 4
+
+    /** 匹配当前章节与节拍对应的专属剧情 CG（仅在演出窗口内触发，避免锁死整章）。 */
     fun matchCgForBeat(
         book: String,
         path: List<Int>,
@@ -184,13 +187,13 @@ object StoryCgCatalog {
     ): StoryCgEntry? {
         val chapterIdx = path.size
         val missionIdx = path.getOrNull(1) ?: -1
-        val candidates = cgsForBook(book, manifest).filter { cg ->
-            cg.chapterIdx == chapterIdx && (cg.missionIdx == -1 || cg.missionIdx == missionIdx)
-        }
+        val candidates = cgsForBook(book, manifest)
+            .filter { cg -> cg.chapterIdx == chapterIdx && (cg.missionIdx == -1 || cg.missionIdx == missionIdx) }
+            .sortedWith(compareBy<StoryCgEntry> { it.beatHint }.thenByDescending { it.missionIdx })
         if (candidates.isEmpty()) return null
-        // 优先精确命中 beatHint <= beatIdx 中最接近的一张 CG
-        val active = candidates.filter { it.beatHint <= beatIdx }.maxByOrNull { it.beatHint }
-        return active ?: candidates.firstOrNull { it.beatHint == 0 }
+        // 命中 beatHint <= beatIdx 中最近的一张 CG，且仅在其演出窗口 [beatHint, beatHint + CG_SHOWCASE_BEATS) 内展示
+        val active = candidates.lastOrNull { it.beatHint <= beatIdx } ?: return null
+        return if (beatIdx < active.beatHint + CG_SHOWCASE_BEATS) active else null
     }
 
     /** 生成当前词书的扩充多维剧情任务清单（主线推进 / 支线探索 / CG 收集 / 语境拼写）。 */
