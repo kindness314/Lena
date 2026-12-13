@@ -237,6 +237,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     LenaWidgetProvider.requestUpdate(app, snapshot = preparedState)
+                    // 模型已安装时在后台静默预热 Kokoro，避免首次点击试听冷加载等待
+                    if (loadedKokoroState is KokoroInstallState.Ready && nativePrefs.kokoroEnabled) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            kokoro.warmup()
+                        }
+                    }
                 }
             }.onFailure { err ->
                 _ui.update { it.copy(loading = false, error = err.message ?: "数据加载失败") }
@@ -430,7 +436,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val snap = _ui.value
         val s = snap.state.settings
         val speaker = VoicePresetCatalog.findKokoroSpeaker(sid)
-        val text = "Hello, I am ${speaker?.label ?: "Lena"}. Let us practice natural English pronunciation together."
+        val text = "Hello, I am ${speaker?.label ?: "Lena"}. Ready to practice?"
         tts.speak(
             text = text,
             enabled = true,
@@ -453,9 +459,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 kokoroSpeakerId = sid,
             )
         }
-        val sp = VoicePresetCatalog.findKokoroSpeaker(sid)
-        if (sp != null) {
-            showToast("已切换 Kokoro 神经人声：${sp.label}（${sp.styleNote}）")
+        if (VoicePresetCatalog.findKokoroSpeaker(sid) != null) {
             previewKokoroSpeaker(sid)
         }
     }
@@ -470,6 +474,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 updateNativePrefs { it.copy(kokoroEnabled = true) }
                 _ui.update { it.copy(kokoroState = ready) }
                 showToast("Kokoro 离线神经语音包已就绪（${ready.speakerCount} 种真神经音色）")
+                launch(Dispatchers.IO) { kokoro.warmup() }
             }.onFailure { err ->
                 val msg = err.message ?: "下载或解压失败"
                 _ui.update { it.copy(kokoroState = KokoroInstallState.Failed(msg)) }
@@ -505,6 +510,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 updateNativePrefs { it.copy(kokoroEnabled = true) }
                 _ui.update { it.copy(kokoroState = ready) }
                 showToast("离线神经语音包导入成功（${ready.speakerCount} 种真神经音色）")
+                launch(Dispatchers.IO) { kokoro.warmup() }
             }.onFailure { err ->
                 val msg = err.message ?: "导入失败"
                 _ui.update { it.copy(kokoroState = KokoroInstallState.Failed(msg)) }
@@ -536,8 +542,6 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 systemVoiceName = if (preset != null) "" else it.systemVoiceName,
             )
         }
-        val label = preset?.name ?: "默认标准人声"
-        showToast("已切换朗读音色：$label")
     }
 
     fun setProviderVoiceOverride(presetId: String, voiceName: String) {

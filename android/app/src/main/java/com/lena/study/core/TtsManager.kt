@@ -3,7 +3,9 @@ package com.lena.study.core
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -74,6 +76,7 @@ class TtsManager(
 
     private val playerLock = Any()
     private var mediaPlayer: MediaPlayer? = null
+    private var streamingTrack: AudioTrack? = null
 
     private val speechAttributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -285,26 +288,14 @@ class TtsManager(
                 }
             }
 
-            // 2) 本地 Sherpa-ONNX Kokoro 离线神经多音色引擎（100% 离线，自导入隐私文档同样可用，零机械变声）
+            // 2) 本地 Sherpa-ONNX Kokoro 离线神经多音色引擎（100% 离线，支持流式首块即播 + 连点即时打断）
             val neuralEngine = kokoro
             if (kokoroEnabled && neuralEngine != null && neuralEngine.isModelReady()) {
                 val sid = VoicePresetCatalog.resolveKokoroSid(presetId, accent, kokoroSpeakerId)
                 val neuralSpeed = (safeRate * (preset?.kokoroRateMultiplier ?: 1.0f)).coerceIn(0.65f, 1.45f)
                 val speedBucket = Math.round(neuralSpeed * 20f)
                 val wavFile = cacheFileForKey("kokoro_v1:$sid:$speedBucket:$clean", "wav")
-                val ready = if (wavFile.exists() && wavFile.length() >= 256L) {
-                    true
-                } else {
-                    neuralEngine.synthesizeToWav(clean, sid, neuralSpeed, wavFile).also { ok ->
-                        if (ok) trimCacheIfNeeded()
-                    }
-                }
-                if (generation.get() != gen) {
-                    completeGen(gen, false)
-                    return@launch
-                }
-                if (ready && wavFile.exists() && wavFile.length() >= 256L) {
-                    // 语速已由 Kokoro 神经引擎原生合成，播放时保持 1.0f 避免二次拉伸音质
+                if (wavFile.exists() && wavFile.length() >= 256L) {
                     playFileOrFallback(
                         file = wavFile,
                         fallbackText = clean,
@@ -315,6 +306,22 @@ class TtsManager(
                         preset = preset,
                         systemVoiceName = systemVoiceName,
                     )
+                    return@launch
+                }
+                val ok = speakKokoroStreaming(
+                    engine = neuralEngine,
+                    text = clean,
+                    sid = sid,
+                    speed = neuralSpeed,
+                    wavFile = wavFile,
+                    gen = gen,
+                )
+                if (ok) {
+                    trimCacheIfNeeded()
+                    return@launch
+                }
+                if (generation.get() != gen) {
+                    completeGen(gen, false)
                     return@launch
                 }
             }
@@ -733,6 +740,123 @@ class TtsManager(
         return deleted
     }
 
+    private fun speakKokoroStreaming(
+        engine: KokoroTtsEngine,
+        text: String,
+        sid: Int,
+        speed: Float,
+        wavFile: File,
+        gen: Long,
+    ): Boolean {
+        var localTrack: AudioTrack? = null
+        var playedSamples = 0
+        var trackSampleRate = 24000
+        var streamedSuccess = false
+        try {
+            streamedSuccess = engine.synthesizeStreaming(
+                text = text,
+                sid = sid,
+                speed = speed,
+                targetWav = wavFile,
+                shouldContinue = { generation.get() == gen },
+                onChunk = { samples, sampleRate ->
+                    if (generation.get() != gen) return@synthesizeStreaming false
+                    val track = localTrack ?: run {
+                        trackSampleRate = sampleRate
+                        val minBuf = AudioTrack.getMinBufferSize(
+                            sampleRate,
+                            AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT,
+                        ).coerceAtLeast(4096)
+                        val created = AudioTrack.Builder()
+                            .setAudioAttributes(speechAttributes)
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(sampleRate)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build(),
+                            )
+                            .setBufferSizeInBytes(minBuf * 2)
+                            .setTransferMode(AudioTrack.MODE_STREAM)
+                            .build()
+                        val committed = synchronized(playerLock) {
+                            if (generation.get() == gen && requestFocus()) {
+                                mediaPlayer?.let { prev ->
+                                    runCatching {
+                                        if (prev.isPlaying) prev.stop()
+                                        prev.release()
+                                    }
+                                }
+                                mediaPlayer = null
+                                streamingTrack = created
+                                created.play()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        if (!committed) {
+                            runCatching { created.release() }
+                            return@synthesizeStreaming false
+                        }
+                        localTrack = created
+                        created
+                    }
+
+                    val pcm = ShortArray(samples.size) { i ->
+                        (samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().coerceIn(-32768, 32767).toShort()
+                    }
+                    var offset = 0
+                    while (offset < pcm.size && generation.get() == gen) {
+                        val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                        if (written <= 0) return@synthesizeStreaming false
+                        offset += written
+                        playedSamples += written
+                    }
+                    generation.get() == gen
+                },
+            )
+            // 等待硬件缓冲尾音播完（仅当未被新请求打断时）
+            val track = localTrack
+            if (streamedSuccess && track != null && generation.get() == gen && playedSamples > 0) {
+                runCatching {
+                    track.stop()
+                    val deadline = System.currentTimeMillis() + 6_000L
+                    while (generation.get() == gen && System.currentTimeMillis() < deadline) {
+                        val head = runCatching { track.playbackHeadPosition }.getOrDefault(playedSamples)
+                        if (head >= playedSamples - (trackSampleRate / 25)) break
+                        Thread.sleep(25L)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            streamedSuccess = false
+        } finally {
+            val track = localTrack
+            if (track != null) {
+                synchronized(playerLock) {
+                    if (streamingTrack === track) {
+                        streamingTrack = null
+                    }
+                }
+                runCatching {
+                    if (generation.get() != gen) {
+                        track.pause()
+                        track.flush()
+                    }
+                    track.stop()
+                }
+                runCatching { track.release() }
+            }
+            if (generation.get() == gen) {
+                abandonFocus()
+                if (streamedSuccess) completeGen(gen, true)
+            }
+        }
+        return streamedSuccess
+    }
+
     private fun stopInternal() {
         pendingOffline = null
         synchronized(playerLock) {
@@ -743,6 +867,14 @@ class TtsManager(
                 }
             }
             mediaPlayer = null
+            // 仅 pause+flush+stop 立即静音并唤醒 write 阻塞，release 交由流式协程 finally 安全释放
+            streamingTrack?.let { tr ->
+                runCatching {
+                    tr.pause()
+                    tr.flush()
+                    tr.stop()
+                }
+            }
         }
         runCatching { tts?.stop() }
         abandonFocus()

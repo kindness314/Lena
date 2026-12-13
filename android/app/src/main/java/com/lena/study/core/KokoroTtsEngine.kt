@@ -343,7 +343,7 @@ class KokoroTtsEngine(context: Context) {
                 debug = false,
                 provider = "cpu",
             ),
-            maxNumSentences = 2,
+            maxNumSentences = 1,
         )
         val created = OfflineTts(assetManager = null, config = cfg)
         offlineTts = created
@@ -351,33 +351,69 @@ class KokoroTtsEngine(context: Context) {
         return created
     }
 
+    /** 后台静默预热模型，避免首次点击试听时产生冷加载卡顿。 */
+    fun warmup(): Boolean {
+        if (!isModelReady()) return false
+        return synchronized(engineLock) {
+            runCatching { ensureLoadedLocked() != null }.getOrDefault(false)
+        }
+    }
+
     /**
-     * 使用本地 Kokoro 离线神经引擎合成英文语音并原子写入 WAV 文件。
-     * 线程安全（内部串行保护 native 指针），返回 true 表示已生成可播放的 WAV 文件。
+     * 流式合成并支持即时打断：
+     * - 进入锁前后二次校验 shouldContinue()，连点切换时 0 ms 跳过所有过期请求；
+     * - 通过 generateWithCallback 分块回调，一旦切音色立刻返回 0 中断 C++ 推理；
+     * - 完整生成后原子写入 WAV 缓存，下次重复播放 0 ms 瞬播。
      */
-    fun synthesizeToWav(
+    fun synthesizeStreaming(
         text: String,
         sid: Int,
         speed: Float,
         targetWav: File,
+        shouldContinue: () -> Boolean,
+        onChunk: (samples: FloatArray, sampleRate: Int) -> Boolean,
     ): Boolean {
         val clean = text.trim().replace(Regex("\\s+"), " ")
-        if (clean.isEmpty()) return false
+        if (clean.isEmpty() || !shouldContinue()) return false
         val safeSpeed = speed.coerceIn(0.6f, 1.5f)
+        var aborted = false
+        var streamedAny = false
         val generated = synchronized(engineLock) {
+            if (!shouldContinue()) return false
             runCatching {
                 val tts = ensureLoadedLocked() ?: return false
+                if (!shouldContinue()) return false
+                val sr = tts.sampleRate().takeIf { it > 0 } ?: 24000
                 val maxSid = (tts.numSpeakers() - 1).coerceAtLeast(0)
                 val safeSid = sid.coerceIn(0, maxSid)
-                tts.generate(text = clean, sid = safeSid, speed = safeSpeed)
+                tts.generateWithCallback(text = clean, sid = safeSid, speed = safeSpeed) { chunk ->
+                    if (!shouldContinue()) {
+                        aborted = true
+                        0
+                    } else if (chunk.isNotEmpty()) {
+                        streamedAny = true
+                        if (onChunk(chunk, sr)) 1 else {
+                            aborted = true
+                            0
+                        }
+                    } else {
+                        1
+                    }
+                }
             }.getOrNull()
         } ?: return false
 
-        if (generated.samples.isEmpty() || generated.sampleRate <= 0) return false
-        val wavBytes = runCatching { encodeMonoPcm16Wav(generated.samples, generated.sampleRate) }.getOrNull()
-            ?: return false
-        if (wavBytes.size < 128) return false
+        if (aborted || !shouldContinue()) return false
+        if (generated.samples.isNotEmpty() && generated.sampleRate > 0) {
+            writeWavAtomic(generated.samples, generated.sampleRate, targetWav)
+            return true
+        }
+        return streamedAny
+    }
 
+    private fun writeWavAtomic(samples: FloatArray, sampleRate: Int, targetWav: File): Boolean {
+        val wavBytes = runCatching { encodeMonoPcm16Wav(samples, sampleRate) }.getOrNull() ?: return false
+        if (wavBytes.size < 128) return false
         val tmp = File(targetWav.parentFile, "${targetWav.name}.${UUID.randomUUID()}.tmp")
         return try {
             tmp.writeBytes(wavBytes)
@@ -391,6 +427,21 @@ class KokoroTtsEngine(context: Context) {
             false
         }
     }
+
+    /** 整句合成写入 WAV（兼容非流式调用场景）。 */
+    fun synthesizeToWav(
+        text: String,
+        sid: Int,
+        speed: Float,
+        targetWav: File,
+    ): Boolean = synthesizeStreaming(
+        text = text,
+        sid = sid,
+        speed = speed,
+        targetWav = targetWav,
+        shouldContinue = { true },
+        onChunk = { _, _ -> true },
+    )
 
     fun releaseEngine() {
         synchronized(engineLock) {

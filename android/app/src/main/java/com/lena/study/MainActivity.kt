@@ -37,6 +37,12 @@ class MainActivity : ComponentActivity() {
     private val vm: LenaViewModel by viewModels()
     private var pendingAudioPermCallback: ((Boolean) -> Unit)? = null
     private var pendingNotifyPermCallback: ((Boolean) -> Unit)? = null
+    private var activeToast: Toast? = null
+
+    private fun showInstantToast(msg: String, duration: Int = Toast.LENGTH_SHORT) {
+        activeToast?.cancel()
+        activeToast = Toast.makeText(this, msg, duration).also { it.show() }
+    }
 
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -217,7 +223,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(ui.toastMessage) {
                 ui.toastMessage?.let { msg ->
-                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    showInstantToast(msg, Toast.LENGTH_SHORT)
                     vm.clearToast()
                 }
             }

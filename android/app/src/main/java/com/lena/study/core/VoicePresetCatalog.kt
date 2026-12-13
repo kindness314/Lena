@@ -101,7 +101,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "shimmer",
             kokoroSid = 22, // bf_isabella
             kokoroRateMultiplier = 0.92f,
-            previewEn = "A cup of wine beneath the autumn moon, and a thousand miles of river mist unfold in quiet verse.",
+            previewEn = "A cup of wine beneath the autumn moon.",
         ),
         VoicePreset(
             id = "nearl",
@@ -118,7 +118,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "coral",
             kokoroSid = 21, // bf_emma
             kokoroRateMultiplier = 1.02f,
-            previewEn = "Stand firm beside me; even in the darkest night, the radiant dawn shall break across the horizon.",
+            previewEn = "Stand firm; the radiant dawn breaks ahead.",
         ),
         VoicePreset(
             id = "mlynar",
@@ -135,7 +135,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "onyx",
             kokoroSid = 26, // bm_george
             kokoroRateMultiplier = 0.91f,
-            previewEn = "The rain has not stopped since dusk. Put away the newspaper; some burdens are never spoken lightly.",
+            previewEn = "The rain still falls; put away the paper.",
         ),
         VoicePreset(
             id = "kaltsit",
@@ -152,7 +152,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "sage",
             kokoroSid = 20, // bf_alice
             kokoroRateMultiplier = 1.05f,
-            previewEn = "Observe the variables carefully before drawing conclusions. History rarely forgives impulse mistaken for reason.",
+            previewEn = "Observe the variables carefully before you conclude.",
         ),
         VoicePreset(
             id = "lemuen",
@@ -169,7 +169,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "nova",
             kokoroSid = 3, // af_heart
             kokoroRateMultiplier = 0.95f,
-            previewEn = "Take a slow breath by the window, and let the afternoon breeze carry away every lingering worry.",
+            previewEn = "Take a slow breath by the sunny window.",
         ),
         // 11 种通用喜闻乐见英文声线（各自映射独立 Kokoro 神经说话人）
         VoicePreset(
@@ -187,7 +187,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "nova",
             kokoroSid = 2, // af_bella
             kokoroRateMultiplier = 1.00f,
-            previewEn = "Every small conversation adds up when you listen closely to the rhythm of natural English.",
+            previewEn = "Small conversations build natural English every day.",
         ),
         VoicePreset(
             id = "std_gb_f",
@@ -204,7 +204,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "shimmer",
             kokoroSid = 23, // bf_lily
             kokoroRateMultiplier = 0.98f,
-            previewEn = "A quiet afternoon in London is the finest time to read a chapter without checking the clock.",
+            previewEn = "A quiet afternoon in London invites good reading.",
         ),
         VoicePreset(
             id = "std_us_m",
@@ -221,7 +221,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "echo",
             kokoroSid = 11, // am_adam
             kokoroRateMultiplier = 1.00f,
-            previewEn = "Let's walk through the main idea step by step and see how the word works in real speech.",
+            previewEn = "Let's walk through this phrase step by step.",
         ),
         VoicePreset(
             id = "std_gb_m",
@@ -238,7 +238,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "fable",
             kokoroSid = 24, // bm_daniel
             kokoroRateMultiplier = 0.96f,
-            previewEn = "The train pulled out of the station just as the fog began to settle along the harbour.",
+            previewEn = "The train left as fog settled on the harbour.",
         ),
         VoicePreset(
             id = "warm_healing",
@@ -255,7 +255,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "alloy",
             kokoroSid = 6, // af_nicole
             kokoroRateMultiplier = 0.94f,
-            previewEn = "There is no rush today; learn a few words gently and let them stay with you.",
+            previewEn = "No rush today; learn a few words gently.",
         ),
         VoicePreset(
             id = "news_anchor",
@@ -272,7 +272,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "coral",
             kokoroSid = 9, // af_sarah
             kokoroRateMultiplier = 1.05f,
-            previewEn = "Researchers announced a practical breakthrough in clean energy storage earlier this morning.",
+            previewEn = "Researchers announced a clean energy breakthrough today.",
         ),
         VoicePreset(
             id = "bright_girl",
@@ -289,7 +289,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "nova",
             kokoroSid = 10, // af_sky
             kokoroRateMultiplier = 1.04f,
-            previewEn = "Hey, that new phrase actually sounds super natural once you say it out loud twice!",
+            previewEn = "Say that phrase out loud; it sounds super natural!",
         ),
         VoicePreset(
             id = "deep_radio",
@@ -306,7 +306,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "onyx",
             kokoroSid = 17, // am_onyx
             kokoroRateMultiplier = 0.92f,
-            previewEn = "Late-night streets are quiet enough to hear every footstep echo down the avenue.",
+            previewEn = "Late-night streets echo softly down the avenue.",
         ),
         VoicePreset(
             id = "bedtime_soft",
@@ -323,7 +323,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "shimmer",
             kokoroSid = 8, // af_river
             kokoroRateMultiplier = 0.85f,
-            previewEn = "Close the window, listen slowly, and let each syllable settle in your memory.",
+            previewEn = "Listen slowly and let each syllable settle.",
         ),
         VoicePreset(
             id = "academic_uk",
@@ -340,7 +340,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "ash",
             kokoroSid = 25, // bm_fable
             kokoroRateMultiplier = 0.98f,
-            previewEn = "To evaluate this argument, we must distinguish correlation from causal evidence.",
+            previewEn = "We must distinguish correlation from causal evidence.",
         ),
         VoicePreset(
             id = "sunny_au",
@@ -357,7 +357,7 @@ object VoicePresetCatalog {
             openaiFallbackVoice = "alloy",
             kokoroSid = 27, // bm_lewis
             kokoroRateMultiplier = 1.02f,
-            previewEn = "The coastal breeze makes the morning walk feel effortless from start to finish.",
+            previewEn = "The coastal breeze makes the morning walk effortless.",
         ),
     )
 
