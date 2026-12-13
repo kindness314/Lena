@@ -64,12 +64,22 @@ data class LenaUiState(
     val bookSwitching: Boolean = false,
     val storyError: String? = null,
     val readerError: String? = null,
+    val voiceConfig: VoiceConfig = VoiceConfig(),
+    val voiceHasTokenInMemory: Boolean = false,
+    val voiceHasSavedToken: Boolean = false,
+    val voiceChatVerified: Boolean = false,
+    val voiceTurns: List<Pair<String, String>> = emptyList(),
+    val voiceCachedTokens: Int? = null,
+    val voiceAudioStats: VoiceAudioCacheStats = VoiceAudioCacheStats(),
+    val voiceBusyLabel: String? = null,
+    val voiceStatusText: String = "",
 )
 
 class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LenaApp
     val dataRepo: DataRepository = app.dataRepo
     val stateRepo: StateRepository = app.stateRepo
+    val voiceSecrets: VoiceSecretStore = app.voiceSecrets
     val tts: TtsManager = app.tts
     val sfx: SfxManager = app.sfx
 
@@ -84,6 +94,13 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private val bookSwitchSeq = AtomicLong(0L)
     private var storyLoadJob: Job? = null
 
+    private val voiceConversation = VoiceConversation()
+    private val voiceAudioCache = VoiceAudioCache()
+    @Volatile
+    private var voiceTokenInMemory: String = ""
+    private var voiceClient: VoiceClient? = null
+    private var voiceOpJob: Job? = null
+
     init {
         stateRepo.onWriteError = { msg -> showToast(msg) }
         tts.onOfflineUnavailable = { msg -> showToast(msg) }
@@ -93,7 +110,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private fun boot() {
         viewModelScope.launch {
             runCatching {
-                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot) = withContext(Dispatchers.IO) {
+                val bootSnap = withContext(Dispatchers.IO) {
+                    val loadedVoiceConfig = stateRepo.loadVoiceConfig()
+                    val loadedVoiceToken = if (loadedVoiceConfig.persistToken) {
+                        voiceSecrets.loadToken().orEmpty()
+                    } else {
+                        voiceSecrets.clearToken()
+                        ""
+                    }
                     BootSnapshot(
                         stateRes = stateRepo.loadStateResult(),
                         campRes = stateRepo.loadCampaignResult(),
@@ -101,8 +125,16 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         nativePrefs = stateRepo.loadNativePrefs(),
                         importedRes = stateRepo.loadImportedArticlesResult(),
                         hasSnapshot = stateRepo.hasPreImportSnapshot(),
+                        voiceConfig = loadedVoiceConfig,
+                        voiceToken = loadedVoiceToken,
+                        voiceHasSavedToken = loadedVoiceConfig.persistToken && voiceSecrets.hasSavedToken(),
                     )
                 }
+                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken) = bootSnap
+                voiceTokenInMemory = loadedVoiceToken
+                voiceClient = if (loadedVoiceConfig.isConfigured()) {
+                    runCatching { VoiceClient(loadedVoiceConfig, loadedVoiceToken) }.getOrNull()
+                } else null
 
                 var corruptionMsg: String? = null
                 var recoveredBanner: String? = null
@@ -194,6 +226,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             hasPreImportSnapshot = hasSnapshot,
                             pendingOpenTab = openTabAfterShare ?: it.pendingOpenTab,
                             toastMessage = shareToast ?: recoveredBanner ?: it.toastMessage,
+                            voiceConfig = loadedVoiceConfig,
+                            voiceHasTokenInMemory = loadedVoiceToken.isNotEmpty(),
+                            voiceHasSavedToken = loadedHasSavedToken,
                         )
                     }
                     LenaWidgetProvider.requestUpdate(app, snapshot = preparedState)
@@ -211,6 +246,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val nativePrefs: NativePrefs,
         val importedRes: LoadResult<List<ImportedArticle>>,
         val hasSnapshot: Boolean,
+        val voiceConfig: VoiceConfig,
+        val voiceToken: String,
+        val voiceHasSavedToken: Boolean,
     )
 
     fun confirmResetCorruptedState() {
@@ -299,9 +337,25 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return dataRepo.loadArticleById(id)
     }
 
+    private fun currentProviderTtsRequest(forceOffline: Boolean): ProviderTtsRequest? {
+        val snap = _ui.value
+        val np = snap.nativePrefs
+        if (forceOffline || np.strictOfflineVoice || !np.useProviderTtsGlobally) return null
+        val cfg = snap.voiceConfig
+        if (!cfg.isConfigured() || cfg.ttsModel.isBlank()) return null
+        val voiceName = VoicePresetCatalog.effectiveProviderVoice(
+            presetId = np.voicePresetId,
+            overrides = np.providerVoiceOverrides,
+            fallbackVoice = cfg.voice,
+        )
+        return ProviderTtsRequest(config = cfg, token = voiceTokenInMemory, voiceName = voiceName)
+    }
+
     fun speak(text: String, forceOffline: Boolean = false) {
-        val s = _ui.value.state.settings
-        val strict = forceOffline || _ui.value.nativePrefs.strictOfflineVoice
+        val snap = _ui.value
+        val s = snap.state.settings
+        val np = snap.nativePrefs
+        val strict = forceOffline || np.strictOfflineVoice
         tts.speak(
             text = text,
             enabled = s.sound,
@@ -309,12 +363,17 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             accent = s.accent,
             onlineAudio = s.onlineAudio && !strict,
             forceOffline = strict,
+            presetId = np.voicePresetId,
+            systemVoiceName = np.systemVoiceName,
+            providerTts = currentProviderTtsRequest(strict),
         )
     }
 
     suspend fun speakAndAwait(text: String, forceOffline: Boolean = false): Boolean {
-        val s = _ui.value.state.settings
-        val strict = forceOffline || _ui.value.nativePrefs.strictOfflineVoice
+        val snap = _ui.value
+        val s = snap.state.settings
+        val np = snap.nativePrefs
+        val strict = forceOffline || np.strictOfflineVoice
         return tts.speakWithHandle(
             text = text,
             enabled = s.sound,
@@ -322,7 +381,283 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             accent = s.accent,
             onlineAudio = s.onlineAudio && !strict,
             forceOffline = strict,
+            presetId = np.voicePresetId,
+            systemVoiceName = np.systemVoiceName,
+            providerTts = currentProviderTtsRequest(strict),
         ).await()
+    }
+
+    fun previewVoicePreset(presetId: String) {
+        val snap = _ui.value
+        val s = snap.state.settings
+        val np = snap.nativePrefs
+        val preset = VoicePresetCatalog.find(presetId)
+        val text = preset?.previewEn ?: "The freezing rain found every loose seam in the station roof."
+        val strict = np.strictOfflineVoice
+        val providerReq = if (!strict && np.useProviderTtsGlobally && snap.voiceConfig.isConfigured() && snap.voiceConfig.ttsModel.isNotBlank()) {
+            ProviderTtsRequest(
+                config = snap.voiceConfig,
+                token = voiceTokenInMemory,
+                voiceName = VoicePresetCatalog.effectiveProviderVoice(presetId, np.providerVoiceOverrides, snap.voiceConfig.voice),
+            )
+        } else null
+        tts.speak(
+            text = text,
+            enabled = true,
+            rate = s.speechRate,
+            accent = s.accent,
+            onlineAudio = s.onlineAudio && !strict,
+            forceOffline = strict,
+            presetId = presetId,
+            systemVoiceName = if (preset == null) np.systemVoiceName else "",
+            providerTts = providerReq,
+        )
+    }
+
+    fun availableSystemEnglishVoices(): List<SystemVoiceInfo> = tts.availableEnglishVoices()
+
+    fun selectVoicePreset(presetId: String) {
+        val preset = VoicePresetCatalog.find(presetId)
+        updateNativePrefs {
+            it.copy(
+                voicePresetId = presetId,
+                systemVoiceName = if (preset != null) "" else it.systemVoiceName,
+            )
+        }
+        val label = preset?.name ?: "默认标准人声"
+        showToast("已切换朗读音色：$label")
+    }
+
+    fun setProviderVoiceOverride(presetId: String, voiceName: String) {
+        val clean = voiceName.trim()
+        updateNativePrefs { prefs ->
+            val nextMap = if (clean.isEmpty()) {
+                prefs.providerVoiceOverrides - presetId
+            } else {
+                prefs.providerVoiceOverrides + (presetId to clean)
+            }
+            prefs.copy(providerVoiceOverrides = nextMap)
+        }
+    }
+
+    fun isVoiceProviderReady(): Boolean = voiceClient != null && _ui.value.voiceConfig.isConfigured()
+
+    fun activeVoiceForDialog(): String {
+        val cfgVoice = _ui.value.voiceConfig.voice.trim()
+        return cfgVoice.ifEmpty { "alloy" }
+    }
+
+    suspend fun verifyVoiceProviderChat(rawConfig: VoiceConfig, rawTokenInput: String): Result<String> = runCatching {
+        val normalizedUrl = normalizeVoiceBaseUrl(rawConfig.baseUrl)
+        val effectiveToken = if (rawTokenInput.trim().isNotEmpty()) {
+            validateVoiceBearerToken(rawTokenInput)
+        } else {
+            val prevCfg = _ui.value.voiceConfig
+            if (prevCfg.baseUrl.isNotBlank() && runCatching { normalizeVoiceBaseUrl(prevCfg.baseUrl) }.getOrNull() == normalizedUrl) {
+                voiceTokenInMemory
+            } else {
+                ""
+            }
+        }
+        val client = VoiceClient(rawConfig.copy(baseUrl = normalizedUrl), effectiveToken)
+        client.verifyChat(timeoutMs = 15_000)
+    }
+
+    fun applyVoiceProviderConfig(
+        rawConfig: VoiceConfig,
+        rawTokenInput: String,
+        chatVerified: Boolean,
+    ): Result<String> = runCatching {
+        val normalizedUrl = normalizeVoiceBaseUrl(rawConfig.baseUrl)
+        val cleanConfig = rawConfig.copy(
+            baseUrl = normalizedUrl,
+            chatModel = rawConfig.chatModel.trim().ifEmpty { throw VoiceProviderException("请填写对话模型名称。") },
+            sttModel = rawConfig.sttModel.trim(),
+            ttsModel = rawConfig.ttsModel.trim(),
+            voice = rawConfig.voice.trim().ifEmpty { "alloy" },
+        )
+        val prevCfg = _ui.value.voiceConfig
+        val effectiveToken = if (rawTokenInput.trim().isNotEmpty()) {
+            validateVoiceBearerToken(rawTokenInput)
+        } else if (prevCfg.baseUrl.isNotBlank() && runCatching { normalizeVoiceBaseUrl(prevCfg.baseUrl) }.getOrNull() == normalizedUrl) {
+            voiceTokenInMemory
+        } else {
+            ""
+        }
+        val client = VoiceClient(cleanConfig, effectiveToken)
+        val sameEndpoint = prevCfg.baseUrl == cleanConfig.baseUrl && prevCfg.chatModel == cleanConfig.chatModel
+        voiceTokenInMemory = effectiveToken
+        voiceClient = client
+
+        if (cleanConfig.persistToken) {
+            if (effectiveToken.isNotEmpty()) {
+                val saved = voiceSecrets.saveToken(effectiveToken)
+                if (!saved) showToast("本机加密保存令牌失败，本次仅保留在内存中")
+            } else {
+                voiceSecrets.clearToken()
+            }
+        } else {
+            voiceSecrets.clearToken()
+        }
+        stateRepo.saveVoiceConfig(cleanConfig)
+
+        if (!sameEndpoint) {
+            voiceConversation.clear()
+        }
+        viewModelScope.launch {
+            voiceAudioCache.clear()
+            val stats = voiceAudioCache.stats()
+            _ui.update { it.copy(voiceAudioStats = stats) }
+        }
+        val savedOnDisk = cleanConfig.persistToken && voiceSecrets.hasSavedToken()
+        val msg = if (sameEndpoint) "已更新语音供应商设置（保留当前对话）" else "已应用语音供应商 · ${client.origin}"
+        _ui.update {
+            it.copy(
+                voiceConfig = cleanConfig,
+                voiceHasTokenInMemory = effectiveToken.isNotEmpty(),
+                voiceHasSavedToken = savedOnDisk,
+                voiceChatVerified = chatVerified,
+                voiceTurns = voiceConversation.turns(),
+                voiceCachedTokens = if (sameEndpoint) it.voiceCachedTokens else null,
+                voiceStatusText = msg,
+            )
+        }
+        msg
+    }
+
+    fun clearSavedVoiceToken() {
+        voiceSecrets.clearToken()
+        voiceTokenInMemory = ""
+        val cfg = _ui.value.voiceConfig
+        voiceClient = if (cfg.isConfigured()) runCatching { VoiceClient(cfg, "") }.getOrNull() else null
+        _ui.update {
+            it.copy(
+                voiceHasTokenInMemory = false,
+                voiceHasSavedToken = false,
+                voiceChatVerified = false,
+                voiceStatusText = "已清除本机加密保存的访问令牌",
+            )
+        }
+        showToast("已清除已保存的访问令牌")
+    }
+
+    fun clearVoiceConversation() {
+        voiceOpJob?.cancel()
+        tts.stop()
+        voiceConversation.clear()
+        viewModelScope.launch {
+            voiceAudioCache.clear()
+            val stats = voiceAudioCache.stats()
+            _ui.update {
+                it.copy(
+                    voiceTurns = emptyList(),
+                    voiceCachedTokens = null,
+                    voiceAudioStats = stats,
+                    voiceBusyLabel = null,
+                    voiceStatusText = "已开始新对话",
+                )
+            }
+        }
+    }
+
+    fun transcribeVoiceFile(audioFile: java.io.File, promptHint: String, onTranscribed: (String) -> Unit) {
+        val client = voiceClient ?: run {
+            showToast("请先配置语音供应商")
+            return
+        }
+        voiceOpJob?.cancel()
+        _ui.update { it.copy(voiceBusyLabel = "正在转写英文录音…", voiceStatusText = "正在上传并转写录音…") }
+        voiceOpJob = viewModelScope.launch {
+            runCatching {
+                client.transcribeFile(audioFile, promptHint)
+            }.onSuccess { text ->
+                _ui.update {
+                    it.copy(
+                        voiceBusyLabel = null,
+                        voiceStatusText = "转写完成，可修改草稿后发送",
+                    )
+                }
+                onTranscribed(text)
+            }.onFailure { err ->
+                val msg = err.message ?: "转写失败，请重试或手动输入英文"
+                _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
+                showToast(msg)
+            }
+        }
+    }
+
+    fun sendVoiceChat(userText: String, autoPlayReply: Boolean = true, onSent: () -> Unit = {}) {
+        val client = voiceClient ?: run {
+            showToast("请先配置语音供应商")
+            return
+        }
+        val clean = userText.trim()
+        if (clean.isEmpty()) return
+        if (voiceConversation.full) {
+            showToast("已达 $VOICE_TURN_LIMIT 轮上限，请点击「新对话」继续")
+            return
+        }
+        voiceOpJob?.cancel()
+        _ui.update { it.copy(voiceBusyLabel = "正在等待 Lena 回复…", voiceStatusText = "正在发送给 Lena…") }
+        voiceOpJob = viewModelScope.launch {
+            runCatching {
+                val reqMsgs = voiceConversation.request(clean)
+                client.chat(reqMsgs)
+            }.onSuccess { reply ->
+                voiceConversation.append(clean, reply.text)
+                onSent()
+                _ui.update {
+                    it.copy(
+                        voiceTurns = voiceConversation.turns(),
+                        voiceCachedTokens = reply.cachedTokens,
+                        voiceBusyLabel = null,
+                        voiceStatusText = if (voiceConversation.full) {
+                            "已完成 $VOICE_TURN_LIMIT 轮，点「新对话」继续练习"
+                        } else {
+                            "收到 Lena 回复"
+                        },
+                    )
+                }
+                if (autoPlayReply && _ui.value.voiceConfig.ttsModel.isNotBlank()) {
+                    playVoiceReply(reply.text)
+                }
+            }.onFailure { err ->
+                val msg = err.message ?: "发送失败，请检查网络或配置"
+                _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
+                showToast(msg)
+            }
+        }
+    }
+
+    fun playVoiceReply(replyText: String) {
+        val client = voiceClient ?: run {
+            speak(replyText)
+            return
+        }
+        val voiceName = activeVoiceForDialog()
+        val rate = _ui.value.state.settings.speechRate
+        val cacheKey = "${client.config.ttsModel}:$voiceName:$replyText"
+        voiceOpJob?.cancel()
+        _ui.update { it.copy(voiceBusyLabel = "正在合成语音…", voiceStatusText = "正在获取供应商语音（音色：$voiceName）…") }
+        voiceOpJob = viewModelScope.launch {
+            runCatching {
+                val clip = voiceAudioCache.get(cacheKey) { client.speech(replyText, voiceOverride = voiceName) }
+                val stats = voiceAudioCache.stats()
+                _ui.update {
+                    it.copy(
+                        voiceAudioStats = stats,
+                        voiceBusyLabel = null,
+                        voiceStatusText = "正在播放供应商语音（$voiceName）",
+                    )
+                }
+                tts.playAudioBytes(clip.bytes, rate = rate).await()
+            }.onFailure { err ->
+                val msg = err.message ?: "供应商语音合成失败"
+                _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = "$msg，已改用本机朗读") }
+                showToast("$msg，已回退本机朗读")
+                speak(replyText)
+            }
+        }
     }
 
     fun stopTts() {

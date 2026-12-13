@@ -26,8 +26,18 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
+data class ProviderTtsRequest(
+    val config: VoiceConfig,
+    val token: String,
+    val voiceName: String,
+)
+
 /**
- * 原生双轨英语朗读引擎（三态初始化 + 严格焦点归属 + Deferred 直接返回 + 严格离线隐私保护）。
+ * 原生多轨英语朗读引擎：
+ * 1) 可选用户自配供应商 `/audio/speech` 全局朗读（带本地缓存，失败自动回退离线声线）
+ * 2) 内置 16 种离线风格声线预设（含 5 位角色气质声线 + 智能系统多发音人匹配 + 精准音高/语速调校）
+ * 3) 标准默认模式（有道/百度标准人声 + 离线回退）
+ * 4) 统一音频焦点管理、三态初始化与严格离线隐私保护。
  */
 class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     private enum class InitState { PENDING, READY, FAILED }
@@ -52,6 +62,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         val accent: String,
         val gen: Long,
         val strictOffline: Boolean,
+        val preset: VoicePreset?,
+        val systemVoiceName: String,
     )
 
     @Volatile
@@ -103,13 +115,46 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 completeGen(gen, false)
             }
         })
-        applySystemVoice("us", strictOffline = false)
+        applySystemVoice("us", preset = null, strictOffline = false, explicitVoiceName = "")
         val pending = pendingOffline
         pendingOffline = null
         if (pending != null && generation.get() == pending.gen) {
-            speakSystem(pending.text, pending.rate, pending.accent, pending.gen, pending.strictOffline)
+            speakSystem(
+                text = pending.text,
+                rate = pending.rate,
+                accent = pending.accent,
+                gen = pending.gen,
+                strictOffline = pending.strictOffline,
+                preset = pending.preset,
+                systemVoiceName = pending.systemVoiceName,
+            )
         }
     }
+
+    fun availableEnglishVoices(): List<SystemVoiceInfo> {
+        if (initState != InitState.READY) return emptyList()
+        val engine = tts ?: return emptyList()
+        return runCatching {
+            (engine.voices ?: emptySet())
+                .filter { it.locale?.language.equals("en", ignoreCase = true) }
+                .map { v -> v.toInfo() }
+                .sortedWith(
+                    compareByDescending<SystemVoiceInfo> { !it.isNetworkRequired }
+                        .thenByDescending { it.quality }
+                        .thenBy { it.localeTag }
+                        .thenBy { it.name },
+                )
+        }.getOrDefault(emptyList())
+    }
+
+    private fun Voice.toInfo(): SystemVoiceInfo = SystemVoiceInfo(
+        name = name,
+        localeTag = locale?.toLanguageTag().orEmpty(),
+        country = locale?.country.orEmpty(),
+        isNetworkRequired = isNetworkConnectionRequired,
+        quality = quality,
+        features = features ?: emptySet(),
+    )
 
     private fun completeGen(gen: Long, success: Boolean) {
         completions.remove(gen)?.complete(success)
@@ -131,32 +176,43 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
     }
 
-    private fun applySystemVoice(accent: String, strictOffline: Boolean): Boolean {
+    private fun localeFor(accent: String, preset: VoicePreset?): Locale {
+        if (preset != null) {
+            return when (preset.preferredLocale) {
+                "en-GB" -> Locale.UK
+                "en-AU" -> Locale("en", "AU")
+                else -> Locale.US
+            }
+        }
+        return if (accent == "gb") Locale.UK else Locale.US
+    }
+
+    private fun applySystemVoice(
+        accent: String,
+        preset: VoicePreset?,
+        strictOffline: Boolean,
+        explicitVoiceName: String,
+    ): Boolean {
         val engine = tts ?: return false
-        val locale = if (accent == "gb") Locale.UK else Locale.US
-        val res = engine.setLanguage(locale)
+        val targetLocale = localeFor(accent, preset)
+        val res = engine.setLanguage(targetLocale)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            engine.setLanguage(if (accent == "gb") Locale.US else Locale.UK)
+            val fallback = if (targetLocale == Locale.UK) Locale.US else Locale.UK
+            engine.setLanguage(fallback)
         }
         return runCatching {
             val voices: Set<Voice> = engine.voices ?: return !strictOffline
-            val targetLang = locale.language
-            val targetCountry = locale.country
-            val langVoices = voices.filter { it.locale?.language.equals(targetLang, ignoreCase = true) }
-            val candidates = if (strictOffline) {
-                langVoices.filter { !it.isNetworkConnectionRequired }
-            } else {
-                langVoices
-            }
-            val best = candidates
-                .sortedWith(
-                    compareByDescending<Voice> { it.locale?.country.equals(targetCountry, ignoreCase = true) }
-                        .thenByDescending { !it.isNetworkConnectionRequired }
-                        .thenByDescending { it.quality },
-                )
-                .firstOrNull()
-            if (best != null) {
-                val setCode = engine.setVoice(best)
+            val infos = voices.map { it.toInfo() }
+            val chosenInfo = VoicePresetCatalog.selectBestSystemVoice(
+                voices = infos,
+                accent = accent,
+                preset = preset,
+                strictOffline = strictOffline,
+                explicitVoiceName = explicitVoiceName,
+            )
+            val chosenVoice = chosenInfo?.let { info -> voices.firstOrNull { it.name == info.name } }
+            if (chosenVoice != null) {
+                val setCode = engine.setVoice(chosenVoice)
                 val activeVoice = engine.voice
                 if (strictOffline) {
                     setCode == TextToSpeech.SUCCESS && (activeVoice == null || !activeVoice.isNetworkConnectionRequired)
@@ -176,10 +232,14 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         accent: String = "us",
         onlineAudio: Boolean = true,
         forceOffline: Boolean = false,
+        presetId: String = VoicePresetCatalog.AUTO_PRESET_ID,
+        systemVoiceName: String = "",
+        providerTts: ProviderTtsRequest? = null,
     ): CompletableDeferred<Boolean> {
         val clean = text.trim().replace(Regex("\\s+"), " ")
         if (!enabled || clean.isEmpty()) return CompletableDeferred(false)
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
+        val preset = VoicePresetCatalog.find(presetId)
         val gen = generation.incrementAndGet()
         stopInternal()
         val deferred = CompletableDeferred<Boolean>()
@@ -191,13 +251,52 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 completeGen(gen, false)
                 return@launch
             }
-            val cacheFile = cacheFileFor(clean, accent)
+
+            // 1) 若启用了全局自定义语音供应商（且非强制离线文档），优先走供应商 /audio/speech + 本地缓存
+            if (!forceOffline && providerTts != null && providerTts.config.isConfigured()) {
+                val providerCacheKey = "provider:${providerTts.config.baseUrl}:${providerTts.config.ttsModel}:${providerTts.voiceName}:$clean"
+                val providerFile = cacheFileForKey(providerCacheKey)
+                val ready = if (providerFile.exists() && providerFile.length() >= 256L) {
+                    true
+                } else {
+                    fetchProviderAudio(clean, providerTts, providerFile)
+                }
+                if (generation.get() != gen) {
+                    completeGen(gen, false)
+                    return@launch
+                }
+                if (ready && providerFile.exists() && providerFile.length() >= 256L) {
+                    playFileOrFallback(
+                        file = providerFile,
+                        fallbackText = clean,
+                        rate = safeRate,
+                        accent = accent,
+                        gen = gen,
+                        strictOffline = strictOffline,
+                        preset = preset,
+                        systemVoiceName = systemVoiceName,
+                    )
+                    return@launch
+                }
+                // 供应商不可用时自动无缝回退到本机声线预设
+                speakSystem(clean, safeRate, accent, gen, strictOffline = false, preset = preset, systemVoiceName = systemVoiceName)
+                return@launch
+            }
+
+            // 2) 若选中了内置 16 种声线预设或指定了本机发音人，直接走本机多发音人 + 风格调校引擎
+            if (preset != null || systemVoiceName.isNotBlank()) {
+                speakSystem(clean, safeRate, accent, gen, strictOffline = strictOffline, preset = preset, systemVoiceName = systemVoiceName)
+                return@launch
+            }
+
+            // 3) 默认标准人声模式（保留原有有道/百度双轨缓存 + 离线回退）
+            val cacheFile = cacheFileForKey("${accent}:${clean.lowercase()}")
             if (!forceOffline && cacheFile.exists() && cacheFile.length() >= 512L) {
-                playFileOrFallback(cacheFile, clean, safeRate, accent, gen, strictOffline)
+                playFileOrFallback(cacheFile, clean, safeRate, accent, gen, strictOffline, preset = null, systemVoiceName = "")
                 return@launch
             }
             if (strictOffline) {
-                speakSystem(clean, safeRate, accent, gen, strictOffline = true)
+                speakSystem(clean, safeRate, accent, gen, strictOffline = true, preset = null, systemVoiceName = "")
                 return@launch
             }
             val downloaded = fetchStandardAudio(clean, accent, cacheFile)
@@ -206,9 +305,9 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 return@launch
             }
             if (downloaded && cacheFile.exists() && cacheFile.length() >= 512L) {
-                playFileOrFallback(cacheFile, clean, safeRate, accent, gen, strictOffline = false)
+                playFileOrFallback(cacheFile, clean, safeRate, accent, gen, strictOffline = false, preset = null, systemVoiceName = "")
             } else {
-                speakSystem(clean, safeRate, accent, gen, strictOffline = false)
+                speakSystem(clean, safeRate, accent, gen, strictOffline = false, preset = null, systemVoiceName = "")
             }
         }
         return deferred
@@ -221,8 +320,127 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         accent: String = "us",
         onlineAudio: Boolean = true,
         forceOffline: Boolean = false,
+        presetId: String = VoicePresetCatalog.AUTO_PRESET_ID,
+        systemVoiceName: String = "",
+        providerTts: ProviderTtsRequest? = null,
     ) {
-        speakWithHandle(text, enabled, rate, accent, onlineAudio, forceOffline)
+        speakWithHandle(
+            text = text,
+            enabled = enabled,
+            rate = rate,
+            accent = accent,
+            onlineAudio = onlineAudio,
+            forceOffline = forceOffline,
+            presetId = presetId,
+            systemVoiceName = systemVoiceName,
+            providerTts = providerTts,
+        )
+    }
+
+    /** 播放内存中的音频字节（供「语音对话」播放供应商合成回复，复用统一音频焦点与打断机制）。 */
+    fun playAudioBytes(bytes: ByteArray, rate: Float = 1.0f): CompletableDeferred<Boolean> {
+        if (bytes.isEmpty()) return CompletableDeferred(false)
+        val gen = generation.incrementAndGet()
+        stopInternal()
+        val deferred = CompletableDeferred<Boolean>()
+        completions[gen] = deferred
+        val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
+        scope.launch {
+            if (generation.get() != gen) {
+                completeGen(gen, false)
+                return@launch
+            }
+            val tmpFile = File(cacheDir, "voice_reply_play.mp3")
+            val written = runCatching {
+                tmpFile.writeBytes(bytes)
+                true
+            }.getOrDefault(false)
+            if (!written || generation.get() != gen) {
+                completeGen(gen, false)
+                return@launch
+            }
+            playTempOnly(tmpFile, safeRate, gen)
+        }
+        return deferred
+    }
+
+    private fun playTempOnly(file: File, rate: Float, gen: Long) {
+        var localMp: MediaPlayer? = null
+        val ok = try {
+            val mp = MediaPlayer()
+            localMp = mp
+            mp.setAudioAttributes(speechAttributes)
+            mp.setDataSource(file.absolutePath)
+            mp.setOnCompletionListener { finished ->
+                synchronized(playerLock) {
+                    if (mediaPlayer === finished) {
+                        mediaPlayer = null
+                        if (generation.get() == gen) abandonFocus()
+                    }
+                }
+                runCatching { finished.release() }
+                completeGen(gen, true)
+            }
+            mp.setOnErrorListener { errored, _, _ ->
+                synchronized(playerLock) {
+                    if (mediaPlayer === errored) {
+                        mediaPlayer = null
+                        if (generation.get() == gen) abandonFocus()
+                    }
+                }
+                runCatching { errored.release() }
+                completeGen(gen, false)
+                true
+            }
+            mp.prepare()
+            var committed = false
+            synchronized(playerLock) {
+                if (generation.get() == gen && requestFocus()) {
+                    mediaPlayer?.let { prev ->
+                        runCatching {
+                            if (prev.isPlaying) prev.stop()
+                            prev.release()
+                        }
+                    }
+                    mediaPlayer = mp
+                    mp.start()
+                    if (abs(rate - 1.0f) > 0.02f) {
+                        runCatching { mp.playbackParams = mp.playbackParams.setSpeed(rate) }
+                    }
+                    committed = true
+                }
+            }
+            if (!committed) {
+                runCatching { mp.release() }
+                completeGen(gen, false)
+                return
+            }
+            true
+        } catch (_: Throwable) {
+            runCatching { localMp?.release() }
+            if (generation.get() == gen) abandonFocus()
+            false
+        }
+        if (!ok) completeGen(gen, false)
+    }
+
+    private suspend fun fetchProviderAudio(text: String, req: ProviderTtsRequest, target: File): Boolean {
+        val tmp = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
+        return try {
+            val client = VoiceClient(req.config, req.token)
+            val clip = client.speech(text, voiceOverride = req.voiceName)
+            if (clip.bytes.size < 256) return false
+            tmp.writeBytes(clip.bytes)
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(clip.bytes)
+                tmp.delete()
+            }
+            trimCacheIfNeeded()
+            true
+        } catch (_: Throwable) {
+            runCatching { tmp.delete() }
+            false
+        }
     }
 
     private fun isShortPhrase(text: String): Boolean {
@@ -257,7 +475,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 connectTimeout = 2500
                 readTimeout = 3500
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.2")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.3")
             }
             if (conn.responseCode != 200) return false
             val ct = conn.contentType.orEmpty().lowercase()
@@ -298,6 +516,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         accent: String,
         gen: Long,
         strictOffline: Boolean,
+        preset: VoicePreset?,
+        systemVoiceName: String,
     ) {
         if (generation.get() != gen) {
             completeGen(gen, false)
@@ -328,14 +548,13 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 }
                 runCatching { errored.release() }
                 if (generation.get() == gen) {
-                    speakSystem(fallbackText, rate, accent, gen, strictOffline)
+                    speakSystem(fallbackText, rate, accent, gen, strictOffline, preset, systemVoiceName)
                 } else {
                     completeGen(gen, false)
                 }
                 true
             }
             mp.prepare()
-            // 锁内校验 generation 后再申请焦点并启动，彻底杜绝旧请求抢播与误放新请求焦点
             var committed = false
             synchronized(playerLock) {
                 if (generation.get() == gen && requestFocus()) {
@@ -368,7 +587,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         if (!started) {
             runCatching { file.delete() }
             if (generation.get() == gen) {
-                speakSystem(fallbackText, rate, accent, gen, strictOffline)
+                speakSystem(fallbackText, rate, accent, gen, strictOffline, preset, systemVoiceName)
             } else {
                 completeGen(gen, false)
             }
@@ -381,6 +600,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         accent: String,
         gen: Long,
         strictOffline: Boolean,
+        preset: VoicePreset?,
+        systemVoiceName: String,
     ) {
         if (generation.get() != gen) {
             completeGen(gen, false)
@@ -393,7 +614,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 return
             }
             InitState.PENDING -> {
-                pendingOffline = PendingUtterance(text, rate, accent, gen, strictOffline)
+                pendingOffline = PendingUtterance(text, rate, accent, gen, strictOffline, preset, systemVoiceName)
                 return
             }
             InitState.READY -> Unit
@@ -402,7 +623,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             completeGen(gen, false)
             return
         }
-        val hasVoice = applySystemVoice(accent, strictOffline)
+        val hasVoice = applySystemVoice(accent, preset, strictOffline, systemVoiceName)
         if (!hasVoice && strictOffline) {
             onOfflineUnavailable?.invoke("本机未安装英文离线语音包，请在系统设置中下载英语离线语音")
             completeGen(gen, false)
@@ -417,7 +638,10 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                 completeGen(gen, false)
                 return
             }
-            engine.setSpeechRate(rate)
+            val effectivePitch = (preset?.pitch ?: 1.0f).coerceIn(0.6f, 1.4f)
+            val effectiveRate = (rate * (preset?.rateMultiplier ?: 1.0f)).coerceIn(0.55f, 1.6f)
+            engine.setPitch(effectivePitch)
+            engine.setSpeechRate(effectiveRate)
             engine.stop()
             val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lena_$gen")
             if (code != TextToSpeech.SUCCESS) {
@@ -427,15 +651,15 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
-    private fun cacheFileFor(text: String, accent: String): File {
+    private fun cacheFileForKey(key: String): File {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("${accent}:${text.lowercase()}".toByteArray(Charsets.UTF_8))
+            .digest(key.toByteArray(Charsets.UTF_8))
         val hex = digest.take(12).joinToString("") { "%02x".format(Locale.US, it) }
         return File(cacheDir, "$hex.mp3")
     }
 
     private fun trimCacheIfNeeded() {
-        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" } ?: return
+        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" && it.name != "voice_reply_play.mp3" } ?: return
         val maxFiles = 600
         val maxBytes = 25L * 1024L * 1024L
         var totalBytes = files.sumOf { it.length() }

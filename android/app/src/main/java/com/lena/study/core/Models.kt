@@ -345,6 +345,10 @@ data class NativePrefs(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val strictOfflineVoice: Boolean = false,
+    val voicePresetId: String = VoicePresetCatalog.AUTO_PRESET_ID,
+    val useProviderTtsGlobally: Boolean = false,
+    val providerVoiceOverrides: Map<String, String> = emptyMap(),
+    val systemVoiceName: String = "",
 )
 
 @Serializable

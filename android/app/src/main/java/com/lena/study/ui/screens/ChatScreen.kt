@@ -35,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
 import com.lena.study.R
 import com.lena.study.core.ChatMsg
+import com.lena.study.core.VoicePresetCatalog
 import com.lena.study.core.WordDetailsHelper
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
@@ -59,6 +60,11 @@ private fun greetingPrefix(): String {
     }
 }
 
+private enum class ChatSubMode(val label: String) {
+    WORDS("聊词"),
+    VOICE("语音对话"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -67,6 +73,9 @@ fun ChatScreen(
     onJumpTab: (MainTab) -> Unit,
     onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
 ) {
+    var chatSubModeName by rememberSaveable { mutableStateOf(ChatSubMode.WORDS.name) }
+    val chatSubMode = ChatSubMode.entries.firstOrNull { it.name == chatSubModeName } ?: ChatSubMode.WORDS
+    var showVoiceConfigDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val chat = ui.state.chat
@@ -229,8 +238,16 @@ fun ChatScreen(
         chat.msgs.take((chat.idx + 1).coerceAtMost(chat.msgs.size))
     }
 
-    LaunchedEffect(chat.idx, ui.state.settings.blindChat) {
-        if (currentMsg != null && ui.state.settings.blindChat) {
+    LaunchedEffect(chatSubMode) {
+        if (chatSubMode != ChatSubMode.WORDS) {
+            stopShadowRecorder()
+            stopShadowPlayer()
+        }
+        vm.stopTts()
+    }
+
+    LaunchedEffect(chat.idx, ui.state.settings.blindChat, chatSubMode) {
+        if (chatSubMode == ChatSubMode.WORDS && currentMsg != null && ui.state.settings.blindChat) {
             vm.speak(currentMsg.en.ifBlank { currentMsg.w })
         }
     }
@@ -262,7 +279,11 @@ fun ChatScreen(
                     Column {
                         Text("Lena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = if (remaining > 0) "在线 · 今天还有 $remaining 条" else "在线 · 今日已完成",
+                            text = if (chatSubMode == ChatSubMode.VOICE) {
+                                if (ui.voiceConfig.isConfigured()) "语音对练 · ${ui.voiceTurns.size}/20 轮" else "语音对练 · 离线热身"
+                            } else {
+                                if (remaining > 0) "在线 · 今天还有 $remaining 条" else "在线 · 今日已完成"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -285,18 +306,64 @@ fun ChatScreen(
                 ) {
                     Text(formatRateLabel(curRate), style = MaterialTheme.typography.labelMedium)
                 }
-                FilterChip(
-                    selected = ui.state.settings.blindChat,
-                    onClick = {
-                        vm.updateSettings { it.copy(blindChat = !it.blindChat) }
-                    },
-                    label = { Text("盲听") },
-                    modifier = Modifier.padding(end = 10.dp),
-                )
+                if (chatSubMode == ChatSubMode.WORDS) {
+                    FilterChip(
+                        selected = ui.state.settings.blindChat,
+                        onClick = {
+                            vm.updateSettings { it.copy(blindChat = !it.blindChat) }
+                        },
+                        label = { Text("盲听") },
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                } else {
+                    TextButton(
+                        onClick = { showVoiceConfigDialog = true },
+                        modifier = Modifier.padding(end = 6.dp),
+                    ) { Text("配置") }
+                }
             },
         )
+        // 聊词 | 语音对话 二级切换（与 Web 版 #chat / #voice 同属聊天板块一致）
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChatSubMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = chatSubMode == mode,
+                        onClick = { chatSubModeName = mode.name },
+                        label = { Text(mode.label) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                val activePreset = VoicePresetCatalog.find(ui.nativePrefs.voicePresetId)
+                if (activePreset != null && chatSubMode == ChatSubMode.WORDS) {
+                    Text(
+                        text = activePreset.name.substringBefore(" ·"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
+        if (chatSubMode == ChatSubMode.VOICE) {
+            VoiceChatPane(
+                vm = vm,
+                ui = ui,
+                canvasBg = canvasBg,
+                selfBubbleBg = selfBubbleBg,
+                selfBubbleFg = selfBubbleFg,
+                showConfigDialog = showVoiceConfigDialog,
+                onShowConfigDialogChange = { showVoiceConfigDialog = it },
+                onRequestAudioPermission = onRequestAudioPermission,
+            )
+        } else {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -324,14 +391,19 @@ fun ChatScreen(
                             ) {
                                 Text("盲听模式：先听发音选释义", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 Text("点击此处显示英文句子，或点下方重播。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                OutlinedButton(onClick = { vm.speak(msg.en.ifBlank { msg.w }) }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_volume),
-                                        contentDescription = "朗读",
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("播报")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { vm.speak(msg.en.ifBlank { msg.w }) }) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_volume),
+                                            contentDescription = "朗读",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("播报")
+                                    }
+                                    OutlinedButton(onClick = { shadowBarVisible = !shadowBarVisible }) {
+                                        Text(if (shadowBarVisible) "收起跟读" else "跟读")
+                                    }
                                 }
                             }
                         } else {
@@ -612,6 +684,7 @@ fun ChatScreen(
                     Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送", modifier = Modifier.size(18.dp))
                 }
             }
+        }
         }
     }
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 允许用户自配任意协议的语音/对话供应商（含局域网 http:// 与公网 https://） -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

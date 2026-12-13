@@ -50,6 +50,7 @@ class StateRepository(context: Context) {
     private val preImportStateFile = File(filesDir, "lena_state_pre_import.json")
     private val preImportCampaignFile = File(filesDir, "lena_campaign_pre_import.json")
     private val preImportPrefsFile = File(filesDir, "lena_prefs_pre_import.json")
+    private val voiceConfigFile = File(filesDir, "lena_voice_config_v1.json")
 
     private fun bakFileOf(file: File): File = File(file.parentFile, "${file.name}.bak")
 
@@ -237,6 +238,17 @@ class StateRepository(context: Context) {
 
     fun saveImportedArticles(articles: List<ImportedArticle>) {
         enqueueWrite(importedFile, "自导入文章") { json.encodeToString(articles) }
+    }
+
+    /** 语音供应商配置独立持久化，绝不写入学习记录备份与云备份，也不包含明文令牌。 */
+    fun loadVoiceConfig(): VoiceConfig = when (val res = loadWithRecovery<VoiceConfig>(voiceConfigFile)) {
+        is LoadResult.Ok -> res.value
+        else -> VoiceConfig()
+    }
+
+    fun saveVoiceConfig(config: VoiceConfig) {
+        writeProtectedFiles.remove(voiceConfigFile.name)
+        enqueueWrite(voiceConfigFile, "语音供应商配置") { json.encodeToString(config) }
     }
 
     fun hasPreImportSnapshot(): Boolean = preImportStateFile.exists()

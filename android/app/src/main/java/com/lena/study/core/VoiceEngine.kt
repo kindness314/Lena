@@ -1,0 +1,575 @@
+package com.lena.study.core
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.util.UUID
+
+const val VOICE_TURN_LIMIT = 20
+const val VOICE_DRAFT_LIMIT = 1500
+const val VOICE_HINT_LIMIT = 240
+const val VOICE_RECORDING_SECONDS = 60
+const val VOICE_AUDIO_MAX_BYTES = 8 * 1024 * 1024
+const val VOICE_AUDIO_CACHE_ENTRIES = 12
+const val VOICE_AUDIO_CACHE_BYTES = 8 * 1024 * 1024
+const val VOICE_SLIDE_CANCEL_PX = 64f
+
+private const val LENA_VOICE_SYSTEM_PROMPT =
+    "You are Lena, a warm English conversation partner. Reply naturally in clear English in 2-4 sentences. " +
+        "Keep the conversation moving with a gentle follow-up question when it fits. " +
+        "Correct major mistakes briefly only when helpful, without lecturing."
+
+private val voiceJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
+
+@Serializable
+data class VoiceConfig(
+    val baseUrl: String = "",
+    val chatModel: String = "gpt-4o-mini",
+    val sttModel: String = "whisper-1",
+    val ttsModel: String = "tts-1",
+    val voice: String = "alloy",
+    val persistToken: Boolean = true,
+) {
+    fun isConfigured(): Boolean = baseUrl.isNotBlank() && chatModel.isNotBlank()
+}
+
+data class VoiceChatMessage(
+    val role: String,
+    val content: String,
+)
+
+data class VoiceChatReply(
+    val text: String,
+    val cachedTokens: Int? = null,
+)
+
+data class VoiceAudioClip(
+    val bytes: ByteArray,
+    val mimeType: String = "audio/mpeg",
+)
+
+data class VoiceAudioCacheStats(
+    val hits: Int = 0,
+    val misses: Int = 0,
+    val coalesced: Int = 0,
+    val entries: Int = 0,
+    val bytes: Int = 0,
+)
+
+class VoiceProviderException(message: String, val httpStatus: Int? = null) : RuntimeException(message)
+
+/**
+ * 校验并规范化语音供应商地址：支持任意 http:// 或 https:// 协议，
+ * 拒绝凭据嵌入、查询参数、锚点、非法协议或缺失主机。
+ */
+fun normalizeVoiceBaseUrl(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) throw VoiceProviderException("请填写 API 基础地址。")
+    if (trimmed.any { it.isWhitespace() }) throw VoiceProviderException("API 基础地址不能包含空格或换行。")
+    val uri = runCatching { URI(trimmed) }.getOrElse {
+        throw VoiceProviderException("请填写有效的 HTTP 或 HTTPS API 基础地址。")
+    }
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") {
+        throw VoiceProviderException("API 基础地址仅支持 http:// 或 https:// 协议。")
+    }
+    if (uri.host.isNullOrBlank()) {
+        throw VoiceProviderException("API 基础地址缺少有效主机名或 IP。")
+    }
+    if (!uri.rawUserInfo.isNullOrEmpty() || uri.rawQuery != null || uri.rawFragment != null) {
+        throw VoiceProviderException("API 基础地址不能包含用户名密码、查询参数或 # 锚点。")
+    }
+    val path = (uri.rawPath ?: "").trimEnd('/')
+    val portPart = if (uri.port != -1) ":${uri.port}" else ""
+    return "$scheme://${uri.host}$portPart$path"
+}
+
+fun voiceOriginOf(baseUrl: String): String {
+    return runCatching {
+        val uri = URI(normalizeVoiceBaseUrl(baseUrl))
+        val portPart = if (uri.port != -1) ":${uri.port}" else ""
+        "${uri.scheme.lowercase()}://${uri.host}$portPart"
+    }.getOrDefault(baseUrl)
+}
+
+fun validateVoiceBearerToken(raw: String): String {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return ""
+    val valid = clean.all { ch -> ch.code in 0x21..0x7E }
+    if (!valid) throw VoiceProviderException("访问令牌包含无效字符，请检查是否误粘了空格或换行。")
+    return clean
+}
+
+fun normalizeVoiceHint(raw: String?): String? {
+    val clean = raw.orEmpty().trim().replace(Regex("\\s+"), " ").take(VOICE_HINT_LIMIT).trim()
+    return clean.ifEmpty { null }
+}
+
+fun voiceSlideCancels(startY: Float, currentY: Float, thresholdPx: Float = VOICE_SLIDE_CANCEL_PX): Boolean =
+    startY - currentY >= thresholdPx
+
+fun mapVoiceHttpError(status: Int): String = when (status) {
+    400 -> "请求参数不被供应商接受（HTTP 400），请检查模型名称与音频格式。"
+    401 -> "访问令牌无效或已过期（HTTP 401），请重新核对令牌。"
+    403 -> "当前令牌没有访问此接口或模型的权限（HTTP 403）。"
+    404 -> "未找到接口或模型（HTTP 404），请检查 API 基础地址和模型名称。"
+    413 -> "录音文件超过供应商大小限制（HTTP 413），请缩短单次录音时长。"
+    429 -> "请求频率或额度已达上限（HTTP 429），请检查用量或稍后重试。"
+    in 500..599 -> "供应商服务暂时异常（HTTP $status），请稍后重试。"
+    else -> "供应商返回错误状态（HTTP $status），请检查配置或稍后重试。"
+}
+
+/** 固定 20 轮上限的口语会话历史管理（保留完整前缀以便供应商命中提示词缓存）。 */
+class VoiceConversation(val limit: Int = VOICE_TURN_LIMIT) {
+    private val history = mutableListOf<Pair<String, String>>()
+
+    val turnCount: Int
+        get() = history.size
+
+    val full: Boolean
+        get() = history.size >= limit
+
+    fun turns(): List<Pair<String, String>> = history.toList()
+
+    fun request(userText: String): List<VoiceChatMessage> {
+        val clean = userText.trim()
+        if (clean.isEmpty()) throw VoiceProviderException("请输入或录一句英文再发送。")
+        if (full) throw VoiceProviderException("已达 $limit 轮上限，请点击「新对话」继续练习。")
+        val msgs = mutableListOf(VoiceChatMessage("system", LENA_VOICE_SYSTEM_PROMPT))
+        for ((u, a) in history) {
+            msgs.add(VoiceChatMessage("user", u))
+            msgs.add(VoiceChatMessage("assistant", a))
+        }
+        msgs.add(VoiceChatMessage("user", clean))
+        return msgs
+    }
+
+    fun append(userText: String, assistantText: String) {
+        if (full) return
+        history.add(userText.trim() to assistantText.trim())
+    }
+
+    fun clear() {
+        history.clear()
+    }
+}
+
+/** 语音合成内存 LRU 缓存（12 条 / 8 MB）+ 并发请求合并。 */
+class VoiceAudioCache(
+    private val maxEntries: Int = VOICE_AUDIO_CACHE_ENTRIES,
+    private val maxBytes: Int = VOICE_AUDIO_CACHE_BYTES,
+) {
+    private val mutex = Mutex()
+    private val entries = LinkedHashMap<String, VoiceAudioClip>(16, 0.75f, true)
+    private val inflight = mutableMapOf<String, CompletableDeferred<VoiceAudioClip>>()
+    private var totalBytes = 0
+    private var generation = 0L
+    private var hits = 0
+    private var misses = 0
+    private var coalesced = 0
+
+    suspend fun get(key: String, loader: suspend () -> VoiceAudioClip): VoiceAudioClip {
+        var existingDeferred: CompletableDeferred<VoiceAudioClip>? = null
+        var createdDeferred: CompletableDeferred<VoiceAudioClip>? = null
+        var startGen = 0L
+
+        mutex.withLock {
+            entries[key]?.let { hit ->
+                hits++
+                return hit
+            }
+            val pending = inflight[key]
+            if (pending != null) {
+                coalesced++
+                existingDeferred = pending
+            } else {
+                misses++
+                startGen = generation
+                val d = CompletableDeferred<VoiceAudioClip>()
+                inflight[key] = d
+                createdDeferred = d
+            }
+        }
+
+        existingDeferred?.let { return it.await() }
+
+        val owned = createdDeferred!!
+        return try {
+            val clip = loader()
+            mutex.withLock {
+                if (inflight[key] === owned) inflight.remove(key)
+                if (generation == startGen && clip.bytes.size <= maxBytes) {
+                    putLocked(key, clip)
+                }
+            }
+            owned.complete(clip)
+            clip
+        } catch (err: Throwable) {
+            mutex.withLock {
+                if (inflight[key] === owned) inflight.remove(key)
+            }
+            owned.completeExceptionally(err)
+            throw err
+        }
+    }
+
+    private fun putLocked(key: String, clip: VoiceAudioClip) {
+        entries.remove(key)?.let { old -> totalBytes -= old.bytes.size }
+        entries[key] = clip
+        totalBytes += clip.bytes.size
+        val iter = entries.entries.iterator()
+        while ((entries.size > maxEntries || totalBytes > maxBytes) && iter.hasNext()) {
+            val eldest = iter.next()
+            if (eldest.key == key) continue
+            totalBytes -= eldest.value.bytes.size
+            iter.remove()
+        }
+    }
+
+    suspend fun discardPending() {
+        mutex.withLock {
+            inflight.clear()
+        }
+    }
+
+    suspend fun clear() {
+        mutex.withLock {
+            generation++
+            entries.clear()
+            inflight.clear()
+            totalBytes = 0
+        }
+    }
+
+    suspend fun stats(): VoiceAudioCacheStats = mutex.withLock {
+        VoiceAudioCacheStats(
+            hits = hits,
+            misses = misses,
+            coalesced = coalesced,
+            entries = entries.size,
+            bytes = totalBytes,
+        )
+    }
+}
+
+data class VoiceHttpRequest(
+    val url: String,
+    val method: String = "POST",
+    val headers: Map<String, String> = emptyMap(),
+    val body: ByteArray = ByteArray(0),
+    val connectTimeoutMs: Int = 15_000,
+    val readTimeoutMs: Int = 35_000,
+    val maxResponseBytes: Int = VOICE_AUDIO_MAX_BYTES,
+)
+
+data class VoiceHttpResponse(
+    val status: Int,
+    val contentType: String,
+    val body: ByteArray,
+)
+
+interface VoiceTransport {
+    suspend fun execute(request: VoiceHttpRequest): VoiceHttpResponse
+}
+
+class HttpVoiceTransport : VoiceTransport {
+    override suspend fun execute(request: VoiceHttpRequest): VoiceHttpResponse = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(request.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = request.method
+                connectTimeout = request.connectTimeoutMs
+                readTimeout = request.readTimeoutMs
+                // 禁止自动重定向，避免携带 Bearer Token 跳转到非预期源站
+                instanceFollowRedirects = false
+                useCaches = false
+                doInput = true
+                for ((k, v) in request.headers) {
+                    setRequestProperty(k, v)
+                }
+                if (request.body.isNotEmpty()) {
+                    doOutput = true
+                    setFixedLengthStreamingMode(request.body.size)
+                }
+            }
+            if (request.body.isNotEmpty()) {
+                conn.outputStream.use { os ->
+                    os.write(request.body)
+                    os.flush()
+                }
+            }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                throw VoiceProviderException("供应商返回了重定向（HTTP $code），为保护令牌已拦截，请填写最终 API 地址。", code)
+            }
+            val ct = conn.contentType.orEmpty()
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bytes = if (stream != null) readBounded(stream, request.maxResponseBytes) else ByteArray(0)
+            VoiceHttpResponse(code, ct, bytes)
+        } catch (err: VoiceProviderException) {
+            throw err
+        } catch (err: java.net.SocketTimeoutException) {
+            throw VoiceProviderException("连接供应商超时，请检查网络、地址或稍后重试。")
+        } catch (err: Throwable) {
+            throw VoiceProviderException("无法连接供应商：${err.message ?: "请检查网络或 API 地址"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun readBounded(stream: java.io.InputStream, maxBytes: Int): ByteArray {
+        val baos = ByteArrayOutputStream()
+        stream.use { ins ->
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val r = ins.read(buf)
+                if (r <= 0) break
+                total += r
+                if (total > maxBytes) {
+                    throw VoiceProviderException("供应商返回内容超过 ${maxBytes / (1024 * 1024)} MB 限制。")
+                }
+                baos.write(buf, 0, r)
+            }
+        }
+        return baos.toByteArray()
+    }
+}
+
+class VoiceClient(
+    rawConfig: VoiceConfig,
+    rawToken: String,
+    private val transport: VoiceTransport = HttpVoiceTransport(),
+) {
+    val baseUrl: String = normalizeVoiceBaseUrl(rawConfig.baseUrl)
+    val origin: String = voiceOriginOf(baseUrl)
+    val config: VoiceConfig = rawConfig.copy(
+        baseUrl = baseUrl,
+        chatModel = rawConfig.chatModel.trim(),
+        sttModel = rawConfig.sttModel.trim(),
+        ttsModel = rawConfig.ttsModel.trim(),
+        voice = rawConfig.voice.trim(),
+    )
+    private val token: String = validateVoiceBearerToken(rawToken)
+
+    private fun authHeaders(contentType: String? = null): Map<String, String> = buildMap {
+        if (contentType != null) put("Content-Type", contentType)
+        put("Cache-Control", "no-store")
+        if (token.isNotEmpty()) put("Authorization", "Bearer $token")
+    }
+
+    suspend fun verifyChat(timeoutMs: Int = 15_000): String {
+        val model = config.chatModel.ifEmpty { throw VoiceProviderException("请填写对话模型名称。") }
+        val payload = JsonObject(
+            mapOf(
+                "model" to JsonPrimitive(model),
+                "messages" to JsonArray(
+                    listOf(
+                        JsonObject(
+                            mapOf(
+                                "role" to JsonPrimitive("user"),
+                                "content" to JsonPrimitive("Reply with OK."),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ).toString()
+        val resp = transport.execute(
+            VoiceHttpRequest(
+                url = "$baseUrl/chat/completions",
+                headers = authHeaders("application/json; charset=utf-8"),
+                body = payload.toByteArray(Charsets.UTF_8),
+                connectTimeoutMs = timeoutMs,
+                readTimeoutMs = timeoutMs,
+                maxResponseBytes = 2 * 1024 * 1024,
+            ),
+        )
+        if (resp.status !in 200..299) throw VoiceProviderException(mapVoiceHttpError(resp.status), resp.status)
+        val parsed = parseChatReply(resp.body)
+        return parsed.text
+    }
+
+    suspend fun chat(messages: List<VoiceChatMessage>): VoiceChatReply {
+        val model = config.chatModel.ifEmpty { throw VoiceProviderException("请填写对话模型名称。") }
+        val payload = JsonObject(
+            mapOf(
+                "model" to JsonPrimitive(model),
+                "messages" to JsonArray(
+                    messages.map { m ->
+                        JsonObject(
+                            mapOf(
+                                "role" to JsonPrimitive(m.role),
+                                "content" to JsonPrimitive(m.content),
+                            ),
+                        )
+                    },
+                ),
+            ),
+        ).toString()
+        val resp = transport.execute(
+            VoiceHttpRequest(
+                url = "$baseUrl/chat/completions",
+                headers = authHeaders("application/json; charset=utf-8"),
+                body = payload.toByteArray(Charsets.UTF_8),
+                connectTimeoutMs = 15_000,
+                readTimeoutMs = 45_000,
+                maxResponseBytes = 2 * 1024 * 1024,
+            ),
+        )
+        if (resp.status !in 200..299) throw VoiceProviderException(mapVoiceHttpError(resp.status), resp.status)
+        return parseChatReply(resp.body)
+    }
+
+    suspend fun transcribe(audioBytes: ByteArray, fileName: String = "recording.m4a", mimeType: String = "audio/mp4", promptHint: String? = null): String {
+        val model = config.sttModel.ifEmpty { throw VoiceProviderException("请填写语音转写模型名称。") }
+        if (audioBytes.isEmpty()) throw VoiceProviderException("录音内容为空，请重试。")
+        val boundary = "----LenaVoice${UUID.randomUUID().toString().replace("-", "")}"
+        val body = buildMultipartBody(
+            boundary = boundary,
+            fileName = fileName,
+            mimeType = mimeType,
+            audioBytes = audioBytes,
+            fields = buildList {
+                add("model" to model)
+                add("language" to "en")
+                normalizeVoiceHint(promptHint)?.let { add("prompt" to it) }
+            },
+        )
+        val resp = transport.execute(
+            VoiceHttpRequest(
+                url = "$baseUrl/audio/transcriptions",
+                headers = authHeaders("multipart/form-data; boundary=$boundary"),
+                body = body,
+                connectTimeoutMs = 15_000,
+                readTimeoutMs = 45_000,
+                maxResponseBytes = 2 * 1024 * 1024,
+            ),
+        )
+        if (resp.status !in 200..299) throw VoiceProviderException(mapVoiceHttpError(resp.status), resp.status)
+        val rawStr = String(resp.body, Charsets.UTF_8).trim()
+        val text = runCatching {
+            val obj = voiceJson.parseToJsonElement(rawStr).jsonObject
+            obj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        }.getOrElse {
+            if (!resp.contentType.lowercase().contains("json")) rawStr else ""
+        }
+        if (text.isEmpty()) throw VoiceProviderException("转写接口未返回有效英文文本，请重试或手动输入。")
+        return text
+    }
+
+    suspend fun transcribeFile(audioFile: File, promptHint: String? = null): String {
+        val bytes = withContext(Dispatchers.IO) { audioFile.readBytes() }
+        val ext = audioFile.extension.lowercase().ifEmpty { "m4a" }
+        val mime = when (ext) {
+            "wav" -> "audio/wav"
+            "mp3" -> "audio/mpeg"
+            "ogg" -> "audio/ogg"
+            "webm" -> "audio/webm"
+            else -> "audio/mp4"
+        }
+        return transcribe(bytes, fileName = "recording.$ext", mimeType = mime, promptHint = promptHint)
+    }
+
+    suspend fun speech(text: String, voiceOverride: String? = null): VoiceAudioClip {
+        val model = config.ttsModel.ifEmpty { throw VoiceProviderException("请填写语音合成模型名称。") }
+        val voiceName = voiceOverride?.trim()?.ifEmpty { null }
+            ?: config.voice.ifEmpty { "alloy" }
+        val clean = text.trim()
+        if (clean.isEmpty()) throw VoiceProviderException("没有可朗读的文本。")
+        val payload = JsonObject(
+            mapOf(
+                "model" to JsonPrimitive(model),
+                "voice" to JsonPrimitive(voiceName),
+                "input" to JsonPrimitive(clean),
+                "response_format" to JsonPrimitive("mp3"),
+            ),
+        ).toString()
+        val resp = transport.execute(
+            VoiceHttpRequest(
+                url = "$baseUrl/audio/speech",
+                headers = authHeaders("application/json; charset=utf-8"),
+                body = payload.toByteArray(Charsets.UTF_8),
+                connectTimeoutMs = 15_000,
+                readTimeoutMs = 35_000,
+                maxResponseBytes = VOICE_AUDIO_MAX_BYTES,
+            ),
+        )
+        if (resp.status !in 200..299) throw VoiceProviderException(mapVoiceHttpError(resp.status), resp.status)
+        val ct = resp.contentType.lowercase()
+        val isAudio = ct.startsWith("audio/") || ct.contains("octet-stream") || ct.contains("mpeg") || ct.isEmpty()
+        if (!isAudio || resp.body.isEmpty()) {
+            throw VoiceProviderException("语音合成接口未返回有效的音频数据，请检查 TTS 模型与音色标识。")
+        }
+        val normalizedMime = if (ct.startsWith("audio/")) ct.substringBefore(';').trim() else "audio/mpeg"
+        return VoiceAudioClip(resp.body, normalizedMime)
+    }
+
+    private fun parseChatReply(body: ByteArray): VoiceChatReply {
+        val textRaw = String(body, Charsets.UTF_8)
+        val root = runCatching { voiceJson.parseToJsonElement(textRaw).jsonObject }.getOrElse {
+            throw VoiceProviderException("对话接口未返回有效的 JSON 响应。")
+        }
+        val choices = root["choices"]?.jsonArray
+        val firstMsg = choices?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
+        val contentEl = firstMsg?.get("content")
+        val content = when (contentEl) {
+            is JsonPrimitive -> contentEl.contentOrNull.orEmpty()
+            is JsonArray -> contentEl.mapNotNull { part ->
+                runCatching { part.jsonObject["text"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            }.joinToString("")
+            else -> ""
+        }.trim()
+        if (content.isEmpty()) {
+            throw VoiceProviderException("对话接口未返回有效文本，请检查模型名称与接口路径。")
+        }
+        val usage = root["usage"] as? JsonObject
+        val cachedTokens = (usage?.get("prompt_tokens_details") as? JsonObject)
+            ?.get("cached_tokens")?.jsonPrimitive?.intOrNull
+            ?: usage?.get("cached_tokens")?.jsonPrimitive?.intOrNull
+        return VoiceChatReply(text = content, cachedTokens = cachedTokens)
+    }
+
+    private fun buildMultipartBody(
+        boundary: String,
+        fileName: String,
+        mimeType: String,
+        audioBytes: ByteArray,
+        fields: List<Pair<String, String>>,
+    ): ByteArray {
+        val baos = ByteArrayOutputStream()
+        fun OutputStream.writeAscii(s: String) = write(s.toByteArray(Charsets.UTF_8))
+        for ((k, v) in fields) {
+            baos.writeAscii("--$boundary\r\n")
+            baos.writeAscii("Content-Disposition: form-data; name=\"$k\"\r\n\r\n")
+            baos.writeAscii("$v\r\n")
+        }
+        baos.writeAscii("--$boundary\r\n")
+        baos.writeAscii("Content-Disposition: form-data; name=\"file\"; filename=\"$fileName\"\r\n")
+        baos.writeAscii("Content-Type: $mimeType\r\n\r\n")
+        baos.write(audioBytes)
+        baos.writeAscii("\r\n--$boundary--\r\n")
+        return baos.toByteArray()
+    }
+}

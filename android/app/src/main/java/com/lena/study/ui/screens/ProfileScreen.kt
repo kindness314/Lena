@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -521,6 +522,8 @@ private fun SettingsPane(
         }
     }
 
+    VoicePresetsCard(vm = vm, ui = ui)
+
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("每日轻松目标与提醒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -604,6 +607,222 @@ private fun SettingsPane(
                 if (ui.hasPreImportSnapshot) {
                     TextButton(onClick = { vm.rollbackLastImport() }) {
                         Text("回退上次导入")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoicePresetsCard(
+    vm: LenaViewModel,
+    ui: LenaUiState,
+) {
+    val np = ui.nativePrefs
+    val activePreset = VoicePresetCatalog.find(np.voicePresetId)
+    val providerConfigured = ui.voiceConfig.isConfigured() && ui.voiceConfig.ttsModel.isNotBlank()
+    var showAllGeneral by rememberSaveable { mutableStateOf(false) }
+    var showSystemVoices by rememberSaveable { mutableStateOf(false) }
+    var systemVoices by remember { mutableStateOf<List<SystemVoiceInfo>>(emptyList()) }
+    LaunchedEffect(showSystemVoices) {
+        if (showSystemVoices) {
+            systemVoices = withContext(Dispatchers.IO) { vm.availableSystemEnglishVoices() }
+        }
+    }
+
+    val activeMappedVoice = VoicePresetCatalog.effectiveProviderVoice(
+        presetId = np.voicePresetId,
+        overrides = np.providerVoiceOverrides,
+        fallbackVoice = ui.voiceConfig.voice,
+    )
+    var mappingDraft by remember(np.voicePresetId, activeMappedVoice) { mutableStateOf(activeMappedVoice) }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("内置朗读音色与角色声线（16 种）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val engineTag = when {
+                        np.useProviderTtsGlobally && providerConfigured && !np.strictOfflineVoice ->
+                            "当前走自定义供应商 voice=$activeMappedVoice"
+                        activePreset != null ->
+                            "当前：${activePreset.name}（本机风格调音）"
+                        else ->
+                            "当前：默认标准人声"
+                    }
+                    Text(
+                        text = engineTag,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { vm.previewVoicePreset(np.voicePresetId) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("试听")
+                }
+            }
+
+            // 角色气质预设（令 / 耀光 / 玛恩纳 / 凯尔希 / 蕾缪安）
+            Text("角色气质声线（离线风格调音 · 接供应商可映射到对应真声）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = np.voicePresetId == VoicePresetCatalog.AUTO_PRESET_ID,
+                    onClick = { vm.selectVoicePreset(VoicePresetCatalog.AUTO_PRESET_ID) },
+                    label = { Text("默认标准人声") },
+                )
+                VoicePresetCatalog.characterPresets.forEach { preset ->
+                    FilterChip(
+                        selected = np.voicePresetId == preset.id,
+                        onClick = {
+                            vm.selectVoicePreset(preset.id)
+                            vm.previewVoicePreset(preset.id)
+                        },
+                        label = { Text(preset.name.substringBefore(" ·")) },
+                    )
+                }
+            }
+
+            // 11 种通用英文声线
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("通用英文声线（11 种）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                TextButton(
+                    onClick = { showAllGeneral = !showAllGeneral },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                ) {
+                    Text(if (showAllGeneral) "收起" else "展开全部", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            val visibleGeneral = if (showAllGeneral) VoicePresetCatalog.generalPresets else VoicePresetCatalog.generalPresets.take(5)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                visibleGeneral.forEach { preset ->
+                    FilterChip(
+                        selected = np.voicePresetId == preset.id,
+                        onClick = {
+                            vm.selectVoicePreset(preset.id)
+                            vm.previewVoicePreset(preset.id)
+                        },
+                        label = { Text(preset.name) },
+                    )
+                }
+            }
+
+            // 当前选中预设详情与台词预览
+            if (activePreset != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(activePreset.name, fontWeight = FontWeight.SemiBold)
+                        Text(activePreset.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "试听例句：\"${activePreset.previewEn}\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = mappingDraft,
+                                onValueChange = { mappingDraft = it },
+                                singleLine = true,
+                                label = { Text("自定义供应商 voice 标识") },
+                                modifier = Modifier.weight(1f),
+                                textStyle = MaterialTheme.typography.bodySmall,
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    vm.setProviderVoiceOverride(activePreset.id, mappingDraft)
+                                    vm.showToast("已保存「${activePreset.name.substringBefore(" ·")}」的供应商音色标识")
+                                },
+                            ) { Text("保存") }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("全局使用自定义语音供应商朗读", fontWeight = FontWeight.Medium)
+                    val desc = if (providerConfigured) {
+                        "已连接 ${voiceOriginOf(ui.voiceConfig.baseUrl)}，开启后全站朗读优先调用供应商 /audio/speech（带本地缓存，失败自动回退离线声线；自导入文档仍强制离线）。"
+                    } else {
+                        "需先在「聊天 → 语音对话 → 供应商」配置地址与 TTS 模型（支持局域网 GPT-SoVITS / Fish Speech / OpenAI 兼容服务）。"
+                    }
+                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = np.useProviderTtsGlobally && providerConfigured && !np.strictOfflineVoice,
+                    enabled = providerConfigured && !np.strictOfflineVoice,
+                    onCheckedChange = { enabled ->
+                        vm.updateNativePrefs { it.copy(useProviderTtsGlobally = enabled) }
+                    },
+                )
+            }
+
+            TextButton(
+                onClick = { showSystemVoices = !showSystemVoices },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            ) {
+                Text(if (showSystemVoices) "收起本机系统英文发音人" else "查看本机系统已安装的英文发音人", style = MaterialTheme.typography.labelMedium)
+            }
+            if (showSystemVoices) {
+                if (systemVoices.isEmpty()) {
+                    Text(
+                        text = "暂未检测到额外系统英文语音包。可在手机「设置 → 文字转语音」下载更多英文语音包以增强多角色区分度。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = "本机共检测到 ${systemVoices.size} 个英文发音人（可点选锁定，或切回上方预设自动匹配）：",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        systemVoices.take(16).forEach { v ->
+                            val shortName = v.name.removePrefix("en-").take(20)
+                            val tag = if (v.isNetworkRequired) "$shortName(网)" else shortName
+                            FilterChip(
+                                selected = np.systemVoiceName == v.name,
+                                onClick = {
+                                    vm.updateNativePrefs {
+                                        it.copy(
+                                            voicePresetId = VoicePresetCatalog.AUTO_PRESET_ID,
+                                            systemVoiceName = if (it.systemVoiceName == v.name) "" else v.name,
+                                        )
+                                    }
+                                    vm.speak("Hello, this is a system voice test.")
+                                },
+                                label = { Text(tag, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
                     }
                 }
             }

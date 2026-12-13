@@ -5,11 +5,14 @@ import com.lena.study.core.DataRepository
 import com.lena.study.core.SfxManager
 import com.lena.study.core.StateRepository
 import com.lena.study.core.TtsManager
+import com.lena.study.core.VoiceSecretStore
 
 class LenaApp : Application() {
     lateinit var dataRepo: DataRepository
         private set
     lateinit var stateRepo: StateRepository
+        private set
+    lateinit var voiceSecrets: VoiceSecretStore
         private set
     lateinit var tts: TtsManager
         private set
@@ -20,6 +23,7 @@ class LenaApp : Application() {
         super.onCreate()
         dataRepo = DataRepository(this)
         stateRepo = StateRepository(this)
+        voiceSecrets = VoiceSecretStore(this)
         tts = TtsManager(this)
         sfx = SfxManager()
     }
