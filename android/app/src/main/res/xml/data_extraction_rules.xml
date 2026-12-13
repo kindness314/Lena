@@ -8,6 +8,8 @@
         <exclude domain="file" path="lena_voice_config_v1.json" />
         <exclude domain="file" path="lena_voice_config_v1.json.bak" />
         <exclude domain="file" path="lena_voice_secret_v1.bin" />
+        <exclude domain="file" path="tts_kokoro" />
+        <exclude domain="file" path="tts_kokoro_staging" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="lena_state_pre_import.json" />
@@ -15,5 +17,7 @@
         <exclude domain="file" path="lena_voice_config_v1.json" />
         <exclude domain="file" path="lena_voice_config_v1.json.bak" />
         <exclude domain="file" path="lena_voice_secret_v1.bin" />
+        <exclude domain="file" path="tts_kokoro" />
+        <exclude domain="file" path="tts_kokoro_staging" />
     </device-transfer>
 </data-extraction-rules>

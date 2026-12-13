@@ -315,4 +315,54 @@ class VoiceEngineTest {
         assertEquals("custom_ling_v2", VoicePresetCatalog.effectiveProviderVoice("ling", mapOf("ling" to "custom_ling_v2"), "alloy"))
         assertEquals("nova", VoicePresetCatalog.effectiveProviderVoice("auto", emptyMap(), "nova"))
     }
+
+    @Test
+    fun kokoroCatalogHas28SpeakersAnd16UniquePresetMappings() {
+        assertEquals(28, VoicePresetCatalog.kokoroSpeakers.size)
+        assertEquals((0..27).toList(), VoicePresetCatalog.kokoroSpeakers.map { it.sid })
+        assertEquals(28, VoicePresetCatalog.kokoroSpeakers.map { it.code }.toSet().size)
+
+        // 16 种内置声线预设各自映射到不同的 Kokoro 神经说话人
+        val mappedSids = VoicePresetCatalog.presets.map { it.kokoroSid }.toSet()
+        assertEquals(16, mappedSids.size)
+        assertTrue(mappedSids.all { it in 0..27 })
+
+        // 5 位角色精准映射验证
+        assertEquals(22, VoicePresetCatalog.find("ling")?.kokoroSid) // bf_isabella
+        assertEquals(21, VoicePresetCatalog.find("nearl")?.kokoroSid) // bf_emma
+        assertEquals(26, VoicePresetCatalog.find("mlynar")?.kokoroSid) // bm_george
+        assertEquals(20, VoicePresetCatalog.find("kaltsit")?.kokoroSid) // bf_alice
+        assertEquals(3, VoicePresetCatalog.find("lemuen")?.kokoroSid) // af_heart
+
+        // 优先级：显式指定说话人 > 预设 > 默认口音
+        assertEquals(17, VoicePresetCatalog.resolveKokoroSid("ling", "us", explicitSpeakerId = 17))
+        assertEquals(22, VoicePresetCatalog.resolveKokoroSid("ling", "us", explicitSpeakerId = -1))
+        assertEquals(21, VoicePresetCatalog.resolveKokoroSid("auto", "gb", explicitSpeakerId = -1))
+        assertEquals(3, VoicePresetCatalog.resolveKokoroSid("auto", "us", explicitSpeakerId = -1))
+    }
+
+    @Test
+    fun wavEncoderProducesValidMonoPcm16HeaderAndClampsSamples() {
+        val samples = floatArrayOf(-1.5f, 0.0f, 0.5f, 1.8f)
+        val wav = encodeMonoPcm16Wav(samples, 24000)
+        assertEquals(44 + samples.size * 2, wav.size)
+        assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+        assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
+        assertEquals("fmt ", String(wav, 12, 4, Charsets.US_ASCII))
+        assertEquals("data", String(wav, 36, 4, Charsets.US_ASCII))
+
+        // Sample rate 24000 little-endian at offset 24
+        val sr = (wav[24].toInt() and 0xFF) or
+            ((wav[25].toInt() and 0xFF) shl 8) or
+            ((wav[26].toInt() and 0xFF) shl 16) or
+            ((wav[27].toInt() and 0xFF) shl 24)
+        assertEquals(24000, sr)
+
+        // First sample (-1.5f clamped to -1.0f -> -32767)
+        val s0 = (wav[44].toInt() and 0xFF) or (wav[45].toInt() shl 8)
+        assertEquals(-32767, s0)
+        // Last sample (1.8f clamped to 1.0f -> 32767)
+        val s3 = (wav[50].toInt() and 0xFF) or (wav[51].toInt() shl 8)
+        assertEquals(32767, s3)
+    }
 }

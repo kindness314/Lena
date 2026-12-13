@@ -57,6 +57,7 @@ fun ProfileScreen(
     ui: LenaUiState,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportKokoroArchive: () -> Unit,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onJumpTab: (MainTab) -> Unit,
 ) {
@@ -97,6 +98,7 @@ fun ProfileScreen(
                     ui = ui,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
+                    onImportKokoroArchive = onImportKokoroArchive,
                     onRequestNotificationPermission = onRequestNotificationPermission,
                 )
             }
@@ -373,6 +375,7 @@ private fun SettingsPane(
     ui: LenaUiState,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportKokoroArchive: () -> Unit,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
     val s = ui.state.settings
@@ -522,7 +525,7 @@ private fun SettingsPane(
         }
     }
 
-    VoicePresetsCard(vm = vm, ui = ui)
+    VoicePresetsCard(vm = vm, ui = ui, onImportKokoroArchive = onImportKokoroArchive)
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -619,11 +622,18 @@ private fun SettingsPane(
 private fun VoicePresetsCard(
     vm: LenaViewModel,
     ui: LenaUiState,
+    onImportKokoroArchive: () -> Unit,
 ) {
     val np = ui.nativePrefs
+    val kokoroState = ui.kokoroState
+    val kokoroReady = kokoroState is KokoroInstallState.Ready
     val activePreset = VoicePresetCatalog.find(np.voicePresetId)
+    val explicitKokoroSpeaker = if (np.kokoroSpeakerId >= 0) VoicePresetCatalog.findKokoroSpeaker(np.kokoroSpeakerId) else null
     val providerConfigured = ui.voiceConfig.isConfigured() && ui.voiceConfig.ttsModel.isNotBlank()
     var showAllGeneral by rememberSaveable { mutableStateOf(false) }
+    var showAllKokoroSpeakers by rememberSaveable { mutableStateOf(false) }
+    var showCustomUrl by rememberSaveable { mutableStateOf(false) }
+    var customModelUrl by rememberSaveable { mutableStateOf(KOKORO_OFFICIAL_URL) }
     var showSystemVoices by rememberSaveable { mutableStateOf(false) }
     var systemVoices by remember { mutableStateOf<List<SystemVoiceInfo>>(emptyList()) }
     LaunchedEffect(showSystemVoices) {
@@ -647,14 +657,22 @@ private fun VoicePresetsCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("内置朗读音色与角色声线（16 种）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("离线神经多音色与角色声线", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val activeSid = VoicePresetCatalog.resolveKokoroSid(np.voicePresetId, ui.state.settings.accent, np.kokoroSpeakerId)
+                    val activeKokoroCode = VoicePresetCatalog.findKokoroSpeaker(activeSid)?.code ?: "af_heart"
                     val engineTag = when {
                         np.useProviderTtsGlobally && providerConfigured && !np.strictOfflineVoice ->
                             "当前走自定义供应商 voice=$activeMappedVoice"
+                        kokoroReady && np.kokoroEnabled && explicitKokoroSpeaker != null ->
+                            "Kokoro 离线神经：${explicitKokoroSpeaker.label}（${explicitKokoroSpeaker.code}）"
+                        kokoroReady && np.kokoroEnabled && activePreset != null ->
+                            "Kokoro 离线神经：${activePreset.name.substringBefore(" ·")}（$activeKokoroCode）"
+                        kokoroReady && np.kokoroEnabled ->
+                            "Kokoro 离线神经：$activeKokoroCode"
                         activePreset != null ->
-                            "当前：${activePreset.name}（本机风格调音）"
+                            "当前：${activePreset.name}（未下 Kokoro，暂用本机回退）"
                         else ->
-                            "当前：默认标准人声"
+                            "当前：默认标准人声（下载 Kokoro 可升级 28 种离线神经音色）"
                     }
                     Text(
                         text = engineTag,
@@ -663,12 +681,148 @@ private fun VoicePresetsCard(
                     )
                 }
                 FilledTonalButton(
-                    onClick = { vm.previewVoicePreset(np.voicePresetId) },
+                    onClick = {
+                        if (kokoroReady && np.kokoroEnabled && explicitKokoroSpeaker != null) {
+                            vm.previewKokoroSpeaker(explicitKokoroSpeaker.sid)
+                        } else {
+                            vm.previewVoicePreset(np.voicePresetId)
+                        }
+                    },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("试听")
+                }
+            }
+
+            // Sherpa-ONNX Kokoro INT8 离线神经语音包管理区
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Sherpa-ONNX Kokoro 离线神经语音包（28 位英美真神经人声）",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    when (kokoroState) {
+                        is KokoroInstallState.NotInstalled, is KokoroInstallState.Failed -> {
+                            val desc = if (kokoroState is KokoroInstallState.Failed) {
+                                "上次安装失败：${kokoroState.reason}"
+                            } else {
+                                "约 $KOKORO_MODEL_ESTIMATED_MB MB，下载一次永久离线使用；无系统 TTS 变声失真，且自导入隐私文档也能用。"
+                            }
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (kokoroState is KokoroInstallState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(onClick = { vm.downloadKokoroModel(customModelUrl) }) {
+                                    Text("下载语音包（${KOKORO_MODEL_ESTIMATED_MB} MB）")
+                                }
+                                OutlinedButton(onClick = onImportKokoroArchive) {
+                                    Text("导入本机 .tar.bz2")
+                                }
+                                TextButton(onClick = { showCustomUrl = !showCustomUrl }) {
+                                    Text(if (showCustomUrl) "收起地址" else "自定义镜像")
+                                }
+                            }
+                            if (showCustomUrl) {
+                                OutlinedTextField(
+                                    value = customModelUrl,
+                                    onValueChange = { customModelUrl = it },
+                                    singleLine = true,
+                                    label = { Text("模型包下载地址（支持镜像或局域网 HTTP）") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    AssistChip(
+                                        onClick = { customModelUrl = KOKORO_OFFICIAL_URL },
+                                        label = { Text("GitHub 官方源", style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                    AssistChip(
+                                        onClick = { customModelUrl = "https://ghfast.top/$KOKORO_OFFICIAL_URL" },
+                                        label = { Text("国内加速源", style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                }
+                            }
+                        }
+
+                        is KokoroInstallState.Downloading -> {
+                            val pct = if (kokoroState.totalBytes > 0L) {
+                                (kokoroState.downloadedBytes.toFloat() / kokoroState.totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            val dlMb = String.format(Locale.US, "%.1f", kokoroState.downloadedBytes / (1024.0 * 1024.0))
+                            val totMb = String.format(Locale.US, "%.1f", kokoroState.totalBytes / (1024.0 * 1024.0))
+                            Text(
+                                text = "${kokoroState.label} $dlMb / $totMb MB (${(pct * 100).toInt()}%)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = { vm.cancelKokoroDownload() }) { Text("取消下载") }
+                        }
+
+                        is KokoroInstallState.Extracting -> {
+                            Text(
+                                text = kokoroState.currentFile.ifBlank { "正在解压离线神经模型…" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+
+                        is KokoroInstallState.Ready -> {
+                            val sizeMb = String.format(Locale.US, "%.1f MB", kokoroState.diskBytes / (1024.0 * 1024.0))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("已就绪 · 28 位真神经人声 · 占用 $sizeMb", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                                    Text("优先使用本地 Kokoro 离线神经引擎朗读全站英文", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = np.kokoroEnabled,
+                                    onCheckedChange = { enabled ->
+                                        vm.updateNativePrefs { it.copy(kokoroEnabled = enabled) }
+                                    },
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { showAllKokoroSpeakers = !showAllKokoroSpeakers }) {
+                                    Text(if (showAllKokoroSpeakers) "收起全部 28 音色" else "浏览全部 28 位神经音色")
+                                }
+                                TextButton(onClick = { vm.deleteKokoroModel() }) {
+                                    Text("删除模型", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (kokoroReady && showAllKokoroSpeakers) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("全部 28 位 Kokoro 原生英美神经音色（点选即试听）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VoicePresetCatalog.kokoroSpeakers.forEach { sp ->
+                            val tag = "${sp.label}(${if (sp.accent == "GB") "英" else "美"}${if (sp.gender == VoiceGenderHint.MALE) "男" else "女"})"
+                            FilterChip(
+                                selected = np.kokoroSpeakerId == sp.sid,
+                                onClick = { vm.selectKokoroSpeaker(sp.sid) },
+                                label = { Text(tag, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
                 }
             }
 

@@ -13,8 +13,12 @@ android {
         applicationId = "com.lena.study"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "2.3.0-native"
+        versionCode = 24
+        versionName = "2.4.0-native"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -68,6 +72,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
+    implementation(libs.commons.compress)
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

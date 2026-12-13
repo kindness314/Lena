@@ -2,6 +2,7 @@ package com.lena.study
 
 import android.app.Application
 import com.lena.study.core.DataRepository
+import com.lena.study.core.KokoroTtsEngine
 import com.lena.study.core.SfxManager
 import com.lena.study.core.StateRepository
 import com.lena.study.core.TtsManager
@@ -14,6 +15,8 @@ class LenaApp : Application() {
         private set
     lateinit var voiceSecrets: VoiceSecretStore
         private set
+    lateinit var kokoro: KokoroTtsEngine
+        private set
     lateinit var tts: TtsManager
         private set
     lateinit var sfx: SfxManager
@@ -24,7 +27,8 @@ class LenaApp : Application() {
         dataRepo = DataRepository(this)
         stateRepo = StateRepository(this)
         voiceSecrets = VoiceSecretStore(this)
-        tts = TtsManager(this)
+        kokoro = KokoroTtsEngine(this)
+        tts = TtsManager(this, kokoro)
         sfx = SfxManager()
     }
 
@@ -33,10 +37,14 @@ class LenaApp : Application() {
         if (level >= TRIM_MEMORY_UI_HIDDEN) {
             dataRepo.trimSecondaryCaches()
         }
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
+            kokoro.releaseEngine()
+        }
     }
 
     override fun onTerminate() {
         tts.shutdown()
+        kokoro.releaseEngine()
         sfx.release()
         super.onTerminate()
     }

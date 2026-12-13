@@ -23,5 +23,6 @@ android/build/
 android/app/build/
 android/local.properties
 android/app/src/main/assets/
+android/app/libs/*.aar
 android/*.iml
 android/.idea/

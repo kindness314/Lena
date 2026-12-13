@@ -349,6 +349,8 @@ data class NativePrefs(
     val useProviderTtsGlobally: Boolean = false,
     val providerVoiceOverrides: Map<String, String> = emptyMap(),
     val systemVoiceName: String = "",
+    val kokoroEnabled: Boolean = true,
+    val kokoroSpeakerId: Int = -1,
 )
 
 @Serializable

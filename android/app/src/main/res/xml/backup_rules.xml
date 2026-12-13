@@ -7,4 +7,6 @@
     <exclude domain="file" path="lena_voice_config_v1.json" />
     <exclude domain="file" path="lena_voice_config_v1.json.bak" />
     <exclude domain="file" path="lena_voice_secret_v1.bin" />
+    <exclude domain="file" path="tts_kokoro" />
+    <exclude domain="file" path="tts_kokoro_staging" />
 </full-backup-content>

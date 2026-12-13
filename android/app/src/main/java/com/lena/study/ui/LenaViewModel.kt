@@ -73,6 +73,7 @@ data class LenaUiState(
     val voiceAudioStats: VoiceAudioCacheStats = VoiceAudioCacheStats(),
     val voiceBusyLabel: String? = null,
     val voiceStatusText: String = "",
+    val kokoroState: KokoroInstallState = KokoroInstallState.NotInstalled,
 )
 
 class LenaViewModel(application: Application) : AndroidViewModel(application) {
@@ -80,6 +81,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     val dataRepo: DataRepository = app.dataRepo
     val stateRepo: StateRepository = app.stateRepo
     val voiceSecrets: VoiceSecretStore = app.voiceSecrets
+    val kokoro: KokoroTtsEngine = app.kokoro
     val tts: TtsManager = app.tts
     val sfx: SfxManager = app.sfx
 
@@ -100,6 +102,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private var voiceTokenInMemory: String = ""
     private var voiceClient: VoiceClient? = null
     private var voiceOpJob: Job? = null
+    private var kokoroJob: Job? = null
 
     init {
         stateRepo.onWriteError = { msg -> showToast(msg) }
@@ -128,9 +131,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         voiceConfig = loadedVoiceConfig,
                         voiceToken = loadedVoiceToken,
                         voiceHasSavedToken = loadedVoiceConfig.persistToken && voiceSecrets.hasSavedToken(),
+                        kokoroState = kokoro.currentInstallState(),
                     )
                 }
-                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken) = bootSnap
+                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken, loadedKokoroState) = bootSnap
                 voiceTokenInMemory = loadedVoiceToken
                 voiceClient = if (loadedVoiceConfig.isConfigured()) {
                     runCatching { VoiceClient(loadedVoiceConfig, loadedVoiceToken) }.getOrNull()
@@ -229,6 +233,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             voiceConfig = loadedVoiceConfig,
                             voiceHasTokenInMemory = loadedVoiceToken.isNotEmpty(),
                             voiceHasSavedToken = loadedHasSavedToken,
+                            kokoroState = loadedKokoroState,
                         )
                     }
                     LenaWidgetProvider.requestUpdate(app, snapshot = preparedState)
@@ -249,6 +254,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val voiceConfig: VoiceConfig,
         val voiceToken: String,
         val voiceHasSavedToken: Boolean,
+        val kokoroState: KokoroInstallState,
     )
 
     fun confirmResetCorruptedState() {
@@ -366,6 +372,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             presetId = np.voicePresetId,
             systemVoiceName = np.systemVoiceName,
             providerTts = currentProviderTtsRequest(strict),
+            kokoroEnabled = np.kokoroEnabled,
+            kokoroSpeakerId = np.kokoroSpeakerId,
         )
     }
 
@@ -384,6 +392,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             presetId = np.voicePresetId,
             systemVoiceName = np.systemVoiceName,
             providerTts = currentProviderTtsRequest(strict),
+            kokoroEnabled = np.kokoroEnabled,
+            kokoroSpeakerId = np.kokoroSpeakerId,
         ).await()
     }
 
@@ -411,7 +421,108 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             presetId = presetId,
             systemVoiceName = if (preset == null) np.systemVoiceName else "",
             providerTts = providerReq,
+            kokoroEnabled = np.kokoroEnabled,
+            kokoroSpeakerId = -1,
         )
+    }
+
+    fun previewKokoroSpeaker(sid: Int) {
+        val snap = _ui.value
+        val s = snap.state.settings
+        val speaker = VoicePresetCatalog.findKokoroSpeaker(sid)
+        val text = "Hello, I am ${speaker?.label ?: "Lena"}. Let us practice natural English pronunciation together."
+        tts.speak(
+            text = text,
+            enabled = true,
+            rate = s.speechRate,
+            accent = if (speaker?.accent == "GB") "gb" else "us",
+            onlineAudio = false,
+            forceOffline = true,
+            presetId = VoicePresetCatalog.AUTO_PRESET_ID,
+            systemVoiceName = "",
+            providerTts = null,
+            kokoroEnabled = true,
+            kokoroSpeakerId = sid,
+        )
+    }
+
+    fun selectKokoroSpeaker(sid: Int) {
+        updateNativePrefs {
+            it.copy(
+                kokoroEnabled = true,
+                kokoroSpeakerId = sid,
+            )
+        }
+        val sp = VoicePresetCatalog.findKokoroSpeaker(sid)
+        if (sp != null) {
+            showToast("已切换 Kokoro 神经人声：${sp.label}（${sp.styleNote}）")
+            previewKokoroSpeaker(sid)
+        }
+    }
+
+    fun downloadKokoroModel(url: String = KOKORO_OFFICIAL_URL) {
+        if (kokoroJob?.isActive == true) return
+        kokoroJob = viewModelScope.launch {
+            val res = kokoro.downloadAndInstall(url) { st ->
+                _ui.update { it.copy(kokoroState = st) }
+            }
+            res.onSuccess { ready ->
+                updateNativePrefs { it.copy(kokoroEnabled = true) }
+                _ui.update { it.copy(kokoroState = ready) }
+                showToast("Kokoro 离线神经语音包已就绪（${ready.speakerCount} 种真神经音色）")
+            }.onFailure { err ->
+                val msg = err.message ?: "下载或解压失败"
+                _ui.update { it.copy(kokoroState = KokoroInstallState.Failed(msg)) }
+                showToast("模型安装失败：$msg")
+            }
+        }
+    }
+
+    fun cancelKokoroDownload() {
+        kokoroJob?.cancel()
+        kokoroJob = null
+        _ui.update { it.copy(kokoroState = kokoro.currentInstallState()) }
+        showToast("已取消模型下载")
+    }
+
+    fun importKokoroModelArchive(openStream: () -> java.io.InputStream?) {
+        if (kokoroJob?.isActive == true) {
+            showToast("已有模型任务正在进行中")
+            return
+        }
+        kokoroJob = viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val stream = openStream() ?: return@withContext Result.failure<KokoroInstallState.Ready>(
+                    IllegalStateException("无法打开所选模型文件"),
+                )
+                stream.use { ins ->
+                    kokoro.installFromTarBz2Stream(ins) { st ->
+                        _ui.update { it.copy(kokoroState = st) }
+                    }
+                }
+            }
+            res.onSuccess { ready ->
+                updateNativePrefs { it.copy(kokoroEnabled = true) }
+                _ui.update { it.copy(kokoroState = ready) }
+                showToast("离线神经语音包导入成功（${ready.speakerCount} 种真神经音色）")
+            }.onFailure { err ->
+                val msg = err.message ?: "导入失败"
+                _ui.update { it.copy(kokoroState = KokoroInstallState.Failed(msg)) }
+                showToast("导入失败：$msg")
+            }
+        }
+    }
+
+    fun deleteKokoroModel() {
+        kokoroJob?.cancel()
+        kokoroJob = null
+        tts.stop()
+        viewModelScope.launch(Dispatchers.IO) {
+            kokoro.deleteModel()
+            val next = kokoro.currentInstallState()
+            _ui.update { it.copy(kokoroState = next) }
+            showToast("已删除 Kokoro 离线神经语音包")
+        }
     }
 
     fun availableSystemEnglishVoices(): List<SystemVoiceInfo> = tts.availableEnglishVoices()
@@ -421,6 +532,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         updateNativePrefs {
             it.copy(
                 voicePresetId = presetId,
+                kokoroSpeakerId = -1,
                 systemVoiceName = if (preset != null) "" else it.systemVoiceName,
             )
         }

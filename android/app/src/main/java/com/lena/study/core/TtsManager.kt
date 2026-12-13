@@ -39,7 +39,10 @@ data class ProviderTtsRequest(
  * 3) 标准默认模式（有道/百度标准人声 + 离线回退）
  * 4) 统一音频焦点管理、三态初始化与严格离线隐私保护。
  */
-class TtsManager(context: Context) : TextToSpeech.OnInitListener {
+class TtsManager(
+    context: Context,
+    private val kokoro: KokoroTtsEngine? = null,
+) : TextToSpeech.OnInitListener {
     private enum class InitState { PENDING, READY, FAILED }
 
     private val appContext = context.applicationContext
@@ -235,6 +238,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         presetId: String = VoicePresetCatalog.AUTO_PRESET_ID,
         systemVoiceName: String = "",
         providerTts: ProviderTtsRequest? = null,
+        kokoroEnabled: Boolean = true,
+        kokoroSpeakerId: Int = -1,
     ): CompletableDeferred<Boolean> {
         val clean = text.trim().replace(Regex("\\s+"), " ")
         if (!enabled || clean.isEmpty()) return CompletableDeferred(false)
@@ -255,7 +260,7 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             // 1) 若启用了全局自定义语音供应商（且非强制离线文档），优先走供应商 /audio/speech + 本地缓存
             if (!forceOffline && providerTts != null && providerTts.config.isConfigured()) {
                 val providerCacheKey = "provider:${providerTts.config.baseUrl}:${providerTts.config.ttsModel}:${providerTts.voiceName}:$clean"
-                val providerFile = cacheFileForKey(providerCacheKey)
+                val providerFile = cacheFileForKey(providerCacheKey, "mp3")
                 val ready = if (providerFile.exists() && providerFile.length() >= 256L) {
                     true
                 } else {
@@ -278,19 +283,50 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
                     )
                     return@launch
                 }
-                // 供应商不可用时自动无缝回退到本机声线预设
-                speakSystem(clean, safeRate, accent, gen, strictOffline = false, preset = preset, systemVoiceName = systemVoiceName)
-                return@launch
             }
 
-            // 2) 若选中了内置 16 种声线预设或指定了本机发音人，直接走本机多发音人 + 风格调校引擎
+            // 2) 本地 Sherpa-ONNX Kokoro 离线神经多音色引擎（100% 离线，自导入隐私文档同样可用，零机械变声）
+            val neuralEngine = kokoro
+            if (kokoroEnabled && neuralEngine != null && neuralEngine.isModelReady()) {
+                val sid = VoicePresetCatalog.resolveKokoroSid(presetId, accent, kokoroSpeakerId)
+                val neuralSpeed = (safeRate * (preset?.kokoroRateMultiplier ?: 1.0f)).coerceIn(0.65f, 1.45f)
+                val speedBucket = Math.round(neuralSpeed * 20f)
+                val wavFile = cacheFileForKey("kokoro_v1:$sid:$speedBucket:$clean", "wav")
+                val ready = if (wavFile.exists() && wavFile.length() >= 256L) {
+                    true
+                } else {
+                    neuralEngine.synthesizeToWav(clean, sid, neuralSpeed, wavFile).also { ok ->
+                        if (ok) trimCacheIfNeeded()
+                    }
+                }
+                if (generation.get() != gen) {
+                    completeGen(gen, false)
+                    return@launch
+                }
+                if (ready && wavFile.exists() && wavFile.length() >= 256L) {
+                    // 语速已由 Kokoro 神经引擎原生合成，播放时保持 1.0f 避免二次拉伸音质
+                    playFileOrFallback(
+                        file = wavFile,
+                        fallbackText = clean,
+                        rate = 1.0f,
+                        accent = accent,
+                        gen = gen,
+                        strictOffline = strictOffline,
+                        preset = preset,
+                        systemVoiceName = systemVoiceName,
+                    )
+                    return@launch
+                }
+            }
+
+            // 3) 若未安装 Kokoro 且选中了声线预设或系统发音人，走本机多发音人 + 风格调校引擎
             if (preset != null || systemVoiceName.isNotBlank()) {
                 speakSystem(clean, safeRate, accent, gen, strictOffline = strictOffline, preset = preset, systemVoiceName = systemVoiceName)
                 return@launch
             }
 
-            // 3) 默认标准人声模式（保留原有有道/百度双轨缓存 + 离线回退）
-            val cacheFile = cacheFileForKey("${accent}:${clean.lowercase()}")
+            // 4) 默认标准人声模式（有道/百度双轨缓存 + 离线回退）
+            val cacheFile = cacheFileForKey("${accent}:${clean.lowercase()}", "mp3")
             if (!forceOffline && cacheFile.exists() && cacheFile.length() >= 512L) {
                 playFileOrFallback(cacheFile, clean, safeRate, accent, gen, strictOffline, preset = null, systemVoiceName = "")
                 return@launch
@@ -323,6 +359,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         presetId: String = VoicePresetCatalog.AUTO_PRESET_ID,
         systemVoiceName: String = "",
         providerTts: ProviderTtsRequest? = null,
+        kokoroEnabled: Boolean = true,
+        kokoroSpeakerId: Int = -1,
     ) {
         speakWithHandle(
             text = text,
@@ -334,6 +372,8 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
             presetId = presetId,
             systemVoiceName = systemVoiceName,
             providerTts = providerTts,
+            kokoroEnabled = kokoroEnabled,
+            kokoroSpeakerId = kokoroSpeakerId,
         )
     }
 
@@ -651,17 +691,20 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
-    private fun cacheFileForKey(key: String): File {
+    private fun cacheFileForKey(key: String, ext: String = "mp3"): File {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(key.toByteArray(Charsets.UTF_8))
         val hex = digest.take(12).joinToString("") { "%02x".format(Locale.US, it) }
-        return File(cacheDir, "$hex.mp3")
+        return File(cacheDir, "$hex.$ext")
     }
 
+    private fun isCachedAudioFile(file: File): Boolean =
+        (file.extension == "mp3" || file.extension == "wav") && file.name != "voice_reply_play.mp3"
+
     private fun trimCacheIfNeeded() {
-        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" && it.name != "voice_reply_play.mp3" } ?: return
+        val files = cacheDir.listFiles()?.filter { isCachedAudioFile(it) } ?: return
         val maxFiles = 600
-        val maxBytes = 25L * 1024L * 1024L
+        val maxBytes = 40L * 1024L * 1024L
         var totalBytes = files.sumOf { it.length() }
         if (files.size <= maxFiles && totalBytes <= maxBytes) return
         val sorted = files.sortedBy { it.lastModified() }
@@ -677,12 +720,12 @@ class TtsManager(context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun audioCacheStats(): Pair<Int, Long> {
-        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" } ?: return 0 to 0L
+        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" || it.extension == "wav" } ?: return 0 to 0L
         return files.size to files.sumOf { it.length() }
     }
 
     fun clearAudioCache(): Int {
-        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" } ?: return 0
+        val files = cacheDir.listFiles()?.filter { it.extension == "mp3" || it.extension == "wav" } ?: return 0
         var deleted = 0
         for (f in files) {
             if (f.delete()) deleted++

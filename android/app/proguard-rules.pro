@@ -15,3 +15,15 @@
 }
 -keep class com.lena.study.core.ReminderWorker { *; }
 -keep class com.lena.study.widget.LenaWidgetProvider { *; }
+
+# Sherpa-ONNX JNI callbacks and config structs must never be obfuscated
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
+
+# Apache Commons Compress optional codecs (only BZip2 + Tar are used)
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.apache.commons.io.**
+-dontwarn org.tukaani.**
+-dontwarn com.github.luben.**
+-dontwarn org.brotli.**
+-dontwarn javax.naming.**

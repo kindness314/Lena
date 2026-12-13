@@ -1,0 +1,402 @@
+package com.lena.study.core
+
+import android.content.Context
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import kotlin.coroutines.coroutineContext
+
+const val KOKORO_OFFICIAL_URL =
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+
+const val KOKORO_MODEL_ESTIMATED_MB = 126
+
+sealed class KokoroInstallState {
+    data object NotInstalled : KokoroInstallState()
+    data class Downloading(
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val label: String = "正在下载离线神经语音包…",
+    ) : KokoroInstallState()
+
+    data class Extracting(val currentFile: String = "") : KokoroInstallState()
+    data class Ready(val diskBytes: Long, val speakerCount: Int = 28) : KokoroInstallState()
+    data class Failed(val reason: String) : KokoroInstallState()
+}
+
+/**
+ * 将 Kokoro 输出的单声道 [-1f, 1f] Float PCM 样本编码为标准 16-bit WAV 字节流（纯 Kotlin，可单测）。
+ */
+fun encodeMonoPcm16Wav(samples: FloatArray, sampleRate: Int): ByteArray {
+    require(sampleRate > 0) { "Invalid sampleRate: $sampleRate" }
+    val dataBytes = samples.size * 2
+    val totalChunkSize = 36 + dataBytes
+    val out = ByteArrayOutputStream(44 + dataBytes)
+    fun writeAscii(s: String) = out.write(s.toByteArray(Charsets.US_ASCII))
+    fun writeIntLE(v: Int) {
+        out.write(v and 0xFF)
+        out.write((v ushr 8) and 0xFF)
+        out.write((v ushr 16) and 0xFF)
+        out.write((v ushr 24) and 0xFF)
+    }
+    fun writeShortLE(v: Int) {
+        out.write(v and 0xFF)
+        out.write((v ushr 8) and 0xFF)
+    }
+
+    writeAscii("RIFF")
+    writeIntLE(totalChunkSize)
+    writeAscii("WAVE")
+    writeAscii("fmt ")
+    writeIntLE(16) // PCM fmt chunk size
+    writeShortLE(1) // PCM format
+    writeShortLE(1) // mono
+    writeIntLE(sampleRate)
+    writeIntLE(sampleRate * 2) // byteRate
+    writeShortLE(2) // blockAlign
+    writeShortLE(16) // bitsPerSample
+    writeAscii("data")
+    writeIntLE(dataBytes)
+
+    val buf = ByteArray(4096)
+    var pos = 0
+    for (f in samples) {
+        val clamped = f.coerceIn(-1.0f, 1.0f)
+        val pcm = (clamped * 32767.0f).toInt().coerceIn(-32768, 32767)
+        buf[pos++] = (pcm and 0xFF).toByte()
+        buf[pos++] = ((pcm ushr 8) and 0xFF).toByte()
+        if (pos == buf.size) {
+            out.write(buf, 0, pos)
+            pos = 0
+        }
+    }
+    if (pos > 0) out.write(buf, 0, pos)
+    return out.toByteArray()
+}
+
+/**
+ * Sherpa-ONNX Kokoro INT8 离线神经语音引擎与模型包管理器。
+ * 仅提取英文核心模型文件（model.int8.onnx / voices.bin / tokens.txt / lexicon-us-en.txt / lexicon-gb-en.txt），
+ * 存放于私有目录 filesDir/tts_kokoro（已从云备份与换机迁移中排除）。
+ */
+class KokoroTtsEngine(context: Context) {
+    private val appContext = context.applicationContext
+    private val modelDir = File(appContext.filesDir, "tts_kokoro")
+    private val stagingDir = File(appContext.filesDir, "tts_kokoro_staging")
+    private val downloadTmp = File(appContext.cacheDir, "kokoro_download.tar.bz2.tmp")
+
+    private val engineLock = Any()
+    @Volatile
+    private var offlineTts: OfflineTts? = null
+    @Volatile
+    private var loadedModelPath: String? = null
+
+    companion object {
+        private val ALLOWED_BASENAMES = setOf(
+            "model.int8.onnx",
+            "model.onnx",
+            "voices.bin",
+            "tokens.txt",
+            "lexicon-us-en.txt",
+            "lexicon-gb-en.txt",
+        )
+    }
+
+    private fun findModelFile(dir: File): File? {
+        val int8 = File(dir, "model.int8.onnx")
+        if (int8.exists() && int8.length() > 10_000_000L) return int8
+        val fp32 = File(dir, "model.onnx")
+        if (fp32.exists() && fp32.length() > 10_000_000L) return fp32
+        return null
+    }
+
+    fun isModelReady(): Boolean {
+        val model = findModelFile(modelDir) ?: return false
+        val voices = File(modelDir, "voices.bin")
+        val tokens = File(modelDir, "tokens.txt")
+        val lexUs = File(modelDir, "lexicon-us-en.txt")
+        val lexGb = File(modelDir, "lexicon-gb-en.txt")
+        return model.exists() &&
+            voices.exists() && voices.length() > 1_000_000L &&
+            tokens.exists() && tokens.length() > 100L &&
+            ((lexUs.exists() && lexUs.length() > 1000L) || (lexGb.exists() && lexGb.length() > 1000L))
+    }
+
+    fun installedDiskBytes(): Long {
+        if (!modelDir.exists()) return 0L
+        return modelDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+    }
+
+    fun currentInstallState(): KokoroInstallState {
+        return if (isModelReady()) {
+            KokoroInstallState.Ready(diskBytes = installedDiskBytes(), speakerCount = VoicePresetCatalog.kokoroSpeakers.size)
+        } else {
+            KokoroInstallState.NotInstalled
+        }
+    }
+
+    fun deleteModel(): Boolean {
+        releaseEngine()
+        runCatching { downloadTmp.delete() }
+        runCatching { stagingDir.deleteRecursively() }
+        return runCatching {
+            if (modelDir.exists()) modelDir.deleteRecursively() else true
+        }.getOrDefault(false)
+    }
+
+    /** 从网络 URL（官方 GitHub 或用户自定义镜像地址）下载并解压 Kokoro 离线模型包。 */
+    suspend fun downloadAndInstall(
+        urlStr: String = KOKORO_OFFICIAL_URL,
+        onProgress: (KokoroInstallState) -> Unit,
+    ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanUrl = urlStr.trim().ifEmpty { KOKORO_OFFICIAL_URL }
+            require(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) {
+                "模型下载地址必须以 http:// 或 https:// 开头"
+            }
+            if (downloadTmp.exists()) downloadTmp.delete()
+            onProgress(KokoroInstallState.Downloading(0L, KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L, "正在连接模型下载源…"))
+
+            var currentUrl = cleanUrl
+            var hops = 0
+            var conn: HttpURLConnection? = null
+            try {
+                while (true) {
+                    coroutineContext.ensureActive()
+                    conn?.disconnect()
+                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 45_000
+                        instanceFollowRedirects = false
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "LenaStudy/2.4 (Android)")
+                    }
+                    conn = c
+                    val code = c.responseCode
+                    if (code in 300..399) {
+                        val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
+                        if (++hops > 6) error("重定向次数过多")
+                        currentUrl = URL(URL(currentUrl), loc).toString()
+                        continue
+                    }
+                    if (code !in 200..299) {
+                        error("下载失败（HTTP $code），可尝试切换镜像地址或从本机导入模型包")
+                    }
+                    break
+                }
+                val activeConn = conn!!
+                val total = activeConn.contentLengthLong.takeIf { it > 0L } ?: (KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L)
+                var downloaded = 0L
+                var lastEmitAt = 0L
+                FileOutputStream(downloadTmp).use { fos ->
+                    activeConn.inputStream.use { ins ->
+                        val buf = ByteArray(32 * 1024)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val n = ins.read(buf)
+                            if (n <= 0) break
+                            fos.write(buf, 0, n)
+                            downloaded += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitAt >= 200L) {
+                                lastEmitAt = now
+                                onProgress(KokoroInstallState.Downloading(downloaded, total))
+                            }
+                        }
+                    }
+                    fos.flush()
+                }
+                onProgress(KokoroInstallState.Downloading(downloaded, downloaded, "下载完成，准备解压…"))
+            } finally {
+                conn?.disconnect()
+            }
+
+            FileInputStream(downloadTmp).use { fis ->
+                extractAndCommitTarBz2(fis, onProgress)
+            }
+            runCatching { downloadTmp.delete() }
+            KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
+        }.onFailure { err ->
+            runCatching { downloadTmp.delete() }
+            runCatching { stagingDir.deleteRecursively() }
+            if (err is CancellationException) throw err
+        }
+    }
+
+    /** 从用户本机已下载的 kokoro-int8-multi-lang-v1_0.tar.bz2 文件直接导入解压。 */
+    suspend fun installFromTarBz2Stream(
+        inputStream: InputStream,
+        onProgress: (KokoroInstallState) -> Unit,
+    ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
+        runCatching {
+            extractAndCommitTarBz2(inputStream, onProgress)
+            KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
+        }.onFailure { err ->
+            runCatching { stagingDir.deleteRecursively() }
+            if (err is CancellationException) throw err
+        }
+    }
+
+    private suspend fun extractAndCommitTarBz2(
+        rawStream: InputStream,
+        onProgress: (KokoroInstallState) -> Unit,
+    ) {
+        if (stagingDir.exists()) stagingDir.deleteRecursively()
+        stagingDir.mkdirs()
+
+        onProgress(KokoroInstallState.Extracting("正在解析模型压缩包…"))
+        BufferedInputStream(rawStream, 64 * 1024).use { bis ->
+            BZip2CompressorInputStream(bis, true).use { bzIn ->
+                TarArchiveInputStream(bzIn).use { tarIn ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val entry = tarIn.nextEntry ?: break
+                        if (entry.isDirectory) continue
+                        val baseName = entry.name.substringAfterLast('/').substringAfterLast('\\')
+                        if (baseName !in ALLOWED_BASENAMES) continue
+                        onProgress(KokoroInstallState.Extracting("正在解压 $baseName …"))
+                        val outFile = File(stagingDir, baseName)
+                        FileOutputStream(outFile).use { fos ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val n = tarIn.read(buf)
+                                if (n <= 0) break
+                                fos.write(buf, 0, n)
+                            }
+                            fos.flush()
+                        }
+                    }
+                }
+            }
+        }
+
+        val stagedModel = findModelFile(stagingDir)
+            ?: error("压缩包内未找到有效的 Kokoro 模型文件（model.int8.onnx / model.onnx）")
+        val stagedVoices = File(stagingDir, "voices.bin")
+        val stagedTokens = File(stagingDir, "tokens.txt")
+        val hasLexicon = File(stagingDir, "lexicon-us-en.txt").exists() || File(stagingDir, "lexicon-gb-en.txt").exists()
+        if (!stagedVoices.exists() || stagedVoices.length() < 1_000_000L || !stagedTokens.exists() || !hasLexicon) {
+            error("模型包内容不完整，请确认选择的是 kokoro-int8-multi-lang-v1_0.tar.bz2")
+        }
+
+        // 先释放正在使用的旧模型实例，再原子替换目录
+        releaseEngine()
+        val oldBackup = File(appContext.filesDir, "tts_kokoro_old_${UUID.randomUUID()}")
+        if (modelDir.exists()) {
+            if (!modelDir.renameTo(oldBackup)) {
+                modelDir.deleteRecursively()
+            }
+        }
+        if (!stagingDir.renameTo(modelDir)) {
+            if (oldBackup.exists()) oldBackup.renameTo(modelDir)
+            error("无法写入模型目录，请检查手机剩余存储空间")
+        }
+        runCatching { if (oldBackup.exists()) oldBackup.deleteRecursively() }
+        // 确保 stagedModel 变量被使用并通过校验
+        check(File(modelDir, stagedModel.name).exists()) { "模型目录校验失败" }
+    }
+
+    private fun ensureLoadedLocked(): OfflineTts? {
+        if (!isModelReady()) return null
+        val modelFile = findModelFile(modelDir) ?: return null
+        val existing = offlineTts
+        if (existing != null && loadedModelPath == modelFile.absolutePath) {
+            return existing
+        }
+        runCatching { existing?.free() }
+        offlineTts = null
+        loadedModelPath = null
+
+        val lexicons = listOf("lexicon-us-en.txt", "lexicon-gb-en.txt")
+            .map { File(modelDir, it) }
+            .filter { it.exists() && it.length() > 1000L }
+            .joinToString(",") { it.absolutePath }
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val kokoroCfg = OfflineTtsKokoroModelConfig(
+            model = modelFile.absolutePath,
+            voices = File(modelDir, "voices.bin").absolutePath,
+            tokens = File(modelDir, "tokens.txt").absolutePath,
+            lexicon = lexicons,
+            dataDir = "",
+        )
+        val cfg = OfflineTtsConfig(
+            model = OfflineTtsModelConfig(
+                kokoro = kokoroCfg,
+                numThreads = threads,
+                debug = false,
+                provider = "cpu",
+            ),
+            maxNumSentences = 2,
+        )
+        val created = OfflineTts(assetManager = null, config = cfg)
+        offlineTts = created
+        loadedModelPath = modelFile.absolutePath
+        return created
+    }
+
+    /**
+     * 使用本地 Kokoro 离线神经引擎合成英文语音并原子写入 WAV 文件。
+     * 线程安全（内部串行保护 native 指针），返回 true 表示已生成可播放的 WAV 文件。
+     */
+    fun synthesizeToWav(
+        text: String,
+        sid: Int,
+        speed: Float,
+        targetWav: File,
+    ): Boolean {
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        if (clean.isEmpty()) return false
+        val safeSpeed = speed.coerceIn(0.6f, 1.5f)
+        val generated = synchronized(engineLock) {
+            runCatching {
+                val tts = ensureLoadedLocked() ?: return false
+                val maxSid = (tts.numSpeakers() - 1).coerceAtLeast(0)
+                val safeSid = sid.coerceIn(0, maxSid)
+                tts.generate(text = clean, sid = safeSid, speed = safeSpeed)
+            }.getOrNull()
+        } ?: return false
+
+        if (generated.samples.isEmpty() || generated.sampleRate <= 0) return false
+        val wavBytes = runCatching { encodeMonoPcm16Wav(generated.samples, generated.sampleRate) }.getOrNull()
+            ?: return false
+        if (wavBytes.size < 128) return false
+
+        val tmp = File(targetWav.parentFile, "${targetWav.name}.${UUID.randomUUID()}.tmp")
+        return try {
+            tmp.writeBytes(wavBytes)
+            if (!tmp.renameTo(targetWav)) {
+                targetWav.writeBytes(wavBytes)
+                tmp.delete()
+            }
+            true
+        } catch (_: Throwable) {
+            runCatching { tmp.delete() }
+            false
+        }
+    }
+
+    fun releaseEngine() {
+        synchronized(engineLock) {
+            runCatching { offlineTts?.free() }
+            offlineTts = null
+            loadedModelPath = null
+        }
+    }
+}

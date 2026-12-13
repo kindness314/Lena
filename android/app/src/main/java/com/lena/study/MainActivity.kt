@@ -110,6 +110,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val importKokoroLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        vm.importKokoroModelArchive { contentResolver.openInputStream(uri) }
+    }
+
     private val audioPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -225,6 +232,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onImportTextFile = {
                         importTextLauncher.launch(arrayOf("text/plain", "text/markdown", "*/*"))
+                    },
+                    onImportKokoroArchive = {
+                        importKokoroLauncher.launch(arrayOf("application/x-bzip2", "application/octet-stream", "*/*"))
                     },
                     onRequestAudioPermission = ::requestAudioPermission,
                     onRequestNotificationPermission = ::requestNotificationPermission,

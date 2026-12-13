@@ -57,6 +57,7 @@ fun LenaNavHost(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onImportTextFile: () -> Unit,
+    onImportKokoroArchive: () -> Unit,
     onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
@@ -173,6 +174,7 @@ fun LenaNavHost(
                         ui = ui,
                         onExportBackup = onExportBackup,
                         onImportBackup = onImportBackup,
+                        onImportKokoroArchive = onImportKokoroArchive,
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onJumpTab = { activeTabName = it.name },
                     )
