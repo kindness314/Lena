@@ -340,6 +340,7 @@ data class NativePrefs(
     val readerLastTitle: String = "",
     val readerPositions: Map<String, ReaderPos> = emptyMap(),
     val reviewStyle: String = "flashcard",
+    val galArtStyle: String = "anime", // "anime" 精致二次元独立体系 | "classic" 经典漫画式独立体系
     val galCastMode: String = "auto",
     val galPinnedOutfit: String = "auto",
     val galHideSprite: Boolean = false,

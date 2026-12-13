@@ -83,18 +83,16 @@ class GalgameEngineTest {
         assertEquals(10, baseCgs.size)
         val ch1Beat0 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 0, null)
         assertEquals("cg_cet6_01_station_rain", ch1Beat0?.id)
-        // 演出窗口 4 句（0..3）结束后，第 4 句平滑切回普通场景与人物立绘，不再锁死整章
-        val ch1Beat3 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 3, null)
-        assertEquals("cg_cet6_01_station_rain", ch1Beat3?.id)
-        val ch1Beat4 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 4, null)
-        assertNull(ch1Beat4)
         val ch1Beat5 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 5, null)
         assertEquals("cg_cet6_02_tide_paper", ch1Beat5?.id)
-        val ch1Beat9 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 9, null)
-        assertNull(ch1Beat9)
-        // 全六级共享六级 CG 演出窗口
+        // 精致二次元独立模式下，越过关键节点后继续在二次元 CG / 角色特典池内轮换，绝不回落 null/漫画立绘
+        val ch1Beat12 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 12, null)
+        assertTrue(ch1Beat12 != null)
+        val ch1Beat22 = StoryCgCatalog.matchCgForBeat("cet6", emptyList(), 22, null)
+        assertTrue(ch1Beat22 != null && ch1Beat22.id != ch1Beat12?.id)
+        // 全六级共享六级二次元 CG 池；未装图包的词书返回 null
         assertEquals("cg_cet6_01_station_rain", StoryCgCatalog.matchCgForBeat("cet6_full", emptyList(), 0, null)?.id)
-        assertNull(StoryCgCatalog.matchCgForBeat("cet6_full", emptyList(), 9, null))
+        assertNull(StoryCgCatalog.matchCgForBeat("zk", emptyList(), 0, null))
 
         // 模拟下载 100+ CG 扩展图包后的动态合并
         val manifest = StoryPackManifest(

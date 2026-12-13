@@ -175,25 +175,50 @@ object StoryCgCatalog {
         return byId.values.toList()
     }
 
-    /** 单张剧情 CG 在章节正文中的连续演出句数，结束后平滑切回情境场景与人物立绘。 */
-    const val CG_SHOWCASE_BEATS = 4
+    const val ART_STYLE_ANIME = "anime"
+    const val ART_STYLE_CLASSIC = "classic"
 
-    /** 匹配当前章节与节拍对应的专属剧情 CG（仅在演出窗口内触发，避免锁死整章）。 */
+    /**
+     * 精致二次元独立模式下的章节画面解析：
+     * - 绝不回落到经典漫画式立绘；
+     * - 关键节点优先精准命中对应章节 CG（如第 1 章 0..4 句车站冻雨、5..11 句潮纸）；
+     * - 后续长章节在本章 CG 与二次元角色特典池内每 10 句平滑轮换，扩展 100+ 图包后自动全量生效；
+     * - 若该词书暂未安装二次元图包则返回 null（仅展示清透场景底图，同样不混入漫画立绘）。
+     */
     fun matchCgForBeat(
         book: String,
         path: List<Int>,
         beatIdx: Int,
         manifest: StoryPackManifest?,
     ): StoryCgEntry? {
+        val allBookCgs = cgsForBook(book, manifest)
+        if (allBookCgs.isEmpty()) return null
         val chapterIdx = path.size
         val missionIdx = path.getOrNull(1) ?: -1
-        val candidates = cgsForBook(book, manifest)
+        val chapterCgs = allBookCgs
             .filter { cg -> cg.chapterIdx == chapterIdx && (cg.missionIdx == -1 || cg.missionIdx == missionIdx) }
             .sortedWith(compareBy<StoryCgEntry> { it.beatHint }.thenByDescending { it.missionIdx })
-        if (candidates.isEmpty()) return null
-        // 命中 beatHint <= beatIdx 中最近的一张 CG，且仅在其演出窗口 [beatHint, beatHint + CG_SHOWCASE_BEATS) 内展示
-        val active = candidates.lastOrNull { it.beatHint <= beatIdx } ?: return null
-        return if (beatIdx < active.beatHint + CG_SHOWCASE_BEATS) active else null
+
+        val portraits = allBookCgs.filter { it.id.startsWith("char_") }
+        if (chapterCgs.isEmpty()) {
+            val pool = portraits.ifEmpty { allBookCgs }
+            return pool[(beatIdx / 10) % pool.size]
+        }
+
+        val lastHint = chapterCgs.maxOf { it.beatHint }
+        val landmarkEnd = lastHint + 6
+        if (beatIdx <= landmarkEnd) {
+            return chapterCgs.lastOrNull { it.beatHint <= beatIdx } ?: chapterCgs.first()
+        }
+
+        // 越过关键节点后，在本章 CG + 角色特典中每 10 句轮换（若本章已有 4+ 张扩展 CG 则直接轮播本章 CG）
+        val rotation = if (chapterCgs.size >= 4) {
+            chapterCgs
+        } else {
+            (chapterCgs + portraits).distinctBy { it.id }
+        }
+        val step = ((beatIdx - landmarkEnd - 1) / 10) + chapterCgs.size
+        return rotation[step % rotation.size]
     }
 
     /** 生成当前词书的扩充多维剧情任务清单（主线推进 / 支线探索 / CG 收集 / 语境拼写）。 */

@@ -290,6 +290,7 @@ fun StoryScreen(
     var showLog by remember { mutableStateOf(false) }
     var autoPlay by remember(readKey) { mutableStateOf(false) }
 
+    val isAnimeStyle = ui.nativePrefs.galArtStyle != StoryCgCatalog.ART_STYLE_CLASSIC
     val showZh = ui.nativePrefs.galShowZh
     val castMode = ui.nativePrefs.galCastMode
     val pinnedOutfit = ui.nativePrefs.galPinnedOutfit
@@ -324,12 +325,16 @@ fun StoryScreen(
         GalBeat(0, "旁白", null, "", "", backdrops.first().file, backdrops.first().label, "neutral")
     }
     val isLastBeat = beats.isEmpty() || beatIdx >= beats.lastIndex
-    val activeCg = remember(book, path, beatIdx, packManifest) {
+    val milestoneCg = remember(book, path, beatIdx, packManifest) {
         StoryCgCatalog.matchCgForBeat(book, path, beatIdx, packManifest)
     }
-    LaunchedEffect(activeCg?.id) {
-        activeCg?.let { vm.unlockStoryCg(it.id) }
+    LaunchedEffect(milestoneCg?.id) {
+        milestoneCg?.let { vm.unlockStoryCg(it.id) }
     }
+    // 两套画风彻底独立：
+    // - 精致二次元模式（anime）：全程只展示 9:16 二次元 CG 体系，绝不混入原版漫画式小人立绘；
+    // - 经典漫画式模式（classic）：全程只展示原版场景底图 + 143 套漫画立绘，绝不插入二次元 CG。
+    val activeCg = if (isAnimeStyle) milestoneCg else null
     val stageArt = remember(activeCg, beat.backdropFile, beat.backdropLabel) {
         if (activeCg != null) {
             StageArt(path = activeCg.filePath, isCg = true, label = activeCg.titleZh)
@@ -337,24 +342,23 @@ fun StoryScreen(
             StageArt(path = beat.backdropFile, isCg = false, label = beat.backdropLabel)
         }
     }
-    val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite, activeCg) {
-        // 触发全幅 CG 演出时隐藏叠加立绘，让 CG 完整构图不被遮挡
-        if (hideSprite || activeCg != null) null
+    val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite, isAnimeStyle) {
+        if (isAnimeStyle || hideSprite) null
         else GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
     }
 
     // 预加载后续 3 句的场景/CG/立绘到 Coil 内存缓存，保证切图 0ms 即时淡入不黑闪
     val preloadContext = LocalContext.current
-    LaunchedEffect(beatIdx, readKey, packKey, castMode, pinnedOutfit, hideSprite, packManifest) {
+    LaunchedEffect(beatIdx, readKey, packKey, castMode, pinnedOutfit, hideSprite, packManifest, isAnimeStyle) {
         val loader = Coil.imageLoader(preloadContext)
         val upcomingPaths = LinkedHashSet<String>()
         for (offset in 1..3) {
             val idx = beatIdx + offset
             if (idx !in beats.indices) break
             val nextBeat = beats[idx]
-            val nextCg = StoryCgCatalog.matchCgForBeat(book, path, idx, packManifest)
+            val nextCg = if (isAnimeStyle) StoryCgCatalog.matchCgForBeat(book, path, idx, packManifest) else null
             upcomingPaths.add(nextCg?.filePath ?: nextBeat.backdropFile)
-            if (!hideSprite && nextCg == null) {
+            if (!isAnimeStyle && !hideSprite) {
                 GalgameEngine.resolveSpritePath(book, nextBeat, ui.sprites.catalog, castMode, pinnedOutfit)?.let {
                     upcomingPaths.add(it)
                 }
@@ -494,14 +498,15 @@ fun StoryScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    HudPill(if (isAnimeStyle) "二次元" else "漫画式", isAnimeStyle) {
+                        val next = if (isAnimeStyle) StoryCgCatalog.ART_STYLE_CLASSIC else StoryCgCatalog.ART_STYLE_ANIME
+                        vm.updateNativePrefs { it.copy(galArtStyle = next) }
+                        vm.showToast(if (next == StoryCgCatalog.ART_STYLE_ANIME) "已切换为：精致二次元模式" else "已切换为：经典漫画式模式")
+                    }
                     HudPill("中译", showZh) { vm.updateNativePrefs { it.copy(galShowZh = !it.galShowZh) } }
-                    HudPill("CG", activeCg != null) {
+                    HudPill("CG", false) {
                         pauseAutoPlay(true)
                         subModeName = StorySubMode.GALLERY.name
-                    }
-                    HudPill("任务", false) {
-                        pauseAutoPlay(true)
-                        subModeName = StorySubMode.JOURNAL.name
                     }
                     HudPill("赏图", false) {
                         pauseAutoPlay(true)
@@ -832,6 +837,34 @@ fun StoryScreen(
                 val distinctEndings = routeSave.completed.mapNotNull { it.lastOrNull() }.distinct().size
                 Text("已完成 ${routeSave.completed.size} / 24 条路线 · 已解锁 $distinctEndings / 3 种结局 · 全部路线 100% 覆盖本册词书。", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+                Text("画面风格（两套独立画风，互不混杂）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = isAnimeStyle,
+                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_ANIME) } },
+                        label = { Text("精致二次元 · 9:16 CG") },
+                    )
+                    FilterChip(
+                        selected = !isAnimeStyle,
+                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_CLASSIC) } },
+                        label = { Text("经典漫画式 · 143 立绘") },
+                    )
+                }
+                Text(
+                    text = if (isAnimeStyle) {
+                        if (activeCg != null) "当前为精致二次元模式：全程采用 9:16 二次元 CG 与角色特典轮播，不混入原版漫画立绘。"
+                        else "当前词书暂未安装二次元扩展图包，现以纯净场景底图展示；可在「CG画廊与图包」下载或切至「经典漫画式」。"
+                    } else {
+                        "当前为经典漫画式模式：完整保留原版 25 套场景底图与 143 种漫画角色立绘换装，不插入二次元 CG。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 Text("剧情功能与收藏", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -869,44 +902,46 @@ fun StoryScreen(
                     )
                 }
 
-                Text("角色出场与立绘", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = castMode == "auto",
-                        onClick = { vm.updateNativePrefs { it.copy(galCastMode = "auto") } },
-                        label = { Text("群像自动切换") },
-                    )
-                    FilterChip(
-                        selected = castMode == "lena",
-                        onClick = { vm.updateNativePrefs { it.copy(galCastMode = "lena") } },
-                        label = { Text("始终由 Lena 伴读") },
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("隐藏人物立绘（纯看场景与双语文本）", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = hideSprite,
-                        onCheckedChange = { v -> vm.updateNativePrefs { it.copy(galHideSprite = v) } },
-                    )
-                }
-
-                Text("Lena 衣橱换装（全 ${ui.sprites.lenaOutfits.size} 套）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = pinnedOutfit == "auto",
-                        onClick = { vm.updateNativePrefs { it.copy(galPinnedOutfit = "auto") } },
-                        label = { Text("随词书") },
-                    )
-                    ui.sprites.lenaOutfits.forEach { o ->
+                if (!isAnimeStyle) {
+                    Text("角色出场与立绘（经典漫画式专属）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = pinnedOutfit == o.id,
-                            onClick = { vm.updateNativePrefs { it.copy(galPinnedOutfit = o.id) } },
-                            label = { Text(o.label) },
+                            selected = castMode == "auto",
+                            onClick = { vm.updateNativePrefs { it.copy(galCastMode = "auto") } },
+                            label = { Text("群像自动切换") },
                         )
+                        FilterChip(
+                            selected = castMode == "lena",
+                            onClick = { vm.updateNativePrefs { it.copy(galCastMode = "lena") } },
+                            label = { Text("始终由 Lena 伴读") },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("隐藏人物立绘（纯看场景与双语文本）", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = hideSprite,
+                            onCheckedChange = { v -> vm.updateNativePrefs { it.copy(galHideSprite = v) } },
+                        )
+                    }
+
+                    Text("Lena 衣橱换装（全 ${ui.sprites.lenaOutfits.size} 套）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = pinnedOutfit == "auto",
+                            onClick = { vm.updateNativePrefs { it.copy(galPinnedOutfit = "auto") } },
+                            label = { Text("随词书") },
+                        )
+                        ui.sprites.lenaOutfits.forEach { o ->
+                            FilterChip(
+                                selected = pinnedOutfit == o.id,
+                                onClick = { vm.updateNativePrefs { it.copy(galPinnedOutfit = o.id) } },
+                                label = { Text(o.label) },
+                            )
+                        }
                     }
                 }
 
