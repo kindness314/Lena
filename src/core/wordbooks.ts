@@ -5,6 +5,7 @@ export const BOOK_LABELS = {
   gk: "高考",
   cet4: "四级",
   cet6: "六级",
+  cet6_full: "全六级",
   ielts: "雅思",
   toefl: "托福",
 } as const;

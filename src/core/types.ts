@@ -36,7 +36,7 @@ export interface Goal {
   date: string;
 }
 
-export type SentenceSource = "tatoeba" | "unpc" | "wikimatrix" | "opensubtitles";
+export type SentenceSource = "tatoeba" | "unpc" | "wikimatrix" | "opensubtitles" | "story";
 
 export type SentencePair = [string, string, SentenceSource?];
 
@@ -47,6 +47,7 @@ export const SENTENCE_SOURCE_LABEL: Record<SentenceSource, string> = {
   unpc: "UNPC",
   wikimatrix: "WikiMatrix",
   opensubtitles: "OpenSubtitles",
+  story: "剧情语境",
 };
 
 export interface ArticleTranslation {

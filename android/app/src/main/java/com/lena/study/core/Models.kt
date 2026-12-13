@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-val BOOK_IDS = listOf("zk", "gk", "cet4", "cet6", "ielts", "toefl")
+val BOOK_IDS = listOf("zk", "gk", "cet4", "cet6", "cet6_full", "ielts", "toefl")
 const val MIN_SPEECH_RATE = 0.6f
 const val MAX_SPEECH_RATE = 1.35f
 const val MAX_BACKUP_BYTES = 6 * 1024 * 1024
@@ -20,6 +20,7 @@ val BOOK_LABELS = mapOf(
     "gk" to "高考",
     "cet4" to "四级",
     "cet6" to "六级",
+    "cet6_full" to "全六级",
     "ielts" to "雅思",
     "toefl" to "托福",
 )
@@ -29,6 +30,7 @@ val SENTENCE_SOURCE_LABELS = mapOf(
     "unpc" to "联合国平行语料",
     "wikimatrix" to "维基双语",
     "opensubtitles" to "影视字幕",
+    "story" to "剧情语境",
 )
 
 @Serializable

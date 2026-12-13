@@ -7,7 +7,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          const chapter = /\/book-stories\/expansions\/([a-z0-9]+)\/([1-6])[a-z]?\.ts$/.exec(id);
+          const chapter = /\/book-stories\/expansions\/([a-z0-9_]+)\/([1-6])[a-z]?\.ts$/.exec(id);
           if (chapter) return `story-${chapter[1]}-${chapter[2]}`;
           const view = /\/src\/views\/(campaign|feed|game|goals|read|review|settings|story|voice|wordbooks)\.ts$/.exec(id);
           if (view) return `view-${view[1]}`;
@@ -60,7 +60,7 @@ export default defineConfig({
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z]+\.json|chat-examples\/[a-z0-9]+\.json|sentences\/[a-z0-9]+\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
+              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z0-9_]+\.json|chat-examples\/[a-z0-9_]+\.json|sentences\/[a-z0-9_]+\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
             handler: "StaleWhileRevalidate",
             options: {
               cacheName: "lena-corpus-v1",

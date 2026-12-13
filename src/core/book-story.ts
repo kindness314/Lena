@@ -10,6 +10,7 @@ const coreLoaders = {
   gk: () => import("./book-stories/gk"),
   cet4: () => import("./book-stories/cet4"),
   cet6: () => import("./book-stories/cet6"),
+  cet6_full: () => import("./book-stories/cet6"),
   ielts: () => import("./book-stories/ielts"),
   toefl: () => import("./book-stories/toefl"),
 } satisfies Record<BookId, () => Promise<{ default: BookStoryCore }>>;
@@ -46,6 +47,14 @@ const chapterLoaders: Record<BookId, readonly [ChapterLoader, ChapterLoader, Cha
     () => import("./book-stories/expansions/cet6/4"),
     () => import("./book-stories/expansions/cet6/5"),
     () => import("./book-stories/expansions/cet6/6"),
+  ],
+  cet6_full: [
+    () => import("./book-stories/expansions/cet6_full/1"),
+    () => import("./book-stories/expansions/cet6_full/2"),
+    () => import("./book-stories/expansions/cet6_full/3"),
+    () => import("./book-stories/expansions/cet6_full/4"),
+    () => import("./book-stories/expansions/cet6_full/5"),
+    () => import("./book-stories/expansions/cet6_full/6"),
   ],
   ielts: [
     () => import("./book-stories/expansions/ielts/1"),

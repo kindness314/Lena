@@ -34,6 +34,7 @@ class AssetDeserializationTest {
 
         val wb = json.decodeFromString<WordbooksFile>(assetFile("wordbooks.json").readText())
         assertTrue(wb.books.containsKey("zk"))
+        assertEquals(5406, wb.books["cet6_full"]?.size)
         assertTrue(wb.books.containsKey("toefl"))
         assertTrue(wb.entries.isNotEmpty())
 
@@ -48,6 +49,8 @@ class AssetDeserializationTest {
 
         val sentences = json.decodeFromString<Map<String, List<List<String>>>>(assetFile("sentences.json").readText())
         assertTrue(sentences.size > 2500)
+        val cet6FullSentences = json.decodeFromString<Map<String, List<List<String>>>>(assetFile("sentences/cet6_full.json").readText())
+        assertEquals(5406, cet6FullSentences.size)
 
         val idx = json.decodeFromString<List<ArticleSummary>>(assetFile("articles-index.json").readText())
         assertEquals(720, idx.size)

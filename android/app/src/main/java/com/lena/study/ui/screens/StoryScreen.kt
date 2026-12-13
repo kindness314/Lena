@@ -231,18 +231,41 @@ fun StoryScreen(
                 }
             },
     ) {
-        // 1. 全幅场景背景 / 剧情专属 CG（自动支持本地可选下载扩展图包）
+        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（以 TopCenter 对齐确保人物面部和核心主体完整展示不被裁切）
         Crossfade(
             targetState = bgRelativePath,
             label = "gal_backdrop",
             modifier = Modifier.fillMaxSize(),
         ) { currentPath ->
-            AsyncImage(
-                model = vm.resolveStoryArtModel(packKey, currentPath),
-                contentDescription = activeCg?.titleZh ?: beat.backdropLabel,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (activeCg != null) {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0C14))) {
+                    // 柔暗全屏底衬，保证异形屏两侧不露黑边
+                    AsyncImage(
+                        model = vm.resolveStoryArtModel(packKey, currentPath),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        alpha = 0.28f,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // 主体 100% 完整 Fit 贴顶展示，横图竖图均不裁切任何边缘
+                    AsyncImage(
+                        model = vm.resolveStoryArtModel(packKey, currentPath),
+                        contentDescription = activeCg.titleZh,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else {
+                AsyncImage(
+                    model = vm.resolveStoryArtModel(packKey, currentPath),
+                    contentDescription = beat.backdropLabel,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -1346,7 +1369,7 @@ private fun StoryGalleryPane(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .aspectRatio(16f / 9f)
+                                            .aspectRatio(3f / 4f)
                                             .background(Color(0xFF181520)),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -1355,6 +1378,7 @@ private fun StoryGalleryPane(
                                                 model = vm.resolveStoryArtModel(packKey, cg.filePath),
                                                 contentDescription = cg.titleZh,
                                                 contentScale = ContentScale.Crop,
+                                                alignment = Alignment.TopCenter,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         } else {
@@ -1411,9 +1435,11 @@ private fun StoryGalleryPane(
                     AsyncImage(
                         model = vm.resolveStoryArtModel(packKey, cg.filePath),
                         contentDescription = cg.titleZh,
-                        contentScale = ContentScale.FillWidth,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 580.dp)
                             .clip(RoundedCornerShape(12.dp)),
                     )
                     Text(cg.titleZh, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

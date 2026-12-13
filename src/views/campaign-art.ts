@@ -119,6 +119,24 @@ const illustrations: Record<BookId, {
       gallery(clinic, highRoad, station),
     ],
   },
+  cet6_full: {
+    opening: gallery(rainyStation, deck, highRoad, coast),
+    briefing: gallery(station, highRoad, bank, clinic),
+    missions: [
+      gallery(ship, deck, bank),
+      gallery(bank, river, storage),
+      gallery(school, schoolHall, classroom),
+      gallery(clinic, highRoad, station),
+    ],
+    hearing: gallery(microphones, station, highRoad, meeting),
+    decision: gallery(rainyStation, meeting, highRoad),
+    endings: [
+      gallery(ship, deck, bank),
+      gallery(bank, storage, highRoad),
+      gallery(classroom, schoolHall, highRoad),
+      gallery(clinic, highRoad, station),
+    ],
+  },
   ielts: {
     opening: gallery(bank, ship, station, cafe),
     briefing: gallery(ship, deck, meeting, bank),

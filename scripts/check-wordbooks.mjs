@@ -3,8 +3,8 @@ import { ROOT, RAW_MANIFEST, readJson, sha256File } from "./lib/sources.mjs";
 
 const LEGACY = new URL("public/data/words.json", ROOT);
 const ARTIFACT = new URL("public/data/wordbooks.json", ROOT);
-const EXPECTED = { zk: 1600, gk: 3674, cet4: 3844, ielts: 5038, toefl: 6970 };
-const OVERLAP_WITH_LEGACY = { zk: 0, gk: 0, cet4: 1630, ielts: 1634, toefl: 1730 };
+const EXPECTED = { zk: 1600, gk: 3674, cet4: 3844, cet6_full: 5406, ielts: 5038, toefl: 6970 };
+const OVERLAP_WITH_LEGACY = { zk: 0, gk: 0, cet4: 1630, cet6_full: 2542, ielts: 1634, toefl: 1730 };
 const SAFE_WORD = /^[A-Za-z]+(?:['-][A-Za-z]+)*$/;
 
 assert.equal(await sha256File(LEGACY), "479bed314398ec4d6a9d19088cbe105c76901230bd0f4fd7c212212d462561a2", "original CET6 data bytes");
@@ -29,7 +29,7 @@ for (const [id, words] of Object.entries(books)) {
   }
 }
 
-assert.equal(used.size, 8417, "new unique words");
+assert.equal(used.size, 8708, "new unique words");
 assert.equal(Object.keys(entries).length, used.size, "unused or duplicate glossary entries");
 for (const [word, [phonetic, pos, gloss, rank, forms = []]] of Object.entries(entries)) {
   assert.equal(typeof phonetic, "string", `${word}: missing phonetic field`);

@@ -6,7 +6,7 @@ import { RAW_DIR, RAW_MANIFEST, ROOT, readJson, sha256File } from "./lib/sources
 const SOURCE = new URL("ecdict.csv", RAW_DIR);
 const OUTPUT = new URL("public/data/wordbooks.json", ROOT);
 const LEGACY = new URL("public/data/words.json", ROOT);
-const TAGS = ["zk", "gk", "cet4", "ielts", "toefl"];
+const TAGS = ["zk", "gk", "cet4", "cet6_full", "ielts", "toefl"];
 const HEADWORD = /^[A-Za-z]+(?:['-][A-Za-z]+)*$/;
 const MISSPELLINGS = new Set(["reservior", "uptodate"]);
 
@@ -38,7 +38,8 @@ const rows = createInterface({ input: createReadStream(SOURCE), crlfDelay: Infin
 for await (const line of rows) {
   const [word, phonetic, , translation, pos, , , rawTags, bnc, frq, exchange] = parseCsvLine(line);
   if (!rawTags || !HEADWORD.test(word) || MISSPELLINGS.has(word) || tagged.has(word)) continue;
-  const tags = rawTags.split(/\s+/).filter((tag) => TAGS.includes(tag));
+  const rawTagList = rawTags.split(/\s+/);
+  const tags = TAGS.filter((tag) => (tag === "cet6_full" ? rawTagList.includes("cet6") : rawTagList.includes(tag)));
   if (!tags.length) continue;
   const gloss = cleanZh(translation.replace(/<([\p{Script=Han}]{1,4})>/gu, "〔$1〕"));
   if (!/\p{Script=Han}/u.test(gloss) || /[<>\ufffd]/.test(gloss)) continue;

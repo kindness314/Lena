@@ -19,7 +19,7 @@ const STAGE_STORIES = path.join(STAGE_DATA, "stories");
 const STAGE_ART = path.join(STAGE_DIR, "art");
 const TMP_BUNDLE = path.join(ROOT, ".tmp", "android-asset-exporter.mjs");
 
-const BOOKS = ["zk", "gk", "cet4", "cet6", "ielts", "toefl"];
+const BOOKS = ["zk", "gk", "cet4", "cet6", "cet6_full", "ielts", "toefl"];
 
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });

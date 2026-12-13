@@ -277,6 +277,7 @@ describe("supplemental wordbook sentences", () => {
     ["zk", 0.95],
     ["gk", 0.95],
     ["cet4", 0.95],
+    ["cet6_full", 0.98],
     ["ielts", 0.90],
     ["toefl", 0.80],
   ];
@@ -284,7 +285,7 @@ describe("supplemental wordbook sentences", () => {
   it.each(thresholds)("provides high-coverage attributed sentences for %s", (book, minRatio) => {
     const extra = read<Record<string, [string, string, string][]>>(`../public/data/sentences/${book}.json`);
     const list = wordbooks.books[book];
-    const allowedSources = new Set(["tatoeba", "unpc", "wikimatrix"]);
+    const allowedSources = new Set(["tatoeba", "unpc", "wikimatrix", "story"]);
     let covered = 0;
     for (const w of list) {
       if (Object.hasOwn(sentences, w)) {

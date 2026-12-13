@@ -307,13 +307,15 @@ export function spritesForChar(char: SpriteCharId): readonly SpriteEntry[] {
 function defaultLenaOutfit(book: BookId, backdropFile?: string): LenaOutfitId {
   const bg = backdropFile ?? "";
   if (/rain|coast|ship|deck|station/.test(bg)) return book === "zk" ? "jacket-school" : "jacket-pants";
-  if (/auditorium|microphone|meeting/.test(bg)) return book === "cet6" ? "jacket-skirt" : "dress";
+  if (/auditorium|microphone|meeting/.test(bg)) return book === "cet6" || book === "cet6_full" ? "jacket-skirt" : "dress";
   if (/cafe|shop|street/.test(bg)) return book === "zk" ? "jacket-school" : "casual";
   switch (book) {
     case "zk": return "school-uniform";
     case "gk": return "jacket-school";
     case "cet4": return "jacket-skirt";
-    case "cet6": return "jacket-pants";
+    case "cet6":
+    case "cet6_full":
+      return "jacket-pants";
     case "ielts": return "dress";
     case "toefl": return "casual";
   }

@@ -60,6 +60,7 @@ function createTestCtx(book: "cet6" | "toefl" = "cet6") {
       zk: ["harbor"],
       gk: ["harbor"],
       cet4: ["harbor", "lantern"],
+      cet6_full: ["harbor", "lantern"],
       ielts: ["harbor", "lantern"],
       toefl: ["harbor", "lantern", "compass", "anchor"],
     },

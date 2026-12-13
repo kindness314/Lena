@@ -65,6 +65,7 @@ object GalgameEngine {
         "gk" to "jacket-school",
         "cet4" to "jacket-skirt",
         "cet6" to "jacket-pants",
+        "cet6_full" to "jacket-pants",
         "ielts" to "dress",
         "toefl" to "casual",
     )

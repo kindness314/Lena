@@ -21,6 +21,7 @@ const chapterSizes = [
   ["gk", 3674, "achievement"],
   ["cet4", 3844, "listener"],
   ["cet6", 2636, "deteriorate"],
+  ["cet6_full", 5406, "deteriorate"],
   ["ielts", 5038, "abridge"],
   ["toefl", 6970, "abbreviate"],
 ] as const;
@@ -54,6 +55,9 @@ describe("wordbook content", () => {
     ctx.selectBook("toefl");
     expect(ctx.targets.has("abridge")).toBe(true);
     expect(ctx.targets.has("apple")).toBe(false);
+    ctx.selectBook("cet6_full");
+    expect(ctx.targets.has("deteriorate")).toBe(true);
+    expect(ctx.targets.has("system")).toBe(true);
   });
 });
 
