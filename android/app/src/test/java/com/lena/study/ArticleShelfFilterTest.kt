@@ -82,10 +82,11 @@ class ArticleShelfFilterTest {
     @Test
     fun sortsByFitScoreExcludingMasteredWords() {
         val targets = setOf("colony", "survey", "mineral", "alibi", "witness", "motive", "suspect")
+        val now = 1_800_000_000_000L
         val wordsState = mapOf(
-            "alibi" to WordState(box = 5, seen = 10),
-            "witness" to WordState(box = 5, seen = 10),
-            "motive" to WordState(box = 5, seen = 10),
+            "alibi" to WordState(box = 5, due = now + 86_400_000L, seen = 10),
+            "witness" to WordState(box = 5, due = now + 86_400_000L, seen = 10),
+            "motive" to WordState(box = 5, due = now + 86_400_000L, seen = 10),
         )
         val res = ArticleShelfFilter.filterAndSort(
             sample,
@@ -94,6 +95,7 @@ class ArticleShelfFilterTest {
             emptyMap(),
             targets,
             wordsState,
+            nowMs = now,
         )
         // m1 has 3 unmastered targets; m2 has only 1 ("suspect"); c1 has 0
         assertEquals(listOf("m1", "m2", "c1"), res.map { it.id })

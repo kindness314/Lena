@@ -53,7 +53,8 @@ class AssetDeserializationTest {
         assertEquals(5406, cet6FullSentences.size)
 
         val idx = json.decodeFromString<List<ArticleSummary>>(assetFile("articles-index.json").readText())
-        assertEquals(720, idx.size)
+        assertEquals(1578, idx.size)
+        assertTrue(idx.count { it.era == "现代" } >= 1000)
 
         val catFiles = idx.map { it.catFile }.distinct()
         var totalArticles = 0
@@ -61,7 +62,7 @@ class AssetDeserializationTest {
             val list = json.decodeFromString<List<Article>>(assetFile("articles/$cat.json").readText())
             totalArticles += list.size
         }
-        assertEquals(720, totalArticles)
+        assertEquals(1578, totalArticles)
 
         val feed = json.decodeFromString<List<FeedEntry>>(assetFile("feed.json").readText())
         assertEquals(1083, feed.size)
@@ -79,7 +80,7 @@ class AssetDeserializationTest {
         }
 
         val covers = json.decodeFromString<List<String>>(assetFile("covers-index.json").readText())
-        assertEquals(86, covers.size)
+        assertEquals(172, covers.size)
         for (gid in covers) {
             val f = artFile("covers/$gid.webp")
             assertTrue("Missing cover asset: $gid.webp", f.exists())

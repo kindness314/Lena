@@ -143,7 +143,7 @@ object ArticleShelfFilter {
                         val st = wordsState[w]
                         if (st == null || st.seen + st.wrong == 0) {
                             score += 1
-                        } else if (st.due <= nowMs) {
+                        } else if (st.due > 0L && st.due <= nowMs) {
                             score += 3
                         } else if (SrsEngine.stageOf(st) != WordStage.MASTERED) {
                             score += 1
