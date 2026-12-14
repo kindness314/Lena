@@ -726,4 +726,174 @@ class GalgameEngineTest {
             tmpRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun bundledLive2dRigLookupAndSpringPhysicsConvergeSafely() {
+        assertEquals("lena_winter_neutral", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/lena_winter_neutral.webp"))
+        assertEquals("lena_winter_think", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/lena_winter_think.webp?r=1"))
+        assertEquals("lena_winter_smile", Live2dSceneClassifier.bundledRigIdForSprite("lena_winter_smile.webp"))
+        assertEquals("lena_winter_sad", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/lena_winter_sad.webp"))
+        assertNull(Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/elder_woman_warm.webp"))
+        assertNull(Live2dSceneClassifier.bundledRigIdForSprite(null))
+
+        val spring = Live2dSpring1D(stiffness = 72f, damping = 9.5f)
+        spring.impulse(20f)
+        repeat(180) {
+            spring.step(target = 4.0f, dt = 1f / 60f)
+        }
+        assertTrue("Spring should converge near target, got ${spring.value}", kotlin.math.abs(spring.value - 4.0f) < 0.05f)
+        val afterSpike = spring.step(target = 4.0f, dt = 10f)
+        assertTrue("Spring must stay finite on huge dt spike", afterSpike.isFinite())
+
+        // 真实语音口型同步时间线与 PCM RMS 校验（标点闭口、语速缩放、静音门控）
+        assertTrue(Live2dSpeechLipSync.estimateWordOpenness("harbor") > Live2dSpeechLipSync.estimateWordOpenness("sleep"))
+        assertEquals(0f, Live2dSpeechLipSync.estimateWordOpenness("..."), 0.001f)
+        val slow = Live2dSpeechLipSync.buildTimeline("Hello, harbor.", rate = 1.0f)
+        val fast = Live2dSpeechLipSync.buildTimeline("Hello, harbor.", rate = 1.5f)
+        assertEquals(2, slow.size)
+        assertTrue(fast[1].endSec < slow[1].endSec * 0.72f)
+        val pauseMid = (slow[0].endSec + slow[1].startSec) * 0.5f
+        assertEquals(0f, Live2dSpeechLipSync.sampleTimeline(slow, pauseMid), 0.001f)
+        assertEquals(0f, Live2dSpeechLipSync.rmsMouthLevel(FloatArray(64) { 0.003f }, 0, 64), 0.001f)
+        assertTrue(Live2dSpeechLipSync.rmsMouthLevel(FloatArray(64) { 0.14f }, 0, 64) > 0.5f)
+
+        // 跨分块边界连续 RMS 累计器：不同分块划分（1000 vs 960）对同一 PCM 必须产出完全一致的 11 帧包络，重复 flush 不增帧
+        val pcm = FloatArray(10_000) { idx -> if ((idx / 960) % 2 == 0) 0.12f else 0.002f }
+        val framesBy960 = ArrayList<Float>()
+        val acc960 = Live2dSpeechLipSync.StreamingRmsAccumulator(960)
+        var off = 0
+        while (off < pcm.size) {
+            val end = minOf(pcm.size, off + 960)
+            acc960.append(pcm.copyOfRange(off, end), framesBy960)
+            off = end
+        }
+        acc960.flush(framesBy960)
+        acc960.flush(framesBy960) // 重复 flush 幂等
+
+        val framesBy1000 = ArrayList<Float>()
+        val acc1000 = Live2dSpeechLipSync.StreamingRmsAccumulator(960)
+        off = 0
+        while (off < pcm.size) {
+            val end = minOf(pcm.size, off + 1000)
+            acc1000.append(pcm.copyOfRange(off, end), framesBy1000)
+            off = end
+        }
+        acc1000.flush(framesBy1000)
+        assertEquals(11, framesBy960.size)
+        assertEquals(framesBy960.size, framesBy1000.size)
+        for (i in framesBy960.indices) {
+            assertEquals("Frame $i must match across chunking", framesBy960[i], framesBy1000[i], 0.0001f)
+        }
+        // 末帧（索引 10，对应第 9600..9999 样本，值为 0.12f）能量必须显著为正
+        assertTrue(framesBy960.last() > 0.5f)
+
+        // HybridSpeechDriver：50 天长时运行大纳秒基准下精度无失真 + 高语速两词短句仅首词边界不吞第二词
+        val uptimeBaseNs = 50L * 86_400L * 1_000_000_000L
+        val hybrid = Live2dSpeechLipSync.HybridSpeechDriver("Go now.", 2.0f)
+        hybrid.markStarted(uptimeBaseNs)
+        assertFalse(hybrid.onWordBoundary(6, 7, uptimeBaseNs + 10_000_000L))
+        assertTrue(hybrid.onWordBoundary(0, 2, uptimeBaseNs))
+        assertTrue("First word peak must survive 50-day uptime", hybrid.sample(uptimeBaseNs + 55_000_000L) > 0.4f)
+        var secondWordPeak = 0f
+        for (ms in 125L..225L step 10L) {
+            secondWordPeak = maxOf(secondWordPeak, hybrid.sample(uptimeBaseNs + ms * 1_000_000L))
+        }
+        assertTrue("Fast-rate 2-word sparse boundary must NOT swallow second word, got $secondWordPeak", secondWordPeak > 0.35f)
+
+        // GenerationLipSyncGate：共享单锁无死锁 + 已完成代际封闭拒绝迟到写入 + 同代际任务令牌隔离 + 并发单调分配
+        val sharedLock = Any()
+        val speakingFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val mouthFlow = kotlinx.coroutines.flow.MutableStateFlow(0f)
+        val gate = Live2dSpeechLipSync.GenerationLipSyncGate(speakingFlow, mouthFlow, lock = sharedLock)
+        val g1 = gate.beginNewGeneration(speaking = true)
+        assertEquals(1L, g1)
+        assertTrue(speakingFlow.value)
+        val job1 = kotlinx.coroutines.Job()
+        val tok1 = gate.installJobIfCurrent(g1) { job1 }
+        assertTrue(tok1 > 0L)
+
+        // 同代际内替换任务后，旧令牌无法再覆写口型
+        val job1b = kotlinx.coroutines.Job()
+        val tok1b = gate.installJobIfCurrent(g1) { job1b }
+        assertTrue(tok1b > tok1)
+        assertTrue(job1.isCancelled)
+        assertTrue(gate.publishMouthIfCurrent(g1, 0.60f, tok1b))
+        assertFalse(gate.publishMouthIfCurrent(g1, 0.95f, tok1))
+        assertEquals(0.60f, mouthFlow.value, 0.001f)
+
+        // 新代际单调递增并取消旧代际任务
+        val g2 = gate.beginNewGeneration(speaking = true)
+        assertEquals(2L, g2)
+        assertTrue(job1b.isCancelled)
+        val job2 = kotlinx.coroutines.Job()
+        val tok2 = gate.installJobIfCurrent(g2) { job2 }
+        assertTrue(tok2 > 0L)
+        assertEquals(0L, gate.installJobIfCurrent(g1) { kotlinx.coroutines.Job() })
+        assertTrue(gate.publishMouthIfCurrent(g2, 0.75f, tok2))
+        assertFalse(gate.publishMouthIfCurrent(g1, 0.0f, tok1b))
+        assertEquals(0.75f, mouthFlow.value, 0.001f)
+        assertFalse(gate.completeIfCurrent(g1))
+        assertTrue(speakingFlow.value)
+
+        // 完成代际后严格封闭：迟到采样写入、驱动注册、新任务安装均必须返回失败且可观测值保持归零
+        assertTrue(gate.completeIfCurrent(g2))
+        assertFalse(speakingFlow.value)
+        assertEquals(0f, mouthFlow.value, 0.001f)
+        assertTrue(job2.isCancelled)
+        assertFalse(gate.publishMouthIfCurrent(g2, 0.75f, tok2))
+        assertFalse(gate.publishMouthIfCurrent(g2, 0.75f))
+        assertEquals(0f, mouthFlow.value, 0.001f)
+        assertFalse(speakingFlow.value)
+        assertEquals(0L, gate.installJobIfCurrent(g2) { kotlinx.coroutines.Job() })
+        assertFalse(gate.setSystemDriverIfCurrent(g2, Live2dSpeechLipSync.HybridSpeechDriver("Hi", 1f)))
+
+        // 同代际 MediaPlayer 失败回退至系统 TTS 后，迟到的 MediaPlayer 采样任务因 guard 失败无法取消系统 TTS 任务
+        var currentMediaPlayerId: String? = "mp_1"
+        val gFallback = gate.beginNewGeneration(speaking = true)
+        // MediaPlayer 出错清空引用并切换到同代际系统 TTS
+        currentMediaPlayerId = null
+        val sysDriver = Live2dSpeechLipSync.HybridSpeechDriver("Hello harbor.", 1f)
+        assertTrue(gate.setSystemDriverIfCurrent(gFallback, sysDriver))
+        val sysJob = kotlinx.coroutines.Job()
+        val sysTok = gate.installJobIfCurrent(gFallback, guard = { gate.systemDriverIfCurrent(gFallback) === sysDriver }) { sysJob }
+        assertTrue(sysTok > 0L)
+        // 迟到的旧 MediaPlayer WAV 采样尝试安装必须被 guard 原子拦截，系统 TTS 任务存活
+        val staleMpTok = gate.installJobIfCurrent(gFallback, guard = { currentMediaPlayerId == "mp_1" }) { kotlinx.coroutines.Job() }
+        assertEquals(0L, staleMpTok)
+        assertFalse(sysJob.isCancelled)
+
+        // 旧代际清理不得释放新代际音频焦点，且被打断代际即使传入 success=true 也只能完成为 false
+        val pendingCompletions = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.CompletableDeferred<Boolean>>()
+        val dOld = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        pendingCompletions[gFallback] = dOld
+        val gNext = gate.beginNewGeneration(speaking = true)
+        var staleFocusAbandoned = false
+        assertFalse(gate.runIfSessionActive(gFallback) { staleFocusAbandoned = true })
+        assertFalse(staleFocusAbandoned)
+        val staleOutcome = synchronized(sharedLock) {
+            val closedCurrent = gate.completeIfCurrent(gFallback) { staleFocusAbandoned = true }
+            pendingCompletions.remove(gFallback) to (true && closedCurrent)
+        }
+        staleOutcome.first?.complete(staleOutcome.second)
+        assertFalse("Interrupted generation must NEVER resolve to true", dOld.getCompleted())
+        assertFalse(staleFocusAbandoned)
+        var currentFocusAbandoned = false
+        assertTrue(gate.runIfSessionActive(gNext) { currentFocusAbandoned = true })
+        assertTrue(currentFocusAbandoned)
+
+        // 并发高频 beginNewGeneration 共享同一 lock 无死锁且返回严格唯一递增代际
+        val gens = java.util.Collections.synchronizedSet(HashSet<Long>())
+        val threads = (1..4).map {
+            Thread {
+                repeat(25) {
+                    val g = gate.beginNewGeneration(speaking = true) {
+                        synchronized(sharedLock) { /* 重入同一锁，验证无死锁 */ }
+                    }
+                    gens.add(g)
+                }
+            }.apply { start() }
+        }
+        threads.forEach { it.join(5_000L) }
+        assertEquals(100, gens.size)
+    }
 }

@@ -395,6 +395,7 @@ fun StoryScreen(
     val isAnimeStyle = artStyle != StoryCgCatalog.ART_STYLE_CLASSIC
     val isLive2dStyle = artStyle == StoryCgCatalog.ART_STYLE_LIVE2D
     val isSpeaking by vm.tts.isSpeaking.collectAsState()
+    val speechMouthLevel by vm.tts.speechMouthLevel.collectAsState()
     val live2dModels by vm.live2dModels.models.collectAsState()
     val activeLive2dId by vm.live2dModels.activeModelId.collectAsState()
     val hasCubismCore by vm.live2dModels.hasCubismCore.collectAsState()
@@ -679,6 +680,8 @@ fun StoryScreen(
                         else if (!ok && lastDecodedSpritePath == spriteFile) lastDecodedSpritePath = ""
                     },
                     modifier = standeeModifier,
+                    spriteRelPath = spriteFile,
+                    speechMouthLevel = speechMouthLevel,
                 )
             }
             if (useCubismMoc3 && activeMoc3 != null) {
@@ -1184,7 +1187,7 @@ fun StoryScreen(
                 Text(
                     text = when (artStyle) {
                         StoryCgCatalog.ART_STYLE_LIVE2D ->
-                            "当前为 Live2D Pro 双核模式：内置 16 位自有角色 60fps GPU 网格呼吸/发丝物理飘动/眨眼/朗读口型同步 + 陀螺仪 2.5D 视差 + 雨雾光尘实时场景粒子；同时支持导入官方 Live2D Cubism .moc3 模型无缝接管。"
+                            "当前为 Live2D Pro 双核模式：内置 Lena 多层骨骼立绘（独立头/身转轴 + 手绘真实眨眼与朗读口型差分 + 二阶弹簧阻尼物理）+ 其余 12 位超清无毛边角色动态呼吸 + 2.5D 陀螺仪视差 + 实时天气粒子；同时支持导入官方 Live2D Cubism .moc3 模型。"
                         StoryCgCatalog.ART_STYLE_ANIME ->
                             "当前为二次元升级版：28 张纯无人物高清二次元底图 + 16 张零白边透明立绘分层组合，仅在每章真正高潮短暂切入 1–2 张全幅事件 CG。"
                         else ->
@@ -1207,7 +1210,7 @@ fun StoryScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "核 A（内置 16 角色 60fps 网格引擎）：已启用\n" +
+                                text = "核 A（多层骨骼 + 弹簧阻尼物理引擎）：已启用\n" +
                                     "核 B（官方 Cubism Core）：${if (hasCubismCore) "已安装" else "未导入（可选，导入 live2dcubismcore.min.js 解锁 .moc3）"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1231,7 +1234,7 @@ fun StoryScreen(
                                     FilterChip(
                                         selected = activeLive2dId == null,
                                         onClick = { vm.selectLive2dModel(null) },
-                                        label = { Text("使用内置 16 角色网格") },
+                                        label = { Text("使用内置多层 Live2D 引擎") },
                                     )
                                     live2dModels.forEach { m ->
                                         FilterChip(
@@ -1713,6 +1716,7 @@ private fun StoryLettersPane(
     val lettersArtStyle = ui.nativePrefs.galArtStyle
     val isLive2dStyle = lettersArtStyle == StoryCgCatalog.ART_STYLE_LIVE2D
     val isLettersSpeaking by vm.tts.isSpeaking.collectAsState()
+    val lettersSpeechMouth by vm.tts.speechMouthLevel.collectAsState()
     val lettersParallax by rememberGyroParallax(enabled = isLive2dStyle)
     val lettersLive2dModels by vm.live2dModels.models.collectAsState()
     val lettersActiveLive2dId by vm.live2dModels.activeModelId.collectAsState()
@@ -1829,6 +1833,8 @@ private fun StoryLettersPane(
                     parallax = lettersParallax,
                     onDecoded = {},
                     modifier = lettersStandeeMod,
+                    spriteRelPath = spriteFile,
+                    speechMouthLevel = lettersSpeechMouth,
                 )
             }
             if (lettersUseCubism && lettersActiveMoc3 != null) {

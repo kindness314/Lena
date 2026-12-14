@@ -51,7 +51,33 @@ async function loadTsExports() {
   return import(pathToFileURL(TMP_BUNDLE).href + `?t=${Date.now()}`);
 }
 
+function readWebpDimensions(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length < 30 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") {
+    throw new Error(`Invalid WebP header: ${filePath}`);
+  }
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8X") {
+    const w = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+    const h = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+    return [w, h];
+  }
+  if (chunk === "VP8 ") {
+    const w = buf.readUInt16LE(26) & 0x3fff;
+    const h = buf.readUInt16LE(28) & 0x3fff;
+    return [w, h];
+  }
+  if (chunk === "VP8L") {
+    const bits = buf.readUInt32LE(21);
+    const w = 1 + (bits & 0x3fff);
+    const h = 1 + ((bits >> 14) & 0x3fff);
+    return [w, h];
+  }
+  throw new Error(`Unsupported WebP chunk ${chunk}: ${filePath}`);
+}
+
 function verifyStaging() {
+  const rigIds = ["lena_winter_neutral", "lena_winter_smile", "lena_winter_think", "lena_winter_sad"];
   const required = [
     "data/words.json",
     "data/wordbooks.json",
@@ -65,11 +91,42 @@ function verifyStaging() {
     "data/sprites.json",
     "data/covers-index.json",
     ...BOOKS.map((b) => `data/stories/${b}.json`),
+    ...rigIds.flatMap((id) => [
+      `art/story/live2d_rigs/${id}/rig.json`,
+      `art/story/live2d_rigs/${id}/body.webp`,
+      `art/story/live2d_rigs/${id}/head.webp`,
+      `art/story/live2d_rigs/${id}/eyes_half.webp`,
+      `art/story/live2d_rigs/${id}/eyes_closed.webp`,
+      `art/story/live2d_rigs/${id}/mouth_mid.webp`,
+      `art/story/live2d_rigs/${id}/mouth_open.webp`,
+    ]),
   ];
   for (const rel of required) {
     const p = path.join(STAGE_DIR, rel);
     if (!fs.existsSync(p) || fs.statSync(p).size === 0) {
       throw new Error(`Missing or empty exported asset: ${rel}`);
+    }
+  }
+  // 校验每套多层骨骼立绘包 WebP 实际尺寸与 rig.json 声明的 box 宽高完全一致
+  for (const id of rigIds) {
+    const dir = path.join(STAGE_DIR, "art", "story", "live2d_rigs", id);
+    const rig = JSON.parse(fs.readFileSync(path.join(dir, "rig.json"), "utf8"));
+    const layers = [
+      rig.body,
+      rig.head,
+      rig.patches?.eyes_half,
+      rig.patches?.eyes_closed,
+      rig.patches?.mouth_mid,
+      rig.patches?.mouth_open,
+    ];
+    for (const layer of layers) {
+      if (!layer?.file || !Array.isArray(layer.box) || layer.box.length < 4) {
+        throw new Error(`Invalid rig layer spec in ${id}/rig.json`);
+      }
+      const [w, h] = readWebpDimensions(path.join(dir, layer.file));
+      if (w !== layer.box[2] || h !== layer.box[3]) {
+        throw new Error(`WebP dimension mismatch in ${id}/${layer.file}: got ${w}x${h}, expected ${layer.box[2]}x${layer.box[3]}`);
+      }
     }
   }
 }

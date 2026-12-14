@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "lena_winter_smile",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.4559,
+    0.3241
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      146,
+      303,
+      467,
+      947
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      201,
+      50,
+      291,
+      386
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        290,
+        181,
+        167,
+        85
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        289,
+        195,
+        156,
+        72
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        338,
+        277,
+        61,
+        46
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        337,
+        275,
+        63,
+        48
+      ]
+    }
+  }
+}

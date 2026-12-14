@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "lena_winter_sad",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.4993,
+    0.4681
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      37,
+      447,
+      686,
+      803
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      117,
+      23,
+      525,
+      611
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        247,
+        251,
+        258,
+        144
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        242,
+        253,
+        278,
+        151
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        372,
+        438,
+        67,
+        54
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        370,
+        435,
+        71,
+        59
+      ]
+    }
+  }
+}

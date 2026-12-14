@@ -409,4 +409,156 @@ describe("Web semantic story art & composable anime stage", () => {
     expect(classifyWebSceneWeather("school-classroom.webp")).toBe("dust");
     expect(classifyWebSceneWeather("")).toBe("none");
   });
+
+  it("verifies bundled multi-layer Live2D rig packs, 6-layer contract, neck-pivot transform, spring physics, and real speech lip-sync", async () => {
+    const { readFileSync } = await import("node:fs");
+    const {
+      BUNDLED_LIVE2D_RIG_IDS,
+      bundledLive2dRigIdForSprite,
+      resolveLive2dRigBaseUrl,
+      computeTransformedNeckPivot,
+      Live2dSpring1D,
+      WebSpeechLipSyncDriver,
+      estimateWebWordOpenness,
+    } = await import("../src/core/live2d-stage");
+
+    // 1) 白名单映射与 BASE_URL 兼容路径解析
+    expect(bundledLive2dRigIdForSprite("/lena-cet6/art/story/anime_sprites/lena_winter_neutral.webp?v=1")).toBe("lena_winter_neutral");
+    expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/lena_winter_think.webp")).toBe("lena_winter_think");
+    expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/elder_woman_warm.webp")).toBeNull();
+    expect(bundledLive2dRigIdForSprite(null)).toBeNull();
+    expect(resolveLive2dRigBaseUrl("/lena-cet6/art/story/anime_sprites/lena_winter_smile.webp", "lena_winter_smile"))
+      .toBe("/lena-cet6/art/story/live2d_rigs/lena_winter_smile/");
+    expect(resolveLive2dRigBaseUrl("art/story/anime_sprites/lena_winter_sad.webp", "lena_winter_sad"))
+      .toBe("art/story/live2d_rigs/lena_winter_sad/");
+
+    // 2) 全 4 套多层骨骼立绘包严格 6 层完整性契约（body + head + eyes_half + eyes_closed + mouth_mid + mouth_open）
+    expect(BUNDLED_LIVE2D_RIG_IDS.size).toBe(4);
+    const requiredPatches = ["eyes_half", "eyes_closed", "mouth_mid", "mouth_open"] as const;
+    for (const id of BUNDLED_LIVE2D_RIG_IDS) {
+      const dir = `public/art/story/live2d_rigs/${id}`;
+      const rigPath = `${dir}/rig.json`;
+      expect(existsSync(rigPath), `missing rig.json: ${rigPath}`).toBe(true);
+      const rig = JSON.parse(readFileSync(rigPath, "utf8")) as {
+        id: string;
+        canvas: [number, number];
+        neckPivot: [number, number];
+        body: { file: string; box: [number, number, number, number] };
+        head: { file: string; box: [number, number, number, number] };
+        patches: Record<string, { file: string; box: [number, number, number, number] }>;
+      };
+      expect(rig.id).toBe(id);
+      expect(rig.canvas).toEqual([760, 1250]);
+      expect(rig.neckPivot[0]).toBeGreaterThan(0.2);
+      expect(rig.neckPivot[0]).toBeLessThan(0.8);
+      expect(rig.neckPivot[1]).toBeGreaterThan(0.2);
+      expect(rig.neckPivot[1]).toBeLessThan(0.7);
+      for (const pk of requiredPatches) {
+        expect(rig.patches[pk], `missing required patch ${pk} in ${id}`).toBeDefined();
+      }
+      const layers = [rig.body, rig.head, ...requiredPatches.map((k) => rig.patches[k]!)];
+      for (const layer of layers) {
+        const fp = `${dir}/${layer.file}`;
+        expect(existsSync(fp), `missing rig layer: ${fp}`).toBe(true);
+        expect(statSync(fp).size).toBeGreaterThan(512);
+        const [x, y, w, h] = layer.box;
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(x + w).toBeLessThanOrEqual(rig.canvas[0] + 2);
+        expect(y + h).toBeLessThanOrEqual(rig.canvas[1] + 2);
+        // 核验 WebP 二进制头实际宽高与 rig.json box[2..3] 100% 匹配（严格拒绝未知 chunk）
+        const buf = readFileSync(fp);
+        expect(buf.toString("ascii", 0, 4)).toBe("RIFF");
+        expect(buf.toString("ascii", 8, 12)).toBe("WEBP");
+        const chunk = buf.toString("ascii", 12, 16);
+        expect(["VP8X", "VP8 ", "VP8L"]).toContain(chunk);
+        const actualW = chunk === "VP8X" ? 1 + (buf[24]! | (buf[25]! << 8) | (buf[26]! << 16))
+          : chunk === "VP8 " ? (buf.readUInt16LE(26) & 0x3fff)
+          : 1 + (buf.readUInt32LE(21) & 0x3fff);
+        const actualH = chunk === "VP8X" ? 1 + (buf[27]! | (buf[28]! << 8) | (buf[29]! << 16))
+          : chunk === "VP8 " ? (buf.readUInt16LE(28) & 0x3fff)
+          : 1 + ((buf.readUInt32LE(21) >> 14) & 0x3fff);
+        expect([actualW, actualH], `WebP size mismatch for ${fp}`).toEqual([w, h]);
+      }
+      // 确认眼部与口型差分包围盒 0px 严格不重叠，杜绝五官差分互相覆盖
+      for (const ek of ["eyes_half", "eyes_closed"] as const) {
+        for (const mk of ["mouth_mid", "mouth_open"] as const) {
+          const eb = rig.patches[ek]!.box;
+          const mb = rig.patches[mk]!.box;
+          expect(eb[1] + eb[3]).toBeLessThanOrEqual(mb[1]);
+        }
+      }
+    }
+
+    // 3) 身体完整旋转+缩放变换后的颈轴世界坐标精确一致性校验（杜绝头身水平/垂直错位）
+    const pivot0 = computeTransformedNeckPivot(380, 380, 380, 1250, 1.0, 1.0, 0);
+    expect(pivot0.x).toBeCloseTo(380, 5);
+    expect(pivot0.y).toBeCloseTo(380, 5);
+    const swayRad = (0.836 * Math.PI) / 180;
+    const pivotRot = computeTransformedNeckPivot(380, 380, 380, 1250, 1.008, 1.0072, swayRad);
+    // 颈部在锚点上方 870px，顺时针旋转 0.836° 后颈轴应向右偏移约 +12.78px
+    expect(pivotRot.x - 380).toBeGreaterThan(12.0);
+    expect(pivotRot.x - 380).toBeLessThan(13.5);
+    expect(pivotRot.y).toBeLessThan(380);
+
+    // 4) 二阶弹簧阻尼物理收敛与极端 dt 稳定性
+    const spring = new Live2dSpring1D(72, 9.5);
+    spring.impulse(20);
+    for (let i = 0; i < 180; i++) {
+      spring.step(4.0, 1 / 60);
+    }
+    expect(Math.abs(spring.value - 4.0)).toBeLessThan(0.05);
+    expect(Number.isFinite(spring.step(4.0, 10))).toBe(true);
+
+    // 5) 真实 TTS 词边界、稀疏中断续播与中英文标点闭口校验
+    expect(estimateWebWordOpenness("harbor")).toBeGreaterThan(estimateWebWordOpenness("sleep"));
+    expect(estimateWebWordOpenness("...")).toBe(0);
+    const tlSlow = WebSpeechLipSyncDriver.buildTimeline("Hello, harbor.", 1.0);
+    const tlFast = WebSpeechLipSyncDriver.buildTimeline("Hello, harbor.", 1.5);
+    expect(tlSlow.length).toBe(2);
+    expect(tlFast[1]!.endSec).toBeLessThan(tlSlow[1]!.endSec * 0.72);
+    const pauseMid = (tlSlow[0]!.endSec + tlSlow[1]!.startSec) * 0.5;
+    expect(WebSpeechLipSyncDriver.sampleTimeline(tlSlow, pauseMid)).toBe(0);
+    // 中文标点同样产生停顿区间
+    const tlZh = WebSpeechLipSyncDriver.buildTimeline("你好，海港。", 1.0);
+    expect(tlZh.length).toBe(2);
+    expect(tlZh[1]!.startSec - tlZh[0]!.endSec).toBeGreaterThan(0.15);
+
+    // 无效/标点边界被拒；单次边界后若后续边界消失，超时后无缝从重锚位置恢复时间轴续播而不永久闭口
+    const driver = new WebSpeechLipSyncDriver();
+    driver.begin("Open harbor door slowly.", 1.0, 10.0);
+    expect(driver.notifyBoundary(23, 1, 10.02)).toBe(false); // 标点 "." 拒绝
+    expect(driver.notifyBoundary(0, 4, 10.05)).toBe(true); // "Open"
+    let firstPeak = 0;
+    for (let i = 0; i < 12; i++) firstPeak = Math.max(firstPeak, driver.sample(10.05 + i * 0.02, 0.02));
+    expect(firstPeak).toBeGreaterThan(0.45);
+    // 模拟后续不再发送 onboundary 事件：在后续词区间内必须无缝恢复开口
+    let resumedPeak = 0;
+    for (let i = 0; i < 60; i++) {
+      resumedPeak = Math.max(resumedPeak, driver.sample(10.45 + i * 0.02, 0.02));
+    }
+    expect(resumedPeak).toBeGreaterThan(0.35);
+    // 高语速短句（"Go now.", rate=2.0）仅首词触发边界，与单词对照组（"Go."）对比证明第二词 "now" 产生真实二次开口峰值
+    const fastShort = new WebSpeechLipSyncDriver();
+    const singleCtrl = new WebSpeechLipSyncDriver();
+    fastShort.begin("Go now.", 2.0, 50.0);
+    singleCtrl.begin("Go.", 2.0, 50.0);
+    expect(fastShort.notifyBoundary(0, 2, 50.0)).toBe(true);
+    expect(singleCtrl.notifyBoundary(0, 2, 50.0)).toBe(true);
+    for (let i = 0; i < 6; i++) {
+      fastShort.sample(50.0 + i * 0.02, 0.02);
+      singleCtrl.sample(50.0 + i * 0.02, 0.02);
+    }
+    let maxLeadOverControl = 0;
+    for (let t = 50.13; t <= 50.23; t += 0.015) {
+      const twoWord = fastShort.sample(t, 0.015);
+      const oneWord = singleCtrl.sample(t, 0.015);
+      maxLeadOverControl = Math.max(maxLeadOverControl, twoWord - oneWord);
+    }
+    expect(maxLeadOverControl).toBeGreaterThan(0.25);
+
+    driver.end();
+    for (let i = 0; i < 40; i++) driver.sample(12.0 + i * 0.02, 0.02);
+    expect(driver.sample(13.0, 0.02)).toBe(0);
+  });
 });

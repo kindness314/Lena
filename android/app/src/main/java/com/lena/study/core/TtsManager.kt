@@ -28,7 +28,6 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 data class ProviderTtsRequest(
@@ -54,10 +53,21 @@ class TtsManager(
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val cacheDir = File(appContext.cacheDir, "audio").apply { mkdirs() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val generation = AtomicLong(0L)
     private val completions = ConcurrentHashMap<Long, CompletableDeferred<Boolean>>()
+    private val playerLock = Any()
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
+    private val _speechMouthLevel = MutableStateFlow(0f)
+    val speechMouthLevel: StateFlow<Float> = _speechMouthLevel.asStateFlow()
+
+    // 与 playerLock 共享同一把锁，彻底杜绝播放控制与代际/口型状态间的锁顺序反转死锁
+    private val lipSyncGate = Live2dSpeechLipSync.GenerationLipSyncGate(_isSpeaking, _speechMouthLevel, lock = playerLock)
+
+    private fun currentGen(): Long = lipSyncGate.currentGen()
+
+    private fun publishSpeechMouth(gen: Long, level: Float, jobToken: Long = 0L) {
+        lipSyncGate.publishMouthIfCurrent(gen, level, jobToken)
+    }
 
     @Volatile
     var onOfflineUnavailable: ((String) -> Unit)? = null
@@ -79,7 +89,6 @@ class TtsManager(
     @Volatile
     private var pendingOffline: PendingUtterance? = null
 
-    private val playerLock = Any()
     private var mediaPlayer: MediaPlayer? = null
     private var streamingTrack: AudioTrack? = null
 
@@ -106,30 +115,42 @@ class TtsManager(
         }
         initState = InitState.READY
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            override fun onStart(utteranceId: String?) {
+                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
+                drv.markStarted(System.nanoTime())
+                startSystemTimelineDriver(gen, drv)
+            }
+
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
+                val nowNs = System.nanoTime()
+                if (drv.onWordBoundary(start, end, nowNs)) {
+                    publishSpeechMouth(gen, drv.sample(nowNs))
+                }
+            }
+
             override fun onDone(utteranceId: String?) {
                 val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                if (generation.get() == gen) abandonFocus()
                 completeGen(gen, true)
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                if (generation.get() == gen) abandonFocus()
                 completeGen(gen, false)
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
                 val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                if (generation.get() == gen) abandonFocus()
                 completeGen(gen, false)
             }
         })
         applySystemVoice("us", preset = null, strictOffline = false, explicitVoiceName = "")
         val pending = pendingOffline
         pendingOffline = null
-        if (pending != null && generation.get() == pending.gen) {
+        if (pending != null && currentGen() == pending.gen) {
             speakSystem(
                 text = pending.text,
                 rate = pending.rate,
@@ -168,9 +189,107 @@ class TtsManager(
     )
 
     private fun completeGen(gen: Long, success: Boolean) {
-        completions.remove(gen)?.complete(success)
-        if (generation.get() == gen) {
-            _isSpeaking.value = false
+        val (deferred, effectiveSuccess) = synchronized(playerLock) {
+            val closedCurrent = lipSyncGate.completeIfCurrent(gen) {
+                abandonFocus()
+            }
+            completions.remove(gen) to (success && closedCurrent)
+        }
+        deferred?.complete(effectiveSuccess)
+    }
+
+    private fun extractWavRmsEnvelope(file: File, stepMs: Int = 40): FloatArray? = runCatching {
+        val bytes = file.readBytes()
+        if (bytes.size < 44) return null
+        if (bytes[0] != 'R'.code.toByte() || bytes[1] != 'I'.code.toByte() || bytes[2] != 'F'.code.toByte() || bytes[3] != 'F'.code.toByte()) {
+            return null
+        }
+        fun le16(off: Int): Int = (bytes[off].toInt() and 0xFF) or ((bytes[off + 1].toInt() and 0xFF) shl 8)
+        fun le32(off: Int): Int = (bytes[off].toInt() and 0xFF) or
+            ((bytes[off + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[off + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[off + 3].toInt() and 0xFF) shl 24)
+        var channels = 1
+        var sampleRate = 24000
+        var bitsPerSample = 16
+        var dataOffset = -1
+        var dataSize = 0
+        var pos = 12
+        while (pos + 8 <= bytes.size) {
+            val id = String(bytes, pos, 4, Charsets.US_ASCII)
+            val chunkSize = le32(pos + 4).coerceAtLeast(0)
+            val body = pos + 8
+            if (id == "fmt " && body + 16 <= bytes.size) {
+                channels = le16(body + 2).coerceAtLeast(1)
+                sampleRate = le32(body + 4).coerceAtLeast(8000)
+                bitsPerSample = le16(body + 14)
+            } else if (id == "data") {
+                dataOffset = body
+                dataSize = chunkSize.coerceAtMost(bytes.size - body)
+                break
+            }
+            pos = body + chunkSize + (chunkSize and 1)
+        }
+        if (dataOffset < 0 || bitsPerSample != 16 || dataSize < 4) return null
+        val frameBytes = channels * 2
+        val totalFrames = dataSize / frameBytes
+        val stepFrames = (sampleRate * stepMs / 1000).coerceAtLeast(64)
+        val numSteps = ((totalFrames + stepFrames - 1) / stepFrames).coerceAtLeast(1)
+        val env = FloatArray(numSteps)
+        for (idx in 0 until numSteps) {
+            val fStart = idx * stepFrames
+            val fEnd = minOf(totalFrames, fStart + stepFrames)
+            var sumSq = 0.0
+            val count = (fEnd - fStart).coerceAtLeast(1)
+            for (f in fStart until fEnd) {
+                val off = dataOffset + f * frameBytes
+                val sample = ((bytes[off].toInt() and 0xFF) or (bytes[off + 1].toInt() shl 8)).toFloat() / 32768f
+                sumSq += (sample * sample).toDouble()
+            }
+            val rms = kotlin.math.sqrt(sumSq / count).toFloat()
+            env[idx] = if (rms < 0.012f) 0f else ((rms - 0.012f) * 5.6f).coerceIn(0f, 1f)
+        }
+        env
+    }.getOrNull()
+
+    private fun abandonFocusIfCurrent(gen: Long) {
+        lipSyncGate.runIfSessionActive(gen) { abandonFocus() }
+    }
+
+    private fun startMediaPlayerLipSync(mp: MediaPlayer, file: File, text: String, rate: Float, gen: Long) {
+        val wavEnv = if (file.extension.equals("wav", ignoreCase = true)) extractWavRmsEnvelope(file, 40) else null
+        val durationSec = runCatching { mp.duration / 1000f }.getOrDefault(0f)
+        val timeline = if (wavEnv == null) Live2dSpeechLipSync.buildTimeline(text, rate, durationSec) else emptyList()
+        lipSyncGate.installJobIfCurrent(gen, guard = { mediaPlayer === mp }) { jobToken ->
+            scope.launch {
+                while (lipSyncGate.isSessionActive(gen)) {
+                    val posMs = synchronized(playerLock) {
+                        if (mediaPlayer === mp) runCatching { if (mp.isPlaying) mp.currentPosition else -1 }.getOrDefault(-1) else -1
+                    }
+                    if (posMs < 0) break
+                    val level = if (wavEnv != null) {
+                        val idx = (posMs / 40).coerceIn(0, wavEnv.lastIndex)
+                        wavEnv[idx]
+                    } else {
+                        Live2dSpeechLipSync.sampleTimeline(timeline, posMs / 1000f)
+                    }
+                    publishSpeechMouth(gen, level, jobToken)
+                    kotlinx.coroutines.delay(25L)
+                }
+                publishSpeechMouth(gen, 0f, jobToken)
+            }
+        }
+    }
+
+    private fun startSystemTimelineDriver(gen: Long, driver: Live2dSpeechLipSync.HybridSpeechDriver) {
+        lipSyncGate.installJobIfCurrent(gen, guard = { lipSyncGate.systemDriverIfCurrent(gen) === driver }) { jobToken ->
+            scope.launch {
+                while (lipSyncGate.isSessionActive(gen)) {
+                    publishSpeechMouth(gen, driver.sample(System.nanoTime()), jobToken)
+                    kotlinx.coroutines.delay(25L)
+                }
+                publishSpeechMouth(gen, 0f, jobToken)
+            }
         }
     }
 
@@ -256,15 +375,13 @@ class TtsManager(
         if (!enabled || clean.isEmpty()) return CompletableDeferred(false)
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
         val preset = VoicePresetCatalog.find(presetId)
-        val gen = generation.incrementAndGet()
-        stopInternal()
-        _isSpeaking.value = true
+        val gen = beginPlaybackSession(speaking = true)
         val deferred = CompletableDeferred<Boolean>()
         completions[gen] = deferred
         val strictOffline = forceOffline || !onlineAudio
 
         scope.launch {
-            if (generation.get() != gen) {
+            if (currentGen() != gen) {
                 completeGen(gen, false)
                 return@launch
             }
@@ -278,7 +395,7 @@ class TtsManager(
                 } else {
                     fetchProviderAudio(clean, providerTts, providerFile)
                 }
-                if (generation.get() != gen) {
+                if (currentGen() != gen) {
                     completeGen(gen, false)
                     return@launch
                 }
@@ -329,7 +446,7 @@ class TtsManager(
                     trimCacheIfNeeded()
                     return@launch
                 }
-                if (generation.get() != gen) {
+                if (currentGen() != gen) {
                     completeGen(gen, false)
                     return@launch
                 }
@@ -352,7 +469,7 @@ class TtsManager(
                 return@launch
             }
             val downloaded = fetchStandardAudio(clean, accent, cacheFile)
-            if (generation.get() != gen) {
+            if (currentGen() != gen) {
                 completeGen(gen, false)
                 return@launch
             }
@@ -396,14 +513,12 @@ class TtsManager(
     /** 播放内存中的音频字节（供「语音对话」播放供应商合成回复，复用统一音频焦点与打断机制）。 */
     fun playAudioBytes(bytes: ByteArray, rate: Float = 1.0f): CompletableDeferred<Boolean> {
         if (bytes.isEmpty()) return CompletableDeferred(false)
-        val gen = generation.incrementAndGet()
-        stopInternal()
-        _isSpeaking.value = true
+        val gen = beginPlaybackSession(speaking = true)
         val deferred = CompletableDeferred<Boolean>()
         completions[gen] = deferred
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
         scope.launch {
-            if (generation.get() != gen) {
+            if (currentGen() != gen) {
                 completeGen(gen, false)
                 return@launch
             }
@@ -412,7 +527,7 @@ class TtsManager(
                 tmpFile.writeBytes(bytes)
                 true
             }.getOrDefault(false)
-            if (!written || generation.get() != gen) {
+            if (!written || currentGen() != gen) {
                 completeGen(gen, false)
                 return@launch
             }
@@ -432,7 +547,6 @@ class TtsManager(
                 synchronized(playerLock) {
                     if (mediaPlayer === finished) {
                         mediaPlayer = null
-                        if (generation.get() == gen) abandonFocus()
                     }
                 }
                 runCatching { finished.release() }
@@ -442,7 +556,6 @@ class TtsManager(
                 synchronized(playerLock) {
                     if (mediaPlayer === errored) {
                         mediaPlayer = null
-                        if (generation.get() == gen) abandonFocus()
                     }
                 }
                 runCatching { errored.release() }
@@ -452,7 +565,7 @@ class TtsManager(
             mp.prepare()
             var committed = false
             synchronized(playerLock) {
-                if (generation.get() == gen && requestFocus()) {
+                if (currentGen() == gen && requestFocus()) {
                     mediaPlayer?.let { prev ->
                         runCatching {
                             if (prev.isPlaying) prev.stop()
@@ -475,7 +588,7 @@ class TtsManager(
             true
         } catch (_: Throwable) {
             runCatching { localMp?.release() }
-            if (generation.get() == gen) abandonFocus()
+            abandonFocusIfCurrent(gen)
             false
         }
         if (!ok) completeGen(gen, false)
@@ -576,7 +689,7 @@ class TtsManager(
         preset: VoicePreset?,
         systemVoiceName: String,
     ) {
-        if (generation.get() != gen) {
+        if (currentGen() != gen) {
             completeGen(gen, false)
             return
         }
@@ -590,7 +703,6 @@ class TtsManager(
                 synchronized(playerLock) {
                     if (mediaPlayer === finished) {
                         mediaPlayer = null
-                        if (generation.get() == gen) abandonFocus()
                     }
                 }
                 runCatching { finished.release() }
@@ -600,11 +712,10 @@ class TtsManager(
                 synchronized(playerLock) {
                     if (mediaPlayer === errored) {
                         mediaPlayer = null
-                        if (generation.get() == gen) abandonFocus()
                     }
                 }
                 runCatching { errored.release() }
-                if (generation.get() == gen) {
+                if (currentGen() == gen) {
                     speakSystem(fallbackText, rate, accent, gen, strictOffline, preset, systemVoiceName)
                 } else {
                     completeGen(gen, false)
@@ -614,7 +725,7 @@ class TtsManager(
             mp.prepare()
             var committed = false
             synchronized(playerLock) {
-                if (generation.get() == gen && requestFocus()) {
+                if (currentGen() == gen && requestFocus()) {
                     mediaPlayer?.let { prev ->
                         runCatching {
                             if (prev.isPlaying) prev.stop()
@@ -634,16 +745,17 @@ class TtsManager(
                 completeGen(gen, false)
                 return
             }
+            startMediaPlayerLipSync(mp, file, fallbackText, rate, gen)
             true
         } catch (_: Throwable) {
             runCatching { localMp?.release() }
-            if (generation.get() == gen) abandonFocus()
+            abandonFocusIfCurrent(gen)
             false
         }
 
         if (!started) {
             runCatching { file.delete() }
-            if (generation.get() == gen) {
+            if (currentGen() == gen) {
                 speakSystem(fallbackText, rate, accent, gen, strictOffline, preset, systemVoiceName)
             } else {
                 completeGen(gen, false)
@@ -660,7 +772,7 @@ class TtsManager(
         preset: VoicePreset?,
         systemVoiceName: String,
     ) {
-        if (generation.get() != gen) {
+        if (currentGen() != gen) {
             completeGen(gen, false)
             return
         }
@@ -687,7 +799,7 @@ class TtsManager(
             return
         }
         synchronized(playerLock) {
-            if (generation.get() != gen) {
+            if (currentGen() != gen) {
                 completeGen(gen, false)
                 return
             }
@@ -697,12 +809,15 @@ class TtsManager(
             }
             val effectivePitch = (preset?.pitch ?: 1.0f).coerceIn(0.6f, 1.4f)
             val effectiveRate = (rate * (preset?.rateMultiplier ?: 1.0f)).coerceIn(0.55f, 1.6f)
+            if (!lipSyncGate.setSystemDriverIfCurrent(gen, Live2dSpeechLipSync.HybridSpeechDriver(text, effectiveRate))) {
+                completeGen(gen, false)
+                return
+            }
             engine.setPitch(effectivePitch)
             engine.setSpeechRate(effectiveRate)
             engine.stop()
             val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lena_$gen")
             if (code != TextToSpeech.SUCCESS) {
-                if (generation.get() == gen) abandonFocus()
                 completeGen(gen, false)
             }
         }
@@ -762,17 +877,22 @@ class TtsManager(
         var playedSamples = 0
         var trackSampleRate = 24000
         var streamedSuccess = false
+        val rmsFrames = java.util.Collections.synchronizedList(ArrayList<Float>())
+        var chunkSamplesPerFrame = 960
+        var rmsAcc: Live2dSpeechLipSync.StreamingRmsAccumulator? = null
         try {
             streamedSuccess = engine.synthesizeStreaming(
                 text = text,
                 sid = sid,
                 speed = speed,
                 targetWav = wavFile,
-                shouldContinue = { generation.get() == gen },
+                shouldContinue = { currentGen() == gen },
                 onChunk = { samples, sampleRate ->
-                    if (generation.get() != gen) return@synthesizeStreaming false
+                    if (currentGen() != gen) return@synthesizeStreaming false
                     val track = localTrack ?: run {
                         trackSampleRate = sampleRate
+                        chunkSamplesPerFrame = (sampleRate * 40 / 1000).coerceAtLeast(128)
+                        rmsAcc = Live2dSpeechLipSync.StreamingRmsAccumulator(chunkSamplesPerFrame)
                         val minBuf = AudioTrack.getMinBufferSize(
                             sampleRate,
                             AudioFormat.CHANNEL_OUT_MONO,
@@ -791,7 +911,7 @@ class TtsManager(
                             .setTransferMode(AudioTrack.MODE_STREAM)
                             .build()
                         val committed = synchronized(playerLock) {
-                            if (generation.get() == gen && requestFocus()) {
+                            if (currentGen() == gen && requestFocus()) {
                                 mediaPlayer?.let { prev ->
                                     runCatching {
                                         if (prev.isPlaying) prev.stop()
@@ -811,29 +931,55 @@ class TtsManager(
                             return@synthesizeStreaming false
                         }
                         localTrack = created
+                        lipSyncGate.installJobIfCurrent(gen, guard = { streamingTrack === created }) { jobToken ->
+                            scope.launch {
+                                while (lipSyncGate.isSessionActive(gen)) {
+                                    val head = synchronized(playerLock) {
+                                        if (streamingTrack === created) runCatching { created.playbackHeadPosition }.getOrDefault(-1) else -1
+                                    }
+                                    if (head < 0) break
+                                    val frameIdx = head / chunkSamplesPerFrame
+                                    val level = synchronized(rmsFrames) {
+                                        if (frameIdx in 0 until rmsFrames.size) rmsFrames[frameIdx] else 0f
+                                    }
+                                    publishSpeechMouth(gen, level, jobToken)
+                                    kotlinx.coroutines.delay(25L)
+                                }
+                                publishSpeechMouth(gen, 0f, jobToken)
+                            }
+                        }
                         created
+                    }
+
+                    // 跨流式音频块连续累计精确 40ms PCM 窗口，彻底消除任意分块边界带来的口型时间漂移
+                    rmsAcc?.let { acc ->
+                        synchronized(rmsFrames) { acc.append(samples, rmsFrames) }
                     }
 
                     val pcm = ShortArray(samples.size) { i ->
                         (samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().coerceIn(-32768, 32767).toShort()
                     }
                     var offset = 0
-                    while (offset < pcm.size && generation.get() == gen) {
+                    while (offset < pcm.size && currentGen() == gen) {
                         val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
                         if (written <= 0) return@synthesizeStreaming false
                         offset += written
                         playedSamples += written
                     }
-                    generation.get() == gen
+                    currentGen() == gen
                 },
             )
+            // 流式合成结束时统一冲刷最后不足一窗的尾部样本
+            rmsAcc?.let { acc ->
+                synchronized(rmsFrames) { acc.flush(rmsFrames) }
+            }
             // 等待硬件缓冲尾音播完（仅当未被新请求打断时）
             val track = localTrack
-            if (streamedSuccess && track != null && generation.get() == gen && playedSamples > 0) {
+            if (streamedSuccess && track != null && currentGen() == gen && playedSamples > 0) {
                 runCatching {
                     track.stop()
                     val deadline = System.currentTimeMillis() + 6_000L
-                    while (generation.get() == gen && System.currentTimeMillis() < deadline) {
+                    while (currentGen() == gen && System.currentTimeMillis() < deadline) {
                         val head = runCatching { track.playbackHeadPosition }.getOrDefault(playedSamples)
                         if (head >= playedSamples - (trackSampleRate / 25)) break
                         Thread.sleep(25L)
@@ -851,7 +997,7 @@ class TtsManager(
                     }
                 }
                 runCatching {
-                    if (generation.get() != gen) {
+                    if (currentGen() != gen) {
                         track.pause()
                         track.flush()
                     }
@@ -859,47 +1005,47 @@ class TtsManager(
                 }
                 runCatching { track.release() }
             }
-            if (generation.get() == gen) {
-                abandonFocus()
-                if (streamedSuccess) completeGen(gen, true)
+            if (streamedSuccess) {
+                completeGen(gen, true)
+            } else {
+                abandonFocusIfCurrent(gen)
             }
         }
         return streamedSuccess
     }
 
-    private fun stopInternal() {
-        pendingOffline = null
-        synchronized(playerLock) {
-            mediaPlayer?.let { mp ->
-                runCatching {
-                    if (mp.isPlaying) mp.stop()
-                    mp.release()
+    /** 原子化推进代际并停止旧播放，确保并发 speak / playAudioBytes / stop / shutdown 严格单调无乱序回退。 */
+    private fun beginPlaybackSession(speaking: Boolean): Long =
+        lipSyncGate.beginNewGeneration(speaking = speaking) {
+            pendingOffline = null
+            synchronized(playerLock) {
+                mediaPlayer?.let { mp ->
+                    runCatching {
+                        if (mp.isPlaying) mp.stop()
+                        mp.release()
+                    }
+                }
+                mediaPlayer = null
+                // 仅 pause+flush+stop 立即静音并唤醒 write 阻塞，release 交由流式协程 finally 安全释放
+                streamingTrack?.let { tr ->
+                    runCatching {
+                        tr.pause()
+                        tr.flush()
+                        tr.stop()
+                    }
                 }
             }
-            mediaPlayer = null
-            // 仅 pause+flush+stop 立即静音并唤醒 write 阻塞，release 交由流式协程 finally 安全释放
-            streamingTrack?.let { tr ->
-                runCatching {
-                    tr.pause()
-                    tr.flush()
-                    tr.stop()
-                }
-            }
+            runCatching { tts?.stop() }
+            abandonFocus()
+            failAllPendingCompletions()
         }
-        runCatching { tts?.stop() }
-        abandonFocus()
-        _isSpeaking.value = false
-        failAllPendingCompletions()
-    }
 
     fun stop() {
-        generation.incrementAndGet()
-        stopInternal()
+        beginPlaybackSession(speaking = false)
     }
 
     fun shutdown() {
-        generation.incrementAndGet()
-        stopInternal()
+        beginPlaybackSession(speaking = false)
         initState = InitState.FAILED
         runCatching { tts?.shutdown() }
         tts = null

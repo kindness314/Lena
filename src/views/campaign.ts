@@ -185,7 +185,12 @@ function closeDialog(dialog: HTMLDialogElement): void {
   }
 }
 
-function speakText(text: string, onEnd?: () => void): () => void {
+function speakText(
+  text: string,
+  onEnd?: () => void,
+  onBoundary?: (charIndex: number, charLength: number) => void,
+  onStart?: (rate: number) => void,
+): () => void {
   if (typeof speechSynthesis === "undefined") return () => {};
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
@@ -200,9 +205,25 @@ function speakText(text: string, onEnd?: () => void): () => void {
   const cancel = () => {
     settled = true;
     clearTimer();
+    u.onstart = null;
+    u.onboundary = null;
     u.onend = null;
     u.onerror = null;
   };
+  if (onStart) {
+    u.onstart = () => {
+      if (settled) return;
+      onStart(Number.isFinite(u.rate) && u.rate > 0 ? u.rate : 1);
+    };
+  }
+  if (onBoundary) {
+    u.onboundary = (ev) => {
+      if (settled) return;
+      if (!ev.name || ev.name === "word") {
+        onBoundary(ev.charIndex, ev.charLength ?? 0);
+      }
+    };
+  }
   if (onEnd) {
     const finish = () => {
       if (settled) return;
@@ -408,11 +429,15 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     const live2d = new WebLive2dProController(bgImg);
     activeLive2d = live2d;
     let webSpeaking = false;
-    const setWebSpeaking = (speaking: boolean): void => {
-      webSpeaking = speaking;
-      live2d.updateState({ speaking });
+    const startWebSpeech = (text: string, rate: number): void => {
+      webSpeaking = true;
+      live2d.beginSpeech(text, rate);
     };
-    stopSpeechUi = () => setWebSpeaking(false);
+    const stopWebSpeech = (): void => {
+      webSpeaking = false;
+      live2d.endSpeech();
+    };
+    stopSpeechUi = () => stopWebSpeech();
 
     // 悬浮极简顶栏
     const chapterPill = h("button", {
@@ -602,8 +627,13 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
               syncAutoBtn();
               const beat = script.beats[beatIdx];
               if (beat) {
-                setWebSpeaking(true);
-                cancelSpeak = speakText(beat.en, () => setWebSpeaking(false));
+                webSpeaking = true;
+                cancelSpeak = speakText(
+                  beat.en,
+                  () => stopWebSpeech(),
+                  (ci, cl) => live2d.notifySpeechBoundary(ci, cl),
+                  (rate) => startWebSpeech(beat.en, rate),
+                );
               }
             },
           },
@@ -663,11 +693,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       };
       if (canSpeak) {
         cancelSpeak?.();
-        setWebSpeaking(true);
-        cancelSpeak = speakText(beat.en, () => {
-          setWebSpeaking(false);
-          scheduleNext(650);
-        });
+        webSpeaking = true;
+        cancelSpeak = speakText(
+          beat.en,
+          () => {
+            stopWebSpeech();
+            scheduleNext(650);
+          },
+          (ci, cl) => live2d.notifySpeechBoundary(ci, cl),
+          (rate) => startWebSpeech(beat.en, rate),
+        );
       } else {
         const readMs = Math.min(8000, Math.max(2600, beat.en.length * 42));
         scheduleNext(readMs);
@@ -931,7 +966,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         { attrs: { "aria-label": "切换三档画风模式" } },
         h("option", { text: "兜底漫画版（143 立绘）", attrs: { value: "classic", ...(artStyle === "classic" ? { selected: "" } : {}) } }),
         h("option", { text: "二次元升级版（纯二次元底图 + 透明立绘）", attrs: { value: "anime", ...(artStyle === "anime" ? { selected: "" } : {}) } }),
-        h("option", { text: "Live2D Pro 版（双核动态网格 + .moc3 引擎）", attrs: { value: "live2d", ...(artStyle === "live2d" ? { selected: "" } : {}) } }),
+        h("option", { text: "Live2D Pro 版（多层骨骼物理 + .moc3 引擎）", attrs: { value: "live2d", ...(artStyle === "live2d" ? { selected: "" } : {}) } }),
       );
       styleSelect.addEventListener("change", () => {
         const val = styleSelect.value;
@@ -947,7 +982,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
       const live2dStatusEl = h("small", {
         class: "muted",
-        text: `核 A（内置 16 角色 60fps 网格）：已就绪 · 核 B（官方 Cubism Core）：${live2d.hasCubismCore() ? "已加载" : "未导入"}${live2d.hasLoadedCubismModel() ? ` · 当前 .moc3：${live2d.getCubismModelName()}` : ""}`,
+        text: `核 A（多层骨骼 + 弹簧阻尼物理引擎）：已就绪 · 核 B（官方 Cubism Core）：${live2d.hasCubismCore() ? "已加载" : "未导入"}${live2d.hasLoadedCubismModel() ? ` · 当前 .moc3：${live2d.getCubismModelName()}` : ""}`,
       });
       const coreInput = h("input", { attrs: { type: "file", accept: ".js,application/javascript", hidden: "" } }) as HTMLInputElement;
       coreInput.addEventListener("change", async () => {
@@ -993,7 +1028,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
               h("button", { class: "chip quiet", text: "导入 Cubism Core (.js)", attrs: { type: "button" }, on: { click: () => coreInput.click() } }),
               h("button", { class: "chip quiet", text: "导入 .moc3 模型目录", attrs: { type: "button" }, on: { click: () => modelInput.click() } }),
               live2d.hasLoadedCubismModel()
-                ? h("button", { class: "chip quiet", text: "切回内置 16 角色网格", attrs: { type: "button" }, on: { click: () => { live2d.clearCubismModel(); paintBeat(false); closeDialog(menuDialog); } } })
+                ? h("button", { class: "chip quiet", text: "切回内置多层 Live2D", attrs: { type: "button" }, on: { click: () => { live2d.clearCubismModel(); paintBeat(false); closeDialog(menuDialog); } } })
                 : null,
             ),
             live2d.hasLoadedCubismModel() ? h("label", { class: "field" }, h("span", { text: ".moc3 绑定范围" }), roleSelect) : null,

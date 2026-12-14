@@ -1,5 +1,397 @@
 export type Live2dWeatherKind = "none" | "rain" | "mist" | "dust" | "dusk";
 
+/** 内置多层骨骼 Live2D 立绘包白名单（含独立 body/head 与手绘眨眼/口型差分，杜绝对其余 12 位角色发起无效请求）。 */
+export const BUNDLED_LIVE2D_RIG_IDS: ReadonlySet<string> = new Set([
+  "lena_winter_neutral",
+  "lena_winter_smile",
+  "lena_winter_think",
+  "lena_winter_sad",
+]);
+
+export function bundledLive2dRigIdForSprite(spriteSrc: string | null | undefined): string | null {
+  if (!spriteSrc) return null;
+  const clean = spriteSrc.split("?")[0]?.split("#")[0] ?? "";
+  const file = clean.split("/").pop() ?? "";
+  const dot = file.lastIndexOf(".");
+  const stem = (dot > 0 ? file.slice(0, dot) : file).toLowerCase();
+  return BUNDLED_LIVE2D_RIG_IDS.has(stem) ? stem : null;
+}
+
+export function resolveLive2dRigBaseUrl(spriteSrc: string, rigId: string): string {
+  const clean = spriteSrc.split("?")[0]?.split("#")[0] ?? "";
+  const idx = clean.lastIndexOf("/anime_sprites/");
+  if (idx >= 0) {
+    return `${clean.slice(0, idx)}/live2d_rigs/${rigId}/`;
+  }
+  const relIdx = clean.indexOf("anime_sprites/");
+  if (relIdx >= 0) {
+    return `${clean.slice(0, relIdx)}live2d_rigs/${rigId}/`;
+  }
+  return `art/story/live2d_rigs/${rigId}/`;
+}
+
+/** 真实二阶弹簧阻尼物理振子（Hooke 定律半隐式欧拉积分），驱动头部微倾、点触回弹与衣摆滞后。 */
+export class Live2dSpring1D {
+  value: number;
+  velocity: number;
+  private readonly stiffness: number;
+  private readonly damping: number;
+
+  constructor(stiffness: number, damping: number, initialValue = 0) {
+    this.stiffness = stiffness;
+    this.damping = damping;
+    this.value = initialValue;
+    this.velocity = 0;
+  }
+
+  step(target: number, dt: number): number {
+    if (dt <= 0 || !Number.isFinite(target)) return this.value;
+    const safeDt = Math.min(0.04, Math.max(0, dt));
+    const accel = -this.stiffness * (this.value - target) - this.damping * this.velocity;
+    this.velocity = Math.max(-600, Math.min(600, this.velocity + accel * safeDt));
+    this.value += this.velocity * safeDt;
+    if (!Number.isFinite(this.value) || !Number.isFinite(this.velocity)) {
+      this.value = Math.max(-100, Math.min(100, target));
+      this.velocity = 0;
+    }
+    return this.value;
+  }
+
+  impulse(deltaVelocity: number): void {
+    if (Number.isFinite(deltaVelocity)) {
+      this.velocity = Math.max(-600, Math.min(600, this.velocity + deltaVelocity));
+    }
+  }
+
+  reset(v = 0): void {
+    this.value = Number.isFinite(v) ? v : 0;
+    this.velocity = 0;
+  }
+}
+
+function smoothStep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** 计算身体经锚点缩放与摇摆旋转后颈部转轴在画布上的精确世界坐标，确保头部与身体 0.00px 严丝合缝。 */
+export function computeTransformedNeckPivot(
+  neckX: number,
+  neckY: number,
+  anchorX: number,
+  anchorY: number,
+  scaleX: number,
+  scaleY: number,
+  swayRad: number,
+): { x: number; y: number } {
+  const dx = (neckX - anchorX) * scaleX;
+  const dy = (neckY - anchorY) * scaleY;
+  const cosR = Math.cos(swayRad);
+  const sinR = Math.sin(swayRad);
+  return {
+    x: anchorX + dx * cosR - dy * sinR,
+    y: anchorY + dx * sinR + dy * cosR,
+  };
+}
+
+export interface SpeechLipSegment {
+  charStart: number;
+  charEnd: number;
+  startSec: number;
+  endSec: number;
+  peak: number;
+  syllables: number;
+}
+
+export function estimateWebWordOpenness(token: string): number {
+  const clean = token.trim().toLowerCase();
+  if (!clean) return 0;
+  let hasLetter = false;
+  let wideVowel = false;
+  let midVowel = false;
+  for (const ch of clean) {
+    if (ch === "a" || ch === "o" || ch === "u") {
+      hasLetter = true;
+      wideVowel = true;
+    } else if (ch === "e" || ch === "i" || ch === "y") {
+      hasLetter = true;
+      midVowel = true;
+    } else if (/[a-z0-9\u4e00-\u9fff]/i.test(ch)) {
+      hasLetter = true;
+    }
+  }
+  if (!hasLetter) return 0;
+  if (wideVowel) return 0.92;
+  if (midVowel) return 0.64;
+  return 0.48;
+}
+
+function countWebSyllables(token: string): number {
+  const letters = token.toLowerCase().replace(/[^a-z]/g, "");
+  if (!letters) return Math.max(1, (token.match(/[\u4e00-\u9fff]/g) ?? []).length);
+  let groups = 0;
+  let prevV = false;
+  for (const ch of letters) {
+    const isV = "aeiouy".includes(ch);
+    if (isV && !prevV) groups++;
+    prevV = isV;
+  }
+  if (letters.endsWith("e") && groups > 1) groups--;
+  return Math.max(1, Math.min(5, groups));
+}
+
+/** 根据真实台词与朗读语速构建词/标点停顿时间轴；真实 onboundary 到达时脉冲驱动并重锚时间轴，若后续边界中断则无缝续播。 */
+export class WebSpeechLipSyncDriver {
+  private active = false;
+  private text = "";
+  private rate = 1;
+  private startSec = 0;
+  private segments: SpeechLipSegment[] = [];
+  private hasBoundaryEvents = false;
+  private boundaryTimeSec = 0;
+  private boundaryPeak = 0;
+  private boundaryDurSec = 0.22;
+  private lastBoundaryCharStart = -1;
+  private timelineOffsetSec = 0;
+  private smoothed = 0;
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  begin(text: string, rate = 1, nowSec = performance.now() / 1000): void {
+    this.active = true;
+    this.text = text;
+    this.rate = Math.max(0.5, Math.min(2.0, Number.isFinite(rate) ? rate : 1));
+    this.startSec = nowSec;
+    this.hasBoundaryEvents = false;
+    this.boundaryPeak = 0;
+    this.lastBoundaryCharStart = -1;
+    this.timelineOffsetSec = 0;
+    this.segments = WebSpeechLipSyncDriver.buildTimeline(text, this.rate);
+  }
+
+  notifyBoundary(charIndex: number, charLength = 0, nowSec = performance.now() / 1000): boolean {
+    if (!this.active || !this.text) return false;
+    const start = Math.max(0, Math.min(this.text.length, charIndex));
+    let token = "";
+    if (charLength > 0) {
+      token = this.text.slice(start, Math.min(this.text.length, start + charLength));
+    } else {
+      const m = this.text.slice(start).match(/^[A-Za-z0-9'\u4E00-\u9FFF]+/);
+      token = m ? m[0] : "";
+    }
+    const peak = estimateWebWordOpenness(token);
+    // 忽略空串或纯标点边界事件，杜绝无效事件永久打断时间轴回退
+    if (peak <= 0) return false;
+    this.hasBoundaryEvents = true;
+    this.boundaryTimeSec = nowSec;
+    this.boundaryPeak = peak;
+    const syl = countWebSyllables(token);
+    this.boundaryDurSec = Math.max(0.11, (0.09 + syl * 0.085) / this.rate);
+    // 左闭右开区间 [charStart, charEnd) 精确匹配词段，并将时间轴重锚到当前词起点
+    const seg =
+      this.segments.find((s) => start >= s.charStart && start < s.charEnd) ??
+      this.segments.find((s) => s.charStart >= start);
+    if (seg) {
+      this.lastBoundaryCharStart = seg.charStart;
+      this.timelineOffsetSec = seg.startSec - (nowSec - this.startSec);
+    } else {
+      this.lastBoundaryCharStart = start;
+    }
+    return true;
+  }
+
+  end(): void {
+    if (!this.active && this.segments.length === 0) return;
+    this.active = false;
+    this.hasBoundaryEvents = false;
+    this.boundaryPeak = 0;
+    this.lastBoundaryCharStart = -1;
+    this.timelineOffsetSec = 0;
+    this.segments.length = 0;
+  }
+
+  sample(nowSec: number, dt: number): number {
+    let raw = 0;
+    if (this.active) {
+      if (this.hasBoundaryEvents) {
+        const elapsed = nowSec - this.boundaryTimeSec;
+        if (elapsed >= 0 && elapsed <= this.boundaryDurSec && this.boundaryPeak > 0) {
+          const u = elapsed / this.boundaryDurSec;
+          raw = this.boundaryPeak * Math.sin(u * Math.PI);
+        } else if (elapsed > this.boundaryDurSec) {
+          // 当前词边界脉冲结束后立即无缝续播后续词的时间轴（跳过已播过的当前词），杜绝高语速吞词
+          raw = WebSpeechLipSyncDriver.sampleTimelineAfter(
+            this.segments,
+            nowSec - this.startSec + this.timelineOffsetSec,
+            this.lastBoundaryCharStart,
+          );
+        }
+      } else {
+        raw = WebSpeechLipSyncDriver.sampleTimeline(this.segments, nowSec - this.startSec);
+      }
+    }
+    const speed = raw > this.smoothed ? 22 : 15;
+    this.smoothed += (raw - this.smoothed) * Math.min(1, Math.max(0, dt) * speed);
+    if (!this.active && this.smoothed < 0.005) this.smoothed = 0;
+    return Math.max(0, Math.min(1, this.smoothed));
+  }
+
+  static buildTimeline(text: string, rate = 1): SpeechLipSegment[] {
+    const safeRate = Math.max(0.5, Math.min(2.0, Number.isFinite(rate) ? rate : 1));
+    const out: SpeechLipSegment[] = [];
+    let cursor = 0;
+    const re = /[A-Za-z0-9'\u4E00-\u9FFF]+|[,.!?;:，。！？；：—-]+/g;
+    for (const m of text.matchAll(re)) {
+      const tok = m[0];
+      const idx = m.index ?? 0;
+      const openness = estimateWebWordOpenness(tok);
+      if (openness <= 0) {
+        const pause = /[.!?。！？]/.test(tok) ? 0.3 : /[,;:，；：—]/.test(tok) ? 0.17 : 0.08;
+        cursor += pause / safeRate;
+      } else {
+        const syl = countWebSyllables(tok);
+        const dur = (0.11 + syl * 0.095) / safeRate;
+        out.push({ charStart: idx, charEnd: idx + tok.length, startSec: cursor, endSec: cursor + dur, peak: openness, syllables: syl });
+        cursor += dur + 0.045 / safeRate;
+      }
+    }
+    return out;
+  }
+
+  static sampleTimeline(segments: readonly SpeechLipSegment[], elapsedSec: number): number {
+    return WebSpeechLipSyncDriver.sampleTimelineAfter(segments, elapsedSec, -1);
+  }
+
+  static sampleTimelineAfter(
+    segments: readonly SpeechLipSegment[],
+    elapsedSec: number,
+    skipCharStartAtOrBefore: number,
+  ): number {
+    if (!segments.length || elapsedSec < 0) return 0;
+    for (const seg of segments) {
+      if (seg.charStart <= skipCharStartAtOrBefore) continue;
+      if (elapsedSec < seg.startSec) return 0;
+      if (elapsedSec <= seg.endSec) {
+        const dur = Math.max(0.02, seg.endSec - seg.startSec);
+        const u = Math.max(0, Math.min(1, (elapsedSec - seg.startSec) / dur));
+        const sylWave = Math.abs(Math.sin(u * seg.syllables * Math.PI));
+        const env = Math.sin(u * Math.PI);
+        return Math.max(0, Math.min(1, seg.peak * (0.35 + 0.65 * sylWave) * env));
+      }
+    }
+    return 0;
+  }
+}
+
+interface WebRigLayer {
+  img: HTMLImageElement;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface LoadedWebRig {
+  id: string;
+  canvasW: number;
+  canvasH: number;
+  neckPivotX: number;
+  neckPivotY: number;
+  body: WebRigLayer;
+  head: WebRigLayer;
+  eyesHalf: WebRigLayer;
+  eyesClosed: WebRigLayer;
+  mouthMid: WebRigLayer;
+  mouthOpen: WebRigLayer;
+}
+
+const MAX_WEB_RIG_CACHE = 8;
+const webRigCache = new Map<string, LoadedWebRig>();
+
+function putWebRigCache(key: string, rig: LoadedWebRig): void {
+  if (webRigCache.has(key)) webRigCache.delete(key);
+  webRigCache.set(key, rig);
+  while (webRigCache.size > MAX_WEB_RIG_CACHE) {
+    const oldest = webRigCache.keys().next().value;
+    if (oldest !== undefined) webRigCache.delete(oldest);
+    else break;
+  }
+}
+
+function loadRigImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`rig image load failed: ${url}`));
+    img.src = url;
+  });
+}
+
+async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSignal): Promise<LoadedWebRig | null> {
+  const cacheKey = `${rigId}:${baseUrl}`;
+  const cached = webRigCache.get(cacheKey);
+  if (cached) return cached;
+
+  const resp = await fetch(`${baseUrl}rig.json`, { signal });
+  if (!resp.ok) return null;
+  const raw = (await resp.json()) as {
+    canvas?: unknown;
+    neckPivot?: unknown;
+    body?: { file?: unknown; box?: unknown };
+    head?: { file?: unknown; box?: unknown };
+    patches?: Record<string, { file?: unknown; box?: unknown } | undefined>;
+  };
+  if (!Array.isArray(raw.canvas) || raw.canvas.length < 2 || !Array.isArray(raw.neckPivot) || raw.neckPivot.length < 2) {
+    return null;
+  }
+  const canvasW = Number(raw.canvas[0]);
+  const canvasH = Number(raw.canvas[1]);
+  const neckPivotX = Math.max(0.1, Math.min(0.9, Number(raw.neckPivot[0])));
+  const neckPivotY = Math.max(0.1, Math.min(0.85, Number(raw.neckPivot[1])));
+  if (!(canvasW >= 64 && canvasH >= 64)) return null;
+
+  const parseLayer = async (spec?: { file?: unknown; box?: unknown }): Promise<WebRigLayer | null> => {
+    if (!spec || typeof spec.file !== "string" || !Array.isArray(spec.box) || spec.box.length < 4) return null;
+    const file = spec.file.trim();
+    if (!file || file.includes("/") || file.includes("\\") || file.includes("..")) return null;
+    const [x, y, w, h] = spec.box.map(Number);
+    if (!(w > 1 && h > 1 && x >= 0 && y >= 0 && x + w <= canvasW + 2 && y + h <= canvasH + 2)) return null;
+    const img = await loadRigImage(`${baseUrl}${encodeURIComponent(file)}`);
+    if (signal.aborted) return null;
+    return { img, x, y, w, h };
+  };
+
+  const [body, head, eyesHalf, eyesClosed, mouthMid, mouthOpen] = await Promise.all([
+    parseLayer(raw.body),
+    parseLayer(raw.head),
+    parseLayer(raw.patches?.eyes_half),
+    parseLayer(raw.patches?.eyes_closed),
+    parseLayer(raw.patches?.mouth_mid),
+    parseLayer(raw.patches?.mouth_open),
+  ]);
+  // 统一 6 层完整性契约：任一必需图层缺失或加载失败则整体回退至超清单层立绘
+  if (signal.aborted || !body || !head || !eyesHalf || !eyesClosed || !mouthMid || !mouthOpen) return null;
+
+  const loaded: LoadedWebRig = {
+    id: rigId,
+    canvasW,
+    canvasH,
+    neckPivotX,
+    neckPivotY,
+    body,
+    head,
+    eyesHalf,
+    eyesClosed,
+    mouthMid,
+    mouthOpen,
+  };
+  putWebRigCache(cacheKey, loaded);
+  return loaded;
+}
+
 /**
  * 按纯无人物二次元底图文件名自动匹配 Galgame 实时场景天气/光影粒子层（与 Android Live2dSceneClassifier 100% 一致）。
  */
@@ -572,6 +964,11 @@ export class WebLive2dProController {
   readonly cubismFrame: HTMLDivElement;
 
   private activeMeshCanvas: HTMLCanvasElement;
+  private rigCanvas: HTMLCanvasElement;
+  private rigCtx: CanvasRenderingContext2D | null = null;
+  private activeRig: LoadedWebRig | null = null;
+  private spriteLoadSeq = 0;
+  private rigAbort: AbortController | null = null;
   private weatherCtx: CanvasRenderingContext2D | null = null;
   private meshGl: WebGLRenderingContext | null = null;
   private meshProg: WebGLProgram | null = null;
@@ -584,17 +981,27 @@ export class WebLive2dProController {
   private meshAPos = -1;
   private meshAUv = -1;
   private meshUAlpha: WebGLUniformLocation | null = null;
-  private meshTexW = 560;
-  private meshTexH = 920;
+  private meshTexW = 760;
+  private meshTexH = 1250;
   private meshIndexCount = 0;
   private meshVerts: Float32Array;
-  private meshCols = 14;
-  private meshRows = 28;
+  private meshCols = 12;
+  private meshRows = 22;
   private meshInited = false;
   private meshLoadedSrc = "";
   private meshReady = false;
   private meshFallback2d: CanvasRenderingContext2D | null = null;
   private meshFallbackImg: HTMLImageElement | null = null;
+
+  private readonly headAngleSpring = new Live2dSpring1D(72, 9.5);
+  private readonly headNodSpring = new Live2dSpring1D(95, 11.5);
+  private readonly coatSwaySpring = new Live2dSpring1D(38, 5.6);
+  private readonly lipSync = new WebSpeechLipSyncDriver();
+  private headAngleDeg = 0;
+  private headNodNorm = 0;
+  private coatSwayNorm = 0;
+  private mouthLevel = 0;
+  private tapCount = 0;
 
   private sandboxIframe: HTMLIFrameElement | null = null;
   private nextGen = 0;
@@ -619,9 +1026,7 @@ export class WebLive2dProController {
   private blinkPhase = -1;
   private doubleBlink = false;
   private blinkAmt = 0;
-  private speakEnv = 0;
   private entryMs = 0;
-  private tapMs = -99999;
 
   private targetPx = 0;
   private targetPy = 0;
@@ -651,7 +1056,9 @@ export class WebLive2dProController {
     this.meshCanvas.setAttribute("aria-hidden", "true");
     this.meshCanvas.hidden = true;
     this.activeMeshCanvas = this.createInnerMeshCanvas();
-    this.meshCanvas.append(this.activeMeshCanvas);
+    this.rigCanvas = this.createInnerMeshCanvas();
+    this.rigCanvas.hidden = true;
+    this.meshCanvas.append(this.activeMeshCanvas, this.rigCanvas);
 
     this.cubismFrame = document.createElement("div");
     this.cubismFrame.className = "gal-live2d-cubism";
@@ -1035,31 +1442,69 @@ export class WebLive2dProController {
 
   triggerTap(): void {
     if (this.destroyed) return;
-    this.tapMs = performance.now();
+    this.tapCount += 1;
+    const dir = this.tapCount % 2 === 0 ? 1 : -1;
+    this.headAngleSpring.impulse(dir * 16);
+    this.headNodSpring.impulse(0.075);
     if (!this.cubismFrame.hidden && this.sandboxReady) {
       this.sandboxIframe?.contentWindow?.postMessage({ type: "tap" }, "*");
     }
   }
 
+  beginSpeech(text: string, rate = 1): void {
+    if (this.destroyed) return;
+    this.lipSync.begin(text, rate, performance.now() / 1000);
+    this.updateState({ speaking: true });
+  }
+
+  notifySpeechBoundary(charIndex: number, charLength = 0): void {
+    if (this.destroyed) return;
+    this.lipSync.notifyBoundary(charIndex, charLength, performance.now() / 1000);
+  }
+
+  endSpeech(): void {
+    if (this.destroyed) return;
+    this.lipSync.end();
+    this.updateState({ speaking: false });
+  }
+
   updateState(next: Partial<Live2dProState>): void {
     if (this.destroyed) return;
+    const prevEnabled = this.state.enabled;
     const prevWeather = this.state.weather;
     const prevSrc = this.state.spriteSrc;
     this.state = { ...this.state, ...next };
 
     if (this.state.enabled) {
       if (!this.weatherCtx) this.weatherCtx = this.weatherCanvas.getContext?.("2d") ?? null;
+      if (!this.rigCtx) this.rigCtx = this.rigCanvas.getContext?.("2d") ?? null;
       if (!this.meshInited) this.initMeshWebGl();
     }
 
     if (this.state.weather !== prevWeather) {
       this.particles = makeParticles(this.state.weather);
     }
-    if (this.state.spriteSrc !== prevSrc) {
+    if (!this.state.enabled) {
+      if (prevEnabled || this.rigAbort) {
+        this.spriteLoadSeq += 1;
+        this.rigAbort?.abort();
+        this.rigAbort = null;
+      }
+      if (!this.state.spriteSrc) {
+        this.meshLoadedSrc = "";
+        this.activeRig = null;
+        this.meshReady = false;
+        this.clearMeshCanvas();
+      }
+    } else if (this.state.spriteSrc !== prevSrc || (!prevEnabled && this.state.spriteSrc !== this.meshLoadedSrc) || (!prevEnabled && !this.meshReady)) {
       if (this.state.spriteSrc) {
         this.loadMeshSprite(this.state.spriteSrc);
       } else {
+        this.spriteLoadSeq += 1;
+        this.rigAbort?.abort();
+        this.rigAbort = null;
         this.meshLoadedSrc = "";
+        this.activeRig = null;
         this.meshReady = false;
         this.clearMeshCanvas();
       }
@@ -1088,6 +1533,10 @@ export class WebLive2dProController {
 
   destroy(): void {
     this.destroyed = true;
+    this.spriteLoadSeq += 1;
+    this.rigAbort?.abort();
+    this.rigAbort = null;
+    this.activeRig = null;
     this.activeStagingCleanup?.();
     this.activeStagingCleanup = null;
     this.clearBootTimer();
@@ -1303,18 +1752,22 @@ export class WebLive2dProController {
     } else if (this.meshFallback2d) {
       this.meshFallback2d.clearRect(0, 0, this.activeMeshCanvas.width, this.activeMeshCanvas.height);
     }
+    if (this.rigCtx) {
+      this.rigCtx.clearRect(0, 0, this.rigCanvas.width, this.rigCanvas.height);
+    }
+    this.rigCanvas.style.opacity = "";
   }
 
-  private loadMeshSprite(src: string): void {
-    this.meshLoadedSrc = src;
-    this.meshReady = false;
-    this.clearMeshCanvas();
+  private loadSingleMeshImage(src: string, seq: number): void {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      if (this.destroyed || this.meshLoadedSrc !== src) return;
-      this.meshTexW = img.naturalWidth || 560;
-      this.meshTexH = img.naturalHeight || 920;
+      if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
+      this.activeRig = null;
+      this.rigCanvas.hidden = true;
+      this.activeMeshCanvas.hidden = false;
+      this.meshTexW = img.naturalWidth || 760;
+      this.meshTexH = img.naturalHeight || 1250;
       this.meshFallbackImg = img;
       if (this.meshGl) {
         const gl = this.meshGl;
@@ -1332,12 +1785,50 @@ export class WebLive2dProController {
       this.entryMs = performance.now();
     };
     img.onerror = () => {
-      if (this.destroyed || this.meshLoadedSrc !== src) return;
+      if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
+      this.activeRig = null;
       this.meshReady = false;
       this.meshFallbackImg = null;
       this.clearMeshCanvas();
     };
     img.src = src;
+  }
+
+  private loadMeshSprite(src: string): void {
+    const seq = ++this.spriteLoadSeq;
+    this.rigAbort?.abort();
+    this.rigAbort = null;
+    this.meshLoadedSrc = src;
+    this.activeRig = null;
+    this.meshReady = false;
+    this.clearMeshCanvas();
+
+    const rigId = bundledLive2dRigIdForSprite(src);
+    if (rigId) {
+      const ac = new AbortController();
+      this.rigAbort = ac;
+      const baseUrl = resolveLive2dRigBaseUrl(src, rigId);
+      void fetchWebLive2dRig(rigId, baseUrl, ac.signal)
+        .then((rig) => {
+          if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
+          if (rig && (this.rigCtx ?? (this.rigCtx = this.rigCanvas.getContext?.("2d") ?? null))) {
+            this.activeRig = rig;
+            this.activeMeshCanvas.hidden = true;
+            this.rigCanvas.hidden = false;
+            this.meshReady = true;
+            this.entryMs = performance.now();
+            return;
+          }
+          this.loadSingleMeshImage(src, seq);
+        })
+        .catch(() => {
+          if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
+          this.loadSingleMeshImage(src, seq);
+        });
+      return;
+    }
+
+    this.loadSingleMeshImage(src, seq);
   }
 
   private tick = (nowMs: number): void => {
@@ -1369,7 +1860,7 @@ export class WebLive2dProController {
       }
       this.blinkAmt = 0;
     } else {
-      this.blinkPhase += dt / 0.145;
+      this.blinkPhase += dt / 0.165;
       if (this.blinkPhase >= 1) {
         if (this.doubleBlink) {
           this.doubleBlink = false;
@@ -1379,20 +1870,35 @@ export class WebLive2dProController {
           this.nextBlinkSec = t + 2.6 + Math.random() * 2.8;
         }
         this.blinkAmt = 0;
+      } else if (this.blinkPhase < 0.4) {
+        this.blinkAmt = Math.sin((this.blinkPhase / 0.4) * (Math.PI * 0.5));
       } else {
-        this.blinkAmt = Math.sin(this.blinkPhase * Math.PI);
+        this.blinkAmt = Math.cos(((this.blinkPhase - 0.4) / 0.6) * (Math.PI * 0.5));
       }
     }
 
-    const targetSpeak = this.state.speaking ? 1 : 0;
-    this.speakEnv += (targetSpeak - this.speakEnv) * Math.min(1, dt * 9.5);
+    if (!this.state.speaking && this.lipSync.isActive()) {
+      this.lipSync.end();
+    }
+    this.mouthLevel = this.lipSync.sample(nowMs / 1000, dt);
+
+    const moodLower = this.state.mood.toLowerCase();
+    const moodTiltBias = moodLower === "think" ? -1.4 : moodLower === "sad" ? 1.1 : (moodLower === "smile" || moodLower === "smile-blush" || moodLower === "blush" ? 0.6 : 0);
+    const speakAccent = this.mouthLevel > 0.04 ? Math.sin(t * 5.2) * 0.72 * this.mouthLevel : 0;
+    const targetAngle = Math.max(-7.5, Math.min(7.5, this.px * 4.6 + Math.sin(t * 0.85) * 1.75 + 0.5 * Math.sin(t * 1.48 + 0.9) + moodTiltBias + speakAccent));
+    const targetNod = Math.max(-0.018, Math.min(0.018, -this.py * 0.007 + this.mouthLevel * 0.0042));
+    this.headAngleDeg = Math.max(-9, Math.min(9, this.headAngleSpring.step(targetAngle, dt)));
+    this.headNodNorm = Math.max(-0.025, Math.min(0.025, this.headNodSpring.step(targetNod, dt)));
+    const targetCoat = Math.max(-1.6, Math.min(1.6, this.px * 0.85 + Math.sin(t * 1.32 + 0.4) * 0.62));
+    this.coatSwayNorm = Math.max(-2.2, Math.min(2.2, this.coatSwaySpring.step(targetCoat, dt)));
 
     if (!this.weatherCanvas.hidden) this.renderWeather(t);
     if (!this.cubismFrame.hidden && this.sandboxReady && !this.sandboxPaused) {
       this.pushStateToSandbox();
     }
     if (!this.meshCanvas.hidden && this.meshReady) {
-      this.renderMesh(t, nowMs);
+      if (this.activeRig) this.renderMultiLayerRig(t, nowMs);
+      else this.renderMesh(t, nowMs);
     }
   };
 
@@ -1452,6 +1958,113 @@ export class WebLive2dProController {
     }
   }
 
+  private drawRigLayerAt(
+    ctx: CanvasRenderingContext2D,
+    layer: WebRigLayer,
+    baseLeft: number,
+    baseTop: number,
+    scale: number,
+    alpha: number,
+  ): void {
+    const a = Math.max(0, Math.min(1, alpha));
+    if (a <= 0.01) return;
+    ctx.globalAlpha = a;
+    ctx.drawImage(
+      layer.img,
+      baseLeft + layer.x * scale,
+      baseTop + layer.y * scale,
+      layer.w * scale,
+      layer.h * scale,
+    );
+  }
+
+  private renderMultiLayerRig(t: number, nowMs: number): void {
+    const rig = this.activeRig;
+    const ctx = this.rigCtx;
+    if (!rig || !ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(this.meshCanvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(this.meshCanvas.clientHeight * dpr));
+    if (this.rigCanvas.width !== w || this.rigCanvas.height !== h) {
+      this.rigCanvas.width = w;
+      this.rigCanvas.height = h;
+    }
+    ctx.clearRect(0, 0, w, h);
+
+    const scale = Math.min(w / rig.canvasW, h / rig.canvasH);
+    const drawW = rig.canvasW * scale;
+    const drawH = rig.canvasH * scale;
+    const entryT = Math.min(1, Math.max(0, (nowMs - this.entryMs) / 260));
+    const entryEase = 1 - (1 - entryT) ** 3;
+    const baseAlpha = Math.max(0, Math.min(1, 0.25 + 0.75 * entryEase));
+    // 统一由画布元素 GPU opacity 施加整体入场淡入，杜绝头/身/差分重叠处二次叠色暗斑
+    this.rigCanvas.style.opacity = baseAlpha >= 0.995 ? "" : baseAlpha.toFixed(3);
+
+    const entryDy = (1 - entryEase) * drawH * 0.024;
+    const baseLeft = (w - drawW) * 0.5 + this.px * w * 0.02;
+    const baseTop = h - drawH + this.py * h * 0.01 + entryDy;
+
+    const m = this.state.mood.toLowerCase();
+    const breathRate = m === "angry" || m === "surprise" ? 2.1 : m === "sad" || m === "think" ? 1.32 : 1.62;
+    const breath = Math.sin(t * breathRate);
+
+    // Pass 1: 独立身体层（底部锚定 + 胸腔自然呼吸缩放 + 轻柔摆动）
+    const body = rig.body;
+    const bx = baseLeft + body.x * scale;
+    const by = baseTop + body.y * scale;
+    const bw = body.w * scale;
+    const bh = body.h * scale;
+    const bodyScaleX = 1 + breath * 0.008;
+    const bodyScaleY = 1 + breath * 0.0072;
+    const bodyAnchorX = bx + bw * 0.5;
+    const bodyAnchorY = by + bh;
+    const bodySwayRad = (this.coatSwayNorm * 0.38 * Math.PI) / 180;
+
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.translate(bodyAnchorX, bodyAnchorY);
+    ctx.rotate(bodySwayRad);
+    ctx.scale(bodyScaleX, bodyScaleY);
+    ctx.translate(-bodyAnchorX, -bodyAnchorY);
+    ctx.drawImage(body.img, bx, by, bw, bh);
+    ctx.restore();
+
+    // 使用完整身体旋转+缩放变换矩阵计算变换后颈部转轴世界坐标，实现 0.000px 严丝合缝颈轴联动
+    const neckLocalX = baseLeft + rig.neckPivotX * drawW;
+    const neckLocalY = baseTop + rig.neckPivotY * drawH;
+    const worldNeck = computeTransformedNeckPivot(
+      neckLocalX,
+      neckLocalY,
+      bodyAnchorX,
+      bodyAnchorY,
+      bodyScaleX,
+      bodyScaleY,
+      bodySwayRad,
+    );
+    const headShiftX = this.px * drawW * 0.009;
+    const headShiftY = this.headNodNorm * drawH;
+
+    // Pass 2: 独立头部层（继承身体颈轴位移与旋转，再叠加独立头部旋转、点头与纯手绘 3 阶表情差分）
+    ctx.save();
+    ctx.translate(worldNeck.x + headShiftX, worldNeck.y + headShiftY);
+    ctx.rotate(bodySwayRad + (this.headAngleDeg * Math.PI) / 180);
+    ctx.translate(-neckLocalX, -neckLocalY);
+
+    this.drawRigLayerAt(ctx, rig.head, baseLeft, baseTop, scale, 1);
+
+    if (this.blinkAmt > 0.02) {
+      this.drawRigLayerAt(ctx, rig.eyesHalf, baseLeft, baseTop, scale, smoothStep(0.06, 0.44, this.blinkAmt));
+      this.drawRigLayerAt(ctx, rig.eyesClosed, baseLeft, baseTop, scale, smoothStep(0.44, 0.9, this.blinkAmt));
+    }
+
+    if (this.mouthLevel > 0.04) {
+      this.drawRigLayerAt(ctx, rig.mouthMid, baseLeft, baseTop, scale, smoothStep(0.08, 0.44, this.mouthLevel));
+      this.drawRigLayerAt(ctx, rig.mouthOpen, baseLeft, baseTop, scale, smoothStep(0.44, 0.84, this.mouthLevel));
+    }
+    ctx.restore();
+  }
+
   private renderMesh(t: number, nowMs: number): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.floor(this.meshCanvas.clientWidth * dpr));
@@ -1467,18 +2080,13 @@ export class WebLive2dProController {
     const baseLeft = (w - drawW) * 0.5 + this.px * w * 0.02;
     const baseTop = h - drawH + this.py * h * 0.01;
 
-    const entryT = Math.min(1, Math.max(0, (nowMs - this.entryMs) / 280));
+    const entryT = Math.min(1, Math.max(0, (nowMs - this.entryMs) / 260));
     const entryEase = 1 - (1 - entryT) ** 3;
-    const entryDy = (1 - entryEase) * drawH * 0.028;
-
-    const tapSec = (nowMs - this.tapMs) / 1000;
-    const tapBounce = tapSec >= 0 && tapSec < 0.45 ? Math.sin(tapSec * Math.PI * 2.22) * (1 - tapSec / 0.45) : 0;
+    const entryDy = (1 - entryEase) * drawH * 0.026;
 
     const m = this.state.mood.toLowerCase();
-    const breathRate = m === "angry" || m === "surprise" ? 2.15 : m === "sad" || m === "think" ? 1.35 : 1.65;
+    const breathRate = m === "angry" || m === "surprise" ? 2.1 : m === "sad" || m === "think" ? 1.32 : 1.62;
     const breath = Math.sin(t * breathRate);
-    const headSway = Math.sin(t * 0.92) + 0.35 * Math.sin(t * 1.55 + 0.8);
-    const syllable = this.speakEnv > 0.01 ? Math.abs(Math.sin(t * 11.2) * 0.62 + Math.sin(t * 17.8 + 0.6) * 0.38) * this.speakEnv : 0;
 
     const gl = this.meshGl;
     if (!gl || !this.meshProg || !this.meshTex || this.meshAPos < 0 || this.meshAUv < 0) {
@@ -1487,7 +2095,7 @@ export class WebLive2dProController {
         ctx.clearRect(0, 0, w, h);
         ctx.save();
         ctx.globalAlpha = 0.25 + 0.75 * entryEase;
-        const dy = -breath * drawH * 0.008 + entryDy + tapBounce * drawH * 0.01;
+        const dy = -breath * drawH * 0.0075 + entryDy + this.headNodNorm * drawH;
         ctx.drawImage(this.meshFallbackImg, baseLeft, baseTop + dy, drawW, drawH);
         ctx.restore();
       }
@@ -1498,39 +2106,23 @@ export class WebLive2dProController {
     for (let r = 0; r <= this.meshRows; r++) {
       const v = r / this.meshRows;
       const anchorW = Math.max(0, Math.min(1, 1 - v));
-      const upperW = Math.max(0, Math.min(1, (0.78 - v) / 0.78));
+      const upperW = Math.max(0, Math.min(1, (0.8 - v) / 0.8));
       const headW = Math.max(0, Math.min(1, (0.3 - v) / 0.3));
       const chestBell = Math.max(0, Math.sin(((Math.max(0.18, Math.min(0.88, v)) - 0.18) / 0.7) * Math.PI));
 
-      const breathDy = -breath * drawH * 0.0085 * upperW;
-      const speakNodDy = (syllable * drawH * 0.0048 + tapBounce * drawH * 0.012) * headW;
-      const headDx = (headSway * drawW * 0.0065 + this.px * drawW * 0.014) * headW * headW;
-
-      const eyeDist = v - 0.185;
-      let eyeG = 0;
-      if (this.blinkAmt > 0.01 && Math.abs(eyeDist) < 0.065) {
-        const n = eyeDist / 0.065;
-        const f = (1 - n * n) ** 2;
-        eyeG = -eyeDist * this.blinkAmt * 0.42 * f * drawH;
-      }
-      const mouthDist = v - 0.245;
-      let mouthDy = 0;
-      if (syllable > 0.02 && Math.abs(mouthDist) < 0.055) {
-        const n = mouthDist / 0.055;
-        mouthDy = mouthDist * syllable * 0.3 * (1 - n * n) * drawH;
-      }
-      const hairWave = Math.sin(t * 2.05 - v * 3.2) * drawW * 0.0072;
+      const breathDy = -breath * drawH * 0.0078 * upperW;
+      const speakNodDy = this.headNodNorm * drawH * headW;
+      const headDx = this.headAngleDeg * drawW * 0.0026 * headW * headW;
+      const clothWave = this.coatSwayNorm * drawW * 0.0062 + Math.sin(t * 1.95 - v * 2.8) * drawW * 0.0042;
 
       for (let c = 0; c <= this.meshCols; c++) {
         const u = c / this.meshCols;
         const du = u - 0.5;
-        const edgeW = Math.max(0, Math.min(1, (Math.abs(du) - 0.14) / 0.36));
-        const faceCenterW = 1 - Math.max(0, Math.min(1, Math.abs(du) / 0.24));
+        const edgeW = Math.max(0, Math.min(1, (Math.abs(du) - 0.22) / 0.28));
 
-        const vx = baseLeft + u * drawW + headDx + du * breath * drawW * 0.012 * chestBell + hairWave * edgeW * (0.35 + 0.65 * anchorW);
+        const vx = baseLeft + u * drawW + headDx + du * breath * drawW * 0.01 * chestBell + clothWave * edgeW * (0.3 + 0.7 * anchorW);
         const vy = baseTop + v * drawH + entryDy + breathDy + speakNodDy +
-          Math.cos(t * 2.05 - v * 3.2) * drawH * 0.0022 * edgeW * anchorW +
-          (eyeG + mouthDy) * faceCenterW;
+          Math.cos(t * 1.95 - v * 2.8) * drawH * 0.0018 * edgeW * anchorW;
 
         this.meshVerts[ptr++] = (vx / w) * 2 - 1;
         this.meshVerts[ptr++] = 1 - (vy / h) * 2;

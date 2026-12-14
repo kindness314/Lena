@@ -83,6 +83,372 @@ object Live2dSceneClassifier {
                 Live2dWeatherKind.NONE
         }
     }
+
+    /** 内置多层骨骼 Live2D 立绘包白名单（含独立 body/head 与手绘眨眼/口型差分，杜绝对其余 12 位角色发起无效资产读取）。 */
+    val BUNDLED_RIG_IDS: Set<String> = setOf(
+        "lena_winter_neutral",
+        "lena_winter_smile",
+        "lena_winter_think",
+        "lena_winter_sad",
+    )
+
+    fun bundledRigIdForSprite(spriteRelPath: String?): String? {
+        val raw = spriteRelPath?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val noQuery = raw.substringBefore('?').substringBefore('#')
+        val fileName = noQuery.substringAfterLast('/')
+        val stem = fileName.substringBeforeLast('.').lowercase()
+        return stem.takeIf { it in BUNDLED_RIG_IDS }
+    }
+}
+
+/**
+ * 真实二阶弹簧阻尼物理振子（Hooke 定律半隐式欧拉积分），用于头部摆动、点触回弹、发丝与衣摆滞后惯性。
+ */
+class Live2dSpring1D(
+    private val stiffness: Float,
+    private val damping: Float,
+    var value: Float = 0f,
+    var velocity: Float = 0f,
+) {
+    fun step(target: Float, dt: Float): Float {
+        if (dt <= 0f || !target.isFinite()) return value
+        val safeDt = dt.coerceIn(0f, 0.04f)
+        val accel = -stiffness * (value - target) - damping * velocity
+        velocity = (velocity + accel * safeDt).coerceIn(-600f, 600f)
+        value += velocity * safeDt
+        if (!value.isFinite() || !velocity.isFinite()) {
+            value = target.coerceIn(-100f, 100f)
+            velocity = 0f
+        }
+        return value
+    }
+
+    fun impulse(deltaVelocity: Float) {
+        if (deltaVelocity.isFinite()) {
+            velocity = (velocity + deltaVelocity).coerceIn(-600f, 600f)
+        }
+    }
+
+    fun reset(v: Float = 0f) {
+        value = if (v.isFinite()) v else 0f
+        velocity = 0f
+    }
+}
+
+/**
+ * 语音口型同步时间线与音节开口度估算（供 TtsManager 的 onRangeStart / 音频时长回退与单测共享）：
+ * - 根据真实文本词边界、元音开口度（a/o/u > e/i > 辅音）及标点停顿（, . ! ? ; : —）生成口型包络；
+ * - 语速 `rate` 变化按比例缩放时间轴，句内标点停顿严格闭口（0f），杜绝固定频率假正弦。
+ */
+object Live2dSpeechLipSync {
+    data class Segment(
+        val charStart: Int,
+        val charEnd: Int,
+        val startSec: Float,
+        val endSec: Float,
+        val peak: Float,
+        val syllables: Int,
+    )
+
+    /** 跨流式回调保持未满窗 PCM 样本的连续 RMS 累计器，杜绝任意分块长度下的口型时间漂移。 */
+    class StreamingRmsAccumulator(private val frameSize: Int) {
+        private val safeFrame = frameSize.coerceAtLeast(1)
+        private var sumSq = 0.0
+        private var count = 0
+
+        fun append(samples: FloatArray, outFrames: MutableList<Float>) {
+            for (v in samples) {
+                val d = v.toDouble()
+                sumSq += d * d
+                count++
+                if (count >= safeFrame) {
+                    outFrames.add(rmsToMouth(kotlin.math.sqrt(sumSq / count).toFloat()))
+                    sumSq = 0.0
+                    count = 0
+                }
+            }
+        }
+
+        fun flush(outFrames: MutableList<Float>) {
+            if (count > 0) {
+                outFrames.add(rmsToMouth(kotlin.math.sqrt(sumSq / count).toFloat()))
+                sumSq = 0.0
+                count = 0
+            }
+        }
+    }
+
+    /** 统一管理 onRangeStart 词边界脉冲与文本/语速时间轴重锚回退（使用 Long 纳秒防长时漂移、线程安全、支持稀疏或中断词边界事件）。 */
+    class HybridSpeechDriver(
+        private val text: String,
+        rate: Float,
+    ) {
+        private val safeRate = rate.coerceIn(0.5f, 2.0f)
+        val timeline: List<Segment> = buildTimeline(text, safeRate)
+        private var startNs = 0L
+        private var started = false
+        private var hasBoundary = false
+        private var boundaryStartNs = 0L
+        private var boundaryDurSec = 0.22f
+        private var boundaryPeak = 0f
+        private var lastBoundaryCharStart = -1
+        private var timelineOffsetSec = 0f
+
+        @Synchronized
+        fun markStarted(nowNs: Long) {
+            started = true
+            startNs = nowNs
+            hasBoundary = false
+            lastBoundaryCharStart = -1
+            timelineOffsetSec = 0f
+        }
+
+        @Synchronized
+        fun onWordBoundary(charStart: Int, charEnd: Int, nowNs: Long): Boolean {
+            if (!started) markStarted(nowNs)
+            val s = charStart.coerceIn(0, text.length)
+            val e = charEnd.coerceIn(s, text.length)
+            val token = if (e > s) text.substring(s, e) else text.substring(s).takeWhile { it.isLetterOrDigit() || it == '\'' }
+            val peak = estimateWordOpenness(token)
+            if (peak <= 0f) return false
+            val syl = countSyllables(token)
+            hasBoundary = true
+            boundaryStartNs = nowNs
+            boundaryPeak = peak
+            boundaryDurSec = ((0.09f + syl * 0.085f) / safeRate).coerceAtLeast(0.11f)
+            // 左闭右开区间 [charStart, charEnd) 精确匹配词段，并将时间轴重锚到当前词起点
+            val seg = timeline.firstOrNull { s >= it.charStart && s < it.charEnd }
+                ?: timeline.firstOrNull { it.charStart >= s }
+            if (seg != null) {
+                lastBoundaryCharStart = seg.charStart
+                val sinceStartSec = ((nowNs - startNs).coerceAtLeast(0L)) / 1_000_000_000.0
+                timelineOffsetSec = (seg.startSec - sinceStartSec).toFloat()
+            } else {
+                lastBoundaryCharStart = s
+            }
+            return true
+        }
+
+        @Synchronized
+        fun sample(nowNs: Long): Float {
+            if (!started) return 0f
+            if (hasBoundary) {
+                val sinceSec = ((nowNs - boundaryStartNs).coerceAtLeast(0L) / 1_000_000_000.0).toFloat()
+                if (sinceSec <= boundaryDurSec) {
+                    val u = (sinceSec / boundaryDurSec).coerceIn(0f, 1f)
+                    return (boundaryPeak * kotlin.math.sin(u * kotlin.math.PI.toFloat())).coerceIn(0f, 1f)
+                }
+                // 词边界脉冲结束后立即无缝恢复后续词的时间轴采样（跳过已播过的当前词），杜绝高语速漏吞短词
+                val elapsedSec = (((nowNs - startNs).coerceAtLeast(0L) / 1_000_000_000.0) + timelineOffsetSec).toFloat()
+                return sampleTimelineAfter(timeline, elapsedSec, lastBoundaryCharStart)
+            }
+            val elapsedSec = ((nowNs - startNs).coerceAtLeast(0L) / 1_000_000_000.0).toFloat()
+            return sampleTimeline(timeline, elapsedSec)
+        }
+    }
+
+    /**
+     * 单一 monitor 原子串行化朗读代际分配、旧播放清理、口型采样协程与可观测 StateFlow（isSpeaking / speechMouthLevel）：
+     * - 与调用方 `playerLock` 共享同一 `lock` 对象，彻底消除嵌套锁顺序反转死锁；
+     * - 维护 `activeSessionOpen` 与 `activeJobToken`，已完成代际或被同代际替换的旧任务均无法再次写入口型或安装新任务。
+     */
+    class GenerationLipSyncGate(
+        val isSpeakingFlow: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        val speechMouthFlow: MutableStateFlow<Float> = MutableStateFlow(0f),
+        private val lock: Any = Any(),
+    ) {
+        private var activeGen = 0L
+        private var activeSessionOpen = false
+        private var activeJobToken = 0L
+        private var currentJob: kotlinx.coroutines.Job? = null
+        private var activeDriver: HybridSpeechDriver? = null
+
+        fun currentGen(): Long = synchronized(lock) { activeGen }
+
+        fun isSessionActive(gen: Long): Boolean = synchronized(lock) {
+            activeSessionOpen && gen == activeGen
+        }
+
+        fun beginNewGeneration(speaking: Boolean, onTeardown: () -> Unit = {}): Long = synchronized(lock) {
+            val nextGen = activeGen + 1L
+            activeGen = nextGen
+            activeSessionOpen = speaking
+            activeJobToken += 1L
+            currentJob?.cancel()
+            currentJob = null
+            activeDriver = null
+            onTeardown()
+            speechMouthFlow.value = 0f
+            isSpeakingFlow.value = speaking
+            nextGen
+        }
+
+        fun setSystemDriverIfCurrent(gen: Long, driver: HybridSpeechDriver): Boolean = synchronized(lock) {
+            if (!activeSessionOpen || gen != activeGen) return false
+            activeDriver = driver
+            true
+        }
+
+        fun systemDriverIfCurrent(gen: Long): HybridSpeechDriver? = synchronized(lock) {
+            if (activeSessionOpen && gen == activeGen) activeDriver else null
+        }
+
+        /** 在当前活动代际下原子校验所属播放后端 `guard` 并分配新任务令牌替换旧任务；返回新令牌，否则返回 0L。 */
+        fun installJobIfCurrent(
+            gen: Long,
+            guard: () -> Boolean = { true },
+            createJob: (jobToken: Long) -> kotlinx.coroutines.Job,
+        ): Long = synchronized(lock) {
+            if (!activeSessionOpen || gen != activeGen || !guard()) return 0L
+            currentJob?.cancel()
+            activeJobToken += 1L
+            val token = activeJobToken
+            currentJob = createJob(token)
+            token
+        }
+
+        /** 仅当指定代际仍处于活动态时，在同一 monitor 事务内原子执行副作用（如释放音频焦点）。 */
+        fun runIfSessionActive(gen: Long, action: () -> Unit): Boolean = synchronized(lock) {
+            if (!activeSessionOpen || gen != activeGen) return false
+            action()
+            true
+        }
+
+        /**
+         * 仅当指定代际仍处于活动态（且传入 jobToken > 0 时匹配当前任务令牌）才发布口型。
+         * 已完成代际或被替换的旧采样协程绝无法回写残留口型。
+         */
+        fun publishMouthIfCurrent(gen: Long, level: Float, jobToken: Long = 0L): Boolean = synchronized(lock) {
+            if (!activeSessionOpen || gen != activeGen) return false
+            if (jobToken != 0L && jobToken != activeJobToken) return false
+            speechMouthFlow.value = level.coerceIn(0f, 1f)
+            true
+        }
+
+        fun completeIfCurrent(gen: Long, onCleared: () -> Unit = {}): Boolean = synchronized(lock) {
+            if (!activeSessionOpen || gen != activeGen) return false
+            activeSessionOpen = false
+            activeJobToken += 1L
+            currentJob?.cancel()
+            currentJob = null
+            activeDriver = null
+            speechMouthFlow.value = 0f
+            isSpeakingFlow.value = false
+            onCleared()
+            true
+        }
+    }
+
+    private fun rmsToMouth(rms: Float): Float {
+        if (rms < 0.012f) return 0f
+        return ((rms - 0.012f) * 5.6f).coerceIn(0f, 1f)
+    }
+
+    fun estimateWordOpenness(token: String): Float {
+        val clean = token.trim().lowercase()
+        if (clean.isEmpty()) return 0f
+        var hasLetter = false
+        var wideVowel = false
+        var midVowel = false
+        for (ch in clean) {
+            when {
+                ch in "aou" -> {
+                    hasLetter = true
+                    wideVowel = true
+                }
+                ch in "eiy" -> {
+                    hasLetter = true
+                    midVowel = true
+                }
+                ch.isLetterOrDigit() -> hasLetter = true
+            }
+        }
+        if (!hasLetter) return 0f
+        return when {
+            wideVowel -> 0.92f
+            midVowel -> 0.64f
+            else -> 0.48f
+        }
+    }
+
+    fun countSyllables(token: String): Int {
+        val clean = token.lowercase().filter { it in 'a'..'z' }
+        if (clean.isEmpty()) return token.count { it.code > 0x2E80 }.coerceAtLeast(1)
+        var groups = 0
+        var prevVowel = false
+        for (ch in clean) {
+            val isV = ch in "aeiouy"
+            if (isV && !prevVowel) groups++
+            prevVowel = isV
+        }
+        if (clean.endsWith("e") && groups > 1) groups--
+        return groups.coerceIn(1, 5)
+    }
+
+    /** 基于真实台词与语速构建词/标点停顿时间轴；若已知真实音频时长 durationSec > 0，则精确拉伸对齐音频总长。 */
+    fun buildTimeline(text: String, rate: Float = 1f, durationSec: Float = 0f): List<Segment> {
+        val safeRate = rate.coerceIn(0.5f, 2.0f)
+        val out = ArrayList<Segment>()
+        var cursor = 0f
+        val regex = Regex("[A-Za-z0-9'\\u4E00-\\u9FFF]+|[,.!?;:，。！？；：—\\-]+")
+        for (m in regex.findAll(text)) {
+            val tok = m.value
+            val openness = estimateWordOpenness(tok)
+            if (openness <= 0f) {
+                val pause = when {
+                    tok.any { it in ".!?。！？" } -> 0.30f
+                    tok.any { it in ",;:，；：—" } -> 0.17f
+                    else -> 0.08f
+                } / safeRate
+                cursor += pause
+            } else {
+                val syl = countSyllables(tok)
+                val dur = (0.11f + syl * 0.095f) / safeRate
+                out.add(Segment(m.range.first, m.range.last + 1, cursor, cursor + dur, openness, syl))
+                cursor += dur + (0.045f / safeRate)
+            }
+        }
+        if (durationSec > 0.05f && cursor > 0.05f) {
+            val scale = durationSec / cursor
+            return out.map { it.copy(startSec = it.startSec * scale, endSec = it.endSec * scale) }
+        }
+        return out
+    }
+
+    fun sampleTimeline(segments: List<Segment>, elapsedSec: Float): Float =
+        sampleTimelineAfter(segments, elapsedSec, -1)
+
+    fun sampleTimelineAfter(segments: List<Segment>, elapsedSec: Float, skipCharStartAtOrBefore: Int): Float {
+        if (segments.isEmpty() || elapsedSec < 0f) return 0f
+        for (seg in segments) {
+            if (seg.charStart <= skipCharStartAtOrBefore) continue
+            if (elapsedSec < seg.startSec) return 0f
+            if (elapsedSec <= seg.endSec) {
+                val dur = (seg.endSec - seg.startSec).coerceAtLeast(0.02f)
+                val u = ((elapsedSec - seg.startSec) / dur).coerceIn(0f, 1f)
+                // 词内按音节数形成自然起落包络，词首/词尾平滑过渡至 0
+                val sylWave = kotlin.math.abs(kotlin.math.sin(u * seg.syllables * kotlin.math.PI.toFloat()))
+                val env = kotlin.math.sin(u * kotlin.math.PI.toFloat())
+                return (seg.peak * (0.35f + 0.65f * sylWave) * env).coerceIn(0f, 1f)
+            }
+        }
+        return 0f
+    }
+
+    /** 从 16-bit PCM Float 采样窗口计算真实 RMS 口型能量 [0f, 1f]（带静音噪声门，停顿处严格归零）。 */
+    fun rmsMouthLevel(samples: FloatArray, start: Int, end: Int): Float {
+        val s = start.coerceIn(0, samples.size)
+        val e = end.coerceIn(s, samples.size)
+        val count = e - s
+        if (count <= 0) return 0f
+        var sumSq = 0.0
+        for (i in s until e) {
+            val v = samples[i].toDouble()
+            sumSq += v * v
+        }
+        return rmsToMouth(kotlin.math.sqrt(sumSq / count).toFloat())
+    }
 }
 
 /**

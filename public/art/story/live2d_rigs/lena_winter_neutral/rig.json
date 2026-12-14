@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "lena_winter_neutral",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.473,
+    0.3035
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      114,
+      305,
+      532,
+      945
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      214,
+      50,
+      291,
+      358
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        304,
+        193,
+        154,
+        73
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        303,
+        195,
+        155,
+        71
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        352,
+        278,
+        60,
+        43
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        351,
+        276,
+        61,
+        47
+      ]
+    }
+  }
+}
