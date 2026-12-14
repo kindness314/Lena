@@ -65,6 +65,8 @@ const ANIME_SPRITE_PREF_KEY = "lena.gal.animeSprite";
 const ANIME_CAST_PREF_KEY = "lena.gal.animeCast";
 const SPRITE_WARDROBE_KEY = "lena.gal.wardrobe";
 const ART_STYLE_KEY = "lena.gal.artStyle";
+const BOX_OPACITY_KEY = "lena.gal.boxOpacity";
+const DEFAULT_BOX_OPACITY = 0.56;
 const TOTAL_ENDINGS = 12;
 const TOTAL_ROUTES = 24;
 const LOG_WINDOW = 60;
@@ -82,6 +84,24 @@ function readArtStylePref(): GalArtStyle {
 function writeArtStylePref(style: GalArtStyle): void {
   try {
     localStorage.setItem(ART_STYLE_KEY, style);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readBoxOpacityPref(): number {
+  try {
+    const raw = Number(localStorage.getItem(BOX_OPACITY_KEY));
+    if (Number.isFinite(raw) && raw >= 0.15 && raw <= 0.9) return raw;
+    return DEFAULT_BOX_OPACITY;
+  } catch {
+    return DEFAULT_BOX_OPACITY;
+  }
+}
+
+function writeBoxOpacityPref(alpha: number): void {
+  try {
+    localStorage.setItem(BOX_OPACITY_KEY, Math.max(0.15, Math.min(0.9, alpha)).toFixed(2));
   } catch {
     /* ignore */
   }
@@ -313,6 +333,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   let animeShowSprite = readAnimeSpritePref();
   let animeCast: "auto" | "lena" = readAnimeCastPref();
   let artStyle: GalArtStyle = readArtStylePref();
+  let boxOpacity: number = readBoxOpacityPref();
   let wardrobe = readWardrobePrefs();
   let autoPlay = false;
   let autoTimer: number | undefined;
@@ -785,6 +806,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       h("div", { class: "gal-lines" }, enBox, h("div", { class: "gal-zh-wrap campaign-translation" }, zhNote, zhBox)),
       h("div", { class: "gal-controls" }, prevBtn, h("div", { class: "gal-controls-mid" }, skipBtn, jumpBtn), nextBtn),
     );
+    dialoguePanel.style.setProperty("--gal-panel-alpha", boxOpacity.toFixed(2));
 
     const canvas = h(
       "div",
@@ -1266,6 +1288,47 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         },
       });
 
+      const opacityLabel = h("span", { text: `台词框底色不透明度：${Math.round(boxOpacity * 100)}%` });
+      const opacityRange = h("input", {
+        attrs: {
+          type: "range",
+          min: "15",
+          max: "90",
+          step: "1",
+          value: String(Math.round(boxOpacity * 100)),
+          "aria-label": "调整台词框底色不透明度",
+        },
+      }) as HTMLInputElement;
+      const applyBoxOpacity = (next: number): void => {
+        boxOpacity = Math.max(0.15, Math.min(0.9, next));
+        writeBoxOpacityPref(boxOpacity);
+        dialoguePanel.style.setProperty("--gal-panel-alpha", boxOpacity.toFixed(2));
+        opacityRange.value = String(Math.round(boxOpacity * 100));
+        opacityLabel.textContent = `台词框底色不透明度：${Math.round(boxOpacity * 100)}%`;
+      };
+      opacityRange.addEventListener("input", () => applyBoxOpacity(Number(opacityRange.value) / 100));
+      const opacityBox = h(
+        "div",
+        { class: "gal-wardrobe stack" },
+        h("label", { class: "field" }, opacityLabel, opacityRange),
+        h(
+          "div",
+          { class: "row" },
+          ...[
+            ["通透 30%", 0.3],
+            ["适中 56%", 0.56],
+            ["深底 80%", 0.8],
+          ].map(([label, val]) =>
+            h("button", {
+              class: "chip quiet",
+              text: label as string,
+              attrs: { type: "button" },
+              on: { click: () => applyBoxOpacity(val as number) },
+            }),
+          ),
+        ),
+      );
+
       const stats = endingStats(snapshot, book);
       menuDialog.replaceChildren(
         h("div", { class: "gal-log-head" },
@@ -1275,6 +1338,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         h("div", { class: "stack gal-menu-body" },
           h("p", { class: "campaign-meta", text: `本册收集：已解锁 ${stats.endings}/${TOTAL_ENDINGS} 结局 · ${stats.routes}/${TOTAL_ROUTES} 路线` }),
           h("label", { class: "field" }, h("span", { text: "画面风格（三档独立）" }), styleSelect),
+          opacityBox,
           h("label", { class: "field" }, h("span", { text: "学习词书" }), bookSelect),
           h("label", { class: "field" }, h("span", { text: "本章小节" }), secSelect),
           live2dBox,

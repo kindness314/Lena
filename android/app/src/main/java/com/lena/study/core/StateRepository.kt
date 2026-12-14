@@ -638,6 +638,7 @@ class StateRepository(context: Context) {
             base["galAnimeCastMode"] = JsonPrimitive(np.galAnimeCastMode)
             base["galAnimeHideSprite"] = JsonPrimitive(np.galAnimeHideSprite)
             base["galShowZh"] = JsonPrimitive(np.galShowZh)
+            base["galBoxOpacity"] = JsonPrimitive(np.galBoxOpacity.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f)
             base["readerFontSize"] = JsonPrimitive(np.readerFontSize)
             base["readerLineScale"] = JsonPrimitive(np.readerLineScale)
             if (np.arcadeBest.isNotEmpty()) {
@@ -669,6 +670,8 @@ class StateRepository(context: Context) {
                     ?: current.galAnimeHideSprite,
                 galShowZh = runCatching { obj["galShowZh"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
                     ?: current.galShowZh,
+                galBoxOpacity = runCatching { obj["galBoxOpacity"]?.jsonPrimitive?.floatOrNull }.getOrNull()
+                    ?.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: current.galBoxOpacity,
                 readerFontSize = runCatching { obj["readerFontSize"]?.jsonPrimitive?.intOrNull }.getOrNull()
                     ?.coerceIn(15, 24) ?: current.readerFontSize,
                 readerLineScale = runCatching { obj["readerLineScale"]?.jsonPrimitive?.floatOrNull }.getOrNull()

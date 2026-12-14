@@ -355,6 +355,7 @@ data class NativePrefs(
     val galAnimeCastMode: String = "auto", // 精致二次元独立角色模式
     val galAnimeHideSprite: Boolean = false, // 精致二次元独立立绘显隐
     val galShowZh: Boolean = true,
+    val galBoxOpacity: Float = 0.56f,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val strictOfflineVoice: Boolean = false,

@@ -441,7 +441,7 @@ class Live2dMotionEngine(
                 doubleBlinkQueued = nextRand01() < 0.22f
             }
         } else {
-            blinkPhase += safeDt / 0.165f
+            blinkPhase += safeDt / 0.148f
             if (blinkPhase >= 1f) {
                 if (doubleBlinkQueued) {
                     doubleBlinkQueued = false
@@ -605,11 +605,11 @@ class Live2dMotionEngine(
                 }
                 Live2dMotionKind.SIGH_DROP -> {
                     val env = kotlin.math.sin(p * pi)
-                    tgtRootY += 0.014f * env * amp
-                    tgtHeadPitch += 0.48f * env * amp
-                    tgtHeadRoll += gestureDir * 1.6f * env * amp
-                    tgtGazeY += 0.42f * env
-                    gestureBlink = maxOf(gestureBlink, 0.65f * env)
+                    tgtRootY += 0.012f * env * amp
+                    tgtHeadPitch += 0.42f * env * amp
+                    tgtHeadRoll += gestureDir * 1.4f * env * amp
+                    tgtGazeY += 0.36f * env
+                    gestureBlink = maxOf(gestureBlink, 0.42f * env)
                 }
                 Live2dMotionKind.ANGRY_SHAKE -> {
                     val damp = (1f - p) * kotlin.math.sin(p * pi)

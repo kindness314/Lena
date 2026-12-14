@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,8 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -68,6 +71,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.math.roundToInt
 
 private fun Modifier.consumeClicks(): Modifier = pointerInput(Unit) {
     detectTapGestures { }
@@ -590,6 +594,12 @@ fun StoryScreen(
         }
     }
 
+    val savedBoxOpacity = ui.nativePrefs.galBoxOpacity.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f
+    var liveBoxOpacity by remember(savedBoxOpacity) { mutableFloatStateOf(savedBoxOpacity) }
+    val proseShadow = remember {
+        Shadow(color = Color(0xD8000000), offset = Offset(0f, 1.5f), blurRadius = 4.5f)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -647,10 +657,10 @@ fun StoryScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0x990C0A12),
-                            Color(0x180C0A12),
-                            Color(0x660C0A12),
-                            Color(0xD80A0910),
+                            Color(0x6E0C0A12),
+                            Color(0x0A0C0A12),
+                            Color(0x280C0A12),
+                            Color(0x880A0910),
                         ),
                     ),
                 ),
@@ -670,8 +680,8 @@ fun StoryScreen(
         if (allowSpriteLayer) {
             val standeeModifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 132.dp else 148.dp)
-                .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.64f else 0.56f)
+                .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 166.dp else 168.dp)
+                .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.66f else 0.58f)
                 .fillMaxWidth(0.88f)
 
             if (isLive2dStyle && spriteFile != null && !cubismReadyNow) {
@@ -903,45 +913,62 @@ fun StoryScreen(
                 }
             }
 
-            // 5. 贴底磨砂对话框（正文可独立滚动，确保横屏和大字体下操作栏始终可见）
+            // 3b. 第 1 拍轻盈章节浮条（置于顶部 HUD 下方，不叠压在底部对话框上挤占角色画面）
+            if (!showChoices && beats.isNotEmpty() && beatIdx == 0) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF100E18).copy(alpha = (liveBoxOpacity * 0.92f).coerceIn(0.24f, 0.72f)),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(top = 56.dp, start = 10.dp, end = 10.dp)
+                        .consumeClicks(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                        Text(
+                            text = "第 ${path.size + 1} 章 · ${currentScene.titleEn}",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = FontFamily.Serif,
+                                shadow = proseShadow,
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = currentScene.titleZh,
+                            color = Color(0xDDF6F2EB),
+                            style = MaterialTheme.typography.labelSmall.copy(shadow = proseShadow),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            // 5. 贴底可调透明磨砂对话框（默认 56% 轻盈通透，附柔和文字阴影防亮底发虚）
             if (!showChoices && beats.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (beatIdx == 0) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xA6100E18),
-                            modifier = Modifier.consumeClicks(),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text("第 ${path.size + 1} 章", color = Color(0xFFF2B4C3), style = MaterialTheme.typography.labelSmall)
-                                Text(
-                                    text = currentScene.titleEn,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(currentScene.titleZh, color = Color(0xCCF6F2EB), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xDC12101A),
+                        color = Color(0xFF12101A).copy(alpha = liveBoxOpacity),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .consumeClicks(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1028,24 +1055,25 @@ fun StoryScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 210.dp)
+                                    .heightIn(max = 192.dp)
                                     .verticalScroll(mainProseScroll),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Text(
                                     text = annotated,
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontFamily = FontFamily.Serif,
-                                        lineHeight = 25.sp,
+                                        lineHeight = 23.sp,
                                         color = Color.White,
+                                        shadow = proseShadow,
                                     ),
                                 )
                                 if (showZh && beat.zh.isNotBlank()) {
                                     HorizontalDivider(color = Color(0x22FFFFFF))
                                     Text(
                                         text = beat.zh,
-                                        color = Color(0xCCF6F2EB),
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0xE0F6F2EB),
+                                        style = MaterialTheme.typography.bodyMedium.copy(shadow = proseShadow),
                                     )
                                 }
                             }
@@ -1057,6 +1085,7 @@ fun StoryScreen(
                             ) {
                                 TextButton(
                                     enabled = beatIdx > 0,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     onClick = {
                                         pauseAutoPlay(true)
                                         beatIdx = (beatIdx - 1).coerceAtLeast(0)
@@ -1064,21 +1093,26 @@ fun StoryScreen(
                                 ) {
                                     Text(
                                         text = "上一句",
-                                        color = if (beatIdx > 0) Color(0xCCF6F2EB) else Color(0x4DF6F2EB),
+                                        color = if (beatIdx > 0) Color(0xDDF6F2EB) else Color(0x4DF6F2EB),
+                                        style = MaterialTheme.typography.labelLarge.copy(shadow = proseShadow),
                                         maxLines = 1,
                                         softWrap = false,
                                     )
                                 }
 
                                 if (!isLastBeat) {
-                                    TextButton(onClick = {
-                                        pauseAutoPlay(true)
-                                        beatIdx = beats.lastIndex
-                                        showChoices = true
-                                    }) {
+                                    TextButton(
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        onClick = {
+                                            pauseAutoPlay(true)
+                                            beatIdx = beats.lastIndex
+                                            showChoices = true
+                                        },
+                                    ) {
                                         Text(
                                             text = if (currentScene.choices.isNotEmpty()) "跳至抉择" else "查看结局",
-                                            color = Color(0xFFF2B4C3),
+                                            color = Color(0xFFFFC8D6),
+                                            style = MaterialTheme.typography.labelLarge.copy(shadow = proseShadow),
                                             maxLines = 1,
                                             softWrap = false,
                                         )
@@ -1086,6 +1120,8 @@ fun StoryScreen(
                                 }
 
                                 Button(
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                    modifier = Modifier.heightIn(min = 34.dp),
                                     onClick = {
                                         pauseAutoPlay(true)
                                         if (isLastBeat) showChoices = true
@@ -1196,7 +1232,7 @@ fun StoryScreen(
                 Text(
                     text = when (artStyle) {
                         StoryCgCatalog.ART_STYLE_LIVE2D ->
-                            "当前为 Live2D Pro 双核模式：内置 Lena 多层骨骼立绘（独立头/身转轴 + 手绘真实眨眼与朗读口型差分 + 二阶弹簧阻尼物理）+ 其余 12 位超清无毛边角色动态呼吸 + 2.5D 陀螺仪视差 + 实时天气粒子；同时支持导入官方 Live2D Cubism .moc3 模型。"
+                            "当前为 Live2D Pro 双核模式：内置全 16 位角色 2.5D 多层骨骼立绘（独立头/身/后发景深 + 9×9 质检眼球追踪 + 手绘眨眼与真实 TTS 口型 + 摸头互动与场景环境光）；同时支持导入官方 Live2D Cubism .moc3 模型。"
                         StoryCgCatalog.ART_STYLE_ANIME ->
                             "当前为二次元升级版：28 张纯无人物高清二次元底图 + 16 张零白边透明立绘分层组合，仅在每章真正高潮短暂切入 1–2 张全幅事件 CG。"
                         else ->
@@ -1205,6 +1241,43 @@ fun StoryScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                Text(
+                    text = "台词框底色不透明度：${(liveBoxOpacity * 100f).roundToInt()}%（越低越通透不挡图）",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Slider(
+                    value = liveBoxOpacity,
+                    onValueChange = { v ->
+                        liveBoxOpacity = v.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f
+                    },
+                    onValueChangeFinished = {
+                        val committed = liveBoxOpacity.coerceIn(0.15f, 0.90f)
+                        vm.updateNativePrefs { it.copy(galBoxOpacity = committed) }
+                    },
+                    valueRange = 0.15f..0.90f,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "通透 30%" to 0.30f,
+                        "适中 56%" to 0.56f,
+                        "深底 80%" to 0.80f,
+                    ).forEach { (label, preset) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(liveBoxOpacity - preset) < 0.04f,
+                            onClick = {
+                                liveBoxOpacity = preset
+                                vm.updateNativePrefs { it.copy(galBoxOpacity = preset) }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
 
                 if (isLive2dStyle) {
                     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -1820,17 +1893,21 @@ private fun StoryLettersPane(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        val lettersBoxOpacity = ui.nativePrefs.galBoxOpacity.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f
+        val lettersShadow = remember {
+            Shadow(color = Color(0xD8000000), offset = Offset(0f, 1.5f), blurRadius = 4.5f)
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0x990C0A12), Color(0x330C0A12), Color(0xE00A0910)))),
+                .background(Brush.verticalGradient(listOf(Color(0x6E0C0A12), Color(0x140C0A12), Color(0x8A0A0910)))),
         )
 
         if (spriteFile != null) {
             val lettersStandeeMod = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (isAnimeStyle) 144.dp else 160.dp)
-                .fillMaxHeight(if (isAnimeStyle) 0.62f else 0.55f)
+                .padding(bottom = if (isAnimeStyle) 166.dp else 172.dp)
+                .fillMaxHeight(if (isAnimeStyle) 0.65f else 0.57f)
                 .fillMaxWidth(0.84f)
             var lettersMoc3ReadyKey by remember(spriteFile != null, isLive2dStyle, lettersActiveMoc3?.id, lettersCoreRev) { mutableStateOf<String?>(null) }
             val lettersUseCubism = isLive2dStyle && lettersActiveMoc3 != null && lettersMoc3FallbackKey != lettersMoc3Key
@@ -2078,12 +2155,13 @@ private fun StoryLettersPane(
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color(0xDC12101A),
+                color = Color(0xFF12101A).copy(alpha = lettersBoxOpacity),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .consumeClicks(),
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2163,7 +2241,11 @@ private fun StoryLettersPane(
                     }
                     Text(
                         text = annotated,
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp, color = Color.White),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            lineHeight = 23.sp,
+                            color = Color.White,
+                            shadow = lettersShadow,
+                        ),
                     )
 
                     FlowRow(

@@ -380,7 +380,7 @@ export class WebLive2dMotionEngine {
         this.doubleBlinkQueued = this.nextRand01() < 0.22;
       }
     } else {
-      this.blinkPhase += safeDt / 0.165;
+      this.blinkPhase += safeDt / 0.148;
       if (this.blinkPhase >= 1) {
         if (this.doubleBlinkQueued) {
           this.doubleBlinkQueued = false;
@@ -512,11 +512,11 @@ export class WebLive2dMotionEngine {
           break;
         }
         case "sigh_drop": {
-          tgtRootY += 0.014 * env * amp;
-          tgtHeadPitch += 0.48 * env * amp;
-          tgtHeadRoll += this.gestureDir * 1.6 * env * amp;
-          tgtGazeY += 0.42 * env;
-          gestureBlink = Math.max(gestureBlink, 0.65 * env);
+          tgtRootY += 0.012 * env * amp;
+          tgtHeadPitch += 0.42 * env * amp;
+          tgtHeadRoll += this.gestureDir * 1.4 * env * amp;
+          tgtGazeY += 0.36 * env;
+          gestureBlink = Math.max(gestureBlink, 0.42 * env);
           break;
         }
         case "angry_shake": {

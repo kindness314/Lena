@@ -31,19 +31,19 @@
     "eyes_half": {
       "file": "eyes_half.webp",
       "box": [
-        263,
-        284,
         278,
-        186
+        347,
+        241,
+        78
       ]
     },
     "eyes_closed": {
       "file": "eyes_closed.webp",
       "box": [
-        279,
-        308,
-        258,
-        128
+        278,
+        347,
+        242,
+        78
       ]
     },
     "mouth_mid": {

@@ -406,7 +406,7 @@
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, rgb(12 10 18 / 62%) 0%, rgb(12 10 18 / 10%) 34%, rgb(12 10 18 / 45%) 68%, rgb(10 9 16 / 86%) 100%);
+    linear-gradient(180deg, rgb(12 10 18 / 45%) 0%, rgb(12 10 18 / 6%) 34%, rgb(12 10 18 / 22%) 68%, rgb(10 9 16 / 58%) 100%);
   pointer-events: none;
 }
 
@@ -607,17 +607,18 @@
   color: #f2b4c3;
 }
 
-/* 贴底半透明磨砂对话框 */
+/* 贴底可调半透明磨砂对话框（默认 56% 轻盈通透，文字带柔和阴影保证亮底清晰） */
 .gal-panel {
   position: relative;
   z-index: 4;
   width: min(calc(100% - var(--gal-gutter) * 2), var(--gal-stage-max));
-  margin: 0 auto max(12px, env(safe-area-inset-bottom));
-  padding: 14px clamp(14px, 3vw, 22px) 12px;
+  margin: 0 auto max(10px, env(safe-area-inset-bottom));
+  padding: 11px clamp(12px, 2.5vw, 18px) 9px;
   border-radius: 16px;
   border: 1px solid rgb(255 255 255 / 18%);
-  background: rgb(18 16 26 / 82%);
-  backdrop-filter: blur(16px) saturate(1.15);
+  background: rgb(18 16 26 / var(--gal-panel-alpha, 0.56));
+  backdrop-filter: blur(12px) saturate(1.12);
+  text-shadow: 0 1px 4px rgb(0 0 0 / 82%);
   box-shadow: 0 14px 36px rgb(0 0 0 / 38%);
 }
 
