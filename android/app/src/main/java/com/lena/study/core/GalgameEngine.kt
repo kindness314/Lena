@@ -289,10 +289,11 @@ object GalgameEngine {
     private fun inferContextualBackdrop(en: String, zh: String, book: String = "cet6"): BackdropInfo? {
         val text = "$en $zh".lowercase()
         val isCet6 = book == "cet6" || book == "cet6_full"
+        val isHarborBook = isCet6 || book == "ielts"
         return when {
             isCet6 && BG_DISPATCH_RE.containsMatchIn(text) -> DISPATCH_OFFICE
             BG_STATION_RE.containsMatchIn(text) -> if (BG_RAIN_WET_RE.containsMatchIn(text)) RAINY_STATION else STATION
-            BG_HARBOR_MIST_RE.containsMatchIn(text) -> HARBOR_MIST
+            isHarborBook && BG_HARBOR_MIST_RE.containsMatchIn(text) -> HARBOR_MIST
             BG_HEARING_RE.containsMatchIn(text) -> MICROPHONES
             BG_CLINIC_RE.containsMatchIn(text) -> CLINIC
             BG_ARCHIVE_RE.containsMatchIn(text) -> SHELVES

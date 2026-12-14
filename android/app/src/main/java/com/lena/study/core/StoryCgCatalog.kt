@@ -476,9 +476,14 @@ object StoryCgCatalog {
         var h = 17
         for (e in entries) {
             h = 31 * h + e.id.hashCode()
+            h = 31 * h + e.kind.hashCode()
+            h = 31 * h + e.filePath.hashCode()
             h = 31 * h + e.keywords.hashCode()
+            h = 31 * h + e.speakers.hashCode()
+            h = 31 * h + e.moods.hashCode()
             h = 31 * h + e.chapterIdx
             h = 31 * h + e.missionIdx
+            h = 31 * h + e.beatHint
         }
         return h
     }
@@ -560,11 +565,15 @@ object StoryCgCatalog {
                 (e.missionIdx == -1 || (chapterIdx >= 2 && e.missionIdx == missionIdx))
         }
         val chapterScenes = chapterEntries.filter { it.entry.kind == "scene" }
+        val globalScenes = compiledAll.filter { c ->
+            val e = c.entry
+            e.kind == "scene" && e.chapterIdx == -1 && e.missionIdx == -1
+        }
         val globalCharCutins = compiledAll.filter { c ->
             val e = c.entry
             e.kind == "char" && e.chapterIdx == -1 && e.missionIdx == -1
         }
-        if (chapterEntries.isEmpty() && globalCharCutins.isEmpty()) return List(beats.size) { null }
+        if (chapterEntries.isEmpty() && globalScenes.isEmpty() && globalCharCutins.isEmpty()) return List(beats.size) { null }
 
         // 仅在开篇为正文首段的章节（0/1/3/5）允许 beatHint == 0 锚定（避免旧版图包中被扩充段推移的 beatHint 误触发）
         val beatZeroAllowsHint = chapterIdx in setOf(0, 1, 3, 5)
@@ -643,20 +652,37 @@ object StoryCgCatalog {
                 }
             }
 
-            // 2) 若当前章无直接命中，检查全局带场景角色特写（严苛门控：单一语言内 >= 2 个互不重叠的专有词命中）
+            // 2) 若当前章无直接命中，依次检查全局带场景角色特写（严格约束角色/旁白情绪，绝不跨角误触）与全局环境场景（仅直接关键词命中）
             if (bestMatch == null && globalCharCutins.isNotEmpty()) {
                 for (c in globalCharCutins) {
                     val monoHits = maxLanguageHits(c, beatLower)
+                    val totalHits = countKeywordHits(c, beatLower)
                     val speakerOk = speakerLower.isNotEmpty() && speakerLower in c.speakersLower
                     val moodOk = moodLower.isNotEmpty() && moodLower in c.moodsLower
-                    if (monoHits >= 2 && (speakerOk || moodOk)) {
+                    val matchedChar = (speakerOk && totalHits >= 1) || (speakerLower.isEmpty() && moodOk && monoHits >= 2)
+                    if (matchedChar) {
                         val prevUse = lastUsedBeat[c.entry.id]
-                        if (prevUse != null && i - prevUse <= 20) continue
-                        val score = 20 + monoHits * 12 + (if (speakerOk) 8 else 0)
+                        if (prevUse != null && i - prevUse <= 16) continue
+                        val score = 20 + totalHits * 10 + monoHits * 4 + (if (speakerOk) 12 else 0) + (if (moodOk) 4 else 0)
                         if (score > bestScore) {
                             bestScore = score
                             bestMatch = c
-                            bestDirectHits = monoHits
+                            bestDirectHits = maxOf(monoHits, totalHits)
+                        }
+                    }
+                }
+            }
+            if (bestMatch == null && globalScenes.isNotEmpty()) {
+                for (c in globalScenes) {
+                    val beatHits = countKeywordHits(c, beatLower)
+                    if (beatHits >= 1) {
+                        val prevUse = lastUsedBeat[c.entry.id]
+                        if (prevUse != null && i - prevUse <= 12) continue
+                        val score = 14 + beatHits * 10
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestMatch = c
+                            bestDirectHits = beatHits
                         }
                     }
                 }
@@ -666,7 +692,7 @@ object StoryCgCatalog {
             //    - 全局 char 特写绝不顺延到后续无关旁白；
             //    - 同段内若当前是本章事件 CG / 场景，保持连贯不乱跳；
             //    - 跨段且无事件 CG 命中时：若 GalBeat 已精准命中具体地点背景，优先保留 null（让该地点场景 + Layer 2 透明立绘组合）；
-            //      否则在同章纯场景池平稳轮换。
+            //      否则仅在同章纯场景池平稳轮换（全局场景仅走直接关键词命中路径，不混入无关键词兜底轮换）。
             val curIsGlobalChar = current != null && current.entry.chapterIdx == -1 && current.entry.kind == "char"
             val hasSpecificContextualBg = beat.backdropFile.isNotEmpty() && beat.backdropFile != defaultChapterBg
             val chosen: CompiledEntry? = when {

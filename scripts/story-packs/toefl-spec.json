@@ -222,7 +222,10 @@
         "study",
         "晚饭后",
         "图书馆",
-        "台灯"
+        "台灯",
+        "bare cabinet",
+        "volt",
+        "clamp"
       ],
       "speakers": [],
       "moods": [
@@ -745,7 +748,10 @@
         "gallery",
         "autumn",
         "拱廊",
-        "展厅"
+        "展厅",
+        "barely cleared",
+        "upstairs",
+        "collect"
       ],
       "speakers": [],
       "moods": [
@@ -2208,7 +2214,10 @@
       "keywords": [
         "campus",
         "学院",
-        "伴读"
+        "伴读",
+        "comical",
+        "sponge",
+        "shook"
       ],
       "speakers": [
         "Lena"
@@ -2233,7 +2242,10 @@
         "academic",
         "研读",
         "思考",
-        "文字稿"
+        "文字稿",
+        "distracting subtitle",
+        "climate",
+        "pollution"
       ],
       "speakers": [
         "Lena"
@@ -2256,7 +2268,11 @@
         "silence",
         "realize",
         "听见",
-        "震动"
+        "震动",
+        "laughed",
+        "brass nameplate",
+        "burnish",
+        "sleeve"
       ],
       "speakers": [
         "Lena"
@@ -2283,7 +2299,10 @@
         "debate",
         "诚实",
         "辩论",
-        "捍卫"
+        "捍卫",
+        "supervisor selected",
+        "millionaire",
+        "munificent"
       ],
       "speakers": [
         "Lena"
@@ -2308,7 +2327,11 @@
         "square",
         "钟声",
         "广场",
-        "暮色"
+        "暮色",
+        "looked",
+        "might actually",
+        "wonder",
+        "serve"
       ],
       "speakers": [
         "Lena"
@@ -2332,7 +2355,9 @@
         "tea",
         "memory",
         "热茶",
-        "温柔"
+        "温柔",
+        "cards",
+        "described"
       ],
       "speakers": [
         "Lena"
@@ -2357,7 +2382,12 @@
         "opening",
         "proud",
         "开幕",
-        "笑颜"
+        "笑颜",
+        "nameplate",
+        "brass",
+        "fallible",
+        "checklist",
+        "counter"
       ],
       "speakers": [
         "Lena"
@@ -2465,7 +2495,9 @@
         "honest",
         "伊莱",
         "剪辑",
-        "负责"
+        "负责",
+        "quote",
+        "blank"
       ],
       "speakers": [
         "Eli"
@@ -2572,7 +2604,10 @@
         "memory",
         "卡米拉",
         "家属",
-        "分享"
+        "分享",
+        "uncertain",
+        "patron",
+        "using"
       ],
       "speakers": [
         "Camila"
@@ -2600,7 +2635,10 @@
         "history",
         "米里亚姆",
         "教授",
-        "前辈"
+        "前辈",
+        "retired teacher",
+        "chuckle",
+        "fascinate"
       ],
       "speakers": [
         "Miriam"

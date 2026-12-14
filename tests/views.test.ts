@@ -554,4 +554,180 @@ describe("view interactions", () => {
     expect(dirView.textContent).toContain("毛茸茸的小家伙");
     expect(dirView.querySelectorAll(".book-dir-item")).toHaveLength(2);
   });
+
+  it("keeps anime standee hidden across consecutive same-backdrop beats after leaving Event CG until bgImg loads (P1-01) and sets inert in hide-UI mode (P1-05)", () => {
+    const ctx = createTestCtx("cet6");
+    writeBookCampaign(newBookCampaign());
+    const choice = { label: ["Continue", "继续"] as const, consequence: ["Next", "下一步"] as const };
+    const padCh = { title: ["Pad", "占位"] as const, text: [["Pad.", "占位。"] as const] as const };
+    const padAp = {
+      choice,
+      hearing: padCh.text,
+      proceed: choice,
+      decisionLead: padCh.text[0],
+      aftermath: padCh.text[0],
+      outcomes: [[padCh.text[0], padCh.text[0]], [padCh.text[0], padCh.text[0]], [padCh.text[0], padCh.text[0]]] as const,
+    };
+    const padM = { choice, chapter: padCh, approaches: [padAp, padAp] as const };
+    const miniStory: BookStory = {
+      title: ["North of the Salt Line", "盐线以北"],
+      opening: {
+        title: ["Ch 1", "第 1 章"],
+        text: [
+          // Beat 0: hits Event CG cg_cet6_01_station_rain
+          ["The first freezing rain of December found every loose seam in Nanbu Station.", "十二月的第一场冻雨钻进南埠站屋顶。"],
+          // Beat 1 & Beat 2: same non-CG scene backdrop (no Event CG), Su dialogue so standee wants to appear
+          ["\"Sit down first,\" Su said quietly beside the quiet hallway.", "“先坐下，”苏婶在安静的门厅旁轻声说。"],
+          ["\"Drink it warm,\" Su added softly.", "“趁热喝，”苏婶又轻声补充。"],
+        ],
+      },
+      openingChoice: choice,
+      briefing: padCh,
+      missions: [padM, padM, padM, padM],
+      hearingTitle: ["Hearing", "听证"],
+      decision: padCh,
+      resolutions: [choice, choice, choice],
+      endings: [
+        [padCh, padCh, padCh],
+        [padCh, padCh, padCh],
+        [padCh, padCh, padCh],
+        [padCh, padCh, padCh],
+      ],
+      expansion: [[], [], [], [], [], []],
+    };
+
+    const view = renderCampaign(ctx, miniStory);
+    document.body.append(view);
+    const bgImg = view.querySelector<HTMLImageElement>(".gal-bg")!;
+    const spriteImg = view.querySelector<HTMLImageElement>(".gal-sprite")!;
+    const nextBtn = view.querySelector<HTMLButtonElement>(".gal-next-btn")!;
+    const canvas = view.querySelector<HTMLElement>(".gal-canvas")!;
+    const topbar = view.querySelector<HTMLElement>(".gal-topbar")!;
+    const climaxOverlay = view.querySelector<HTMLElement>(".gal-climax-overlay")!;
+    const hideUiBtn = [...view.querySelectorAll<HTMLButtonElement>(".gal-hud-btn")].find(b => b.textContent === "赏图")!;
+
+    // 模拟图片尚未完成解码（complete=false, naturalWidth=0）
+    let bgLoaded = false;
+    Object.defineProperty(bgImg, "complete", { get: () => bgLoaded, configurable: true });
+    Object.defineProperty(bgImg, "naturalWidth", { get: () => (bgLoaded ? 1280 : 0), configurable: true });
+
+    // Beat 0: Event CG -> 立绘隐藏
+    expect(bgImg.classList.contains("is-cg")).toBe(true);
+    expect(spriteImg.classList.contains("is-hidden")).toBe(true);
+
+    // Beat 0 -> Beat 1 (CG -> 普通背景 B，尚未加载)：立绘必须继续隐藏
+    nextBtn.click();
+    expect(bgImg.classList.contains("is-cg")).toBe(false);
+    expect(spriteImg.classList.contains("is-hidden")).toBe(true);
+
+    // Beat 1 -> Beat 2 (连续切拍仍使用未加载完成的同一背景 B)：立绘仍必须保持隐藏！
+    nextBtn.click();
+    expect(spriteImg.classList.contains("is-hidden")).toBe(true);
+
+    // 背景 B 真正 load 完成后，立绘才解除门控并显示
+    bgLoaded = true;
+    bgImg.dispatchEvent(new Event("load"));
+    expect(spriteImg.classList.contains("is-hidden")).toBe(false);
+    expect(spriteImg.getAttribute("src")).toContain("anime_sprites/");
+
+    // P1-05: 点击赏图隐藏界面后，顶部/对话/抉择浮层均设置 inert；点击画布恢复界面并解除 inert
+    hideUiBtn.click();
+    expect(canvas.classList.contains("is-ui-hidden")).toBe(true);
+    expect(topbar.hasAttribute("inert")).toBe(true);
+    expect(climaxOverlay.hasAttribute("inert")).toBe(true);
+
+    canvas.click();
+    expect(canvas.classList.contains("is-ui-hidden")).toBe(false);
+    expect(topbar.hasAttribute("inert")).toBe(false);
+    expect(climaxOverlay.hasAttribute("inert")).toBe(false);
+  });
+
+  it("does not prematurely cut off long TTS speech past 36s while speaking and cancels cleanly on stopAuto (P2-02)", () => {
+    vi.useFakeTimers();
+    let isSpeaking = false;
+    type FakeUtterance = { onend: (() => void) | null; onerror: ((ev: unknown) => void) | null };
+    const utterances: FakeUtterance[] = [];
+    const cancel = vi.fn(() => { isSpeaking = false; });
+    const speak = vi.fn((u: FakeUtterance) => {
+      utterances.push(u);
+      isSpeaking = true;
+    });
+    vi.stubGlobal("speechSynthesis", {
+      get speaking() { return isSpeaking; },
+      speak,
+      cancel,
+    });
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      text: string;
+      lang = "";
+      onend: (() => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      constructor(text: string) { this.text = text; }
+    });
+    try {
+      const ctx = createTestCtx("cet6");
+      ctx.state.settings.sound = true;
+      writeBookCampaign(newBookCampaign());
+      const choice = { label: ["Continue", "继续"] as const, consequence: ["Next", "下一步"] as const };
+      const padCh = { title: ["Pad", "占位"] as const, text: [["Pad.", "占位。"] as const] as const };
+      const padAp = {
+        choice,
+        hearing: padCh.text,
+        proceed: choice,
+        decisionLead: padCh.text[0],
+        aftermath: padCh.text[0],
+        outcomes: [[padCh.text[0], padCh.text[0]], [padCh.text[0], padCh.text[0]], [padCh.text[0], padCh.text[0]]] as const,
+      };
+      const padM = { choice, chapter: padCh, approaches: [padAp, padAp] as const };
+      const miniStory: BookStory = {
+        title: ["North of the Salt Line", "盐线以北"],
+        opening: {
+          title: ["Ch 1", "第 1 章"],
+          text: [
+            ["First long sentence for testing slow browser synthesis playback.", "第一句长句用于测试慢速朗读。"],
+            ["Second sentence that should not appear early.", "第二句不应提前出现。"],
+          ],
+        },
+        openingChoice: choice,
+        briefing: padCh,
+        missions: [padM, padM, padM, padM],
+        hearingTitle: ["Hearing", "听证"],
+        decision: padCh,
+        resolutions: [choice, choice, choice],
+        endings: [
+          [padCh, padCh, padCh],
+          [padCh, padCh, padCh],
+          [padCh, padCh, padCh],
+          [padCh, padCh, padCh],
+        ],
+        expansion: [[], [], [], [], [], []],
+      };
+      const view = renderCampaign(ctx, miniStory);
+      document.body.append(view);
+      const autoBtn = [...view.querySelectorAll<HTMLButtonElement>(".gal-mini-btn")].find(b => b.textContent === "自动")!;
+      const enBox = view.querySelector<HTMLElement>(".gal-en")!;
+
+      autoBtn.click();
+      expect(speak).toHaveBeenCalledTimes(1);
+
+      // 推进 45 秒（远超原 36s 上限），只要 speaking 仍为 true 绝不提前切到第 2 句
+      vi.advanceTimersByTime(45_000);
+      expect(enBox.textContent).toContain("First long sentence");
+
+      // 正常播完触发 onend -> 650ms 后推进第 2 句
+      isSpeaking = false;
+      utterances.at(-1)?.onend?.();
+      vi.advanceTimersByTime(700);
+      expect(enBox.textContent).toContain("Second sentence");
+
+      // 点停止后取消一切待执行定时器，不再触发推进或抉择浮层
+      autoBtn.click();
+      const climaxOverlay = view.querySelector<HTMLElement>(".gal-climax-overlay")!;
+      vi.advanceTimersByTime(60_000);
+      expect(climaxOverlay.hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });

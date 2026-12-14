@@ -196,7 +196,47 @@ class GalgameEngineTest {
         )
         val toeflBeats = GalgameEngine.buildBeats(toeflScene, GalgameEngine.chapterBackdrops("toefl", emptyList()), "toefl")
         assertFalse(toeflBeats.first().backdropFile == "bg_cet6_dispatch_office.webp")
+        assertFalse(toeflBeats.first().backdropFile == "bg_cet6_harbor_mist.webp")
         assertEquals("neutral", toeflBeats.first().mood)
+
+        // 5) 全局场景（chapterIdx == -1, kind == "scene"）仅在精准关键词命中时触发，无关键词对照拍不得兜底轮换命中
+        val globalSceneManifest = StoryPackManifest(
+            book = "ielts",
+            version = 4,
+            cgs = listOf(
+                StoryCgManifestItem(
+                    id = "ielts_global_estuary",
+                    chapterIdx = -1,
+                    kind = "scene",
+                    titleZh = "清晨河口全景",
+                    filePath = "cg/ielts_global_estuary.webp",
+                    keywords = listOf("estuary", "河口"),
+                ),
+                StoryCgManifestItem(
+                    id = "char_wenlu_global",
+                    chapterIdx = -1,
+                    kind = "char",
+                    titleZh = "闻芦 · 提灯老渡工",
+                    filePath = "cg/char_wenlu.webp",
+                    keywords = listOf("lantern", "ferryman", "提灯", "渡工"),
+                    speakers = listOf("Wen Lu"),
+                    moods = listOf("sad"),
+                ),
+            ),
+        )
+        val estuaryBeats = listOf(
+            GalBeat(0, "旁白", null, "Mist drifted across the wide estuary.", "雾气漫过开阔的河口。", "bell-river.webp", "河道", "neutral", paragraphIndex = 0),
+            GalBeat(1, "旁白", null, "She folded the blank envelope quietly.", "她安静地折好空白信封。", "bell-river.webp", "河道", "neutral", paragraphIndex = 1),
+            // 6) 全局角色特写严防错角：错误说话人即使同时匹配情绪（sad）与两个同语言关键词也绝不触发
+            GalBeat(2, "An Qing", "An Qing", "The ferryman lifted his lantern outside.", "老渡工在外面提起灯笼。", "bell-river.webp", "河道", "sad", paragraphIndex = 2),
+            // 匹配说话人 + 关键词 -> 正常触发
+            GalBeat(3, "Wen Lu", "Wen Lu", "Keep the lantern low.", "把提灯压低些。", "bell-river.webp", "河道", "neutral", paragraphIndex = 3),
+        )
+        val estuaryPlan = StoryCgCatalog.planAnimeArtForChapter("ielts", emptyList(), estuaryBeats, globalSceneManifest, packRev = 101)
+        assertEquals("ielts_global_estuary", estuaryPlan[0]?.id)
+        assertNull(estuaryPlan[1])
+        assertNull(estuaryPlan[2])
+        assertEquals("char_wenlu_global", estuaryPlan[3]?.id)
 
         // 可组合两层舞台（Layer 2 透明二次元立绘）：
         // - 事件 CG 上不叠立绘；

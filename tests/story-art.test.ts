@@ -26,6 +26,10 @@ describe("Web semantic story art & composable anime stage", () => {
       .toBe("salt-station-rain.webp");
     expect(inferWebContextualBackdrop("Wen Lu checked the red lamp on the ferry piling.", "闻芦查看渡口护桩红灯。", "cet6")?.file)
       .toBe("bg_cet6_harbor_mist.webp");
+    expect(inferWebContextualBackdrop("The ferry waited beside the foggy harbor pier.", "渡轮停靠雾中码头。", "ielts")?.file)
+      .toBe("bg_cet6_harbor_mist.webp");
+    expect(inferWebContextualBackdrop("They read the stern notice near the pier.", "他们在桥墩旁读着严厉的通知。", "toefl")?.file)
+      .not.toBe("bg_cet6_harbor_mist.webp");
   });
 
   it("prevents mid-paragraph forward spoilers while preserving post-trigger continuity", () => {
@@ -101,5 +105,13 @@ describe("Web semantic story art & composable anime stage", () => {
       expect(existsSync(p), `missing anime standee: ${p}`).toBe(true);
       expect(statSync(p).size).toBeGreaterThan(4096);
     }
+  });
+
+  it("enforces exact CSS selector block for ui-hidden climax card and standee bottom fade", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/views/campaign.css", "utf8");
+    expect(css).toMatch(/\.gal-canvas\.is-ui-hidden\s+\.gal-climax-card\s*\{[^}]*pointer-events:\s*none\s*!important;/);
+    expect(css).toMatch(/\.gal-sprite\s*\{[^}]*mask-image:\s*linear-gradient\(to bottom/);
+    expect(css).toMatch(/@media\s*\(max-height:\s*540px\)\s*\{[^}]*\.gal-sprite/);
   });
 });

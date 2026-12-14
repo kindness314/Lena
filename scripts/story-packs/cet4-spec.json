@@ -103,7 +103,10 @@
         "music",
         "唱片",
         "磁带",
-        "黑胶"
+        "黑胶",
+        "rehearsal tape",
+        "beats",
+        "sang"
       ],
       "speakers": [],
       "moods": [
@@ -205,7 +208,10 @@
         "steam",
         "面包",
         "头炉",
-        "烘烤"
+        "烘烤",
+        "could practically",
+        "melt",
+        "soup"
       ],
       "speakers": [],
       "moods": [
@@ -832,7 +838,9 @@
         "ride",
         "车厢",
         "扶手",
-        "车窗"
+        "车窗",
+        "courtyard",
+        "cottage"
       ],
       "speakers": [],
       "moods": [
@@ -1023,7 +1031,9 @@
         "拂净",
         "黑胶",
         "珍宝",
-        "擦拭"
+        "擦拭",
+        "better slot",
+        "week"
       ],
       "speakers": [
         "Fan"
@@ -1674,7 +1684,11 @@
         "done",
         "熄灭",
         "摘下耳机",
-        "舒气"
+        "舒气",
+        "jian confident",
+        "speaking",
+        "ordinary",
+        "一笑"
       ],
       "speakers": [
         "Mei",
@@ -2044,7 +2058,10 @@
         "台本",
         "笔记本",
         "纪念",
-        "词汇"
+        "词汇",
+        "parlor",
+        "fireplace",
+        "description"
       ],
       "speakers": [
         "Lena"
@@ -2097,7 +2114,10 @@
       "keywords": [
         "radio",
         "开心",
-        "伴读"
+        "伴读",
+        "unusual crop",
+        "turnips",
+        "produced"
       ],
       "speakers": [
         "Lena"
@@ -2120,7 +2140,9 @@
         "headphone",
         "审听",
         "耳机",
-        "专注"
+        "专注",
+        "separate bench",
+        "cleaning"
       ],
       "speakers": [
         "Lena"
@@ -2165,7 +2187,10 @@
       "keywords": [
         "draft",
         "pen",
-        "顺稿"
+        "顺稿",
+        "would finally",
+        "wrapping",
+        "notes"
       ],
       "speakers": [
         "Lena"
@@ -2188,7 +2213,10 @@
         "street",
         "breeze",
         "老街",
-        "采风"
+        "采风",
+        "rattle",
+        "coach",
+        "straight"
       ],
       "speakers": [
         "Lena"
@@ -2210,7 +2238,10 @@
       "captionZh": "望着雨夜窗外闪烁的街灯，Lena 神情柔软安静，体味电波里二十年的牵挂。",
       "keywords": [
         "memory",
-        "感怀"
+        "感怀",
+        "especially",
+        "sorry",
+        "responsibility"
       ],
       "speakers": [
         "Lena"
@@ -2231,7 +2262,8 @@
       "captionZh": "听到听众热线此起彼伏的感谢，Lena 泛起淡淡红晕露出温柔松快的笑容。",
       "keywords": [
         "blush",
-        "浅笑"
+        "浅笑",
+        "huan"
       ],
       "speakers": [
         "Lena"
@@ -2362,7 +2394,8 @@
         "sound",
         "范师傅",
         "调音师",
-        "修理"
+        "修理",
+        "wrote"
       ],
       "speakers": [
         "Fan"
@@ -2387,7 +2420,10 @@
         "song",
         "music",
         "范师傅",
-        "老歌"
+        "老歌",
+        "rubber band",
+        "cutting",
+        "newspaper"
       ],
       "speakers": [
         "Fan"
@@ -2491,7 +2527,10 @@
         "song",
         "罗丝",
         "听众",
-        "老歌"
+        "老歌",
+        "vegetables round",
+        "accepted",
+        "selection"
       ],
       "speakers": [
         "Rose"
@@ -2537,7 +2576,8 @@
         "bus stop",
         "sunset",
         "海滨",
-        "站台"
+        "站台",
+        "editor disliked"
       ],
       "speakers": [],
       "moods": [

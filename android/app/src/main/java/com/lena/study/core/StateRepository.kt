@@ -631,6 +631,7 @@ class StateRepository(context: Context) {
         fun mergeNativePrefsIntoWebJson(existing: JsonElement?, np: NativePrefs): JsonObject {
             val base = (existing as? JsonObject)?.toMutableMap() ?: mutableMapOf()
             base["reviewStyle"] = JsonPrimitive(np.reviewStyle)
+            base["galArtStyle"] = JsonPrimitive(np.galArtStyle)
             base["galCastMode"] = JsonPrimitive(np.galCastMode)
             base["galOutfit"] = JsonPrimitive(np.galPinnedOutfit)
             base["galHideSprite"] = JsonPrimitive(np.galHideSprite)
@@ -654,6 +655,8 @@ class StateRepository(context: Context) {
             return current.copy(
                 reviewStyle = runCatching { obj["reviewStyle"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "flashcard" || it == "quiz" } ?: current.reviewStyle,
+                galArtStyle = runCatching { obj["galArtStyle"]?.jsonPrimitive?.content }.getOrNull()
+                    ?.takeIf { it == "anime" || it == "classic" } ?: current.galArtStyle,
                 galCastMode = runCatching { obj["galCastMode"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "auto" || it == "lena" } ?: current.galCastMode,
                 galPinnedOutfit = runCatching { obj["galOutfit"]?.jsonPrimitive?.content }.getOrNull()

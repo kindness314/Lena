@@ -47,6 +47,32 @@ if (typeof window !== "undefined") {
     wordDetailsCooldownUntil = 0;
     sentenceCooldown.clear();
   });
+  // 定向清理已淘汰的旧版美术运行时缓存，保留当前 lena-art-v2 与其他缓存
+  if ("caches" in window) {
+    void window.caches.delete("lena-art-v1").catch(() => undefined);
+  }
+  if ("serviceWorker" in navigator) {
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    let swUpdatePending = false;
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      // 新 SW 接管后再次定向清理旧缓存，避免旧 SW 在卸载前重建 lena-art-v1
+      if ("caches" in window) {
+        void window.caches.delete("lena-art-v1").catch(() => undefined);
+      }
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      swUpdatePending = true;
+    });
+    // 延迟至安全路由切换边界刷新一次，不打断正在进行的剧情阅读或语音朗读
+    window.addEventListener("route:before", () => {
+      if (!swUpdatePending || swReloading) return;
+      swReloading = true;
+      window.location.reload();
+    });
+  }
 }
 
 function ensureFullLookup(ctx: Ctx, baseWords: Word[], books?: Wordbooks): Promise<void> {

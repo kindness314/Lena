@@ -131,7 +131,8 @@
         "走廊",
         "下课",
         "长窗",
-        "放学"
+        "放学",
+        "legs"
       ],
       "speakers": [],
       "moods": [
@@ -187,7 +188,10 @@
         "鸭子",
         "水花",
         "池塘",
-        "steps"
+        "steps",
+        "boys born",
+        "hers",
+        "either"
       ],
       "speakers": [],
       "moods": [
@@ -212,7 +216,9 @@
         "schedule",
         "黑板",
         "粉笔",
-        "排练"
+        "排练",
+        "noon routine",
+        "remember"
       ],
       "speakers": [
         "Ning"
@@ -402,7 +408,10 @@
         "小路",
         "水洼",
         "回家",
-        "school"
+        "school",
+        "promised meeting",
+        "iron",
+        "post"
       ],
       "speakers": [],
       "moods": [
@@ -541,7 +550,12 @@
       "titleEn": "Hallway Clock Approaching Five",
       "captionZh": "礼堂走廊挂钟静静走近五点，阳光变成柔和的蜜金色洒在木门上。",
       "keywords": [
-        "clock"
+        "clock",
+        "your visitors",
+        "feed",
+        "fish",
+        "visitors",
+        "your"
       ],
       "speakers": [],
       "moods": [
@@ -646,7 +660,10 @@
         "blue",
         "幕布",
         "拉绳",
-        "台口"
+        "台口",
+        "tested",
+        "clips",
+        "pocket"
       ],
       "speakers": [],
       "moods": [
@@ -831,7 +848,10 @@
         "位子",
         "座位",
         "最后一排",
-        "望见"
+        "望见",
+        "asking them",
+        "besides",
+        "they"
       ],
       "speakers": [
         "Bo"
@@ -881,7 +901,9 @@
         "proud",
         "回荡",
         "安心",
-        "开心"
+        "开心",
+        "asking",
+        "them"
       ],
       "speakers": [
         "Bo"
@@ -1296,7 +1318,10 @@
       "captionZh": "礼堂双开门微微震动，门后是一群好奇张望的小观众，演出即将开始。",
       "keywords": [
         "门开",
-        "准备"
+        "准备",
+        "shower",
+        "windows",
+        "nothing"
       ],
       "speakers": [
         "Ning"
@@ -1323,7 +1348,8 @@
         "circle",
         "小板凳",
         "前排",
-        "坐垫"
+        "坐垫",
+        "brown folder"
       ],
       "speakers": [],
       "moods": [
@@ -1552,7 +1578,10 @@
         "moon",
         "谁来托住",
         "邀请",
-        "托起"
+        "托起",
+        "palm farther",
+        "wing",
+        "black"
       ],
       "speakers": [],
       "moods": [
@@ -1605,7 +1634,10 @@
         "curtain",
         "决定",
         "谢幕",
-        "尾声"
+        "尾声",
+        "travel diary",
+        "bread",
+        "engineer"
       ],
       "speakers": [
         "Ning"
@@ -1634,7 +1666,8 @@
         "掌声",
         "亮灯",
         "鼓掌",
-        "hall"
+        "hall",
+        "beat"
       ],
       "speakers": [],
       "moods": [
@@ -1740,7 +1773,10 @@
         "together",
         "收拾",
         "收好",
-        "整理"
+        "整理",
+        "rabbit could",
+        "current",
+        "folding"
       ],
       "speakers": [
         "Ning",
@@ -1768,7 +1804,10 @@
         "peaceful",
         "夕阳",
         "橘色",
-        "舞台"
+        "舞台",
+        "january",
+        "diary",
+        "lake"
       ],
       "speakers": [],
       "moods": [
@@ -1947,7 +1986,9 @@
         "新朋友",
         "社团",
         "加入",
-        "剪纸"
+        "剪纸",
+        "waited",
+        "小船"
       ],
       "speakers": [
         "Jia",
@@ -1973,7 +2014,10 @@
         "float",
         "spring",
         "纸船",
-        "池塘"
+        "池塘",
+        "nodded",
+        "lowered",
+        "watching"
       ],
       "speakers": [],
       "moods": [
@@ -2103,7 +2147,13 @@
         "spring",
         "合影",
         "一起",
-        "春风"
+        "春风",
+        "chair beside",
+        "answering",
+        "else",
+        "answering wave",
+        "aunt",
+        "beside"
       ],
       "speakers": [
         "Lena",
@@ -2129,7 +2179,10 @@
       "keywords": [
         "welcome",
         "开心",
-        "一起"
+        "一起",
+        "platform will",
+        "develop",
+        "strict"
       ],
       "speakers": [
         "Lena"
@@ -2150,7 +2203,10 @@
       "captionZh": "细银镜片映着窗外云影，Lena 轻托下巴认真思考台词里的每个生词。",
       "keywords": [
         "study",
-        "思考"
+        "思考",
+        "sight",
+        "lunch",
+        "remembered"
       ],
       "speakers": [
         "Lena"
@@ -2198,7 +2254,10 @@
         "okay",
         "鼓励",
         "温柔",
-        "没关系"
+        "没关系",
+        "brown",
+        "folder",
+        "同伴"
       ],
       "speakers": [
         "Lena"
@@ -2221,7 +2280,13 @@
       "keywords": [
         "sunset",
         "傍晚",
-        "晚霞"
+        "晚霞",
+        "lunch ended",
+        "agreed",
+        "usually",
+        "races would",
+        "starting",
+        "toward"
       ],
       "speakers": [
         "Lena"
@@ -2243,7 +2308,9 @@
       "captionZh": "在台下木椅上用钢笔工整记下排练细节，神情专注又认真。",
       "keywords": [
         "pen",
-        "笔记"
+        "笔记",
+        "whose idea",
+        "whose"
       ],
       "speakers": [
         "Lena"
@@ -2343,7 +2410,11 @@
         "ning",
         "problem",
         "fix",
-        "宁宁"
+        "宁宁",
+        "routine",
+        "noon",
+        "knees",
+        "should"
       ],
       "speakers": [
         "Ning"
@@ -2548,7 +2619,10 @@
         "allow",
         "钱老师",
         "老师",
-        "同意"
+        "同意",
+        "qian didn",
+        "dismiss",
+        "immediately"
       ],
       "speakers": [
         "Qian"

@@ -189,7 +189,9 @@
         "红砖",
         "窗外",
         "河湾",
-        "against"
+        "against",
+        "twelfth director",
+        "library"
       ],
       "speakers": [],
       "moods": [
@@ -534,7 +536,8 @@
         "cup",
         "后门",
         "台阶",
-        "方姨"
+        "方姨",
+        "stepped"
       ],
       "speakers": [
         "Fang"
@@ -666,7 +669,10 @@
         "街坊",
         "茶馆",
         "回忆",
-        "老工人"
+        "老工人",
+        "fluent english",
+        "northern",
+        "accent"
       ],
       "speakers": [],
       "moods": [
@@ -711,7 +717,9 @@
       "captionZh": "微风扬起衣角，年轻的策展小组踏着青石路分头走向账房、河桥与老街。",
       "keywords": [
         "分头",
-        "青石路"
+        "青石路",
+        "chairwoman returned",
+        "sponsor"
       ],
       "speakers": [],
       "moods": [
@@ -830,7 +838,10 @@
         "出处",
         "日期",
         "核查",
-        "sheet"
+        "sheet",
+        "introduced himself",
+        "president",
+        "parent"
       ],
       "speakers": [
         "Yun"
@@ -1360,7 +1371,10 @@
         "展板",
         "对齐",
         "吊轨",
-        "hanging"
+        "hanging",
+        "silver necklace",
+        "hanger",
+        "hung"
       ],
       "speakers": [
         "Yun",
@@ -2144,7 +2158,10 @@
       "captionZh": "身着橄榄短夹克与格纹裙的 Lena 手捧档案夹微微含笑，陪你逐条核查出处。",
       "keywords": [
         "开心",
-        "伴读"
+        "伴读",
+        "upon",
+        "brochure",
+        "cupboard"
       ],
       "speakers": [
         "Lena"
@@ -2168,7 +2185,10 @@
         "compare",
         "study",
         "思考",
-        "比对"
+        "比对",
+        "bake sale",
+        "cent",
+        "welfare"
       ],
       "speakers": [
         "Lena"
@@ -2219,7 +2239,10 @@
         "argue",
         "坚持",
         "事实",
-        "严肃"
+        "严肃",
+        "serious question",
+        "guaranteed",
+        "applicant"
       ],
       "speakers": [
         "Lena"
@@ -2244,7 +2267,10 @@
         "river",
         "人行桥",
         "秋风",
-        "沉思"
+        "沉思",
+        "reader they",
+        "deliver",
+        "roll"
       ],
       "speakers": [
         "Lena"
@@ -2267,7 +2293,10 @@
       "keywords": [
         "tea",
         "热茶",
-        "温柔"
+        "温柔",
+        "sister rang",
+        "appointment",
+        "clinic"
       ],
       "speakers": [
         "Lena"
@@ -2291,7 +2320,10 @@
         "blush",
         "gallery",
         "proud",
-        "展厅"
+        "展厅",
+        "media company",
+        "grant",
+        "museum"
       ],
       "speakers": [
         "Lena"
@@ -2341,7 +2373,10 @@
       "keywords": [
         "yun",
         "done",
-        "芸芸"
+        "芸芸",
+        "cleaner",
+        "wanted",
+        "would"
       ],
       "speakers": [
         "Yun"
@@ -2422,7 +2457,10 @@
         "private",
         "方姨",
         "回忆",
-        "往事"
+        "往事",
+        "would suffer",
+        "severe",
+        "burn"
       ],
       "speakers": [
         "Fang"
@@ -2448,7 +2486,10 @@
         "shoot",
         "小俊",
         "相机",
-        "摄影"
+        "摄影",
+        "street looking",
+        "tourism",
+        "human"
       ],
       "speakers": [
         "Jun"
@@ -2528,7 +2569,9 @@
         "master",
         "counter",
         "印刷",
-        "师傅"
+        "师傅",
+        "printer might",
+        "picture"
       ],
       "speakers": [
         "Sun"

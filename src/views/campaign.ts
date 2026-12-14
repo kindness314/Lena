@@ -176,25 +176,53 @@ function closeDialog(dialog: HTMLDialogElement): void {
   }
 }
 
-function speakText(text: string, onEnd?: () => void): boolean {
-  if (typeof speechSynthesis === "undefined") return false;
+function speakText(text: string, onEnd?: () => void): () => void {
+  if (typeof speechSynthesis === "undefined") return () => {};
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
-  if (onEnd) {
-    let fired = false;
-    const finish = () => {
-      if (fired) return;
-      fired = true;
+  let settled = false;
+  let fallbackTimer: number | undefined;
+  const clearTimer = () => {
+    if (fallbackTimer !== undefined) {
       window.clearTimeout(fallbackTimer);
+      fallbackTimer = undefined;
+    }
+  };
+  const cancel = () => {
+    settled = true;
+    clearTimer();
+    u.onend = null;
+    u.onerror = null;
+  };
+  if (onEnd) {
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimer();
       onEnd();
     };
+    const armWatchdog = (ms: number) => {
+      clearTimer();
+      fallbackTimer = window.setTimeout(() => {
+        if (settled) return;
+        // 只要浏览器仍在正常朗读且未超过宽松异常上限，就继续等待，不截断正常长句
+        if (speechSynthesis.speaking && waitedMs < maxSpeakMs) {
+          waitedMs += 4_000;
+          armWatchdog(4_000);
+          return;
+        }
+        finish();
+      }, ms);
+    };
     const estMs = Math.min(24_000, Math.max(4_000, text.length * 95));
-    const fallbackTimer = window.setTimeout(finish, estMs);
+    const maxSpeakMs = Math.max(120_000, text.length * 450);
+    let waitedMs = estMs;
+    armWatchdog(estMs);
     u.onend = finish;
     u.onerror = (ev) => {
-      if ((ev as SpeechSynthesisErrorEvent).error === "canceled" || (ev as SpeechSynthesisErrorEvent).error === "interrupted") {
-        fired = true;
-        window.clearTimeout(fallbackTimer);
+      const err = (ev as SpeechSynthesisErrorEvent).error;
+      if (err === "canceled" || err === "interrupted") {
+        cancel();
         return;
       }
       finish();
@@ -202,7 +230,7 @@ function speakText(text: string, onEnd?: () => void): boolean {
   }
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
-  return true;
+  return cancel;
 }
 
 const comparisonStages = [{ depth: 1, label: "任务" }, { depth: 2, label: "行动方式" }, { depth: 4, label: "最终决定" }];
@@ -258,11 +286,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   let wardrobe = readWardrobePrefs();
   let autoPlay = false;
   let autoTimer: number | undefined;
+  let autoSession = 0;
+  let cancelSpeak: (() => void) | null = null;
   let transitioning = false;
 
   const events = new AbortController();
   const stopAuto = (): void => {
     autoPlay = false;
+    autoSession += 1;
+    cancelSpeak?.();
+    cancelSpeak = null;
     window.clearTimeout(autoTimer);
     autoTimer = undefined;
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
@@ -424,7 +457,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         click: (e) => {
           e.stopPropagation();
           stopAuto();
-          canvas.classList.add("is-ui-hidden");
+          syncAutoBtn();
+          setUiHidden(true);
         },
       },
     });
@@ -540,7 +574,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
               stopAuto();
               syncAutoBtn();
               const beat = script.beats[beatIdx];
-              if (beat) speakText(beat.en);
+              if (beat) cancelSpeak = speakText(beat.en);
             },
           },
         })
@@ -578,11 +612,13 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         syncAutoBtn();
         return;
       }
+      const session = autoSession;
       const isFinalBeat = beatIdx >= script.beats.length - 1;
       const scheduleNext = (delayMs: number) => {
+        if (session !== autoSession || !autoPlay || !root.isConnected) return;
         window.clearTimeout(autoTimer);
         autoTimer = window.setTimeout(() => {
-          if (!autoPlay || !root.isConnected) return;
+          if (session !== autoSession || !autoPlay || !root.isConnected) return;
           if (!isFinalBeat) {
             goTo(beatIdx + 1, false);
             runAutoStep();
@@ -595,7 +631,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         }, delayMs);
       };
       if (canSpeak) {
-        speakText(beat.en, () => scheduleNext(650));
+        cancelSpeak?.();
+        cancelSpeak = speakText(beat.en, () => scheduleNext(650));
       } else {
         const readMs = Math.min(8000, Math.max(2600, beat.en.length * 42));
         scheduleNext(readMs);
@@ -693,10 +730,20 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       dialoguePanel,
     );
 
+    const uiSubtrees = [topbar, titleBanner, climaxOverlay, dialoguePanel];
+    function setUiHidden(hidden: boolean): void {
+      canvas.classList.toggle("is-ui-hidden", hidden);
+      for (const el of uiSubtrees) {
+        (el as HTMLElement & { inert?: boolean }).inert = hidden;
+        if (hidden) el.setAttribute("inert", "");
+        else el.removeAttribute("inert");
+      }
+    }
+
     // 点击舞台画面或对话框空白处推进下一句；赏图隐藏态下任意点击（含末拍）立即恢复界面
     canvas.addEventListener("click", (event) => {
       if (canvas.classList.contains("is-ui-hidden")) {
-        canvas.classList.remove("is-ui-hidden");
+        setUiHidden(false);
         return;
       }
       const target = event.target as Element | null;
@@ -1107,11 +1154,11 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         return;
       }
       spriteImg.classList.remove("is-anime", "is-instant-hide");
-      // 经典漫画式模式：完全使用独立的 showSprite / wardrobe 与原版章节背景序列
+      // 经典漫画式模式：完全使用独立的 showSprite / wardrobe 与原版章节背景序列；自动群像下纯旁白不强行站立绘
       if (
         !showSprite ||
         (!beat.expression && !wardrobe.pinnedId && wardrobe.cast === "auto") ||
-        (wardrobe.cast === "auto" && !wardrobe.pinnedId && beat.speaker === "narration" && !beat.speakerName && beatIdx === 0)
+        (wardrobe.cast === "auto" && !wardrobe.pinnedId && beat.speaker === "narration" && !beat.speakerName)
       ) {
         spriteImg.classList.add("is-hidden");
         return;
@@ -1159,9 +1206,17 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       enBox.classList.add("is-fresh");
     }
 
+    let wasShowingCg = false;
+    let lastPaintedArtStyle: GalArtStyle = artStyle;
+    let stageBgToken = 0;
+    let pendingBgGateSrc: string | null = null;
+    let clearBgGate: (() => void) | null = null;
+
     function paintBeat(moveFocus: boolean): void {
       const beat = script.beats[beatIdx];
       if (!beat) return;
+      clearBgGate?.();
+      clearBgGate = null;
       const info = sectionInfo(script, beatIdx);
       const pct = script.beats.length > 1 ? Math.round((beatIdx / (script.beats.length - 1)) * 100) : 100;
       progressFill.style.width = `${pct}%`;
@@ -1171,27 +1226,72 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       const backdrop = artStyle === "anime"
         ? (planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0])
         : (backdrops[beat.artSlot] ?? backdrops[0]);
+      const styleChanged = artStyle !== lastPaintedArtStyle;
+      const leavingCg = wasShowingCg && !activeCg;
+      let bgChanged = false;
+      let targetBgSrc: string | null = null;
       if (activeCg) {
         const nextCg = `${ART_BASE}${activeCg.file}`;
         if (bgImg.getAttribute("src") !== nextCg) {
           bgImg.src = nextCg;
           bgImg.alt = activeCg.titleZh;
+          bgChanged = true;
         }
         if (bgAmbientImg.getAttribute("src") !== nextCg) {
           bgAmbientImg.src = nextCg;
         }
         bgAmbientImg.hidden = false;
         bgImg.classList.add("is-cg");
+        pendingBgGateSrc = null;
       } else if (backdrop) {
         const nextBg = `${ART_BASE}${backdrop.file}`;
+        targetBgSrc = nextBg;
         if (bgImg.getAttribute("src") !== nextBg) {
           bgImg.src = nextBg;
           bgImg.alt = backdrop.description;
+          bgChanged = true;
         }
         bgAmbientImg.hidden = true;
         bgImg.classList.remove("is-cg");
       }
-      syncSprite();
+      wasShowingCg = Boolean(activeCg);
+      lastPaintedArtStyle = artStyle;
+      stageBgToken += 1;
+      const myToken = stageBgToken;
+      const bgDecoded = bgImg.complete && bgImg.naturalWidth > 0;
+      // 独立维护待解码背景门控：离开 CG 或切换画风进入未加载背景时开启门控，
+      // 并在连续切拍仍使用该未加载背景时持续保持门控，直到 load/error 或重新进入 CG 才解除。
+      if (!activeCg && targetBgSrc) {
+        if ((leavingCg || styleChanged) && bgChanged && !bgDecoded) {
+          pendingBgGateSrc = targetBgSrc;
+        } else if (pendingBgGateSrc !== null && (pendingBgGateSrc !== targetBgSrc || bgDecoded)) {
+          pendingBgGateSrc = bgChanged && !bgDecoded ? targetBgSrc : null;
+        }
+      } else {
+        pendingBgGateSrc = null;
+      }
+      const needsBgGate = !activeCg && pendingBgGateSrc !== null && pendingBgGateSrc === bgImg.getAttribute("src") && !bgDecoded;
+      if (needsBgGate) {
+        spriteImg.classList.add("is-instant-hide", "is-hidden");
+        const gatedSrc = pendingBgGateSrc;
+        const release = () => {
+          bgImg.removeEventListener("load", release);
+          bgImg.removeEventListener("error", release);
+          if (clearBgGate === cleanup) clearBgGate = null;
+          if (pendingBgGateSrc === gatedSrc) pendingBgGateSrc = null;
+          if (myToken !== stageBgToken || !root.isConnected) return;
+          syncSprite();
+        };
+        const cleanup = () => {
+          bgImg.removeEventListener("load", release);
+          bgImg.removeEventListener("error", release);
+        };
+        clearBgGate = cleanup;
+        bgImg.addEventListener("load", release, { once: true });
+        bgImg.addEventListener("error", release, { once: true });
+      } else {
+        syncSprite();
+      }
 
       chapterPill.textContent = `第 ${depth + 1} 章 · ${info.section + 1}/${info.totalSections} 节 · ${pct}% ▾`;
       titleBanner.hidden = beatIdx > 0;
@@ -1230,7 +1330,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
     function advance(): void {
       if (canvas.classList.contains("is-ui-hidden")) {
-        canvas.classList.remove("is-ui-hidden");
+        setUiHidden(false);
         return;
       }
       if (beatIdx < script.beats.length - 1) {

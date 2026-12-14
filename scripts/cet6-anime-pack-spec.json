@@ -1963,7 +1963,10 @@
         "retire",
         "挂钟",
         "退下来",
-        "复议"
+        "复议",
+        "cried",
+        "excitement",
+        "absolutely"
       ],
       "moods": [
         "smile",
@@ -2289,7 +2292,11 @@
       "keywords": [
         "notebook",
         "study",
-        "笔记"
+        "笔记",
+        "chalked",
+        "meantime",
+        "readings",
+        "could"
       ],
       "speakers": [
         "Lena"
@@ -2321,7 +2328,10 @@
         "追问",
         "质询",
         "矛盾",
-        "抗议"
+        "抗议",
+        "criticism",
+        "firm",
+        "meant"
       ],
       "speakers": [
         "Lena"
@@ -2342,7 +2352,10 @@
       "captionZh": "双手捧着温热陶瓷杯，Lena 柔和地望向你，安静倾听那些埋藏七年的心事。",
       "keywords": [
         "tea",
-        "coffee"
+        "coffee",
+        "fresh lawsuit",
+        "forthcoming",
+        "rally"
       ],
       "speakers": [
         "Lena"
@@ -2409,7 +2422,8 @@
       "keywords": [
         "breeze",
         "future",
-        "海风"
+        "海风",
+        "grin"
       ],
       "speakers": [
         "Lena"
@@ -2435,7 +2449,10 @@
         "钢笔",
         "批注",
         "签字",
-        "表单"
+        "表单",
+        "bottom edge",
+        "incidentally",
+        "handwritten"
       ],
       "speakers": [
         "Lena"
@@ -2461,7 +2478,8 @@
         "crew",
         "赶路",
         "资料夹",
-        "同行"
+        "同行",
+        "caught"
       ],
       "speakers": [
         "Lena"
@@ -2488,7 +2506,11 @@
         "boat",
         "闻芦",
         "老渡工",
-        "渡船"
+        "渡船",
+        "descent",
+        "iron",
+        "stone",
+        "edge"
       ],
       "speakers": [
         "Wen Lu"
@@ -2629,7 +2651,12 @@
         "安晴",
         "地图",
         "住址",
-        "街巷"
+        "街巷",
+        "your mother",
+        "recollect",
+        "pressing",
+        "mother pressing",
+        "your"
       ],
       "speakers": [
         "An Qing"
@@ -2715,7 +2742,10 @@
         "母亲",
         "妈妈",
         "字迹",
-        "回忆"
+        "回忆",
+        "mother could",
+        "weave",
+        "ache"
       ],
       "speakers": [
         "母亲",
@@ -2745,7 +2775,18 @@
         "研究员",
         "分析",
         "档案员",
-        "独立核查"
+        "独立核查",
+        "looks like",
+        "perspective",
+        "harder",
+        "researcher pressed",
+        "looks",
+        "magnet",
+        "magnet harder",
+        "pressed",
+        "frame",
+        "harder against",
+        "like"
       ],
       "moods": [
         "think"
@@ -2771,7 +2812,10 @@
         "律师",
         "官员",
         "法律",
-        "条款"
+        "条款",
+        "council announcement",
+        "participation",
+        "conjunction"
       ],
       "moods": [
         "neutral",

@@ -73,7 +73,7 @@ export default defineConfig({
               sameOrigin && /\/art\/story\/(?:.+)\.(?:webp|md)$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
-              cacheName: "lena-art-v1",
+              cacheName: "lena-art-v2",
               expiration: { maxEntries: 260, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },

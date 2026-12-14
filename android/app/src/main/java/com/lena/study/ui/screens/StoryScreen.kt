@@ -105,9 +105,13 @@ private fun StoryStageLayer(
             .build()
     }
     val painter = rememberAsyncImagePainter(model = request)
-    val loadFailed = painter.state is AsyncImagePainter.State.Error
-    LaunchedEffect(stage.path, painter.state) {
-        if (painter.state is AsyncImagePainter.State.Success) {
+    val expectedKey = request.memoryCacheKey
+    val matchedSuccess = (painter.state as? AsyncImagePainter.State.Success)
+        ?.let { expectedKey != null && it.result.request.memoryCacheKey == expectedKey } == true
+    val loadFailed = (painter.state as? AsyncImagePainter.State.Error)
+        ?.let { expectedKey != null && it.result.request.memoryCacheKey == expectedKey } == true
+    LaunchedEffect(stage.path, matchedSuccess) {
+        if (matchedSuccess) {
             onDecodedPath(stage.path)
         }
     }
@@ -190,8 +194,10 @@ private fun ZeroFlickerStoryStage(
             .build()
     }
     val incomingPainter = rememberAsyncImagePainter(model = incomingRequest)
-    // 仅在真正解码成功时淡入，Error 状态绝不覆盖当前有效帧导致黑屏
-    val incomingReady = incomingPainter.state is AsyncImagePainter.State.Success
+    val expectedIncomingKey = incomingRequest.memoryCacheKey
+    // 仅在当前 target 对应 request 真正解码成功时淡入并上报，避免快切时把上一帧 Success 错算成新帧
+    val incomingReady = (incomingPainter.state as? AsyncImagePainter.State.Success)
+        ?.let { expectedIncomingKey != null && it.result.request.memoryCacheKey == expectedIncomingKey } == true
 
     LaunchedEffect(target, incomingReady, packRev) {
         if (incomingReady) {
@@ -612,11 +618,16 @@ fun StoryScreen(
                                 .build()
                         }
                         val spritePainter = rememberAsyncImagePainter(model = spriteReq)
-                        LaunchedEffect(currentSprite, spriteFile, spritePainter.state, allowSpriteLayer) {
+                        val expectedSpriteKey = spriteReq.memoryCacheKey
+                        val spriteSuccess = (spritePainter.state as? AsyncImagePainter.State.Success)
+                            ?.let { expectedSpriteKey != null && it.result.request.memoryCacheKey == expectedSpriteKey } == true
+                        val spriteError = (spritePainter.state as? AsyncImagePainter.State.Error)
+                            ?.let { expectedSpriteKey != null && it.result.request.memoryCacheKey == expectedSpriteKey } == true
+                        LaunchedEffect(currentSprite, spriteFile, spriteSuccess, spriteError, spritePainter.state, allowSpriteLayer) {
                             if (currentSprite != spriteFile) return@LaunchedEffect
-                            if (allowSpriteLayer && spritePainter.state is AsyncImagePainter.State.Success) {
+                            if (allowSpriteLayer && spriteSuccess) {
                                 lastDecodedSpritePath = currentSprite
-                            } else if (spritePainter.state is AsyncImagePainter.State.Loading || spritePainter.state is AsyncImagePainter.State.Error) {
+                            } else if (spritePainter.state is AsyncImagePainter.State.Loading || spriteError) {
                                 if (lastDecodedSpritePath == currentSprite) lastDecodedSpritePath = ""
                             }
                         }

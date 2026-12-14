@@ -163,6 +163,7 @@ class StateRepositoryTest {
             readerFontSize = 20,
             readerLineScale = 1.8f,
             reviewStyle = "quiz",
+            galArtStyle = "classic",
             galCastMode = "lena",
             galPinnedOutfit = "dress",
             galHideSprite = true,
@@ -178,6 +179,7 @@ class StateRepositoryTest {
         assertEquals(20, restored.readerFontSize)
         assertEquals(1.8f, restored.readerLineScale, 0.01f)
         assertEquals("quiz", restored.reviewStyle)
+        assertEquals("classic", restored.galArtStyle)
         assertEquals("lena", restored.galCastMode)
         assertEquals("dress", restored.galPinnedOutfit)
         assertTrue(restored.galHideSprite)

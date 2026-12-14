@@ -115,10 +115,14 @@ const BG_DISPATCH_RULE: readonly [RegExp, WebBackdrop] = [
   { file: "bg_cet6_dispatch_office.webp", description: "南埠站旧调度室" },
 ];
 
+const BG_HARBOR_MIST_RULE: readonly [RegExp, WebBackdrop] = [
+  /\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\b|渡口|码头|护桩|渡船|船尾|海雾|渔港/i,
+  { file: "bg_cet6_harbor_mist.webp", description: "晨雾渔港木桩与灯影" },
+];
+
 const BG_RULES: readonly [RegExp, WebBackdrop][] = [
   [/\b(?:nanbu station|freezing rain)\b|南埠站|冻雨/i, { file: "salt-station-rain.webp", description: "昏暗雨色中的南埠站" }],
   [/\b(?:railway|train|platform|ticket window|waiting room|station)\b|车站|站台|铁轨|列车|候车厅|售票窗/i, { file: "station.webp", description: "车站入口广场" }],
-  [/\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\b|渡口|码头|护桩|渡船|船尾|海雾|渔港/i, { file: "bg_cet6_harbor_mist.webp", description: "晨雾渔港木桩与灯影" }],
   [/\b(?:hearing|council|microphone|broadcast|recording|studio|testif\w*|panel)\b|听证|议会|话筒|广播|录音室/i, { file: "microphone-room.webp", description: "听证与录音长桌" }],
   [/\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage|oxygen)\b|医务室|诊所|医院|病房|氧气/i, { file: "clinic.webp", description: "医务室" }],
   [/\b(?:archive|library|shelf|shelves|register|ledger|catalog|reading room)\b|档案|图书馆|书架|阅览室|登记簿|账册/i, { file: "archive-shelves.webp", description: "档案阅览室书架" }],
@@ -143,7 +147,12 @@ export function inferWebContextualBackdrop(en: string, zh: string, book: BookId 
   if ((book === "cet6" || book === "cet6_full") && BG_DISPATCH_RULE[0].test(text)) {
     return BG_DISPATCH_RULE[1];
   }
-  for (const [rx, bg] of BG_RULES) {
+  const isHarborBook = book === "cet6" || book === "cet6_full" || book === "ielts";
+  for (let i = 0; i < BG_RULES.length; i++) {
+    if (i === 2 && isHarborBook && BG_HARBOR_MIST_RULE[0].test(text)) {
+      return BG_HARBOR_MIST_RULE[1];
+    }
+    const [rx, bg] = BG_RULES[i]!;
     if (rx.test(text)) return bg;
   }
   return null;
