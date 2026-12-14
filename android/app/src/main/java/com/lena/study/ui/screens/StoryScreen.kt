@@ -612,7 +612,8 @@ fun StoryScreen(
                                 .build()
                         }
                         val spritePainter = rememberAsyncImagePainter(model = spriteReq)
-                        LaunchedEffect(currentSprite, spritePainter.state, allowSpriteLayer) {
+                        LaunchedEffect(currentSprite, spriteFile, spritePainter.state, allowSpriteLayer) {
+                            if (currentSprite != spriteFile) return@LaunchedEffect
                             if (allowSpriteLayer && spritePainter.state is AsyncImagePainter.State.Success) {
                                 lastDecodedSpritePath = currentSprite
                             } else if (spritePainter.state is AsyncImagePainter.State.Loading || spritePainter.state is AsyncImagePainter.State.Error) {

@@ -170,7 +170,7 @@ def chapter_corpora(story: dict) -> tuple[dict[tuple[int, int], str], dict[int, 
         full.setdefault((ch, -1), []).append(txt)
         b0 = first_beat_text(paras)
         lst = beat0.setdefault(ch, [])
-        if b0 and b0 not in lst:
+        if b0 not in lst:
             lst.append(b0)
 
     add_paras(0, -1, book_scene(story, []))
