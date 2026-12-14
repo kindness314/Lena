@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -102,18 +104,30 @@ fun GameScreen(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-        ) {
-            when (mode) {
-                ArcadeMode.BLITZ -> WordBlitzPane(vm, ui, onJumpTab)
-                ArcadeMode.SCRAMBLE -> LetterScramblePane(vm, ui)
-                ArcadeMode.AGENT -> PhraseAgentPane(vm, ui)
-                ArcadeMode.WORDLE -> WordlePane(vm, ui)
+        if (mode == ArcadeMode.WORDLE) {
+            // 猜词破译独占整屏自适应容器：顶部状态 + 6 行棋盘 + 底部完整键盘永远一屏直出，无需上下滑动
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                WordlePane(vm, ui)
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+            ) {
+                when (mode) {
+                    ArcadeMode.BLITZ -> WordBlitzPane(vm, ui, onJumpTab)
+                    ArcadeMode.SCRAMBLE -> LetterScramblePane(vm, ui)
+                    ArcadeMode.AGENT -> PhraseAgentPane(vm, ui)
+                    ArcadeMode.WORDLE -> Unit
+                }
             }
         }
     }
@@ -670,154 +684,385 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
         current = ""
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            SuggestionChip(
-                onClick = {
-                    if (!dailyCompleted) {
-                        dailyMode = !dailyMode
-                        roundKey++
-                    }
-                },
-                label = { Text(if (dailyMode) "每日挑战 · $len 字母" else "自由刷词 · 最高连胜 ${maxOf(bestStreak, winStreak)}") },
-            )
-            OutlinedButton(onClick = { showZh = !showZh }) { Text(if (showZh) "隐藏提示" else "中文提示") }
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val fontScale = density.fontScale.coerceAtLeast(1f)
+        val baseKeyH = when {
+            availH >= 520.dp -> 40.dp
+            availH >= 430.dp -> 37.dp
+            else -> 34.dp
+        }
+        val keyH = baseKeyH * fontScale.coerceAtMost(1.25f)
+        val rowGap = if (availH >= 500.dp) 5.dp else 4.dp
+        val colGap = 4.dp
+        val outerGap = if (availH >= 480.dp) 6.dp else 4.dp
+
+        // 仅当极端矮屏或超大系统字体导致「顶栏 + 6×26dp 字格 + 底栏」超出整屏时退回整屏滚动，防格区塌缩或键盘裁剪
+        val stackDoneButtons = fontScale >= 1.35f || availW < 320.dp
+        val estHeaderH = (34.dp + (if (showZh) 26.dp else 0.dp) + 22.dp) * fontScale
+        val estBottomH = if (done) {
+            if (stackDoneButtons) (48.dp * fontScale.coerceAtMost(1.6f) * 2 + 8.dp) else (48.dp * fontScale.coerceAtMost(1.35f))
+        } else {
+            (keyH * 3 + 8.dp)
+        }
+        val estTotalMinH = estHeaderH + estBottomH + outerGap * (if (showZh) 4 else 3) + rowGap * 5 + 156.dp
+        val useWholeScroll = availH < estTotalMinH
+
+        // 固定 10 列键盘的按键文字按物理 dp 锁定字号，避免 200% 大字体下「提交/退格」换行裁剪
+        val actionKeyFontSp = with(density) { 11.5.dp.toSp() }
+        val letterKeyFontSp = with(density) { 14.dp.toSp() }
+
+        val outerColMod = if (useWholeScroll) {
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxSize()
         }
 
-        if (showZh) {
-            Text(GameEngine.cleanZh(word.zh), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-        }
-        Text(toast, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            for (r in 0 until 6) {
-                val rowWord = when {
-                    r < guesses.size -> guesses[r]
-                    r == guesses.size -> current
-                    else -> ""
-                }
-                val rowMarks = marks.getOrNull(r)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        Column(
+            modifier = outerColMod,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(outerGap),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    for (c in 0 until len) {
-                        val ch = rowWord.getOrNull(c)?.lowercaseChar()?.toString().orEmpty()
-                        val m = rowMarks?.getOrNull(c)
-                        val bg = when (m) {
-                            WordleMark.CORRECT -> Color(0xFF1F7A4D)
-                            WordleMark.PRESENT -> Color(0xFF966200)
-                            WordleMark.ABSENT -> Color(0xFF6B6770)
-                            null -> MaterialTheme.colorScheme.surface
-                        }
-                        val stateDesc = when (m) {
-                            WordleMark.CORRECT -> "位置正确"
-                            WordleMark.PRESENT -> "存在但位置错误"
-                            WordleMark.ABSENT -> "不在单词中"
-                            null -> if (ch.isNotEmpty()) "待提交" else "空"
-                        }
-                        val symbolHint = when (m) {
-                            WordleMark.CORRECT -> "✓"
-                            WordleMark.PRESENT -> "•"
-                            WordleMark.ABSENT -> "×"
-                            null -> ""
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(bg)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                .semantics {
-                                    contentDescription = "第 ${r + 1} 行第 ${c + 1} 格，${ch.ifEmpty { "空" }}，$stateDesc"
-                                },
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(enabled = !dailyCompleted) {
+                                dailyMode = !dailyMode
+                                roundKey++
+                            },
+                    ) {
+                        Text(
+                            text = if (dailyMode) "每日挑战 · ${len}字母" else "自由刷词 · 最高连胜 ${maxOf(bestStreak, winStreak)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (showZh) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { showZh = !showZh },
+                ) {
+                    Text(
+                        text = if (showZh) "隐藏提示" else "中文提示",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (showZh) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            if (showZh) {
+                Text(
+                    text = GameEngine.cleanZh(word.zh),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Text(
+                text = toast,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+
+            if (useWholeScroll) {
+                val maxTileW = (availW - colGap * (len - 1)) / len.toFloat()
+                val tileSize = minOf(36.dp, maxTileW).coerceAtLeast(26.dp)
+                WordleBoard(
+                    len = len,
+                    guesses = guesses,
+                    current = current,
+                    marks = marks,
+                    tileSize = tileSize,
+                    rowGap = rowGap,
+                    colGap = colGap,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                )
+            } else {
+                // 由 Compose 按顶栏与底部键盘的实际测量高度分配精确剩余空间
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val gridAvailH = (maxHeight - rowGap * 5).coerceAtLeast(0.dp)
+                    val needsGridScroll = gridAvailH < 156.dp
+                    val maxTileH = if (needsGridScroll) 30.dp else gridAvailH / 6f
+                    val maxTileW = (maxWidth - colGap * (len - 1)) / len.toFloat()
+                    val tileSize = minOf(maxTileH, maxTileW, 48.dp).coerceAtLeast(26.dp)
+                    val gridMod = if (needsGridScroll) {
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                    WordleBoard(
+                        len = len,
+                        guesses = guesses,
+                        current = current,
+                        marks = marks,
+                        tileSize = tileSize,
+                        rowGap = rowGap,
+                        colGap = colGap,
+                        modifier = gridMod,
+                    )
+                }
+            }
+
+            if (done) {
+                if (stackDoneButtons) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                dailyMode = false
+                                roundKey++
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = ch,
-                                fontWeight = FontWeight.Bold,
-                                color = if (m != null) Color.White else MaterialTheme.colorScheme.onSurface,
+                                text = if (won) "继续自由刷词" else "再猜一词",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            if (symbolHint.isNotEmpty()) {
-                                Text(
-                                    text = symbolHint,
-                                    fontSize = 9.sp,
-                                    color = Color.White.copy(alpha = 0.85f),
+                        }
+                        OutlinedButton(
+                            onClick = { vm.openWordModal(word.w) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("查看词卡", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                dailyMode = false
+                                roundKey++
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = if (won) "继续自由刷词" else "再猜一词",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { vm.openWordModal(word.w) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("查看词卡", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                    kbRows.forEachIndexed { idx, row ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            if (idx == 2) {
+                                FilledTonalButton(
+                                    onClick = { submit() },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.weight(1.5f).height(keyH),
+                                ) {
+                                    Text(
+                                        text = "提交",
+                                        fontSize = actionKeyFontSp,
+                                        lineHeight = actionKeyFontSp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            row.forEach { ch ->
+                                val km = keyRank[ch]
+                                val keyColors = when (km) {
+                                    WordleMark.CORRECT -> ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = Color(0xFF1F7A4D),
+                                        contentColor = Color.White,
+                                    )
+                                    WordleMark.PRESENT -> ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = Color(0xFF966200),
+                                        contentColor = Color.White,
+                                    )
+                                    WordleMark.ABSENT -> ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = Color(0xFF6B6770),
+                                        contentColor = Color.White,
+                                    )
+                                    null -> ButtonDefaults.filledTonalButtonColors()
+                                }
+                                val keyDesc = when (km) {
+                                    WordleMark.CORRECT -> "字母 ${ch.lowercaseChar()}，位置正确"
+                                    WordleMark.PRESENT -> "字母 ${ch.lowercaseChar()}，存在但位置错"
+                                    WordleMark.ABSENT -> "字母 ${ch.lowercaseChar()}，不在单词中"
+                                    null -> "字母 ${ch.lowercaseChar()}"
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (current.length < len) {
+                                            vm.playSfx(SfxManager.Kind.TAP)
+                                            current += ch
+                                        }
+                                    },
+                                    colors = keyColors,
+                                    contentPadding = PaddingValues(0.dp),
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(end = 3.dp, top = 1.dp),
-                                )
+                                        .weight(1f)
+                                        .height(keyH)
+                                        .semantics { contentDescription = keyDesc },
+                                ) {
+                                    Text(
+                                        text = ch.lowercaseChar().toString(),
+                                        fontSize = letterKeyFontSp,
+                                        lineHeight = letterKeyFontSp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            if (idx == 2) {
+                                FilledTonalButton(
+                                    onClick = { if (current.isNotEmpty()) current = current.dropLast(1) },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.weight(1.3f).height(keyH),
+                                ) {
+                                    Text(
+                                        text = "退格",
+                                        fontSize = actionKeyFontSp,
+                                        lineHeight = actionKeyFontSp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        if (done) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    dailyMode = false
-                    roundKey++
-                }) { Text(if (won) "继续自由刷词" else "再猜一词") }
-                OutlinedButton(onClick = { vm.openWordModal(word.w) }) { Text("查看词卡") }
+@Composable
+private fun WordleBoard(
+    len: Int,
+    guesses: List<String>,
+    current: String,
+    marks: List<List<WordleMark>>,
+    tileSize: androidx.compose.ui.unit.Dp,
+    rowGap: androidx.compose.ui.unit.Dp,
+    colGap: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val tileFontSp = with(density) { (tileSize * 0.44f).coerceIn(12.dp, 20.dp).toSp() }
+    val hintFontSp = with(density) { (tileSize * 0.2f).coerceIn(7.dp, 9.dp).toSp() }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(rowGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+    ) {
+        for (r in 0 until 6) {
+            val rowWord = when {
+                r < guesses.size -> guesses[r]
+                r == guesses.size -> current
+                else -> ""
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                kbRows.forEachIndexed { idx, row ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        if (idx == 2) {
-                            FilledTonalButton(
-                                onClick = { submit() },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.weight(1.5f).height(42.dp),
-                            ) { Text("提交", style = MaterialTheme.typography.labelSmall) }
-                        }
-                        row.forEach { ch ->
-                            val km = keyRank[ch]
-                            val keyColors = when (km) {
-                                WordleMark.CORRECT -> ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color(0xFF1F7A4D),
-                                    contentColor = Color.White,
-                                )
-                                WordleMark.PRESENT -> ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color(0xFF966200),
-                                    contentColor = Color.White,
-                                )
-                                WordleMark.ABSENT -> ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color(0xFF6B6770),
-                                    contentColor = Color.White,
-                                )
-                                null -> ButtonDefaults.filledTonalButtonColors()
-                            }
-                            val keyDesc = when (km) {
-                                WordleMark.CORRECT -> "字母 ${ch.lowercaseChar()}，位置正确"
-                                WordleMark.PRESENT -> "字母 ${ch.lowercaseChar()}，存在但位置错"
-                                WordleMark.ABSENT -> "字母 ${ch.lowercaseChar()}，不在单词中"
-                                null -> "字母 ${ch.lowercaseChar()}"
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    if (current.length < len) {
-                                        vm.playSfx(SfxManager.Kind.TAP)
-                                        current += ch
-                                    }
-                                },
-                                colors = keyColors,
-                                contentPadding = PaddingValues(0.dp),
+            val rowMarks = marks.getOrNull(r)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(colGap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (c in 0 until len) {
+                    val ch = rowWord.getOrNull(c)?.lowercaseChar()?.toString().orEmpty()
+                    val m = rowMarks?.getOrNull(c)
+                    val bg = when (m) {
+                        WordleMark.CORRECT -> Color(0xFF1F7A4D)
+                        WordleMark.PRESENT -> Color(0xFF966200)
+                        WordleMark.ABSENT -> Color(0xFF6B6770)
+                        null -> MaterialTheme.colorScheme.surface
+                    }
+                    val stateDesc = when (m) {
+                        WordleMark.CORRECT -> "位置正确"
+                        WordleMark.PRESENT -> "存在但位置错误"
+                        WordleMark.ABSENT -> "不在单词中"
+                        null -> if (ch.isNotEmpty()) "待提交" else "空"
+                    }
+                    val symbolHint = when (m) {
+                        WordleMark.CORRECT -> "✓"
+                        WordleMark.PRESENT -> "•"
+                        WordleMark.ABSENT -> "×"
+                        null -> ""
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(tileSize)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(bg)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(7.dp))
+                            .semantics {
+                                contentDescription = "第 ${r + 1} 行第 ${c + 1} 格，${ch.ifEmpty { "空" }}，$stateDesc"
+                            },
+                    ) {
+                        Text(
+                            text = ch,
+                            fontSize = tileFontSp,
+                            lineHeight = tileFontSp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            color = if (m != null) Color.White else MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (symbolHint.isNotEmpty()) {
+                            Text(
+                                text = symbolHint,
+                                fontSize = hintFontSp,
+                                lineHeight = hintFontSp,
+                                color = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
-                                    .semantics { contentDescription = keyDesc },
-                            ) { Text(ch.lowercaseChar().toString(), fontWeight = FontWeight.SemiBold) }
-                        }
-                        if (idx == 2) {
-                            FilledTonalButton(
-                                onClick = { if (current.isNotEmpty()) current = current.dropLast(1) },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.weight(1.3f).height(42.dp),
-                            ) { Text("退格", style = MaterialTheme.typography.labelSmall) }
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = 2.dp, top = 0.dp),
+                            )
                         }
                     }
                 }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.lena.study"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "3.2.1-native"
+        versionCode = 44
+        versionName = "3.2.2-native"
 
         ndk {
             abiFilters += "arm64-v8a"

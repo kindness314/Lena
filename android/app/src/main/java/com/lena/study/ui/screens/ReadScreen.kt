@@ -1,12 +1,14 @@
 package com.lena.study.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -14,7 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -29,7 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -64,6 +73,124 @@ private enum class ReadSubTab(val label: String) {
     BOOKS("小说书架"),
     FEED("英文资讯"),
     IMPORTED("自导入"),
+}
+
+/** 轻量紧凑圆角搜索条（38dp 高度，不占用多余纵向空间，支持随列表自然上滑收起）。 */
+@Composable
+private fun CompactSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    trailingAction: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .weight(1f)
+                .height(38.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = placeholder },
+                decorationBox = { innerTextField ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (value.isEmpty()) {
+                                Text(
+                                    text = placeholder,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                        if (value.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "清空搜索",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { onValueChange("") },
+                            )
+                        }
+                    }
+                },
+            )
+        }
+        if (trailingAction != null) {
+            trailingAction()
+        }
+    }
+}
+
+/** 轻量紧凑分类胶囊（28dp 视觉高度，解决默认 M3 FilterChip 48dp 过高挤占阅读视野的问题）。 */
+@Composable
+private fun CompactShelfChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    isToggle: Boolean = false,
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val borderCol = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    val interactionMod = if (isToggle) {
+        Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+    } else {
+        Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderCol),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .then(interactionMod),
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -440,463 +567,441 @@ private fun BookshelfPane(
     val lastReadTitle = ui.nativePrefs.readerLastTitle
     val lastReadSource = ui.nativePrefs.readerLastSource.ifBlank { "book" }
     val lastPos = ui.nativePrefs.readerPositions[lastReadId]
+    val currentEmpty = if (groupByBook) filteredBooks.isEmpty() else filtered.isEmpty()
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (lastReadId.isNotBlank() && lastReadTitle.isNotBlank()) {
-            val paraLabel = if (lastPos != null) {
-                if (lastPos.completed) "已读完" else "第 ${lastPos.paraIndex + 1} 段"
-            } else "继续"
-            val srcBadge = when (lastReadSource) {
-                "feed" -> "英文资讯"
-                "imported" -> "自导入"
-                else -> "小说"
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .clickable { onOpenId(lastReadId, lastReadSource) },
-            ) {
+    // 搜索框、继续阅读与分类胶囊全部作为顶栏项纳入书架网格，上滑浏览封面时自然收起，视野零遮挡且输入搜索词不会丢失焦点
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Adaptive(minSize = 104.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "shelf_header", span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (lastReadId.isNotBlank() && lastReadTitle.isNotBlank()) {
+                    val paraLabel = if (lastPos != null) {
+                        if (lastPos.completed) "已读完" else "第 ${lastPos.paraIndex + 1} 段"
+                    } else "继续"
+                    val srcBadge = when (lastReadSource) {
+                        "feed" -> "资讯"
+                        "imported" -> "自导入"
+                        else -> "小说"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenId(lastReadId, lastReadSource) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "续读·$srcBadge：$lastReadTitle",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            )
+                            Text(
+                                text = paraLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+
+                CompactSearchBar(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = "搜书名、作者、题材（共 $totalBookCount 本）",
+                    trailingAction = {
+                        val activeN = criteria.activeFilterCount
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (showFilterPanel || activeN > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (showFilterPanel || activeN > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            ),
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onShowFilterPanelChange(!showFilterPanel) },
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 11.dp),
+                            ) {
+                                val label = if (showFilterPanel) "收起" else if (activeN > 0) "筛选·$activeN" else "筛选"
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (showFilterPanel || activeN > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    },
+                )
+
+                // 第一排紧凑轻胶囊：按书/按节 + 时代 + 适配排序
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        CompactShelfChip(
+                            label = if (groupByBook) "按书聚合" else "按节平铺",
+                            selected = groupByBook,
+                            onClick = { onGroupByBookChange(!groupByBook) },
+                            isToggle = true,
+                        )
+                    }
+                    item {
+                        val allCount = if (groupByBook) totalBookCount else ui.articlesIndex.size
+                        CompactShelfChip(
+                            label = "全部 $allCount",
+                            selected = eraFilter == ShelfEraFilter.ALL,
+                            onClick = { onEraChange(ShelfEraFilter.ALL.name) },
+                        )
+                    }
+                    item {
+                        CompactShelfChip(
+                            label = "现代 ${eraCounts.first}",
+                            selected = eraFilter == ShelfEraFilter.MODERN,
+                            onClick = { onEraChange(ShelfEraFilter.MODERN.name) },
+                        )
+                    }
+                    item {
+                        CompactShelfChip(
+                            label = "经典 ${eraCounts.second}",
+                            selected = eraFilter == ShelfEraFilter.CLASSIC,
+                            onClick = { onEraChange(ShelfEraFilter.CLASSIC.name) },
+                        )
+                    }
+                    item {
+                        CompactShelfChip(
+                            label = "最适合我",
+                            selected = sortMode == ShelfSortMode.FIT,
+                            onClick = {
+                                onSortChange(if (sortMode == ShelfSortMode.FIT) ShelfSortMode.MODERN_FIRST.name else ShelfSortMode.FIT.name)
+                            },
+                            isToggle = true,
+                        )
+                    }
+                }
+
+                // 第二排紧凑题材胶囊（带实时匹配数量）
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(categoriesWithCount, key = { it.first }) { (cat, cnt) ->
+                        CompactShelfChip(
+                            label = if (cat == "全部") "全部题材" else "$cat $cnt",
+                            selected = selectedCat == cat,
+                            onClick = { onCatChange(cat) },
+                        )
+                    }
+                }
+
+                // 可折叠多维筛选与排序面板
+                if (showFilterPanel) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("难度", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("全部", "轻松", "适中", "挑战").forEach { lvl ->
+                                    CompactShelfChip(label = lvl, selected = selectedLevel == lvl, onClick = { onLevelChange(lvl) })
+                                }
+                                CompactShelfChip(
+                                    label = "仅有中译",
+                                    selected = onlyTranslated,
+                                    onClick = { onOnlyTranslatedChange(!onlyTranslated) },
+                                    isToggle = true,
+                                )
+                            }
+
+                            Text("篇幅与阅读状态", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ShelfLengthFilter.entries.forEach { lf ->
+                                    CompactShelfChip(label = lf.label, selected = lengthFilter == lf, onClick = { onLengthChange(lf.name) })
+                                }
+                                ShelfReadStatusFilter.entries.forEach { sf ->
+                                    CompactShelfChip(label = sf.label, selected = statusFilter == sf, onClick = { onStatusChange(sf.name) })
+                                }
+                            }
+
+                            Text("排序方式", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ShelfSortMode.entries.forEach { sm ->
+                                    CompactShelfChip(label = sm.label, selected = sortMode == sm, onClick = { onSortChange(sm.name) })
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("继续阅读 · $srcBadge", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = lastReadTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
                     Text(
-                        text = paraLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = when {
+                            !filterReady -> "正在筛选 $totalBookCount 本书库…"
+                            groupByBook -> "${filteredBooks.size}/$totalBookCount 本（${filtered.size}节）· ${sortMode.label}"
+                            else -> "${filtered.size}/${ui.articlesIndex.size} 节 · ${sortMode.label}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "清空搜索")
-                    }
-                }
-            },
-            placeholder = { Text("搜中文/英文书名、作者、题材（共 $totalBookCount 本）") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-        )
-
-        // 第一排：按书/按节切换 + 时代风格切换 + 多维筛选面板开关 + 生词适配快捷排序
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item {
-                FilterChip(
-                    selected = groupByBook,
-                    onClick = { onGroupByBookChange(!groupByBook) },
-                    label = { Text(if (groupByBook) "按书聚合" else "按节平铺") },
-                )
-            }
-            item {
-                val allCount = if (groupByBook) totalBookCount else ui.articlesIndex.size
-                FilterChip(
-                    selected = eraFilter == ShelfEraFilter.ALL,
-                    onClick = { onEraChange(ShelfEraFilter.ALL.name) },
-                    label = { Text("全部 ($allCount)") },
-                )
-            }
-            item {
-                FilterChip(
-                    selected = eraFilter == ShelfEraFilter.MODERN,
-                    onClick = { onEraChange(ShelfEraFilter.MODERN.name) },
-                    label = { Text("现代故事 (${eraCounts.first})") },
-                )
-            }
-            item {
-                FilterChip(
-                    selected = eraFilter == ShelfEraFilter.CLASSIC,
-                    onClick = { onEraChange(ShelfEraFilter.CLASSIC.name) },
-                    label = { Text("经典名著 (${eraCounts.second})") },
-                )
-            }
-            item {
-                val activeN = criteria.activeFilterCount
-                FilterChip(
-                    selected = showFilterPanel,
-                    onClick = { onShowFilterPanelChange(!showFilterPanel) },
-                    label = {
-                        val prefix = if (showFilterPanel) "收起筛选" else "筛选与排序"
-                        Text(if (activeN > 0) "$prefix · $activeN" else prefix)
-                    },
-                )
-            }
-            item {
-                FilterChip(
-                    selected = sortMode == ShelfSortMode.FIT,
-                    onClick = {
-                        onSortChange(if (sortMode == ShelfSortMode.FIT) ShelfSortMode.MODERN_FIRST.name else ShelfSortMode.FIT.name)
-                    },
-                    label = { Text("最适合我") },
-                )
-            }
-        }
-
-        // 第二排：题材分类（带实时匹配篇数）
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(categoriesWithCount, key = { it.first }) { (cat, cnt) ->
-                FilterChip(
-                    selected = selectedCat == cat,
-                    onClick = { onCatChange(cat) },
-                    label = { Text(if (cat == "全部") "全部题材" else "$cat $cnt") },
-                )
-            }
-        }
-
-        // 可折叠多维筛选与排序面板（限高可滚，确保小屏/横屏/大字体不挤压结果网格）
-        if (showFilterPanel) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 240.dp)
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("难度", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("全部", "轻松", "适中", "挑战").forEach { lvl ->
-                            FilterChip(
-                                selected = selectedLevel == lvl,
-                                onClick = { onLevelChange(lvl) },
-                                label = { Text(lvl, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                        FilterChip(
-                            selected = onlyTranslated,
-                            onClick = { onOnlyTranslatedChange(!onlyTranslated) },
-                            label = { Text("仅有中译", style = MaterialTheme.typography.labelSmall) },
+                    if (criteria.hasAnyFilter) {
+                        Text(
+                            text = "重置筛选",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.clickable { onResetFilters() },
                         )
                     }
-
-                    Text("篇幅与阅读状态", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ShelfLengthFilter.entries.forEach { lf ->
-                            FilterChip(
-                                selected = lengthFilter == lf,
-                                onClick = { onLengthChange(lf.name) },
-                                label = { Text(lf.label, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ShelfReadStatusFilter.entries.forEach { sf ->
-                            FilterChip(
-                                selected = statusFilter == sf,
-                                onClick = { onStatusChange(sf.name) },
-                                label = { Text(sf.label, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
-
-                    Text("排序方式", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ShelfSortMode.entries.forEach { sm ->
-                            FilterChip(
-                                selected = sortMode == sm,
-                                onClick = { onSortChange(sm.name) },
-                                label = { Text(sm.label, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // 结果统计与一键重置行
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = when {
-                    !filterReady -> "正在筛选 $totalBookCount 本书库…"
-                    groupByBook -> "匹配 ${filteredBooks.size} / $totalBookCount 本（${filtered.size} 节）· ${sortMode.label}"
-                    else -> "匹配 ${filtered.size} / ${ui.articlesIndex.size} 节 · ${sortMode.label}"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (criteria.hasAnyFilter) {
-                Text(
-                    text = "重置筛选",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onResetFilters() },
-                )
-            }
-        }
-
-        val currentEmpty = if (groupByBook) filteredBooks.isEmpty() else filtered.isEmpty()
         if (!filterReady && ui.articlesIndex.isNotEmpty()) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(strokeWidth = 2.dp)
+            item(key = "shelf_loading", span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(strokeWidth = 2.dp)
+                }
             }
         } else if (currentEmpty && ui.articlesIndex.isNotEmpty()) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+            item(key = "shelf_empty", span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text("没有符合当前筛选条件的作品", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("可放宽难度、篇幅或译文筛选条件再试。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FilledTonalButton(onClick = onResetFilters) { Text("一键重置筛选") }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("没有符合当前筛选条件的作品", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("可放宽难度、篇幅或译文筛选条件再试。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FilledTonalButton(onClick = onResetFilters) { Text("一键重置筛选") }
+                    }
                 }
             }
         } else if (groupByBook) {
-            LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Adaptive(minSize = 104.dp),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                items(filteredBooks, key = { it.bookKey }) { book ->
-                    val hasCover = book.gid != null && book.gid in ui.coverGids
-                    val progressTag = when {
-                        book.completedCount >= book.chapters.size -> "已读完"
-                        book.readingCount > 0 || book.completedCount > 0 -> "已读 ${book.completedCount}/${book.chapters.size} 节"
-                        else -> "${book.chapters.size} 节 · ${book.level}"
-                    }
-                    Column(
-                        modifier = Modifier.clickable { onOpenBook(book.bookKey) },
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+            items(filteredBooks, key = { "book:${it.bookKey}" }) { book ->
+                val hasCover = book.gid != null && book.gid in ui.coverGids
+                val progressTag = when {
+                    book.completedCount >= book.chapters.size -> "已读完"
+                    book.readingCount > 0 || book.completedCount > 0 -> "已读 ${book.completedCount}/${book.chapters.size} 节"
+                    else -> "${book.chapters.size} 节 · ${book.level}"
+                }
+                Column(
+                    modifier = Modifier.clickable { onOpenBook(book.bookKey) },
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(0.72f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(0.72f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (hasCover) {
-                                AsyncImage(
-                                    model = "file:///android_asset/art/covers/${book.gid}.webp",
-                                    contentDescription = book.displayTitleZh,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Column(
-                                    modifier = Modifier.padding(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(book.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(book.displayTitleZh, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                }
+                        if (hasCover) {
+                            AsyncImage(
+                                model = "file:///android_asset/art/covers/${book.gid}.webp",
+                                contentDescription = book.displayTitleZh,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(book.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(book.displayTitleZh, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
-                            if (book.era == "现代") {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = Color(0xCC7B2C42),
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(5.dp),
-                                ) {
-                                    Text(
-                                        text = "现代",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
+                        }
+                        if (book.era == "现代") {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = Color(0xB8181622),
+                                color = Color(0xCC7B2C42),
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
+                                    .align(Alignment.TopStart)
                                     .padding(5.dp),
                             ) {
                                 Text(
-                                    text = "${book.chapters.size}节",
+                                    text = "现代",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
-                            if (book.translatedCount > 0) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = Color(0xB8181622),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(5.dp),
-                                ) {
-                                    Text(
-                                        text = "译",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
                         }
-                        Text(
-                            text = book.displayTitleZh,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (book.bookTitleZh.isNotBlank() && book.bookTitle.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = Color(0xB8181622),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(5.dp),
+                        ) {
                             Text(
-                                text = book.bookTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = "${book.chapters.size}节",
+                                color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                             )
                         }
-                        Text(
-                            text = progressTag,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        } else {
-            LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Adaptive(minSize = 104.dp),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                items(filtered, key = { it.id }) { item ->
-                    val gid = remember(item.url) { GID_REGEX.find(item.url)?.groupValues?.getOrNull(1) }
-                    val hasCover = gid != null && gid in ui.coverGids
-                    val rp = ui.nativePrefs.readerPositions[item.id]
-                    val statusTag = when {
-                        rp?.completed == true -> " · 已读完"
-                        rp != null || ui.state.reads.containsKey(item.id) -> " · 阅读中"
-                        else -> ""
-                    }
-                    val zhTitle = item.bookTitleZh.ifBlank { item.title }
-                    val segLabel = remember(item.id, item.title, item.bookTitle) {
-                        ArticleShelfFilter.chapterShortLabel(item, 0)
-                    }
-                    Column(
-                        modifier = Modifier.clickable { onOpenId(item.id, "book") },
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(0.72f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (hasCover) {
-                                AsyncImage(
-                                    model = "file:///android_asset/art/covers/$gid.webp",
-                                    contentDescription = zhTitle,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                        if (book.translatedCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xB8181622),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(5.dp),
+                            ) {
+                                Text(
+                                    text = "译",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
-                            } else {
-                                Column(
-                                    modifier = Modifier.padding(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(item.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(zhTitle, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            if (item.era == "现代") {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = Color(0xCC7B2C42),
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(5.dp),
-                                ) {
-                                    Text(
-                                        text = "现代",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                            if (item.hasTranslation) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = Color(0xB8181622),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(5.dp),
-                                ) {
-                                    Text(
-                                        text = "译",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
                             }
                         }
-                        Text(zhTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        Text(segLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        text = book.displayTitleZh,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (book.bookTitleZh.isNotBlank() && book.bookTitle.isNotBlank()) {
                         Text(
-                            text = "${item.wordCount}词 · ${item.level}$statusTag",
+                            text = book.bookTitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Text(
+                        text = progressTag,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        } else {
+            items(filtered, key = { "art:${it.id}" }) { item ->
+                val gid = remember(item.url) { GID_REGEX.find(item.url)?.groupValues?.getOrNull(1) }
+                val hasCover = gid != null && gid in ui.coverGids
+                val rp = ui.nativePrefs.readerPositions[item.id]
+                val statusTag = when {
+                    rp?.completed == true -> " · 已读完"
+                    rp != null || ui.state.reads.containsKey(item.id) -> " · 阅读中"
+                    else -> ""
+                }
+                val zhTitle = item.bookTitleZh.ifBlank { item.title }
+                val segLabel = remember(item.id, item.title, item.bookTitle) {
+                    ArticleShelfFilter.chapterShortLabel(item, 0)
+                }
+                Column(
+                    modifier = Modifier.clickable { onOpenId(item.id, "book") },
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(0.72f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (hasCover) {
+                            AsyncImage(
+                                model = "file:///android_asset/art/covers/$gid.webp",
+                                contentDescription = zhTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(item.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(zhTitle, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (item.era == "现代") {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xCC7B2C42),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(5.dp),
+                            ) {
+                                Text(
+                                    text = "现代",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                        if (item.hasTranslation) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xB8181622),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(5.dp),
+                            ) {
+                                Text(
+                                    text = "译",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(zhTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(segLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "${item.wordCount}词 · ${item.level}$statusTag",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -1138,66 +1243,61 @@ private fun FeedListPane(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = { Text("搜标题 / 来源 / 主题 / 正文关键词") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(listOf("all" to "全部", "news" to "新闻", "forum" to "论坛")) { (k, label) ->
-                FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
-            }
-            items(sources.drop(1)) { src ->
-                FilterChip(
-                    selected = selectedSource == src,
-                    onClick = { selectedSource = if (selectedSource == src) "全部来源" else src },
-                    label = { Text(src) },
+    LazyColumn(
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "feed_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompactSearchBar(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "搜标题 / 来源 / 主题 / 正文关键词",
                 )
-            }
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            items(filtered, key = { it.id }) { entry ->
-                val rp = ui.nativePrefs.readerPositions[entry.id]
-                val readBadge = when {
-                    rp?.completed == true -> "已读完"
-                    rp != null || ui.state.reads.containsKey(entry.id) -> "阅读中"
-                    else -> null
-                }
-                ElevatedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(entry) },
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(entry.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(entry.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (readBadge != null) {
-                                Text(readBadge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                        Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = entry.paragraphs.firstOrNull().orEmpty(),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("all" to "全部", "news" to "新闻", "forum" to "论坛")) { (k, label) ->
+                        CompactShelfChip(label = label, selected = filter == k, onClick = { filter = k })
+                    }
+                    items(sources.drop(1)) { src ->
+                        CompactShelfChip(
+                            label = src,
+                            selected = selectedSource == src,
+                            onClick = { selectedSource = if (selectedSource == src) "全部来源" else src },
+                            isToggle = true,
                         )
                     }
+                }
+            }
+        }
+        items(filtered, key = { "feed:${it.id}" }) { entry ->
+            val rp = ui.nativePrefs.readerPositions[entry.id]
+            val readBadge = when {
+                rp?.completed == true -> "已读完"
+                rp != null || ui.state.reads.containsKey(entry.id) -> "阅读中"
+                else -> null
+            }
+            ElevatedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(entry) },
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(entry.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(entry.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (readBadge != null) {
+                            Text(readBadge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = entry.paragraphs.firstOrNull().orEmpty(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
