@@ -1988,7 +1988,7 @@ private fun StoryGalleryPane(
     val allCgs = remember(book, packManifest) { StoryCgCatalog.cgsForBook(book, packManifest) }
     val unlocked = ui.nativePrefs.unlockedCgs
     val packState = ui.storyPackStates[packKey] ?: StoryPackInstallState.NotInstalled
-    val isPackInstalled = packState is StoryPackInstallState.Installed
+    val isPackInstalled = packState is StoryPackInstallState.Ready
     fun isEntryUnlocked(cg: StoryCgEntry): Boolean =
         cg.id in unlocked || (isPackInstalled && !cg.isBundled && (cg.kind == "char" || cg.kind == "scene"))
     val unlockedCount = remember(allCgs, unlocked, isPackInstalled) { allCgs.count { isEntryUnlocked(it) } }
