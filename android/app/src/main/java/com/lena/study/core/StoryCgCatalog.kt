@@ -401,6 +401,25 @@ object StoryCgCatalog {
 
     const val ART_STYLE_ANIME = "anime"
     const val ART_STYLE_CLASSIC = "classic"
+    const val ART_STYLE_LIVE2D = "live2d"
+
+    fun nextArtStyle(current: String): String = when (current) {
+        ART_STYLE_CLASSIC -> ART_STYLE_ANIME
+        ART_STYLE_ANIME -> ART_STYLE_LIVE2D
+        else -> ART_STYLE_CLASSIC
+    }
+
+    fun artStyleShortLabel(style: String): String = when (style) {
+        ART_STYLE_LIVE2D -> "Live2D"
+        ART_STYLE_ANIME -> "二次元"
+        else -> "漫画式"
+    }
+
+    fun artStyleDisplayName(style: String): String = when (style) {
+        ART_STYLE_LIVE2D -> "Live2D Pro 版"
+        ART_STYLE_ANIME -> "二次元升级版"
+        else -> "兜底漫画版"
+    }
 
     private data class CompiledEntry(
         val entry: StoryCgEntry,

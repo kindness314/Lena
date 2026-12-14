@@ -147,6 +147,21 @@ class MainActivity : ComponentActivity() {
         pendingNotifyPermCallback = null
     }
 
+    private val importLive2dModelLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val name = queryDisplayName(uri) ?: "live2d-model.zip"
+        vm.importLive2dModelZip(uri, name)
+    }
+
+    private val importLive2dCoreLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        vm.importLive2dCoreJs(uri)
+    }
+
     private fun readUtf8WithByteLimit(input: InputStream, maxBytes: Int, overLimitMsg: String): String {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(8192)
@@ -261,6 +276,12 @@ class MainActivity : ComponentActivity() {
                     onImportStoryPackZip = { book ->
                         pendingStoryPackBook = book
                         importStoryPackLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                    onImportLive2dModelZip = {
+                        importLive2dModelLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                    onImportLive2dCoreJs = {
+                        importLive2dCoreLauncher.launch(arrayOf("application/javascript", "text/javascript", "text/plain", "*/*"))
                     },
                     onRequestAudioPermission = ::requestAudioPermission,
                     onRequestNotificationPermission = ::requestNotificationPermission,

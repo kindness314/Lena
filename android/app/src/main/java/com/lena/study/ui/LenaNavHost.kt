@@ -59,6 +59,8 @@ fun LenaNavHost(
     onImportTextFile: () -> Unit,
     onImportKokoroArchive: () -> Unit,
     onImportStoryPackZip: (String) -> Unit,
+    onImportLive2dModelZip: () -> Unit,
+    onImportLive2dCoreJs: () -> Unit,
     onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
@@ -165,6 +167,8 @@ fun LenaNavHost(
                         vm = vm,
                         ui = ui,
                         onImportStoryPackZip = onImportStoryPackZip,
+                        onImportLive2dModelZip = onImportLive2dModelZip,
+                        onImportLive2dCoreJs = onImportLive2dCoreJs,
                     )
                     MainTab.READ -> ReadScreen(
                         vm = vm,

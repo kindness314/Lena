@@ -86,6 +86,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     val voiceSecrets: VoiceSecretStore = app.voiceSecrets
     val kokoro: KokoroTtsEngine = app.kokoro
     val storyArtPacks: StoryArtPackManager = app.storyArtPacks
+    val live2dModels: Live2dModelManager = app.live2dModels
     val tts: TtsManager = app.tts
     val sfx: SfxManager = app.sfx
 
@@ -955,6 +956,68 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopTts() {
         tts.stop()
+    }
+
+    fun importLive2dModelZip(uri: android.net.Uri, displayName: String) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)?.use { stream ->
+                        live2dModels.importModelZip(stream, displayName).getOrThrow()
+                    } ?: error("无法读取所选 Live2D 模型压缩包")
+                }
+            }
+            res.onSuccess { entry ->
+                updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_LIVE2D) }
+                val coreTip = if (live2dModels.hasCubismCore.value) {
+                    "已导入并启用 Live2D 模型「${entry.name}」"
+                } else {
+                    "已导入「${entry.name}」，请通过独立入口导入官方 live2dcubismcore.min.js 解锁 .moc3 渲染"
+                }
+                showToast(coreTip)
+            }.onFailure { err ->
+                showToast("导入 Live2D 模型失败：${err.message ?: "格式错误"}")
+            }
+        }
+    }
+
+    fun importLive2dCoreJs(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)?.use { stream ->
+                        live2dModels.importCubismCoreJs(stream).getOrThrow()
+                    } ?: error("无法读取 live2dcubismcore.min.js")
+                }
+            }
+            res.onSuccess {
+                showToast("已导入 Live2D Cubism Core，.moc3 模型现已就绪")
+            }.onFailure { err ->
+                showToast("导入 Cubism Core 失败：${err.message ?: "文件无效"}")
+            }
+        }
+    }
+
+    fun selectLive2dModel(modelId: String?) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { live2dModels.setActiveModel(modelId) }
+            res.onFailure { err -> showToast("切换 Live2D 模型失败：${err.message ?: "存储异常"}") }
+        }
+    }
+
+    fun setLive2dModelRole(modelId: String, targetRole: String) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { live2dModels.updateTargetRole(modelId, targetRole) }
+            res.onFailure { err -> showToast("更新模型作用范围失败：${err.message ?: "存储异常"}") }
+        }
+    }
+
+    fun deleteLive2dModel(modelId: String) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { live2dModels.deleteModel(modelId) }
+            res.onSuccess { showToast("已删除该 Live2D 模型") }
+                .onFailure { err -> showToast("删除模型失败：${err.message ?: "存储异常"}") }
+        }
     }
 
     fun playSfx(kind: SfxManager.Kind, streak: Int = 1) {

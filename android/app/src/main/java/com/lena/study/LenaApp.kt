@@ -3,6 +3,7 @@ package com.lena.study
 import android.app.Application
 import com.lena.study.core.DataRepository
 import com.lena.study.core.KokoroTtsEngine
+import com.lena.study.core.Live2dModelManager
 import com.lena.study.core.SfxManager
 import com.lena.study.core.StateRepository
 import com.lena.study.core.StoryArtPackManager
@@ -20,6 +21,8 @@ class LenaApp : Application() {
         private set
     lateinit var storyArtPacks: StoryArtPackManager
         private set
+    lateinit var live2dModels: Live2dModelManager
+        private set
     lateinit var tts: TtsManager
         private set
     lateinit var sfx: SfxManager
@@ -32,6 +35,7 @@ class LenaApp : Application() {
         voiceSecrets = VoiceSecretStore(this)
         kokoro = KokoroTtsEngine(this)
         storyArtPacks = StoryArtPackManager(this)
+        live2dModels = Live2dModelManager(this)
         tts = TtsManager(this, kokoro)
         sfx = SfxManager()
     }

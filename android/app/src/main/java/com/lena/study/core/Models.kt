@@ -348,7 +348,7 @@ data class NativePrefs(
     val readerLastTitle: String = "",
     val readerPositions: Map<String, ReaderPos> = emptyMap(),
     val reviewStyle: String = "flashcard",
-    val galArtStyle: String = "anime", // "anime" 精致二次元独立体系 | "classic" 经典漫画式独立体系
+    val galArtStyle: String = "anime", // "classic" 兜底漫画版 | "anime" 二次元升级版 | "live2d" Live2D Pro 版
     val galCastMode: String = "auto", // 经典漫画式角色模式
     val galPinnedOutfit: String = "auto",
     val galHideSprite: Boolean = false, // 经典漫画式立绘显隐

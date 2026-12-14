@@ -6,16 +6,22 @@ import { CHAPTERS, ENDINGS, GLOSSARY, type GlossaryWord } from "../core/story-sc
 import type { StoryProgress } from "../core/types";
 import { shell } from "./shell";
 import { openWordModal } from "./word-modal";
+import {
+  animeBackdropFor,
+  galArtStyleShortLabel,
+  nextGalArtStyle,
+  type GalArtStyle,
+} from "../core/story-art";
+import { classifyWebSceneWeather, WebLive2dProController } from "../core/live2d-stage";
 import "./story.css";
 
 const art = `${import.meta.env.BASE_URL}art/story/`;
 const ART_STYLE_KEY = "lena.gal.artStyle";
-type LettersArtStyle = "anime" | "classic";
 
 const ANIME_EPILOGUE_BG: Readonly<Record<string, string>> = {
-  archive: "shopfront.webp",
+  archive: animeBackdropFor("shopfront.webp"),
   return: "bg_home_kitchen_warm.webp",
-  exchange: "rainy-street.webp",
+  exchange: animeBackdropFor("rainy-street.webp"),
 };
 
 const ANIME_LENA_SPRITES = {
@@ -24,15 +30,17 @@ const ANIME_LENA_SPRITES = {
   down: "anime_sprites/lena_winter_sad.webp",
 } as const;
 
-function readLettersArtStyle(): LettersArtStyle {
+function readLettersArtStyle(): GalArtStyle {
   try {
-    return localStorage.getItem(ART_STYLE_KEY) === "classic" ? "classic" : "anime";
+    const raw = localStorage.getItem(ART_STYLE_KEY);
+    if (raw === "classic" || raw === "live2d" || raw === "anime") return raw;
+    return "anime";
   } catch {
     return "anime";
   }
 }
 
-function writeLettersArtStyle(style: LettersArtStyle): void {
+function writeLettersArtStyle(style: GalArtStyle): void {
   try {
     localStorage.setItem(ART_STYLE_KEY, style);
   } catch {
@@ -90,27 +98,37 @@ function renderLine(ctx: Ctx, text: string, note: HTMLElement): (string | HTMLEl
 
 function novel(ctx: Ctx): HTMLElement {
   const root = h("article", { class: "vn", attrs: { "aria-label": "雨夜来信" } });
-  let artStyle: LettersArtStyle = readLettersArtStyle();
+  let artStyle: GalArtStyle = readLettersArtStyle();
   const stage = h("div", { class: "vn-scene-art", attrs: { "aria-hidden": "true" } });
   const backdrop = h("img", { class: "vn-bg", attrs: { alt: "", width: "2000", height: "1124" } });
   const sprite = h("img", { class: "vn-sprite", attrs: { alt: "" } });
-  stage.append(backdrop, sprite);
+  const lettersLive2d = new WebLive2dProController(backdrop);
+  stage.append(backdrop, lettersLive2d.weatherCanvas, sprite, lettersLive2d.meshCanvas, lettersLive2d.cubismFrame);
+  root.addEventListener("pointermove", (e) => {
+    if (artStyle !== "live2d") return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    lettersLive2d.setPointer(((e.clientX - rect.left) / rect.width) * 2 - 1, ((e.clientY - rect.top) / rect.height) * 2 - 1);
+  });
+  root.addEventListener("pointerdown", () => {
+    if (artStyle === "live2d") lettersLive2d.triggerTap();
+  });
   const chapter = h("h2", { class: "vn-chapter" });
   const place = h("span", { class: "vn-place" });
   const styleBtn = h("button", {
     class: "chip quiet vn-style-btn",
-    text: artStyle === "anime" ? "二次元" : "漫画式",
+    text: galArtStyleShortLabel(artStyle),
     attrs: {
       type: "button",
-      "aria-pressed": String(artStyle === "anime"),
-      "aria-label": "切换精致二次元与经典漫画式画风",
+      "aria-pressed": String(artStyle !== "classic"),
+      "aria-label": "切换漫画式、二次元与 Live2D Pro 画风",
     },
     on: {
       click: () => {
-        artStyle = artStyle === "anime" ? "classic" : "anime";
+        artStyle = nextGalArtStyle(artStyle);
         writeLettersArtStyle(artStyle);
-        styleBtn.textContent = artStyle === "anime" ? "二次元" : "漫画式";
-        styleBtn.setAttribute("aria-pressed", String(artStyle === "anime"));
+        styleBtn.textContent = galArtStyleShortLabel(artStyle);
+        styleBtn.setAttribute("aria-pressed", String(artStyle !== "classic"));
         render(false);
       },
     },
@@ -127,6 +145,7 @@ function novel(ctx: Ctx): HTMLElement {
   const ac = new AbortController();
   window.addEventListener("route:before", () => {
     cancelSpeech();
+    lettersLive2d.destroy();
     ac.abort();
   }, { once: true });
   let nextAction: (() => void) | null = null;
@@ -153,7 +172,8 @@ function novel(ctx: Ctx): HTMLElement {
     const { scene, line, expression, choices, ending } = currentStory(progress);
     const [speaker, text] = line;
     const isEpilogueLater = scene.chapter === CHAPTERS.length - 1 && expression === null;
-    const isAnime = artStyle === "anime";
+    const isAnime = artStyle !== "classic";
+    const isLive2d = artStyle === "live2d";
     stage.dataset.style = artStyle;
     const bgFile = isAnime
       ? (isEpilogueLater
@@ -163,12 +183,21 @@ function novel(ctx: Ctx): HTMLElement {
     const backdropUrl = `${art}${bgFile}`;
     if (backdrop.getAttribute("src") !== backdropUrl) backdrop.src = backdropUrl;
     sprite.classList.toggle("is-anime", isAnime);
-    sprite.hidden = expression === null;
-    if (expression) {
-      const spriteFile = isAnime ? ANIME_LENA_SPRITES[expression] : `lena-${expression}.webp`;
-      const spriteUrl = `${art}${spriteFile}`;
-      if (sprite.getAttribute("src") !== spriteUrl) sprite.src = spriteUrl;
+    const spriteUrl = expression
+      ? `${art}${isAnime ? ANIME_LENA_SPRITES[expression] : `lena-${expression}.webp`}`
+      : null;
+    sprite.hidden = expression === null || isLive2d;
+    if (spriteUrl && sprite.getAttribute("src") !== spriteUrl) {
+      sprite.src = spriteUrl;
     }
+    lettersLive2d.updateState({
+      enabled: isLive2d,
+      spriteSrc: isLive2d ? spriteUrl : null,
+      mood: expression === "smile" ? "smile" : expression === "down" ? "sad" : "neutral",
+      speaking: false,
+      weather: isLive2d ? classifyWebSceneWeather(bgFile) : "none",
+      useCubismForCurrent: Boolean(isLive2d && expression !== null && lettersLive2d.hasLoadedCubismModel()),
+    });
     chapter.textContent = scene.chapter === CHAPTERS.length - 1
       ? CHAPTERS[scene.chapter]
       : `第${"一二三四"[scene.chapter]}章 · ${CHAPTERS[scene.chapter]}`;
@@ -181,6 +210,9 @@ function novel(ctx: Ctx): HTMLElement {
       ? button("朗读英文信件", () => {
           const u = new SpeechSynthesisUtterance(stripGlossaryBrackets(text));
           u.lang = "en-US";
+          u.onstart = () => lettersLive2d.updateState({ speaking: true });
+          u.onend = () => lettersLive2d.updateState({ speaking: false });
+          u.onerror = () => lettersLive2d.updateState({ speaking: false });
           speechSynthesis.cancel();
           speechSynthesis.speak(u);
         }, "chip quiet")

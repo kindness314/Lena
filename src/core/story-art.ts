@@ -3,7 +3,25 @@ import { semanticZhOf, type GalBeat } from "./galgame";
 import { inferSpriteMood, type SpriteCharId } from "./sprites";
 import type { BookId } from "./wordbooks";
 
-export type GalArtStyle = "anime" | "classic";
+export type GalArtStyle = "anime" | "classic" | "live2d";
+
+export function nextGalArtStyle(current: GalArtStyle): GalArtStyle {
+  if (current === "classic") return "anime";
+  if (current === "anime") return "live2d";
+  return "classic";
+}
+
+export function galArtStyleShortLabel(style: GalArtStyle): string {
+  if (style === "live2d") return "Live2D";
+  if (style === "anime") return "二次元";
+  return "漫画式";
+}
+
+export function galArtStyleDisplayName(style: GalArtStyle): string {
+  if (style === "live2d") return "Live2D Pro 版";
+  if (style === "anime") return "二次元升级版";
+  return "兜底漫画版";
+}
 
 export interface WebStoryCg {
   readonly id: string;

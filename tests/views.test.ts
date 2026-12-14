@@ -850,22 +850,29 @@ describe("view interactions", () => {
       const sprite = view.querySelector<HTMLImageElement>(".vn-sprite")!;
       const styleBtn = view.querySelector<HTMLButtonElement>(".vn-style-btn")!;
 
-      // 默认精致二次元模式
+      // 默认精致二次元模式 -> 点击切换为 Live2D Pro 模式
       expect(styleBtn.textContent).toBe("二次元");
       expect(styleBtn.getAttribute("aria-pressed")).toBe("true");
       expect(bg.getAttribute("src")).toContain("bg_letters_entry_night.webp");
       expect(sprite.hidden).toBe(false);
       expect(sprite.getAttribute("src")).toContain("anime_sprites/lena_winter_neutral.webp");
 
-      // 切换为经典漫画式并持久化到 lena.gal.artStyle
+      styleBtn.click();
+      expect(localStorage.getItem("lena.gal.artStyle")).toBe("live2d");
+      expect(styleBtn.textContent).toBe("Live2D");
+      expect(styleBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(sprite.hidden).toBe(true); // Live2D Pro 由 WebGL 网格画布接管，隐藏静态 img
+
+      // 再点击切换为兜底漫画式并持久化到 lena.gal.artStyle
       styleBtn.click();
       expect(localStorage.getItem("lena.gal.artStyle")).toBe("classic");
       expect(styleBtn.textContent).toBe("漫画式");
       expect(styleBtn.getAttribute("aria-pressed")).toBe("false");
       expect(bg.getAttribute("src")).toMatch(/\/night\.webp$/);
+      expect(sprite.hidden).toBe(false);
       expect(sprite.getAttribute("src")).toContain("lena-calm.webp");
 
-      // 切回二次元并翻页时应调用 speechSynthesis.cancel()
+      // 再点击回到二次元升级版，翻页时应调用 speechSynthesis.cancel()
       styleBtn.click();
       expect(localStorage.getItem("lena.gal.artStyle")).toBe("anime");
       const nextBtn = view.querySelector<HTMLButtonElement>(".vn-next")!;
@@ -902,5 +909,37 @@ describe("view interactions", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("lazily mounts Live2D Pro Core B inside an isolated sandbox iframe, enforces budgets, and guards destroyed state", async () => {
+    const { WebLive2dProController } = await import("../src/core/live2d-stage");
+    const ctrl = new WebLive2dProController(null);
+    // 默认未导入模型时不创建任何 iframe，且隐藏宿主容器
+    expect(ctrl.cubismFrame.hidden).toBe(true);
+    expect(ctrl.cubismFrame.querySelector("iframe")).toBeNull();
+    expect(ctrl.hasCubismCore()).toBe(false);
+    expect(ctrl.hasLoadedCubismModel()).toBe(false);
+    expect(ctrl.isCubismReady()).toBe(false);
+
+    // 拒绝非法核心脚本（体积过小或缺少官方标识）
+    const badCore = new File(["alert(1)"], "bad.js", { type: "application/javascript" });
+    await expect(ctrl.loadCubismCoreFile(badCore)).rejects.toThrow();
+
+    // 未导入核心前拒绝导入模型包（模型包严禁自带并执行 JS）
+    const modelJson = new File([JSON.stringify({ FileReferences: { Moc: "a.moc3", Textures: ["t.png"] } })], "a.model3.json");
+    await expect(ctrl.loadCubismModelFiles([modelJson])).rejects.toThrow();
+
+    // 导入合法体积核心脚本后，destroy() 必须阻止延迟到达的 updateState 重建沙盒
+    const validCore = new File(
+      ["var Live2DCubismCore={csmGetVersion:function(){return 1;}};\n" + " ".repeat(12_000)],
+      "live2dcubismcore.min.js",
+      { type: "application/javascript" },
+    );
+    await ctrl.loadCubismCoreFile(validCore);
+    expect(ctrl.hasCubismCore()).toBe(true);
+
+    ctrl.destroy();
+    ctrl.updateState({ enabled: true, useCubismForCurrent: true, spriteSrc: "/art/story/anime_sprites/lena_winter_neutral.webp" });
+    expect(ctrl.cubismFrame.querySelector("iframe")).toBeNull();
   });
 });

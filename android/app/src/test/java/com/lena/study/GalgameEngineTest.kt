@@ -140,6 +140,16 @@ class GalgameEngineTest {
         assertEquals("bg_cet6_dispatch_office.webp", GalgameEngine.animeBackdropFor("bg_cet6_dispatch_office.webp"))
         assertEquals(25, GalgameEngine.ANIME_BACKDROP_MAP.size)
 
+        // 三档画风循环与 Live2D Pro 场景天气分类（与 Web 端 100% 同步）
+        assertEquals(StoryCgCatalog.ART_STYLE_ANIME, StoryCgCatalog.nextArtStyle(StoryCgCatalog.ART_STYLE_CLASSIC))
+        assertEquals(StoryCgCatalog.ART_STYLE_LIVE2D, StoryCgCatalog.nextArtStyle(StoryCgCatalog.ART_STYLE_ANIME))
+        assertEquals(StoryCgCatalog.ART_STYLE_CLASSIC, StoryCgCatalog.nextArtStyle(StoryCgCatalog.ART_STYLE_LIVE2D))
+        assertEquals("Live2D", StoryCgCatalog.artStyleShortLabel(StoryCgCatalog.ART_STYLE_LIVE2D))
+        assertEquals(Live2dWeatherKind.RAIN, Live2dSceneClassifier.classifyWeather("anime_bgs/salt-station-rain.webp"))
+        assertEquals(Live2dWeatherKind.MIST, Live2dSceneClassifier.classifyWeather("bg_cet6_harbor_mist.webp"))
+        assertEquals(Live2dWeatherKind.DUST, Live2dSceneClassifier.classifyWeather("anime_bgs/school-classroom.webp"))
+        assertEquals(Live2dWeatherKind.DUSK, Live2dSceneClassifier.classifyWeather("anime_bgs/salt-coast-dusk.webp"))
+
         val ch3ClinicBranchPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 3), semanticBeats, null)
         assertEquals("cg_cet6_07_clinic_cup", ch3ClinicBranchPlan[2]?.id)
 
@@ -566,5 +576,154 @@ class GalgameEngineTest {
         )
         val ch5Plan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 0, 0, 0), listOf(neutralCh5Beat), ch5SceneManifest, packRev = 109)
         assertNull("Unmatched Ch5 paragraph must NOT blindly rotate onto noodle stall", ch5Plan[0])
+    }
+
+    @Test
+    fun live2dProArtStylesWeatherAndZipSecurityInvariantsHold() {
+        // 1) 三档画风切换与标签
+        assertEquals(StoryCgCatalog.ART_STYLE_ANIME, StoryCgCatalog.nextArtStyle(StoryCgCatalog.ART_STYLE_CLASSIC))
+        assertEquals(StoryCgCatalog.ART_STYLE_LIVE2D, StoryCgCatalog.nextArtStyle(StoryCgCatalog.ART_STYLE_ANIME))
+        assertEquals(StoryCgCatalog.ART_STYLE_CLASSIC, StoryCgCatalog.nextArtStyle(StoryCgCatalog.ART_STYLE_LIVE2D))
+        assertEquals("Live2D", StoryCgCatalog.artStyleShortLabel(StoryCgCatalog.ART_STYLE_LIVE2D))
+
+        // 2) 天气粒子分类
+        assertEquals(Live2dWeatherKind.RAIN, Live2dSceneClassifier.classifyWeather("salt-station-rain.webp"))
+        assertEquals(Live2dWeatherKind.MIST, Live2dSceneClassifier.classifyWeather("bg_cet6_harbor_mist.webp"))
+        assertEquals(Live2dWeatherKind.DUSK, Live2dSceneClassifier.classifyWeather("salt-coast-dusk.webp"))
+        assertEquals(Live2dWeatherKind.DUST, Live2dSceneClassifier.classifyWeather("school-classroom.webp"))
+        assertEquals(Live2dWeatherKind.NONE, Live2dSceneClassifier.classifyWeather(""))
+
+        // 3) Live2dModelManager 安全边界：模型 ZIP 禁止提取 .js，拦截 Zip-Slip，校验 Core JS 标识
+        val tmpRoot = java.nio.file.Files.createTempDirectory("lena_live2d_test").toFile()
+        try {
+            val mgr = Live2dModelManager(tmpRoot)
+
+            // 构造含恶意 live2dcubismcore.min.js + 合法 .moc3/.model3.json 的模型包
+            val baos = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(baos).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("model/live2dcubismcore.min.js"))
+                zos.write("/* fake core Live2DCubismCore csmGetVersion */".repeat(400).toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("model/demo.model3.json"))
+                zos.write("""{"FileReferences":{"Moc":"demo.moc3","Textures":["tex.png"]}}""".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("model/demo.moc3"))
+                zos.write(ByteArray(32) { 1 })
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("model/tex.png"))
+                zos.write(ByteArray(32) { 2 })
+                zos.closeEntry()
+            }
+            val importRes = mgr.importModelZip(
+                input = java.io.ByteArrayInputStream(baos.toByteArray()),
+                displayName = "demo.zip",
+            )
+            assertTrue("Valid model assets should import cleanly", importRes.isSuccess)
+            assertFalse("Model ZIP must NEVER auto-extract live2dcubismcore.min.js", mgr.hasCubismCore.value)
+            val entry = importRes.getOrThrow()
+            assertFalse("No .js file may exist inside extracted model dir", java.io.File(mgr.modelDir(entry.id), "model/live2dcubismcore.min.js").exists())
+
+            // Zip-Slip 拦截（同时包含合法模型文件，确保确实因非法路径被拒绝而非缺模型文件）
+            val slipBaos = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(slipBaos).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("model/demo.model3.json"))
+                zos.write("""{"FileReferences":{"Moc":"demo.moc3","Textures":["tex.png"]}}""".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("model/demo.moc3"))
+                zos.write(ByteArray(32) { 1 })
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("../../escape.moc3"))
+                zos.write(ByteArray(16))
+                zos.closeEntry()
+            }
+            val slipRes = mgr.importModelZip(
+                input = java.io.ByteArrayInputStream(slipBaos.toByteArray()),
+                displayName = "slip.zip",
+            )
+            assertTrue("Zip-Slip archive must be rejected", slipRes.isFailure)
+            assertTrue(
+                "Zip-Slip error should mention illegal path",
+                slipRes.exceptionOrNull()?.message?.contains("非法压缩包路径") == true,
+            )
+
+            // 过小或无核心标识的 Core JS 必须被拒绝
+            assertTrue(mgr.importCubismCoreJs(java.io.ByteArrayInputStream("alert(1)".toByteArray())).isFailure)
+            // 合法体积且包含核心标识的 Core JS 导入成功并递增 coreRevision，且不破坏原目录状态
+            val validCore = ("var Live2DCubismCore={csmGetVersion:function(){return 1;}};\n" + " ".repeat(12_000)).toByteArray()
+            assertTrue(mgr.importCubismCoreJs(java.io.ByteArrayInputStream(validCore)).isSuccess)
+            assertTrue(mgr.hasCubismCore.value)
+            assertEquals(1, mgr.coreRevision.value)
+
+            // 角色切换、激活与删除返回 Result<Unit> 并持久化
+            assertTrue(mgr.updateTargetRole(entry.id, "all").isSuccess)
+            assertEquals("all", mgr.models.value.first { it.id == entry.id }.targetRole)
+
+            // 模拟 catalog.json 损坏或变成无 models 数组的空对象 `{}` 但 .bak 有效时，重启 refreshFromDisk 自动恢复
+            val catalogFile = java.io.File(tmpRoot, "catalog.json")
+            val bakFile = java.io.File(tmpRoot, "catalog.json.bak")
+            catalogFile.copyTo(bakFile, overwrite = true)
+            catalogFile.writeText("{corrupted-json", Charsets.UTF_8)
+            mgr.refreshFromDisk()
+            assertEquals(1, mgr.models.value.size)
+            assertEquals(entry.id, mgr.activeModelId.value)
+            assertFalse("Valid recovery should consume backup", bakFile.exists())
+
+            catalogFile.copyTo(bakFile, overwrite = true)
+            catalogFile.writeText("{}", Charsets.UTF_8)
+            mgr.refreshFromDisk()
+            assertEquals("Empty JSON object without models array must recover from .bak", 1, mgr.models.value.size)
+            assertEquals(entry.id, mgr.activeModelId.value)
+            assertFalse(bakFile.exists())
+
+            // 模拟冷启动时主索引不可解析（瞬时损坏）导致内存为空且写保护开启；恢复磁盘后首次导入新模型必须保留原有模型
+            val validCatalogJson = catalogFile.readText(Charsets.UTF_8)
+            catalogFile.writeText("{transient-corrupt", Charsets.UTF_8)
+            val coldMgr = Live2dModelManager(tmpRoot)
+            assertTrue("Cold start with unreadable catalog keeps empty memory", coldMgr.models.value.isEmpty())
+            assertTrue("Mutation while catalog is still unreadable must be blocked", coldMgr.setActiveModel(null).isFailure)
+            // 磁盘恢复可读后，首次导入新模型必须先将原模型重加载进内存再追加，绝不丢失原模型
+            catalogFile.writeText(validCatalogJson, Charsets.UTF_8)
+            val secondRes = coldMgr.importModelZip(
+                input = java.io.ByteArrayInputStream(baos.toByteArray()),
+                displayName = "demo2.zip",
+            )
+            assertTrue("Import after recovery should succeed", secondRes.isSuccess)
+            assertEquals("Both original and newly imported model must exist", 2, coldMgr.models.value.size)
+            val reloaded = Live2dModelManager(tmpRoot)
+            assertEquals(2, reloaded.models.value.size)
+
+            // 清理全部模型后持久化为合法空数组 {"models":[]} 且不再处于写保护态
+            reloaded.models.value.map { it.id }.forEach { id ->
+                assertTrue(reloaded.deleteModel(id).isSuccess)
+            }
+            assertTrue(reloaded.models.value.isEmpty())
+            val emptyJson = catalogFile.readText(Charsets.UTF_8)
+            assertTrue("Empty catalog must explicitly persist models array", emptyJson.contains("\"models\":[]"))
+            val emptyReloaded = Live2dModelManager(tmpRoot)
+            assertTrue(emptyReloaded.models.value.isEmpty())
+            assertTrue("Valid empty catalog must allow subsequent mutations", emptyReloaded.setActiveModel(null).isSuccess)
+            assertFalse(mgr.modelDir(entry.id).exists())
+
+            // 验证 Core 文件确认损坏且无有效备份时，重新导入合法 Core 可正常自愈
+            val coreJsFile = java.io.File(tmpRoot, "core/live2dcubismcore.min.js")
+            coreJsFile.writeText("corrupted-core", Charsets.UTF_8)
+            val brokenCoreMgr = Live2dModelManager(tmpRoot)
+            assertFalse(brokenCoreMgr.hasCubismCore.value)
+            assertTrue(
+                "Re-importing valid Core must heal confirmed-corrupt core file",
+                brokenCoreMgr.importCubismCoreJs(java.io.ByteArrayInputStream(validCore)).isSuccess,
+            )
+            assertTrue(brokenCoreMgr.hasCubismCore.value)
+
+            // 验证备份文件发生 IoError（如异常目录占位）时，禁止删除备份并拒绝覆盖写
+            val bakDir = java.io.File(tmpRoot, "catalog.json.bak")
+            assertTrue(bakDir.mkdir())
+            val ioErrMgr = Live2dModelManager(tmpRoot)
+            assertTrue("Backup experiencing IoError must NOT be deleted", bakDir.exists())
+            assertTrue("Mutations must be blocked while backup has IoError", ioErrMgr.setActiveModel(null).isFailure)
+            bakDir.delete()
+        } finally {
+            tmpRoot.deleteRecursively()
+        }
     }
 }

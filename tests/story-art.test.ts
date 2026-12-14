@@ -7,13 +7,17 @@ import {
   BUNDLED_WEB_CGS,
   CLIMAX_CG_MIN_GAP,
   commonOpeningBackdrop,
+  galArtStyleDisplayName,
+  galArtStyleShortLabel,
   inferWebContextualBackdrop,
   MAX_CLIMAX_CG_HOLD_BEATS,
   MAX_CLIMAX_CGS_PER_CHAPTER,
+  nextGalArtStyle,
   planWebChapterArt,
   resolveWebAnimeSprite,
   stripNarrationQuotes,
 } from "../src/core/story-art";
+import { classifyWebSceneWeather } from "../src/core/live2d-stage";
 
 function makeBeat(partial: Partial<GalBeat> & Pick<GalBeat, "index" | "en" | "zh">): GalBeat {
   return {
@@ -118,6 +122,17 @@ describe("Web semantic story art & composable anime stage", () => {
     expect(MAX_CLIMAX_CG_HOLD_BEATS).toBe(3);
     expect(animeBackdropFor("salt-station-rain.webp")).toBe("anime_bgs/salt-station-rain.webp");
     expect(animeBackdropFor("bg_cet6_dispatch_office.webp")).toBe("bg_cet6_dispatch_office.webp");
+
+    // 4) 三档画风循环与 Live2D Pro 场景天气分类（与 Android 端 100% 同步）
+    expect(nextGalArtStyle("classic")).toBe("anime");
+    expect(nextGalArtStyle("anime")).toBe("live2d");
+    expect(nextGalArtStyle("live2d")).toBe("classic");
+    expect(galArtStyleShortLabel("live2d")).toBe("Live2D");
+    expect(galArtStyleDisplayName("live2d")).toBe("Live2D Pro 版");
+    expect(classifyWebSceneWeather("anime_bgs/salt-station-rain.webp")).toBe("rain");
+    expect(classifyWebSceneWeather("bg_cet6_harbor_mist.webp")).toBe("mist");
+    expect(classifyWebSceneWeather("anime_bgs/school-classroom.webp")).toBe("dust");
+    expect(classifyWebSceneWeather("anime_bgs/salt-coast-dusk.webp")).toBe("dusk");
   });
 
   it("composes transparent anime standees over scenes (Lena on narration) and hides them on Event CGs", () => {
@@ -366,5 +381,32 @@ describe("Web semantic story art & composable anime stage", () => {
     expect(css).toMatch(/\.gal-canvas\.is-ui-hidden\s+\.gal-climax-card\s*\{[^}]*pointer-events:\s*none\s*!important;/);
     expect(css).toMatch(/\.gal-sprite\s*\{[^}]*mask-image:\s*linear-gradient\(to bottom/);
     expect(css).toMatch(/@media\s*\(max-height:\s*540px\)\s*\{[^}]*\.gal-sprite/);
+    expect(css).toMatch(/\.gal-live2d-cubism\s*\{[^}]*border:\s*0;/);
+  });
+
+  it("supports 3-tier art styles and Live2D Pro scene weather classification + sandboxed Cubism host", async () => {
+    const {
+      nextGalArtStyle,
+      galArtStyleShortLabel,
+      galArtStyleDisplayName,
+    } = await import("../src/core/story-art");
+    const { classifyWebSceneWeather } = await import("../src/core/live2d-stage");
+
+    // 3 档画风循环与标签
+    expect(nextGalArtStyle("classic")).toBe("anime");
+    expect(nextGalArtStyle("anime")).toBe("live2d");
+    expect(nextGalArtStyle("live2d")).toBe("classic");
+    expect(galArtStyleShortLabel("classic")).toBe("漫画式");
+    expect(galArtStyleShortLabel("anime")).toBe("二次元");
+    expect(galArtStyleShortLabel("live2d")).toBe("Live2D");
+    expect(galArtStyleDisplayName("live2d")).toContain("Live2D Pro");
+
+    // 场景天气粒子分类
+    expect(classifyWebSceneWeather("salt-station-rain.webp")).toBe("rain");
+    expect(classifyWebSceneWeather("bg_letters_entry_night.webp")).toBe("rain");
+    expect(classifyWebSceneWeather("bg_cet6_harbor_mist.webp")).toBe("mist");
+    expect(classifyWebSceneWeather("salt-coast-dusk.webp")).toBe("dusk");
+    expect(classifyWebSceneWeather("school-classroom.webp")).toBe("dust");
+    expect(classifyWebSceneWeather("")).toBe("none");
   });
 });

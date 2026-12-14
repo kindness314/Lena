@@ -57,6 +57,10 @@ import coil.request.ImageRequest
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
+import com.lena.study.ui.components.Live2dCubismWebViewHost
+import com.lena.study.ui.components.Live2dMeshStandee
+import com.lena.study.ui.components.Live2dWeatherOverlay
+import com.lena.study.ui.components.rememberGyroParallax
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -291,6 +295,8 @@ fun StoryScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
     onImportStoryPackZip: (String) -> Unit,
+    onImportLive2dModelZip: () -> Unit = {},
+    onImportLive2dCoreJs: () -> Unit = {},
 ) {
     var subModeName by rememberSaveable { mutableStateOf(StorySubMode.MAIN.name) }
     val subMode = StorySubMode.entries.firstOrNull { it.name == subModeName } ?: StorySubMode.MAIN
@@ -385,7 +391,15 @@ fun StoryScreen(
     var showLog by remember { mutableStateOf(false) }
     var autoPlay by remember(readKey) { mutableStateOf(false) }
 
-    val isAnimeStyle = ui.nativePrefs.galArtStyle != StoryCgCatalog.ART_STYLE_CLASSIC
+    val artStyle = ui.nativePrefs.galArtStyle
+    val isAnimeStyle = artStyle != StoryCgCatalog.ART_STYLE_CLASSIC
+    val isLive2dStyle = artStyle == StoryCgCatalog.ART_STYLE_LIVE2D
+    val isSpeaking by vm.tts.isSpeaking.collectAsState()
+    val live2dModels by vm.live2dModels.models.collectAsState()
+    val activeLive2dId by vm.live2dModels.activeModelId.collectAsState()
+    val hasCubismCore by vm.live2dModels.hasCubismCore.collectAsState()
+    val cubismCoreRev by vm.live2dModels.coreRevision.collectAsState()
+    val gyroParallax by rememberGyroParallax(enabled = isLive2dStyle)
     val showZh = ui.nativePrefs.galShowZh
     val castMode = if (isAnimeStyle) ui.nativePrefs.galAnimeCastMode else ui.nativePrefs.galCastMode
     val pinnedOutfit = ui.nativePrefs.galPinnedOutfit
@@ -589,17 +603,37 @@ fun StoryScreen(
                 }
             },
     ) {
-        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（零黑闪、零缩放跳变平滑切换）
+        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（Live2D Pro 附带 2.5D 陀螺仪景深视差与场景智能天气粒子）
+        val bgParallaxMod = if (isLive2dStyle && !stageArt.isCg) {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.06f
+                    scaleY = 1.06f
+                    translationX = -gyroParallax.x * 26f
+                    translationY = -gyroParallax.y * 16f
+                }
+        } else {
+            Modifier.fillMaxSize()
+        }
         ZeroFlickerStoryStage(
             target = stageArt,
-            fallbackBackdropPath = if (isAnimeStyle) beat.backdropFile else beat.classicBackdropFile,
+            fallbackBackdropPath = if (isAnimeStyle) GalgameEngine.animeBackdropFor(beat.backdropFile) else beat.classicBackdropFile,
             packKey = packKey,
             packRev = packRev,
             vm = vm,
             onDecodedPath = { decoded -> lastDecodedPath = decoded },
             onVisibleStageChanged = { v -> visibleStage = v },
-            modifier = Modifier.fillMaxSize(),
+            modifier = bgParallaxMod,
         )
+        if (isLive2dStyle && !visibleStage.isCg && !stageArt.isCg) {
+            val weatherKind = remember(stageArt.path) { Live2dSceneClassifier.classifyWeather(stageArt.path) }
+            Live2dWeatherOverlay(
+                kind = weatherKind,
+                parallax = gyroParallax,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -616,48 +650,93 @@ fun StoryScreen(
         )
 
         // 2. 人物立绘（严格以底层实际可见帧 visibleStage 与目标帧双确认允许叠人，正反向切图均 0ms 零叠人）
+        val activeMoc3 = remember(isLive2dStyle, activeLive2dId, live2dModels, hasCubismCore, beat.speakerName, castMode) {
+            if (!isLive2dStyle) null
+            else vm.live2dModels.activeModelForSpeaker(beat.speakerName, castMode)
+        }
+        var moc3FallbackKey by remember(activeMoc3?.id, cubismCoreRev) { mutableStateOf<String?>(null) }
+        var moc3ReadyKey by remember(allowSpriteLayer, isLive2dStyle, activeMoc3?.id, cubismCoreRev) { mutableStateOf<String?>(null) }
+        val currentMoc3Key = activeMoc3?.let { "${it.id}:$cubismCoreRev" }
+        val useCubismMoc3 = isLive2dStyle && activeMoc3 != null && moc3FallbackKey != currentMoc3Key
+        val cubismReadyNow = useCubismMoc3 && moc3ReadyKey == currentMoc3Key
+
         if (allowSpriteLayer) {
-            key(isAnimeStyle) {
-                Crossfade(
-                    targetState = spriteFile,
-                    animationSpec = tween(durationMillis = 220),
-                    label = "gal_sprite",
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 132.dp else 148.dp)
-                        .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.64f else 0.56f)
-                        .fillMaxWidth(0.88f),
-                ) { currentSprite ->
-                    if (currentSprite != null) {
-                        val spriteCtx = LocalContext.current
-                        val spriteReq = remember(packKey, packRev, currentSprite) {
-                            ImageRequest.Builder(spriteCtx)
-                                .data(vm.resolveStoryArtModel(packKey, currentSprite))
-                                .memoryCacheKey("story:sp:$packKey:r$packRev:$currentSprite")
-                                .crossfade(false)
-                                .build()
-                        }
-                        val spritePainter = rememberAsyncImagePainter(model = spriteReq)
-                        val expectedSpriteKey = spriteReq.memoryCacheKey
-                        val spriteSuccess = (spritePainter.state as? AsyncImagePainter.State.Success)
-                            ?.let { expectedSpriteKey != null && it.result.request.memoryCacheKey == expectedSpriteKey } == true
-                        val spriteError = (spritePainter.state as? AsyncImagePainter.State.Error)
-                            ?.let { expectedSpriteKey != null && it.result.request.memoryCacheKey == expectedSpriteKey } == true
-                        LaunchedEffect(currentSprite, spriteFile, spriteSuccess, spriteError, spritePainter.state, allowSpriteLayer) {
-                            if (currentSprite != spriteFile) return@LaunchedEffect
-                            if (allowSpriteLayer && spriteSuccess) {
-                                lastDecodedSpritePath = currentSprite
-                            } else if (spritePainter.state is AsyncImagePainter.State.Loading || spriteError) {
-                                if (lastDecodedSpritePath == currentSprite) lastDecodedSpritePath = ""
+            val standeeModifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 132.dp else 148.dp)
+                .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.64f else 0.56f)
+                .fillMaxWidth(0.88f)
+
+            if (isLive2dStyle && spriteFile != null && !cubismReadyNow) {
+                Live2dMeshStandee(
+                    modelData = vm.resolveStoryArtModel(packKey, spriteFile),
+                    cacheKey = "story:sp:$packKey:r$packRev:$spriteFile",
+                    mood = beat.mood,
+                    isSpeaking = isSpeaking,
+                    parallax = gyroParallax,
+                    onDecoded = { ok ->
+                        if (ok && allowSpriteLayer) lastDecodedSpritePath = spriteFile
+                        else if (!ok && lastDecodedSpritePath == spriteFile) lastDecodedSpritePath = ""
+                    },
+                    modifier = standeeModifier,
+                )
+            }
+            if (useCubismMoc3 && activeMoc3 != null) {
+                key(activeMoc3.id, cubismCoreRev) {
+                    Live2dCubismWebViewHost(
+                        manager = vm.live2dModels,
+                        entry = activeMoc3,
+                        coreRev = cubismCoreRev,
+                        mood = beat.mood,
+                        isSpeaking = isSpeaking,
+                        parallax = gyroParallax,
+                        onReady = { moc3ReadyKey = currentMoc3Key },
+                        onFallbackToMesh = {
+                            moc3ReadyKey = null
+                            moc3FallbackKey = currentMoc3Key
+                        },
+                        modifier = standeeModifier,
+                    )
+                }
+            } else if (!isLive2dStyle) {
+                key(isAnimeStyle) {
+                    Crossfade(
+                        targetState = spriteFile,
+                        animationSpec = tween(durationMillis = 220),
+                        label = "gal_sprite",
+                        modifier = standeeModifier,
+                    ) { currentSprite ->
+                        if (currentSprite != null) {
+                            val spriteCtx = LocalContext.current
+                            val spriteReq = remember(packKey, packRev, currentSprite) {
+                                ImageRequest.Builder(spriteCtx)
+                                    .data(vm.resolveStoryArtModel(packKey, currentSprite))
+                                    .memoryCacheKey("story:sp:$packKey:r$packRev:$currentSprite")
+                                    .crossfade(false)
+                                    .build()
                             }
+                            val spritePainter = rememberAsyncImagePainter(model = spriteReq)
+                            val expectedSpriteKey = spriteReq.memoryCacheKey
+                            val spriteSuccess = (spritePainter.state as? AsyncImagePainter.State.Success)
+                                ?.let { expectedSpriteKey != null && it.result.request.memoryCacheKey == expectedSpriteKey } == true
+                            val spriteError = (spritePainter.state as? AsyncImagePainter.State.Error)
+                                ?.let { expectedSpriteKey != null && it.result.request.memoryCacheKey == expectedSpriteKey } == true
+                            LaunchedEffect(currentSprite, spriteFile, spriteSuccess, spriteError, spritePainter.state, allowSpriteLayer) {
+                                if (currentSprite != spriteFile) return@LaunchedEffect
+                                if (allowSpriteLayer && spriteSuccess) {
+                                    lastDecodedSpritePath = currentSprite
+                                } else if (spritePainter.state is AsyncImagePainter.State.Loading || spriteError) {
+                                    if (lastDecodedSpritePath == currentSprite) lastDecodedSpritePath = ""
+                                }
+                            }
+                            Image(
+                                painter = spritePainter,
+                                contentDescription = beat.speaker,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.BottomCenter,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
-                        Image(
-                            painter = spritePainter,
-                            contentDescription = beat.speaker,
-                            contentScale = ContentScale.Fit,
-                            alignment = Alignment.BottomCenter,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                     }
                 }
             }
@@ -700,10 +779,10 @@ fun StoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HudPill(if (isAnimeStyle) "二次元" else "漫画式", isAnimeStyle) {
-                        val next = if (isAnimeStyle) StoryCgCatalog.ART_STYLE_CLASSIC else StoryCgCatalog.ART_STYLE_ANIME
+                    HudPill(StoryCgCatalog.artStyleShortLabel(artStyle), isAnimeStyle) {
+                        val next = StoryCgCatalog.nextArtStyle(artStyle)
                         vm.updateNativePrefs { it.copy(galArtStyle = next) }
-                        vm.showToast(if (next == StoryCgCatalog.ART_STYLE_ANIME) "已切换为：精致二次元模式" else "已切换为：经典漫画式模式")
+                        vm.showToast("已切换为：${StoryCgCatalog.artStyleDisplayName(next)}")
                     }
                     HudPill("中译", showZh) { vm.updateNativePrefs { it.copy(galShowZh = !it.galShowZh) } }
                     HudPill("CG", false) {
@@ -1080,32 +1159,113 @@ fun StoryScreen(
                 val distinctEndings = routeSave.completed.mapNotNull { it.lastOrNull() }.distinct().size
                 Text("已完成 ${routeSave.completed.size} / 24 条路线 · 已解锁 $distinctEndings / 3 种结局 · 全部路线 100% 覆盖本册词书。", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                Text("画面风格（两套独立画风，互不混杂）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("画面风格（三档独立画风：漫画 / 二次元 / Live2D Pro）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FilterChip(
-                        selected = isAnimeStyle,
-                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_ANIME) } },
-                        label = { Text("精致二次元 · 9:16 CG") },
+                        selected = artStyle == StoryCgCatalog.ART_STYLE_CLASSIC,
+                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_CLASSIC) } },
+                        label = { Text("兜底漫画版") },
                     )
                     FilterChip(
-                        selected = !isAnimeStyle,
-                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_CLASSIC) } },
-                        label = { Text("经典漫画式 · 143 立绘") },
+                        selected = artStyle == StoryCgCatalog.ART_STYLE_ANIME,
+                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_ANIME) } },
+                        label = { Text("二次元升级版") },
+                    )
+                    FilterChip(
+                        selected = isLive2dStyle,
+                        onClick = { vm.updateNativePrefs { it.copy(galArtStyle = StoryCgCatalog.ART_STYLE_LIVE2D) } },
+                        label = { Text("Live2D Pro 版") },
                     )
                 }
                 Text(
-                    text = if (isAnimeStyle) {
-                        "当前为精致二次元模式：采用「场景底图 + 透明二次元人物立绘」分层组合，角色可随不同场景自然出场；遇关键剧情自动切入全幅事件 CG，绝不混入原版漫画立绘。"
-                    } else {
-                        "当前为经典漫画式模式：完整保留原版场景底图与 143 种漫画角色立绘换装，不插入二次元 CG。"
+                    text = when (artStyle) {
+                        StoryCgCatalog.ART_STYLE_LIVE2D ->
+                            "当前为 Live2D Pro 双核模式：内置 16 位自有角色 60fps GPU 网格呼吸/发丝物理飘动/眨眼/朗读口型同步 + 陀螺仪 2.5D 视差 + 雨雾光尘实时场景粒子；同时支持导入官方 Live2D Cubism .moc3 模型无缝接管。"
+                        StoryCgCatalog.ART_STYLE_ANIME ->
+                            "当前为二次元升级版：28 张纯无人物高清二次元底图 + 16 张零白边透明立绘分层组合，仅在每章真正高潮短暂切入 1–2 张全幅事件 CG。"
+                        else ->
+                            "当前为兜底漫画版：完整保留原版场景底图与 143 种漫画角色立绘换装，极低耗运行。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (isLive2dStyle) {
+                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Live2D Pro 双核模型管理（支持官方 .moc3）",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "核 A（内置 16 角色 60fps 网格引擎）：已启用\n" +
+                                    "核 B（官方 Cubism Core）：${if (hasCubismCore) "已安装" else "未导入（可选，导入 live2dcubismcore.min.js 解锁 .moc3）"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                FilledTonalButton(onClick = { onImportLive2dModelZip() }) {
+                                    Text("导入 .moc3 模型 (.zip)")
+                                }
+                                OutlinedButton(onClick = { onImportLive2dCoreJs() }) {
+                                    Text(if (hasCubismCore) "更新 Cubism Core" else "导入 Cubism Core (.js)")
+                                }
+                            }
+                            if (live2dModels.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    FilterChip(
+                                        selected = activeLive2dId == null,
+                                        onClick = { vm.selectLive2dModel(null) },
+                                        label = { Text("使用内置 16 角色网格") },
+                                    )
+                                    live2dModels.forEach { m ->
+                                        FilterChip(
+                                            selected = activeLive2dId == m.id,
+                                            onClick = { vm.selectLive2dModel(m.id) },
+                                            label = { Text(m.name) },
+                                        )
+                                    }
+                                }
+                                val selectedModel = live2dModels.firstOrNull { it.id == activeLive2dId }
+                                if (selectedModel != null) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = selectedModel.targetRole == "lena",
+                                            onClick = { vm.setLive2dModelRole(selectedModel.id, "lena") },
+                                            label = { Text("仅接管 Lena（其他角色用核A）") },
+                                        )
+                                        FilterChip(
+                                            selected = selectedModel.targetRole == "all",
+                                            onClick = { vm.setLive2dModelRole(selectedModel.id, "all") },
+                                            label = { Text("全局角色") },
+                                        )
+                                        TextButton(onClick = { vm.deleteLive2dModel(selectedModel.id) }) {
+                                            Text("删除该模型", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Text("剧情功能与收藏", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(
@@ -1550,6 +1710,20 @@ private fun StoryLettersPane(
         }
     }
 
+    val lettersArtStyle = ui.nativePrefs.galArtStyle
+    val isLive2dStyle = lettersArtStyle == StoryCgCatalog.ART_STYLE_LIVE2D
+    val isLettersSpeaking by vm.tts.isSpeaking.collectAsState()
+    val lettersParallax by rememberGyroParallax(enabled = isLive2dStyle)
+    val lettersLive2dModels by vm.live2dModels.models.collectAsState()
+    val lettersActiveLive2dId by vm.live2dModels.activeModelId.collectAsState()
+    val lettersHasCubismCore by vm.live2dModels.hasCubismCore.collectAsState()
+    val lettersCoreRev by vm.live2dModels.coreRevision.collectAsState()
+    val lettersActiveMoc3 = remember(isLive2dStyle, lettersActiveLive2dId, lettersLive2dModels, lettersHasCubismCore) {
+        if (!isLive2dStyle) null
+        else vm.live2dModels.activeModelForSpeaker("Lena", "lena")
+    }
+    var lettersMoc3FallbackKey by remember(lettersActiveMoc3?.id, lettersCoreRev) { mutableStateOf<String?>(null) }
+    val lettersMoc3Key = lettersActiveMoc3?.let { "${it.id}:$lettersCoreRev" }
     val baseBgFile = if (isAnimeStyle) {
         if (scene.backdrop == "day") "bg_letters_entry_day.webp" else "bg_letters_entry_night.webp"
     } else {
@@ -1557,9 +1731,9 @@ private fun StoryLettersPane(
     }
     val bgFile = if (isAnimeStyle && isEpilogueLater) {
         when (scene.ending ?: sceneId) {
-            "archive" -> "shopfront.webp"
+            "archive" -> GalgameEngine.animeBackdropFor("shopfront.webp")
             "return" -> "bg_home_kitchen_warm.webp"
-            "exchange" -> "rainy-street.webp"
+            "exchange" -> GalgameEngine.animeBackdropFor("rainy-street.webp")
             else -> baseBgFile
         }
     } else {
@@ -1610,8 +1784,27 @@ private fun StoryLettersPane(
             model = "file:///android_asset/art/story/$bgFile",
             contentDescription = locationLabel,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (isLive2dStyle) {
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.06f
+                        scaleY = 1.06f
+                        translationX = -lettersParallax.x * 26f
+                        translationY = -lettersParallax.y * 16f
+                    }
+            } else {
+                Modifier.fillMaxSize()
+            },
         )
+        if (isLive2dStyle) {
+            val wKind = remember(bgFile) { Live2dSceneClassifier.classifyWeather(bgFile) }
+            Live2dWeatherOverlay(
+                kind = wKind,
+                parallax = lettersParallax,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1619,17 +1812,51 @@ private fun StoryLettersPane(
         )
 
         if (spriteFile != null) {
-            AsyncImage(
-                model = "file:///android_asset/art/story/$spriteFile",
-                contentDescription = "Lena",
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.BottomCenter,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = if (isAnimeStyle) 144.dp else 160.dp)
-                    .fillMaxHeight(if (isAnimeStyle) 0.62f else 0.55f)
-                    .fillMaxWidth(0.84f),
-            )
+            val lettersStandeeMod = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (isAnimeStyle) 144.dp else 160.dp)
+                .fillMaxHeight(if (isAnimeStyle) 0.62f else 0.55f)
+                .fillMaxWidth(0.84f)
+            var lettersMoc3ReadyKey by remember(spriteFile != null, isLive2dStyle, lettersActiveMoc3?.id, lettersCoreRev) { mutableStateOf<String?>(null) }
+            val lettersUseCubism = isLive2dStyle && lettersActiveMoc3 != null && lettersMoc3FallbackKey != lettersMoc3Key
+            val lettersCubismReadyNow = lettersUseCubism && lettersMoc3ReadyKey == lettersMoc3Key
+            if (isLive2dStyle && !lettersCubismReadyNow) {
+                Live2dMeshStandee(
+                    modelData = "file:///android_asset/art/story/$spriteFile",
+                    cacheKey = "letters:$spriteFile",
+                    mood = effectiveMood ?: "neutral",
+                    isSpeaking = isLettersSpeaking,
+                    parallax = lettersParallax,
+                    onDecoded = {},
+                    modifier = lettersStandeeMod,
+                )
+            }
+            if (lettersUseCubism && lettersActiveMoc3 != null) {
+                key(lettersActiveMoc3.id, lettersCoreRev) {
+                    Live2dCubismWebViewHost(
+                        manager = vm.live2dModels,
+                        entry = lettersActiveMoc3,
+                        coreRev = lettersCoreRev,
+                        mood = effectiveMood ?: "neutral",
+                        isSpeaking = isLettersSpeaking,
+                        parallax = lettersParallax,
+                        onReady = { lettersMoc3ReadyKey = lettersMoc3Key },
+                        onFallbackToMesh = {
+                            lettersMoc3ReadyKey = null
+                            lettersMoc3FallbackKey = lettersMoc3Key
+                        },
+                        modifier = lettersStandeeMod,
+                    )
+                }
+            } else if (!isLive2dStyle) {
+                AsyncImage(
+                    model = "file:///android_asset/art/story/$spriteFile",
+                    contentDescription = "Lena",
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomCenter,
+                    modifier = lettersStandeeMod,
+                )
+            }
         }
 
         Row(
@@ -1664,10 +1891,10 @@ private fun StoryLettersPane(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HudPill(if (isAnimeStyle) "二次元" else "漫画式", isAnimeStyle) {
-                    val next = if (isAnimeStyle) StoryCgCatalog.ART_STYLE_CLASSIC else StoryCgCatalog.ART_STYLE_ANIME
+                HudPill(StoryCgCatalog.artStyleShortLabel(lettersArtStyle), isAnimeStyle) {
+                    val next = StoryCgCatalog.nextArtStyle(lettersArtStyle)
                     vm.updateNativePrefs { it.copy(galArtStyle = next) }
-                    vm.showToast(if (next == StoryCgCatalog.ART_STYLE_ANIME) "已切换为：精致二次元模式" else "已切换为：经典漫画式模式")
+                    vm.showToast("已切换为：${StoryCgCatalog.artStyleDisplayName(next)}")
                 }
                 HudPill("返回主线", false) {
                     vm.stopTts()

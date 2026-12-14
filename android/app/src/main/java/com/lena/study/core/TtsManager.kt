@@ -15,6 +15,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -53,6 +56,8 @@ class TtsManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val generation = AtomicLong(0L)
     private val completions = ConcurrentHashMap<Long, CompletableDeferred<Boolean>>()
+    private val _isSpeaking = MutableStateFlow(false)
+    val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
     @Volatile
     var onOfflineUnavailable: ((String) -> Unit)? = null
@@ -164,6 +169,9 @@ class TtsManager(
 
     private fun completeGen(gen: Long, success: Boolean) {
         completions.remove(gen)?.complete(success)
+        if (generation.get() == gen) {
+            _isSpeaking.value = false
+        }
     }
 
     private fun failAllPendingCompletions() {
@@ -250,6 +258,7 @@ class TtsManager(
         val preset = VoicePresetCatalog.find(presetId)
         val gen = generation.incrementAndGet()
         stopInternal()
+        _isSpeaking.value = true
         val deferred = CompletableDeferred<Boolean>()
         completions[gen] = deferred
         val strictOffline = forceOffline || !onlineAudio
@@ -389,6 +398,7 @@ class TtsManager(
         if (bytes.isEmpty()) return CompletableDeferred(false)
         val gen = generation.incrementAndGet()
         stopInternal()
+        _isSpeaking.value = true
         val deferred = CompletableDeferred<Boolean>()
         completions[gen] = deferred
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
@@ -878,6 +888,7 @@ class TtsManager(
         }
         runCatching { tts?.stop() }
         abandonFocus()
+        _isSpeaking.value = false
         failAllPendingCompletions()
     }
 

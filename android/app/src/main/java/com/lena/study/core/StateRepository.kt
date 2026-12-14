@@ -656,7 +656,7 @@ class StateRepository(context: Context) {
                 reviewStyle = runCatching { obj["reviewStyle"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "flashcard" || it == "quiz" } ?: current.reviewStyle,
                 galArtStyle = runCatching { obj["galArtStyle"]?.jsonPrimitive?.content }.getOrNull()
-                    ?.takeIf { it == "anime" || it == "classic" } ?: current.galArtStyle,
+                    ?.takeIf { it == "anime" || it == "classic" || it == "live2d" } ?: current.galArtStyle,
                 galCastMode = runCatching { obj["galCastMode"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "auto" || it == "lena" } ?: current.galCastMode,
                 galPinnedOutfit = runCatching { obj["galOutfit"]?.jsonPrimitive?.content }.getOrNull()

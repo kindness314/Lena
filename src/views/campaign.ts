@@ -38,10 +38,16 @@ import {
 } from "../core/sprites";
 import {
   animeBackdropFor,
+  galArtStyleDisplayName,
+  galArtStyleShortLabel,
+  nextGalArtStyle,
   planWebChapterArt,
   resolveWebAnimeSprite,
   type GalArtStyle,
 } from "../core/story-art";
+import { classifyWebSceneWeather, WebLive2dProController } from "../core/live2d-stage";
+import { inferSpriteMood } from "../core/sprites";
+import { semanticZhOf } from "../core/galgame";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueWord } from "../core/session";
@@ -65,7 +71,9 @@ const LOG_WINDOW = 60;
 
 function readArtStylePref(): GalArtStyle {
   try {
-    return localStorage.getItem(ART_STYLE_KEY) === "classic" ? "classic" : "anime";
+    const raw = localStorage.getItem(ART_STYLE_KEY);
+    if (raw === "classic" || raw === "live2d" || raw === "anime") return raw;
+    return "anime";
   } catch {
     return "anime";
   }
@@ -290,6 +298,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   let autoSession = 0;
   let cancelSpeak: (() => void) | null = null;
   let syncAutoUi: (() => void) | null = null;
+  let stopSpeechUi: (() => void) | null = null;
   let transitioning = false;
 
   const events = new AbortController();
@@ -298,6 +307,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     autoSession += 1;
     cancelSpeak?.();
     cancelSpeak = null;
+    stopSpeechUi?.();
     window.clearTimeout(autoTimer);
     autoTimer = undefined;
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
@@ -316,9 +326,13 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     });
   }
 
+  let activeLive2d: WebLive2dProController | null = null;
   window.addEventListener("route:before", () => {
     stopAuto();
     syncAutoUi = null;
+    stopSpeechUi = null;
+    activeLive2d?.destroy();
+    activeLive2d = null;
     for (const dlg of [logDialog, menuDialog, lookupDialog]) closeDialog(dlg);
     events.abort();
   }, { once: true, signal: events.signal });
@@ -385,11 +399,20 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       }
     };
 
-    // 背景（含竖幅 CG 柔焦底衬）与可组合立绘层
+    // 背景（含竖幅 CG 柔焦底衬）、Live2D Pro 双核画布与可组合立绘层
+    activeLive2d?.destroy();
     const progressFill = h("i", { class: "gal-progress-fill" });
     const bgAmbientImg = h("img", { class: "gal-bg-ambient", attrs: { alt: "", decoding: "async", hidden: "" } });
     const bgImg = h("img", { class: "gal-bg", attrs: { alt: "", decoding: "async" } });
     const spriteImg = h("img", { class: "gal-sprite", attrs: { alt: "", decoding: "async" } });
+    const live2d = new WebLive2dProController(bgImg);
+    activeLive2d = live2d;
+    let webSpeaking = false;
+    const setWebSpeaking = (speaking: boolean): void => {
+      webSpeaking = speaking;
+      live2d.updateState({ speaking });
+    };
+    stopSpeechUi = () => setWebSpeaking(false);
 
     // 悬浮极简顶栏
     const chapterPill = h("button", {
@@ -399,15 +422,15 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     });
     const styleBtn = h("button", {
       class: "gal-hud-btn",
-      text: artStyle === "anime" ? "二次元" : "漫画式",
-      attrs: { type: "button", "aria-pressed": String(artStyle === "anime"), "aria-label": "切换精致二次元与经典漫画式画风" },
+      text: galArtStyleShortLabel(artStyle),
+      attrs: { type: "button", "aria-pressed": String(artStyle !== "classic"), "aria-label": "切换漫画式、二次元与 Live2D Pro 画风" },
       on: {
         click: (e) => {
           e.stopPropagation();
-          artStyle = artStyle === "anime" ? "classic" : "anime";
+          artStyle = nextGalArtStyle(artStyle);
           writeArtStylePref(artStyle);
-          styleBtn.textContent = artStyle === "anime" ? "二次元" : "漫画式";
-          styleBtn.setAttribute("aria-pressed", String(artStyle === "anime"));
+          styleBtn.textContent = galArtStyleShortLabel(artStyle);
+          styleBtn.setAttribute("aria-pressed", String(artStyle !== "classic"));
           paintBeat(false);
         },
       },
@@ -578,7 +601,10 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
               stopAuto();
               syncAutoBtn();
               const beat = script.beats[beatIdx];
-              if (beat) cancelSpeak = speakText(beat.en);
+              if (beat) {
+                setWebSpeaking(true);
+                cancelSpeak = speakText(beat.en, () => setWebSpeaking(false));
+              }
             },
           },
         })
@@ -637,7 +663,11 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       };
       if (canSpeak) {
         cancelSpeak?.();
-        cancelSpeak = speakText(beat.en, () => scheduleNext(650));
+        setWebSpeaking(true);
+        cancelSpeak = speakText(beat.en, () => {
+          setWebSpeaking(false);
+          scheduleNext(650);
+        });
       } else {
         const readMs = Math.min(8000, Math.max(2600, beat.en.length * 42));
         scheduleNext(readMs);
@@ -727,13 +757,28 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       h("div", { class: "gal-progress", attrs: { "aria-hidden": "true" } }, progressFill),
       bgAmbientImg,
       bgImg,
+      live2d.weatherCanvas,
       h("div", { class: "gal-scrim", attrs: { "aria-hidden": "true" } }),
       spriteImg,
+      live2d.meshCanvas,
+      live2d.cubismFrame,
       topbar,
       titleBanner,
       climaxOverlay,
       dialoguePanel,
     );
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (artStyle !== "live2d") return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      live2d.setPointer(nx, ny);
+    });
+    canvas.addEventListener("pointerdown", () => {
+      if (artStyle === "live2d") live2d.triggerTap();
+    });
 
     const uiSubtrees = [topbar, titleBanner, climaxOverlay, dialoguePanel];
     function setUiHidden(hidden: boolean): void {
@@ -879,7 +924,83 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         goTo(targetSection * GAL_SECTION_SIZE, true);
       });
 
-      const isAnime = artStyle === "anime";
+      const isAnime = artStyle !== "classic";
+      const isLive2d = artStyle === "live2d";
+      const styleSelect = h(
+        "select",
+        { attrs: { "aria-label": "切换三档画风模式" } },
+        h("option", { text: "兜底漫画版（143 立绘）", attrs: { value: "classic", ...(artStyle === "classic" ? { selected: "" } : {}) } }),
+        h("option", { text: "二次元升级版（纯二次元底图 + 透明立绘）", attrs: { value: "anime", ...(artStyle === "anime" ? { selected: "" } : {}) } }),
+        h("option", { text: "Live2D Pro 版（双核动态网格 + .moc3 引擎）", attrs: { value: "live2d", ...(artStyle === "live2d" ? { selected: "" } : {}) } }),
+      );
+      styleSelect.addEventListener("change", () => {
+        const val = styleSelect.value;
+        if (val === "classic" || val === "anime" || val === "live2d") {
+          artStyle = val;
+          writeArtStylePref(artStyle);
+          styleBtn.textContent = galArtStyleShortLabel(artStyle);
+          styleBtn.setAttribute("aria-pressed", String(artStyle !== "classic"));
+          paintBeat(false);
+          closeDialog(menuDialog);
+        }
+      });
+
+      const live2dStatusEl = h("small", {
+        class: "muted",
+        text: `核 A（内置 16 角色 60fps 网格）：已就绪 · 核 B（官方 Cubism Core）：${live2d.hasCubismCore() ? "已加载" : "未导入"}${live2d.hasLoadedCubismModel() ? ` · 当前 .moc3：${live2d.getCubismModelName()}` : ""}`,
+      });
+      const coreInput = h("input", { attrs: { type: "file", accept: ".js,application/javascript", hidden: "" } }) as HTMLInputElement;
+      coreInput.addEventListener("change", async () => {
+        const file = coreInput.files?.[0];
+        if (!file) return;
+        try {
+          await live2d.loadCubismCoreFile(file);
+          live2dStatusEl.textContent = "已导入 live2dcubismcore.min.js（请确保来自官方 SDK），现在可导入 .model3.json + .moc3 文件";
+        } catch (err) {
+          live2dStatusEl.textContent = `导入失败：${err instanceof Error ? err.message : String(err)}`;
+        }
+      });
+      const modelInput = h("input", { attrs: { type: "file", multiple: "", webkitdirectory: "", hidden: "" } }) as HTMLInputElement;
+      modelInput.addEventListener("change", async () => {
+        if (!modelInput.files?.length) return;
+        try {
+          const name = await live2d.loadCubismModelFiles(modelInput.files);
+          artStyle = "live2d";
+          writeArtStylePref(artStyle);
+          styleBtn.textContent = galArtStyleShortLabel(artStyle);
+          styleBtn.setAttribute("aria-pressed", "true");
+          live2dStatusEl.textContent = `已启用 .moc3 模型：${name}`;
+          paintBeat(false);
+        } catch (err) {
+          live2dStatusEl.textContent = `模型导入失败：${err instanceof Error ? err.message : String(err)}`;
+        }
+      });
+      const roleSelect = h(
+        "select",
+        { attrs: { "aria-label": "设置 .moc3 绑定角色范围" } },
+        h("option", { text: "仅接管 Lena（其他角色用核 A）", attrs: { value: "lena", ...(live2d.getCubismRole() === "lena" ? { selected: "" } : {}) } }),
+        h("option", { text: "全局角色", attrs: { value: "all", ...(live2d.getCubismRole() === "all" ? { selected: "" } : {}) } }),
+      );
+      roleSelect.addEventListener("change", () => {
+        live2d.setCubismRole(roleSelect.value === "all" ? "all" : "lena");
+        paintBeat(false);
+      });
+      const live2dBox = isLive2d
+        ? h("div", { class: "gal-wardrobe stack" },
+            h("strong", { text: `Live2D Pro 双核管理（${galArtStyleDisplayName(artStyle)}）` }),
+            live2dStatusEl,
+            h("div", { class: "row" },
+              h("button", { class: "chip quiet", text: "导入 Cubism Core (.js)", attrs: { type: "button" }, on: { click: () => coreInput.click() } }),
+              h("button", { class: "chip quiet", text: "导入 .moc3 模型目录", attrs: { type: "button" }, on: { click: () => modelInput.click() } }),
+              live2d.hasLoadedCubismModel()
+                ? h("button", { class: "chip quiet", text: "切回内置 16 角色网格", attrs: { type: "button" }, on: { click: () => { live2d.clearCubismModel(); paintBeat(false); closeDialog(menuDialog); } } })
+                : null,
+            ),
+            live2d.hasLoadedCubismModel() ? h("label", { class: "field" }, h("span", { text: ".moc3 绑定范围" }), roleSelect) : null,
+            coreInput,
+            modelInput,
+          )
+        : null;
       const spriteCheck = h("input", {
         attrs: { type: "checkbox", ...((isAnime ? animeShowSprite : showSprite) ? { checked: "" } : {}) },
         on: {
@@ -1118,9 +1239,11 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         ),
         h("div", { class: "stack gal-menu-body" },
           h("p", { class: "campaign-meta", text: `本册收集：已解锁 ${stats.endings}/${TOTAL_ENDINGS} 结局 · ${stats.routes}/${TOTAL_ROUTES} 路线` }),
+          h("label", { class: "field" }, h("span", { text: "画面风格（三档独立）" }), styleSelect),
           h("label", { class: "field" }, h("span", { text: "学习词书" }), bookSelect),
           h("label", { class: "field" }, h("span", { text: "本章小节" }), secSelect),
-          h("label", { class: "switch-row" }, spriteCheck, h("span", {}, h("strong", { text: isAnime ? "显示透明二次元立绘" : "显示经典漫画立绘" }), h("small", { class: "muted", text: "两套画风偏好相互独立，关闭后呈现纯场景画幅" }))),
+          live2dBox,
+          h("label", { class: "switch-row" }, spriteCheck, h("span", {}, h("strong", { text: isAnime ? "显示透明二次元立绘" : "显示经典漫画立绘" }), h("small", { class: "muted", text: "各档画风偏好相互独立，关闭后呈现纯场景画幅" }))),
           isAnime ? h("label", { class: "field" }, h("span", { text: "二次元角色出场" }), animeCastSelect) : wardrobeBox,
           rewindList,
           h("div", { class: "campaign-links" },
@@ -1133,18 +1256,40 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     }
 
     function syncSprite(): void {
+      // 切换画风或台词时复位朗读状态由 stopAuto/cancelSpeak 保证同步
       const beat = script.beats[beatIdx];
       const planned = artPlan[beatIdx];
       if (!beat) {
         spriteImg.classList.add("is-hidden");
         return;
       }
-      if (artStyle === "anime") {
-        // 精致二次元模式：完全使用独立的 animeShowSprite / animeCast，事件 CG 时瞬间隐去立绘
+      if (artStyle === "anime" || artStyle === "live2d") {
+        // 二次元升级版 / Live2D Pro 版：完全使用独立的 animeShowSprite / animeCast，高潮事件 CG 时瞬间隐去立绘
         const hasEventCg = Boolean(planned?.cg);
         const animeFile = animeShowSprite
           ? resolveWebAnimeSprite(book, beat, hasEventCg, animeCast)
           : null;
+        const isLive2d = artStyle === "live2d";
+        const bgFile = planned?.backdrop.file ?? backdrops[beat.artSlot]?.file ?? backdrops[0]?.file ?? "";
+        const weather = isLive2d && !hasEventCg ? classifyWebSceneWeather(bgFile) : "none";
+        const spkLower = (beat.speakerName?.trim() ?? "").toLowerCase();
+        const cubismMatchesSpeaker =
+          live2d.hasLoadedCubismModel() &&
+          (live2d.getCubismRole() === "all" || animeCast === "lena" || !spkLower || spkLower === "lena" || spkLower === "ning");
+
+        if (isLive2d) {
+          spriteImg.classList.add("is-instant-hide", "is-hidden");
+          live2d.updateState({
+            enabled: true,
+            spriteSrc: animeFile ? `${ART_BASE}${animeFile}` : null,
+            mood: inferSpriteMood(beat.en, semanticZhOf(beat)),
+            speaking: webSpeaking,
+            weather,
+            useCubismForCurrent: Boolean(animeShowSprite && !hasEventCg && cubismMatchesSpeaker),
+          });
+          return;
+        }
+        live2d.updateState({ enabled: false, spriteSrc: null, weather: "none", useCubismForCurrent: false });
         if (!animeFile) {
           spriteImg.classList.toggle("is-instant-hide", hasEventCg);
           spriteImg.classList.add("is-hidden");
@@ -1160,6 +1305,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         spriteImg.classList.remove("is-hidden");
         return;
       }
+      live2d.updateState({ enabled: false, spriteSrc: null, weather: "none", useCubismForCurrent: false });
       spriteImg.classList.remove("is-anime", "is-instant-hide");
       // 经典漫画式模式：完全使用独立的 showSprite / wardrobe 与原版章节背景序列；自动群像下纯旁白不强行站立绘
       if (
@@ -1220,6 +1366,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     let clearBgGate: (() => void) | null = null;
 
     function paintBeat(moveFocus: boolean): void {
+      // 切换画风或台词时复位朗读状态由 stopAuto/cancelSpeak 保证同步
       const beat = script.beats[beatIdx];
       if (!beat) return;
       clearBgGate?.();
@@ -1229,8 +1376,9 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       progressFill.style.width = `${pct}%`;
 
       const planned = artPlan[beatIdx];
-      const activeCg = artStyle === "anime" ? (planned?.cg ?? null) : null;
-      const backdrop = artStyle === "anime"
+      const useAnimePool = artStyle === "anime" || artStyle === "live2d";
+      const activeCg = useAnimePool ? (planned?.cg ?? null) : null;
+      const backdrop = useAnimePool
         ? (planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0])
         : (backdrops[beat.artSlot] ?? backdrops[0]);
       const styleChanged = artStyle !== lastPaintedArtStyle;
@@ -1251,7 +1399,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         bgImg.classList.add("is-cg");
         pendingBgGateSrc = null;
       } else if (backdrop) {
-        const resolvedFile = artStyle === "anime" ? animeBackdropFor(backdrop.file) : backdrop.file;
+        const resolvedFile = useAnimePool ? animeBackdropFor(backdrop.file) : backdrop.file;
         const nextBg = `${ART_BASE}${resolvedFile}`;
         targetBgSrc = nextBg;
         if (bgImg.getAttribute("src") !== nextBg) {
@@ -1357,7 +1505,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       advance,
       retreat,
       repaintLine: () => {
-        const beat = script.beats[beatIdx];
+        // 切换画风或台词时复位朗读状态由 stopAuto/cancelSpeak 保证同步
+      const beat = script.beats[beatIdx];
         if (beat) paintLine(beat);
       },
       syncSprite,
