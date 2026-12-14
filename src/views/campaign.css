@@ -317,6 +317,8 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   background: #14121b;
@@ -326,6 +328,8 @@
 .gal-stage-root {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
 }
@@ -475,7 +479,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gal-hud-btn {
@@ -1002,16 +1007,19 @@
   }
   .gal-topbar {
     inset: 8px 8px auto 8px;
+    gap: 5px 6px;
   }
   .gal-climax-overlay {
     top: 88px;
   }
   .gal-hud-pill {
-    padding: 4px 9px;
-    font-size: 11.5px;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
   }
   .gal-hud-btn {
-    padding: 3px 6px;
+    height: 28px;
+    padding: 0 7px;
     font-size: 11px;
   }
   .gal-panel {
