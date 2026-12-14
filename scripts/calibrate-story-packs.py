@@ -112,13 +112,37 @@ def clean_keyword(raw: str) -> str | None:
     return k
 
 
+def build_word_rx(k: str) -> re.Pattern[str] | None:
+    if is_ascii_word(k):
+        if " " not in k and "-" not in k:
+            if len(k) < 3 or k in STOPWORDS_EN:
+                return None
+            if len(k) >= 4 and k.endswith("y") and k[-2] not in "aeiou":
+                return re.compile(r"\b" + re.escape(k[:-1]) + r"(?:y|ies|ied|ying)\b")
+            if len(k) >= 4 and k.endswith("e") and not k.endswith("ee"):
+                return re.compile(r"\b" + re.escape(k[:-1]) + r"(?:e|es|ed|ing)\b")
+            return re.compile(r"\b" + re.escape(k) + r"(?:s|es|ed|ing)?\b")
+        parts = [p for p in re.split(r"[\s-]+", k) if p]
+        expr = r"[\s-]+".join(
+            (re.escape(p) + r"(?:s|es)?") if idx == len(parts) - 1 else re.escape(p)
+            for idx, p in enumerate(parts)
+        )
+        return re.compile(r"\b" + expr + r"\b")
+    return None
+
+
+def kw_matches_corpus(k: str, corpus: str) -> bool:
+    rx = build_word_rx(k)
+    if rx is not None:
+        return rx.search(corpus) is not None
+    return len(k) >= 2 and k in corpus
+
+
 def extract_distinctive_terms(title_en: str, title_zh: str, caption_zh: str, chapter_corpus: str) -> list[str]:
     extras: list[str] = []
-    # English tokens from titleEn that appear in chapter corpus and aren't stopwords
     for tok in re.findall(r"[a-zA-Z]{4,}", title_en.lower()):
-        if tok not in STOPWORDS_EN and re.search(r"\b" + re.escape(tok), chapter_corpus):
+        if tok not in STOPWORDS_EN and kw_matches_corpus(tok, chapter_corpus):
             extras.append(tok)
-    # Chinese 2-4 char chunks from titleZh / captionZh that appear in chapter corpus
     zh_src = f"{title_zh} {caption_zh}"
     for m in re.findall(r"[\u4e00-\u9fa5]{2,4}", zh_src):
         if m not in STOPWORDS_ZH and m in chapter_corpus:
@@ -126,36 +150,39 @@ def extract_distinctive_terms(title_en: str, title_zh: str, caption_zh: str, cha
     return extras
 
 
-def chapter_corpora(story: dict) -> tuple[dict[int, str], dict[int, str]]:
-    """Returns (full_chapter_corpus_by_ch, beat0_text_by_ch)."""
-    full: dict[int, str] = {}
-    beat0: dict[int, str] = {}
-    for ch in range(6):
-        if ch == 0:
-            paras = book_scene(story, [])
-        elif ch == 1:
-            paras = book_scene(story, [0])
-        elif ch == 2:
-            paras = []
-            for m in range(4):
-                paras.extend(book_scene(story, [0, m]))
-        elif ch == 3:
-            paras = []
-            for m in range(4):
-                for a in range(2):
-                    paras.extend(book_scene(story, [0, m, a]))
-        elif ch == 4:
-            paras = book_scene(story, [0, 0, 0, 0])
-        else:
-            paras = []
-            for m in range(4):
-                for r in range(3):
-                    paras.extend(book_scene(story, [0, m, 0, 0, r]))
-        full[ch] = " ".join(f"{en} {zh}" for en, zh in paras).lower()
-        # First paragraph of merged scene
-        p0 = paras[0] if paras else ["", ""]
-        beat0[ch] = f"{p0[0]} {p0[1]}".lower()
-    return full, beat0
+def first_beat_text(paras: list[list[str]]) -> str:
+    if not paras:
+        return ""
+    en, zh = paras[0][0].strip(), paras[0][1].strip()
+    en0 = re.split(r'(?<=[.!?])\s+(?=[A-Z“‘"])', en)[0] if en else ""
+    zh0 = re.split(r'(?<=[。！？])(?![”’"」』])', zh)[0] if zh else ""
+    return f"{en0} {zh0}".lower()
+
+
+def chapter_corpora(story: dict) -> tuple[dict[tuple[int, int], str], dict[int, list[str]]]:
+    """Walk ALL 24 routes to build exact (chapterIdx, missionIdx) corpora and ALL route Beat-0 texts."""
+    full: dict[tuple[int, int], list[str]] = {}
+    beat0: dict[int, list[str]] = {}
+
+    def add_paras(ch: int, m: int, paras: list[list[str]]) -> None:
+        txt = " ".join(f"{en} {zh}" for en, zh in paras).lower()
+        full.setdefault((ch, m), []).append(txt)
+        full.setdefault((ch, -1), []).append(txt)
+        b0 = first_beat_text(paras)
+        lst = beat0.setdefault(ch, [])
+        if b0 and b0 not in lst:
+            lst.append(b0)
+
+    add_paras(0, -1, book_scene(story, []))
+    add_paras(1, -1, book_scene(story, [0]))
+    for m in range(4):
+        add_paras(2, m, book_scene(story, [0, m]))
+        for a in range(2):
+            add_paras(3, m, book_scene(story, [0, m, a]))
+            add_paras(4, m, book_scene(story, [0, m, a, 0]))
+            for r in range(3):
+                add_paras(5, m, book_scene(story, [0, m, a, 0, r]))
+    return ({k: " ".join(v) for k, v in full.items()}, beat0)
 
 
 def calibrate_book(book: str) -> None:
@@ -175,6 +202,7 @@ def calibrate_book(book: str) -> None:
 
     for item in spec["items"]:
         ch = item.get("chapterIdx", -1)
+        m_idx = item.get("missionIdx", -1)
         orig_kws = item.get("keywords", [])
         cleaned: list[str] = []
         seen = set()
@@ -186,10 +214,11 @@ def calibrate_book(book: str) -> None:
             else:
                 removed_total += 1
 
-        # Enrich if chapter-assigned and few hits in its actual chapter corpus
-        if ch >= 0 and ch in corpora:
-            corp = corpora[ch]
-            hits_in_ch = [k for k in cleaned if k in corp]
+        # Enrich ONLY from this exact (chapter, mission) corpus; never borrow from other missions when missionIdx >= 0
+        corp_key = (ch, m_idx)
+        if ch >= 0 and corp_key in corpora:
+            corp = corpora[corp_key]
+            hits_in_ch = [k for k in cleaned if kw_matches_corpus(k, corp)]
             if len(hits_in_ch) < 3:
                 for extra in extract_distinctive_terms(
                     item.get("titleEn", ""),
@@ -202,19 +231,16 @@ def calibrate_book(book: str) -> None:
                         seen.add(ck)
                         cleaned.append(ck)
                         enriched += 1
-            # Fallback: if still zero hits in chapter (rare scenic epilogue card), keep best cleaned original
-            if not cleaned and orig_kws:
-                cleaned = [k.strip().lower() for k in orig_kws if len(k.strip()) >= 2][:4]
 
         item["keywords"] = cleaned
 
         # Fix beatHint: ONLY keep beatHint=0 if ch in (0, 1, 3, 5) where beat 0 is core opening
-        # AND the item actually matches beat 0's text! Clear all shifted/fragile hints!
+        # AND the item's cleaned keywords match Beat 0 across ALL routes of that chapter!
         old_bh = item.get("beatHint", -1)
         if old_bh >= 0:
-            if old_bh == 0 and ch in (0, 1, 3, 5) and item.get("missionIdx", -1) == -1:
-                b0 = beat0_texts.get(ch, "")
-                if any(k in b0 for k in cleaned):
+            b0_list = beat0_texts.get(ch, [])
+            if old_bh == 0 and ch in (0, 1, 3, 5) and m_idx == -1 and b0_list:
+                if all(any(kw_matches_corpus(k, b0) for k in cleaned) for b0 in b0_list):
                     item["beatHint"] = 0
                     kept_hints += 1
                 else:

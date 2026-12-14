@@ -54,6 +54,8 @@ import "./campaign.css";
 
 const ART_BASE = `${import.meta.env.BASE_URL}art/story/`;
 const SPRITE_PREF_KEY = "lena.gal.sprite";
+const ANIME_SPRITE_PREF_KEY = "lena.gal.animeSprite";
+const ANIME_CAST_PREF_KEY = "lena.gal.animeCast";
 const SPRITE_WARDROBE_KEY = "lena.gal.wardrobe";
 const ART_STYLE_KEY = "lena.gal.artStyle";
 const TOTAL_ENDINGS = 12;
@@ -71,6 +73,38 @@ function readArtStylePref(): GalArtStyle {
 function writeArtStylePref(style: GalArtStyle): void {
   try {
     localStorage.setItem(ART_STYLE_KEY, style);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readAnimeSpritePref(): boolean {
+  try {
+    return localStorage.getItem(ANIME_SPRITE_PREF_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function writeAnimeSpritePref(enabled: boolean): void {
+  try {
+    localStorage.setItem(ANIME_SPRITE_PREF_KEY, enabled ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+function readAnimeCastPref(): "auto" | "lena" {
+  try {
+    return localStorage.getItem(ANIME_CAST_PREF_KEY) === "lena" ? "lena" : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+function writeAnimeCastPref(cast: "auto" | "lena"): void {
+  try {
+    localStorage.setItem(ANIME_CAST_PREF_KEY, cast);
   } catch {
     /* ignore */
   }
@@ -218,6 +252,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   let snapshot = readBookCampaign();
   let onlyUnmastered = true;
   let showSprite = readSpritePref();
+  let animeShowSprite = readAnimeSpritePref();
+  let animeCast: "auto" | "lena" = readAnimeCastPref();
   let artStyle: GalArtStyle = readArtStylePref();
   let wardrobe = readWardrobePrefs();
   let autoPlay = false;
@@ -413,10 +449,10 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         : null,
     );
 
-    // 居中抉择 / 结局浮层（推至末拍显现，支持随时暂时收起回看最后一句并点查生词）
+    // 居中抉择 / 结局浮层（读完最后一句后再显式触发，不遮挡末拍正文与朗读）
     const climaxOverlay = h("div", { class: "gal-climax-overlay", attrs: { hidden: "" } });
     const climaxCard = h("div", { class: "gal-climax-card" });
-    let climaxDismissed = false;
+    let showClimaxOverlay = script.beats.length === 0;
     const hideClimaxBtn = h("button", {
       class: "gal-climax-back",
       text: "回看最后一句 / 查生词",
@@ -424,11 +460,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       on: {
         click: (e) => {
           e.stopPropagation();
-          climaxDismissed = true;
-          climaxOverlay.hidden = true;
-          canvas.classList.remove("is-climax");
-          nextBtn.hidden = false;
-          nextBtn.textContent = scene.choices.length ? "回到抉择 ›" : "查看结局 ›";
+          showClimaxOverlay = false;
+          paintBeat(false);
         },
       },
     });
@@ -538,23 +571,26 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     }
 
     function runAutoStep(): void {
-      if (!autoPlay || !root.isConnected) return;
+      if (!autoPlay || !root.isConnected || showClimaxOverlay) return;
       const beat = script.beats[beatIdx];
-      if (!beat || beatIdx >= script.beats.length - 1) {
+      if (!beat) {
         stopAuto();
         syncAutoBtn();
         return;
       }
+      const isFinalBeat = beatIdx >= script.beats.length - 1;
       const scheduleNext = (delayMs: number) => {
         window.clearTimeout(autoTimer);
         autoTimer = window.setTimeout(() => {
           if (!autoPlay || !root.isConnected) return;
-          if (beatIdx < script.beats.length - 1) {
+          if (!isFinalBeat) {
             goTo(beatIdx + 1, false);
             runAutoStep();
           } else {
             stopAuto();
             syncAutoBtn();
+            showClimaxOverlay = true;
+            paintBeat(false);
           }
         }, delayMs);
       };
@@ -610,7 +646,9 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
               e.stopPropagation();
               stopAuto();
               syncAutoBtn();
-              goTo(script.beats.length - 1, true);
+              beatIdx = Math.max(0, script.beats.length - 1);
+              showClimaxOverlay = true;
+              paintBeat(false);
             },
           },
         })
@@ -664,7 +702,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       const target = event.target as Element | null;
       if (!target) return;
       if (target.closest("[data-word], button, a, input, select, details, .gal-climax-card")) return;
-      if (beatIdx < script.beats.length - 1) {
+      if (beatIdx < script.beats.length - 1 || !showClimaxOverlay) {
         stopAuto();
         syncAutoBtn();
         advance();
@@ -789,15 +827,33 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         goTo(targetSection * GAL_SECTION_SIZE, true);
       });
 
+      const isAnime = artStyle === "anime";
       const spriteCheck = h("input", {
-        attrs: { type: "checkbox", ...(showSprite ? { checked: "" } : {}) },
+        attrs: { type: "checkbox", ...((isAnime ? animeShowSprite : showSprite) ? { checked: "" } : {}) },
         on: {
           change: () => {
-            showSprite = (spriteCheck as HTMLInputElement).checked;
-            writeSpritePref(showSprite);
+            const checked = (spriteCheck as HTMLInputElement).checked;
+            if (isAnime) {
+              animeShowSprite = checked;
+              writeAnimeSpritePref(checked);
+            } else {
+              showSprite = checked;
+              writeSpritePref(checked);
+            }
             syncSprite();
           },
         },
+      });
+      const animeCastSelect = h(
+        "select",
+        { attrs: { "aria-label": "精致二次元角色出场模式" } },
+        h("option", { text: "自动群像（随台词组合透明立绘）", attrs: { value: "auto", ...(animeCast === "auto" ? { selected: "" } : {}) } }),
+        h("option", { text: "始终由 Lena 伴读", attrs: { value: "lena", ...(animeCast === "lena" ? { selected: "" } : {}) } }),
+      );
+      animeCastSelect.addEventListener("change", () => {
+        animeCast = animeCastSelect.value === "lena" ? "lena" : "auto";
+        writeAnimeCastPref(animeCast);
+        syncSprite();
       });
 
       const currentBeat = script.beats[beatIdx];
@@ -1010,8 +1066,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           h("p", { class: "campaign-meta", text: `本册收集：已解锁 ${stats.endings}/${TOTAL_ENDINGS} 结局 · ${stats.routes}/${TOTAL_ROUTES} 路线` }),
           h("label", { class: "field" }, h("span", { text: "学习词书" }), bookSelect),
           h("label", { class: "field" }, h("span", { text: "本章小节" }), secSelect),
-          h("label", { class: "switch-row" }, spriteCheck, h("span", {}, h("strong", { text: "显示人物立绘" }), h("small", { class: "muted", text: "关闭后呈现纯场景画幅" }))),
-          wardrobeBox,
+          h("label", { class: "switch-row" }, spriteCheck, h("span", {}, h("strong", { text: isAnime ? "显示透明二次元立绘" : "显示经典漫画立绘" }), h("small", { class: "muted", text: "两套画风偏好相互独立，关闭后呈现纯场景画幅" }))),
+          isAnime ? h("label", { class: "field" }, h("span", { text: "二次元角色出场" }), animeCastSelect) : wardrobeBox,
           rewindList,
           h("div", { class: "campaign-links" },
             collectChapterWordsBtn,
@@ -1025,14 +1081,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     function syncSprite(): void {
       const beat = script.beats[beatIdx];
       const planned = artPlan[beatIdx];
-      if (!showSprite || !beat) {
+      if (!beat) {
         spriteImg.classList.add("is-hidden");
         return;
       }
       if (artStyle === "anime") {
-        // 精致二次元模式：事件 CG 演出时瞬间隐藏立绘（零 240ms 叠人）；纯场景时叠加可组合透明二次元立绘
+        // 精致二次元模式：完全使用独立的 animeShowSprite / animeCast，事件 CG 时瞬间隐去立绘
         const hasEventCg = Boolean(planned?.cg);
-        const animeFile = resolveWebAnimeSprite(book, beat, hasEventCg, wardrobe.cast);
+        const animeFile = animeShowSprite
+          ? resolveWebAnimeSprite(book, beat, hasEventCg, animeCast)
+          : null;
         if (!animeFile) {
           spriteImg.classList.toggle("is-instant-hide", hasEventCg);
           spriteImg.classList.add("is-hidden");
@@ -1049,15 +1107,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         return;
       }
       spriteImg.classList.remove("is-anime", "is-instant-hide");
-      // 经典漫画式模式：纯环境开篇旁白（无明确说话人）不硬塞捧书立绘
+      // 经典漫画式模式：完全使用独立的 showSprite / wardrobe 与原版章节背景序列
       if (
+        !showSprite ||
         (!beat.expression && !wardrobe.pinnedId && wardrobe.cast === "auto") ||
         (wardrobe.cast === "auto" && !wardrobe.pinnedId && beat.speaker === "narration" && !beat.speakerName && beatIdx === 0)
       ) {
         spriteImg.classList.add("is-hidden");
         return;
       }
-      const backdrop = planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0];
+      const backdrop = backdrops[beat.artSlot] ?? backdrops[0];
       const entry = resolveBeatSprite({
         book,
         backdropFile: backdrop?.file,
@@ -1109,7 +1168,9 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
       const planned = artPlan[beatIdx];
       const activeCg = artStyle === "anime" ? (planned?.cg ?? null) : null;
-      const backdrop = planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0];
+      const backdrop = artStyle === "anime"
+        ? (planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0])
+        : (backdrops[beat.artSlot] ?? backdrops[0]);
       if (activeCg) {
         const nextCg = `${ART_BASE}${activeCg.file}`;
         if (bgImg.getAttribute("src") !== nextCg) {
@@ -1145,12 +1206,12 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       paintLine(beat);
 
       const isLast = beatIdx >= script.beats.length - 1;
-      if (!isLast) climaxDismissed = false;
-      const showClimax = isLast && !climaxDismissed;
+      if (!isLast) showClimaxOverlay = false;
+      const showClimax = isLast && showClimaxOverlay;
       prevBtn.disabled = beatIdx === 0;
       nextBtn.hidden = showClimax;
       nextBtn.textContent = isLast
-        ? (scene.choices.length ? "回到抉择 ›" : "查看结局 ›")
+        ? (scene.choices.length ? "做出抉择 ›" : "查看结局 ›")
         : info.isSectionEnd ? "下一节 ›" : "下一句 ›";
       if (jumpBtn) jumpBtn.hidden = isLast || skipTarget !== null;
       climaxOverlay.hidden = !showClimax;
@@ -1163,6 +1224,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
     function goTo(index: number, moveFocus: boolean): void {
       beatIdx = Math.min(Math.max(0, index), Math.max(0, script.beats.length - 1));
+      showClimaxOverlay = false;
       paintBeat(moveFocus);
     }
 
@@ -1173,8 +1235,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       }
       if (beatIdx < script.beats.length - 1) {
         goTo(beatIdx + 1, false);
-      } else if (climaxDismissed) {
-        climaxDismissed = false;
+      } else if (!showClimaxOverlay) {
+        showClimaxOverlay = true;
         paintBeat(false);
       }
     }

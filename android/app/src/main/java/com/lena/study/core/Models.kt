@@ -349,9 +349,11 @@ data class NativePrefs(
     val readerPositions: Map<String, ReaderPos> = emptyMap(),
     val reviewStyle: String = "flashcard",
     val galArtStyle: String = "anime", // "anime" 精致二次元独立体系 | "classic" 经典漫画式独立体系
-    val galCastMode: String = "auto",
+    val galCastMode: String = "auto", // 经典漫画式角色模式
     val galPinnedOutfit: String = "auto",
-    val galHideSprite: Boolean = false,
+    val galHideSprite: Boolean = false, // 经典漫画式立绘显隐
+    val galAnimeCastMode: String = "auto", // 精致二次元独立角色模式
+    val galAnimeHideSprite: Boolean = false, // 精致二次元独立立绘显隐
     val galShowZh: Boolean = true,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,

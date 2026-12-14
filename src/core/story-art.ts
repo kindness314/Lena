@@ -41,7 +41,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     beatHint: -1,
     titleZh: "潮纸与一碗白粥",
     file: "cg/cg_cet6_02_tide_paper.webp",
-    keywords: ["porridge", "bowl", "tide paper", "lead seal", "dispatch", "00:43", "00:40", "clearance form", "salt water", "cabinet", "landline", "白粥", "潮纸", "铅封", "调度台", "撤离完成单", "盐水", "铁柜"],
+    keywords: ["porridge", "rice porridge", "tide paper", "lead seal", "dispatch desk", "00:43", "00:40", "clearance form", "salt water", "landline", "白粥", "潮纸", "铅封", "调度台", "撤离完成单", "盐水", "铁柜"],
     speakers: ["Su"],
   },
   {
@@ -63,7 +63,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     beatHint: -1,
     titleZh: "发条灯下的三分钟",
     file: "cg/cg_cet6_04_gatehouse_lamp.webp",
-    keywords: ["gatehouse", "lamp", "machine print", "rivet", "notebook", "gauge", "trench", "sluice", "liang song", "闸房", "发条灯", "备用柜", "控制箱", "工作本", "开闸", "梁松"],
+    keywords: ["gatehouse", "wind-up lamp", "machine print", "rivet", "work notebook", "gauge", "cable trench", "sluice", "liang song", "闸房", "发条灯", "备用柜", "控制箱", "工作本", "开闸", "梁松"],
     speakers: ["Cen", "Liang Song"],
   },
   {
@@ -74,7 +74,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     beatHint: -1,
     titleZh: "走廊里晾干的练习簿",
     file: "cg/cg_cet6_08_school_corridor.webp",
-    keywords: ["school", "corridor", "classroom", "register", "roll call", "notebook", "blackboard", "an qing", "学校", "走廊", "教室", "借读", "名册", "点名", "练习簿", "安晴"],
+    keywords: ["school", "corridor", "classroom", "register", "roll call", "exercise book", "blackboard", "an qing", "学校", "走廊", "教室", "借读", "名册", "点名", "练习簿", "安晴"],
     speakers: ["An Qing"],
   },
   {
@@ -85,7 +85,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     beatHint: -1,
     titleZh: "第一只干净的杯子",
     file: "cg/cg_cet6_07_clinic_cup.webp",
-    keywords: ["clinic", "doctor", "patient", "oxygen", "teacup", "ward", "medicine", "hospital", "observation", "admission", "诊所", "医务室", "罗医生", "病人", "氧气", "茶杯", "留观"],
+    keywords: ["clinic", "dr. luo", "patient", "oxygen", "teacup", "clean cup", "ward", "medicine", "hospital", "observation", "admission", "诊所", "医务室", "罗医生", "病人", "氧气", "茶杯", "留观"],
     speakers: ["Luo"],
   },
   {
@@ -96,7 +96,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     beatHint: -1,
     titleZh: "面向会场的地籍图",
     file: "cg/cg_cet6_05_cadastral_hearing.webp",
-    keywords: ["hearing", "council", "cadastral", "clerk", "minutes", "vote", "representative", "microphone", "manifest", "testimony", "听证", "议事会", "地籍图", "表决", "记录员", "证词"],
+    keywords: ["hearing", "council", "cadastral", "clerk", "meeting minutes", "vote", "representative", "microphone", "manifest", "testimony", "听证", "议事会", "地籍图", "表决", "记录员", "证词"],
   },
   {
     id: "cg_cet6_06_salt_dawn_ending",
@@ -110,32 +110,39 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
   },
 ];
 
+const BG_DISPATCH_RULE: readonly [RegExp, WebBackdrop] = [
+  /\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜/i,
+  { file: "bg_cet6_dispatch_office.webp", description: "南埠站旧调度室" },
+];
+
 const BG_RULES: readonly [RegExp, WebBackdrop][] = [
-  [/\b(?:dispatch|landline|tide paper|lead seal|porridge|dispatch cabinet|clearance form|ticket window)\b|调度室|调度台|陆线|潮纸|铅封|白粥|调度铁柜|售票窗/i, { file: "bg_cet6_dispatch_office.webp", description: "南埠站旧调度室" }],
   [/\b(?:nanbu station|freezing rain)\b|南埠站|冻雨/i, { file: "salt-station-rain.webp", description: "昏暗雨色中的南埠站" }],
-  [/\b(?:railway|train|platform|ticket|waiting room|station)\b|车站|站台|铁轨|列车|候车厅/i, { file: "station.webp", description: "车站入口广场" }],
+  [/\b(?:railway|train|platform|ticket window|waiting room|station)\b|车站|站台|铁轨|列车|候车厅|售票窗/i, { file: "station.webp", description: "车站入口广场" }],
   [/\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\b|渡口|码头|护桩|渡船|船尾|海雾|渔港/i, { file: "bg_cet6_harbor_mist.webp", description: "晨雾渔港木桩与灯影" }],
-  [/\b(?:hearing|council|microphone|broadcast|recording|studio|testif|panel)\b|听证|议会|话筒|广播|录音室/i, { file: "microphone-room.webp", description: "听证与录音长桌" }],
+  [/\b(?:hearing|council|microphone|broadcast|recording|studio|testif\w*|panel)\b|听证|议会|话筒|广播|录音室/i, { file: "microphone-room.webp", description: "听证与录音长桌" }],
   [/\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage|oxygen)\b|医务室|诊所|医院|病房|氧气/i, { file: "clinic.webp", description: "医务室" }],
   [/\b(?:archive|library|shelf|shelves|register|ledger|catalog|reading room)\b|档案|图书馆|书架|阅览室|登记簿|账册/i, { file: "archive-shelves.webp", description: "档案阅览室书架" }],
   [/\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\b|教室|黑板|课桌|讲台/i, { file: "school-classroom.webp", description: "教室课桌与黑板" }],
   [/\b(?:atelier|art room|canvas|easel|paint|sketch)\b|美术教室|画室|画架/i, { file: "school-atelier.webp", description: "美术教室" }],
   [/\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\b|礼堂|舞台|排练|剧场/i, { file: "auditorium.webp", description: "礼堂空舞台" }],
-  [/\b(?:playground|schoolyard|campus|school gate|bell)\b|操场|校门|校园/i, { file: "school-yard.webp", description: "教学楼前操场" }],
+  [/\b(?:playground|schoolyard|campus|school gate|school bell)\b|操场|校门|校园/i, { file: "school-yard.webp", description: "教学楼前操场" }],
   [/\b(?:corridor|hallway|locker)\b|走廊|楼道/i, { file: "school-hall.webp", description: "校舍走廊" }],
   [/\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory|gatehouse|sluice)\b|库房|仓库|器材室|储藏室|闸房|水闸/i, { file: "storage-room.webp", description: "器材库房与闸房" }],
-  [/\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\b|盐田|盐池|海岸|海堤|潮汐|沙滩|落日/i, { file: "salt-coast-dusk.webp", description: "晚霞盐滩与海岸" }],
+  [/\b(?:salt pond|coastline|seashore|coast|shore|sea wall|salt marsh|beach|estuary)\b|盐田|盐池|海岸|海堤|沙滩/i, { file: "salt-coast-dusk.webp", description: "晚霞盐滩与海岸" }],
   [/\b(?:bridge|overpass|railing)\b|大桥|桥面|栏杆/i, { file: "bridge.webp", description: "红栏杆桥面" }],
   [/\b(?:river|stream|canal|waterway|creek)\b|河道|溪流|运河|河边/i, { file: "bell-river.webp", description: "树影河道与木桥" }],
-  [/\b(?:lake|pond|boardwalk|park|bank)\b|湖边|栈道|公园|堤岸/i, { file: "lake-park.webp", description: "临水木栈道" }],
+  [/\b(?:lake|lakeside|pond|boardwalk|riverbank|waterfront|park)\b|湖边|栈道|公园|堤岸/i, { file: "lake-park.webp", description: "临水木栈道" }],
   [/\b(?:cafe|coffee|bakery|terrace|tea|mug)\b|咖啡馆|咖啡|茶馆/i, { file: "cafe-terrace.webp", description: "咖啡馆露台" }],
   [/\b(?:shop|store|market|stall|counter|merchant|textile)\b|小店|铺子|集市|商铺|商店/i, { file: "shopfront.webp", description: "街边小店" }],
   [/\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\b|会议室|办公室|委员会|律师/i, { file: "meeting-room.webp", description: "会议室" }],
   [/\b(?:downpour|puddle|umbrella|rainy street)\b|大雨|暴雨|雨巷|雨夜/i, { file: "rainy-street.webp", description: "大雨街巷" }],
 ];
 
-export function inferWebContextualBackdrop(en: string, zh: string): WebBackdrop | null {
+export function inferWebContextualBackdrop(en: string, zh: string, book: BookId = "cet6"): WebBackdrop | null {
   const text = `${en} ${zh}`;
+  if ((book === "cet6" || book === "cet6_full") && BG_DISPATCH_RULE[0].test(text)) {
+    return BG_DISPATCH_RULE[1];
+  }
   for (const [rx, bg] of BG_RULES) {
     if (rx.test(text)) return bg;
   }
@@ -325,7 +332,7 @@ export interface PlannedWebBeatArt {
 }
 
 /**
- * 为整章每一拍规划语义贴合的场景底图与事件 CG（严格同章隔离 + 段落级上下文稳定）。
+ * 为整章每一拍规划因果语义场景底图与事件 CG（严格同章隔离 + 向后因果窗口，绝不提前偷看同段未读后文剧透）。
  */
 export function planWebChapterArt(
   book: BookId,
@@ -337,17 +344,6 @@ export function planWebChapterArt(
   const normBook = book === "cet6_full" ? "cet6" : book;
   const chapterIdx = path.length;
   const missionIdx = path.length >= 2 ? path[1]! : -1;
-
-  const paraTexts = new Map<number, string>();
-  for (const b of beats) {
-    paraTexts.set(b.paragraphIndex, `${paraTexts.get(b.paragraphIndex) ?? ""} ${b.en} ${b.zh}`);
-  }
-  const paraLower = new Map<number, string>();
-  const paraBg = new Map<number, WebBackdrop | null>();
-  for (const [pIdx, txt] of paraTexts) {
-    paraLower.set(pIdx, txt.toLowerCase());
-    paraBg.set(pIdx, inferWebContextualBackdrop(txt, ""));
-  }
 
   const chapterCgs = normBook === "cet6"
     ? BUNDLED_WEB_CGS
@@ -364,16 +360,17 @@ export function planWebChapterArt(
   let currentBg = defaultBackdrop;
   let currentCg: WebStoryCg | null = null;
   let lastPara = -1;
+  let seenParaLower = "";
 
   for (let i = 0; i < beats.length; i++) {
     const b = beats[i]!;
     const samePara = b.paragraphIndex === lastPara;
-    const sentBg = inferWebContextualBackdrop(b.en, b.zh);
-    const nextBg = sentBg ?? (samePara ? null : paraBg.get(b.paragraphIndex) ?? null);
-    if (nextBg) currentBg = nextBg;
+    if (!samePara) seenParaLower = "";
+    const sentBg = inferWebContextualBackdrop(b.en, b.zh, book);
+    if (sentBg) currentBg = sentBg;
 
     const bLower = `${b.en} ${b.zh}`.toLowerCase();
-    const pLower = paraLower.get(b.paragraphIndex) ?? bLower;
+    seenParaLower = seenParaLower ? `${seenParaLower} ${bLower}` : bLower;
     const spkLower = b.speakerName?.trim().toLowerCase() ?? "";
 
     let bestCg: WebStoryCg | null = null;
@@ -382,13 +379,15 @@ export function planWebChapterArt(
 
     for (const item of chapterCgs) {
       const bh = countHits(item.compiled, bLower);
-      const ph = countHits(item.compiled, pLower);
+      const sh = samePara ? countHits(item.compiled, seenParaLower) : bh;
       const isB0 = i === 0 && beatZeroAllowsHint && item.cg.beatHint === 0 && item.cg.missionIdx === -1;
-      if (bh === 0 && ph === 0 && !isB0) continue;
+      const continuing = samePara && currentCg !== null && currentCg.id === item.cg.id && sh > 0;
+      // 事件 CG 首次触发必须依赖当前句或已读前文延续，绝不偷看同段未读后文
+      if (bh === 0 && !continuing && !isB0) continue;
       let sc = 16;
       if (isB0) sc += 48;
       if (bh > 0) sc += Math.min(60, 26 + (bh - 1) * 12);
-      if (ph > 0) sc += Math.min(24, 12 + (ph - 1) * 6);
+      if (sh > bh) sc += Math.min(20, 10 + (sh - bh - 1) * 5);
       if (spkLower && item.speakersLower.has(spkLower)) sc += 10;
       if (currentCg && currentCg.id === item.cg.id && samePara) sc += 16;
       if (sc > bestScore) {

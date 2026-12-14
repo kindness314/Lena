@@ -967,7 +967,9 @@
         "steady",
         "托起",
         "双手",
-        "升起"
+        "升起",
+        "holding",
+        "hands"
       ],
       "speakers": [
         "Jia"
@@ -1389,7 +1391,7 @@
       "id": "zk_p052",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "全场屏息的开场光影",
       "titleEn": "The Show Begins in Quiet Glow",

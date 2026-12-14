@@ -1027,10 +1027,12 @@
     padding: 12px 12px 10px;
     border-radius: 14px;
   }
-  .gal-sprite {
-    right: -4%;
-    height: min(72%, 420px);
-    max-width: 68%;
+  .gal-sprite,
+  .gal-sprite.is-anime {
+    right: -2%;
+    height: min(68%, calc(100% - 76px), 420px);
+    max-height: calc(100% - 72px);
+    max-width: 66%;
   }
 }
 

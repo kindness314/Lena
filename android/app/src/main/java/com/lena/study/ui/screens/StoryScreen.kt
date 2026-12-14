@@ -73,6 +73,7 @@ private data class StageArt(
     val path: String,
     val isCg: Boolean,
     val label: String,
+    val allowsOverlaySprite: Boolean = !isCg,
 )
 
 private data class ChapterBeatsState(
@@ -167,12 +168,19 @@ private fun ZeroFlickerStoryStage(
     packRev: Int,
     vm: LenaViewModel,
     onDecodedPath: (String) -> Unit = {},
+    onVisibleStageChanged: (StageArt) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var settled by remember(packKey, packRev) { mutableStateOf(target) }
     var activeFadeTarget by remember(packKey, packRev) { mutableStateOf(target) }
     val incomingAlpha = remember(packKey, packRev) { Animatable(0f) }
+
+    val overlayAllowedNow = settled.allowsOverlaySprite &&
+        (target == settled || activeFadeTarget.allowsOverlaySprite || incomingAlpha.value <= 0.01f)
+    LaunchedEffect(settled, overlayAllowedNow) {
+        onVisibleStageChanged(settled.copy(allowsOverlaySprite = overlayAllowedNow))
+    }
 
     val incomingRequest = remember(packKey, packRev, target.path) {
         ImageRequest.Builder(context)
@@ -329,9 +337,9 @@ fun StoryScreen(
 
     val sceneKey = "$book:${path.joinToString(".")}"
     val backdrops = remember(book, path) { GalgameEngine.chapterBackdrops(book, path) }
-    val beatsState by produceState(initialValue = ChapterBeatsState(), sceneKey, currentScene, backdrops) {
+    val beatsState by produceState(initialValue = ChapterBeatsState(), sceneKey, currentScene, backdrops, book) {
         val computed = withContext(Dispatchers.Default) {
-            GalgameEngine.buildBeats(currentScene, backdrops)
+            GalgameEngine.buildBeats(currentScene, backdrops, book)
         }
         value = ChapterBeatsState(key = sceneKey, beats = computed)
     }
@@ -354,25 +362,30 @@ fun StoryScreen(
 
     val isAnimeStyle = ui.nativePrefs.galArtStyle != StoryCgCatalog.ART_STYLE_CLASSIC
     val showZh = ui.nativePrefs.galShowZh
-    val castMode = ui.nativePrefs.galCastMode
+    val castMode = if (isAnimeStyle) ui.nativePrefs.galAnimeCastMode else ui.nativePrefs.galCastMode
     val pinnedOutfit = ui.nativePrefs.galPinnedOutfit
-    val hideSprite = ui.nativePrefs.galHideSprite
+    val hideSprite = if (isAnimeStyle) ui.nativePrefs.galAnimeHideSprite else ui.nativePrefs.galHideSprite
 
     fun pauseAutoPlay(stopAudio: Boolean = true) {
         autoPlay = false
         if (stopAudio) vm.stopTts()
     }
 
-    // 切后台或切换章节时统一暂停自动连播
+    // 切后台、离开页面或切章节时暂停自动连播并立即落盘当前阅读进度（消除 350ms 防抖丢失窗口）
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, readKey) {
+    val latestBeatIdx by rememberUpdatedState(beatIdx)
+    DisposableEffect(lifecycleOwner, readKey, book, path) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 autoPlay = false
+                vm.saveStoryBeat(book, path, latestBeatIdx)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            vm.saveStoryBeat(book, path, latestBeatIdx)
+        }
     }
 
     BackHandler(enabled = hideUi || autoPlay || showChoices) {
@@ -407,36 +420,52 @@ fun StoryScreen(
         }
         value = AnimePlanState(key = planKey, plan = computed)
     }
+    val planReady = !isAnimeStyle || animePlanState.key == planKey
     val animePlan = if (animePlanState.key == planKey) animePlanState.plan else emptyList()
-    val milestoneCg = if (isAnimeStyle) animePlan.getOrNull(beatIdx) else null
+    val milestoneCg = if (isAnimeStyle && planReady) animePlan.getOrNull(beatIdx) else null
     var lastDecodedPath by remember(packKey, packRev) { mutableStateOf("") }
-    LaunchedEffect(isAnimeStyle, milestoneCg?.id, milestoneCg?.filePath, lastDecodedPath, path) {
-        if (isAnimeStyle && milestoneCg != null && lastDecodedPath == milestoneCg.filePath &&
+    var lastDecodedSpritePath by remember(packKey, packRev) { mutableStateOf("") }
+    LaunchedEffect(isAnimeStyle, planReady, milestoneCg?.id, milestoneCg?.filePath, lastDecodedPath, path) {
+        if (isAnimeStyle && planReady && milestoneCg != null && lastDecodedPath == milestoneCg.filePath &&
             StoryCgCatalog.canUnlockCgOnBeat(milestoneCg, path)
         ) {
             vm.unlockStoryCg(milestoneCg.id)
         }
     }
     // 两套画风彻底独立：
-    // - 精致二次元模式（anime）：Layer 1 语义驱动场景底图 / 9:16 剧情事件 CG + Layer 2 透明二次元立绘动态组合（事件 CG 演出时自动隐去立绘）；
-    // - 经典漫画式模式（classic）：全程只展示原版场景底图 + 143 套漫画立绘，绝不插入二次元 CG 或二次元立绘。
-    val activeCg = if (isAnimeStyle) milestoneCg else null
-    val stageArt = remember(activeCg, beat.backdropFile, beat.backdropLabel) {
-        if (activeCg != null) {
-            StageArt(path = activeCg.filePath, isCg = true, label = activeCg.titleZh)
+    // - 精致二次元模式（anime）：Layer 1 语义驱动场景底图 / 9:16 剧情事件 CG + Layer 2 透明二次元立绘动态组合；
+    // - 经典漫画式模式（classic）：完整保留原版章节场景序列 + 143 套漫画立绘，偏好与二次元完全隔离。
+    val activeCg = if (isAnimeStyle && planReady) milestoneCg else null
+    val stageArt = remember(activeCg, beat.backdropFile, beat.backdropLabel, beat.classicBackdropFile, beat.classicBackdropLabel, isAnimeStyle) {
+        if (!isAnimeStyle) {
+            StageArt(path = beat.classicBackdropFile, isCg = false, label = beat.classicBackdropLabel, allowsOverlaySprite = true)
+        } else if (activeCg != null) {
+            StageArt(path = activeCg.filePath, isCg = true, label = activeCg.titleZh, allowsOverlaySprite = activeCg.kind == "scene")
         } else {
-            StageArt(path = beat.backdropFile, isCg = false, label = beat.backdropLabel)
+            StageArt(path = beat.backdropFile, isCg = false, label = beat.backdropLabel, allowsOverlaySprite = true)
         }
     }
-    val spriteFile = remember(book, beat, activeCg, ui.sprites, castMode, pinnedOutfit, hideSprite, isAnimeStyle) {
+    var visibleStage by remember(packKey, packRev) { mutableStateOf(stageArt) }
+    val spriteFile = remember(book, beat, activeCg, planReady, ui.sprites, castMode, pinnedOutfit, hideSprite, isAnimeStyle) {
         if (hideSprite) null
-        else if (isAnimeStyle) StoryCgCatalog.resolveAnimeSpritePath(book, beat, activeCg, castMode)
-        else GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
+        else if (isAnimeStyle) {
+            if (!planReady) null
+            else StoryCgCatalog.resolveAnimeSpritePath(book, beat, activeCg, castMode)
+        } else {
+            GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
+        }
     }
 
-    // 透明二次元立绘随对应词书及章节出场时统一校验资格后解锁画廊典藏
-    LaunchedEffect(isAnimeStyle, packKey, spriteFile, path, castMode) {
-        if (!isAnimeStyle || packKey != "cet6" || spriteFile == null || castMode != "auto") return@LaunchedEffect
+    // 透明二次元立绘必须在规划完成、底图已切到场景层且当前立绘实例真实解码成功后才解锁画廊典藏
+    val allowSpriteLayer = visibleStage.allowsOverlaySprite && stageArt.allowsOverlaySprite && planReady
+    LaunchedEffect(allowSpriteLayer, spriteFile, castMode) {
+        if (!allowSpriteLayer || spriteFile == null) {
+            lastDecodedSpritePath = ""
+        }
+    }
+    LaunchedEffect(isAnimeStyle, packKey, planReady, allowSpriteLayer, spriteFile, lastDecodedSpritePath, path, castMode) {
+        if (!isAnimeStyle || !planReady || !allowSpriteLayer || packKey != "cet6" || spriteFile == null || castMode != "auto") return@LaunchedEffect
+        if (lastDecodedSpritePath != spriteFile) return@LaunchedEffect
         val targetId = when (spriteFile) {
             "anime_sprites/lena_winter_neutral.webp" -> "char_lena_winter_coat"
             "anime_sprites/lena_winter_smile.webp" -> "char_lena_umbrella_smile"
@@ -452,27 +481,39 @@ fun StoryScreen(
     val preloadContext = LocalContext.current
     LaunchedEffect(beatIdx, readKey, packKey, packRev, castMode, pinnedOutfit, hideSprite, animePlan, isAnimeStyle) {
         val loader = Coil.imageLoader(preloadContext)
-        val upcomingPaths = LinkedHashSet<String>()
+        val upcomingStage = LinkedHashSet<String>()
+        val upcomingSprites = LinkedHashSet<String>()
         for (offset in 1..3) {
             val idx = beatIdx + offset
             if (idx !in beats.indices) break
             val nextBeat = beats[idx]
-            val nextCg = if (isAnimeStyle) animePlan.getOrNull(idx) else null
-            upcomingPaths.add(nextCg?.filePath ?: nextBeat.backdropFile)
+            val nextCg = if (isAnimeStyle && planReady) animePlan.getOrNull(idx) else null
+            upcomingStage.add(
+                if (!isAnimeStyle) nextBeat.classicBackdropFile
+                else nextCg?.filePath ?: nextBeat.backdropFile,
+            )
             if (!hideSprite) {
                 val nextSprite = if (isAnimeStyle) {
-                    StoryCgCatalog.resolveAnimeSpritePath(book, nextBeat, nextCg, castMode)
+                    if (planReady) StoryCgCatalog.resolveAnimeSpritePath(book, nextBeat, nextCg, castMode) else null
                 } else {
                     GalgameEngine.resolveSpritePath(book, nextBeat, ui.sprites.catalog, castMode, pinnedOutfit)
                 }
-                if (nextSprite != null) upcomingPaths.add(nextSprite)
+                if (nextSprite != null) upcomingSprites.add(nextSprite)
             }
         }
-        for (rel in upcomingPaths) {
+        for (rel in upcomingStage) {
             loader.enqueue(
                 ImageRequest.Builder(preloadContext)
                     .data(vm.resolveStoryArtModel(packKey, rel))
                     .memoryCacheKey("story:$packKey:r$packRev:$rel")
+                    .build(),
+            )
+        }
+        for (rel in upcomingSprites) {
+            loader.enqueue(
+                ImageRequest.Builder(preloadContext)
+                    .data(vm.resolveStoryArtModel(packKey, rel))
+                    .memoryCacheKey("story:sp:$packKey:r$packRev:$rel")
                     .build(),
             )
         }
@@ -525,11 +566,12 @@ fun StoryScreen(
         // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（零黑闪、零缩放跳变平滑切换）
         ZeroFlickerStoryStage(
             target = stageArt,
-            fallbackBackdropPath = beat.backdropFile,
+            fallbackBackdropPath = if (isAnimeStyle) beat.backdropFile else beat.classicBackdropFile,
             packKey = packKey,
             packRev = packRev,
             vm = vm,
             onDecodedPath = { decoded -> lastDecodedPath = decoded },
+            onVisibleStageChanged = { v -> visibleStage = v },
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -547,8 +589,7 @@ fun StoryScreen(
                 ),
         )
 
-        // 2. 人物立绘（仅在非事件 CG 场景下挂载，避免切入事件 CG 或切画风的 240ms 瞬间出现双人叠加）
-        val allowSpriteLayer = !isAnimeStyle || activeCg == null || activeCg.kind == "scene"
+        // 2. 人物立绘（严格以底层实际可见帧 visibleStage 与目标帧双确认允许叠人，正反向切图均 0ms 零叠人）
         if (allowSpriteLayer) {
             key(isAnimeStyle) {
                 Crossfade(
@@ -566,12 +607,20 @@ fun StoryScreen(
                         val spriteReq = remember(packKey, packRev, currentSprite) {
                             ImageRequest.Builder(spriteCtx)
                                 .data(vm.resolveStoryArtModel(packKey, currentSprite))
-                                .memoryCacheKey("story:$packKey:r$packRev:$currentSprite")
+                                .memoryCacheKey("story:sp:$packKey:r$packRev:$currentSprite")
                                 .crossfade(false)
                                 .build()
                         }
-                        AsyncImage(
-                            model = spriteReq,
+                        val spritePainter = rememberAsyncImagePainter(model = spriteReq)
+                        LaunchedEffect(currentSprite, spritePainter.state, allowSpriteLayer) {
+                            if (allowSpriteLayer && spritePainter.state is AsyncImagePainter.State.Success) {
+                                lastDecodedSpritePath = currentSprite
+                            } else if (spritePainter.state is AsyncImagePainter.State.Loading || spritePainter.state is AsyncImagePainter.State.Error) {
+                                if (lastDecodedSpritePath == currentSprite) lastDecodedSpritePath = ""
+                            }
+                        }
+                        Image(
+                            painter = spritePainter,
                             contentDescription = beat.speaker,
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomCenter,
@@ -1021,12 +1070,22 @@ fun StoryScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = castMode == "auto",
-                        onClick = { vm.updateNativePrefs { it.copy(galCastMode = "auto") } },
+                        onClick = {
+                            vm.updateNativePrefs {
+                                if (isAnimeStyle) it.copy(galAnimeCastMode = "auto")
+                                else it.copy(galCastMode = "auto")
+                            }
+                        },
                         label = { Text("群像自动切换") },
                     )
                     FilterChip(
                         selected = castMode == "lena",
-                        onClick = { vm.updateNativePrefs { it.copy(galCastMode = "lena") } },
+                        onClick = {
+                            vm.updateNativePrefs {
+                                if (isAnimeStyle) it.copy(galAnimeCastMode = "lena")
+                                else it.copy(galCastMode = "lena")
+                            }
+                        },
                         label = { Text("始终由 Lena 伴读") },
                     )
                 }
@@ -1038,7 +1097,12 @@ fun StoryScreen(
                     Text("隐藏人物立绘（纯看场景与双语文本）", style = MaterialTheme.typography.bodyMedium)
                     Switch(
                         checked = hideSprite,
-                        onCheckedChange = { v -> vm.updateNativePrefs { it.copy(galHideSprite = v) } },
+                        onCheckedChange = { v ->
+                            vm.updateNativePrefs {
+                                if (isAnimeStyle) it.copy(galAnimeHideSprite = v)
+                                else it.copy(galHideSprite = v)
+                            }
+                        },
                     )
                 }
 

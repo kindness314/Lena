@@ -22,6 +22,8 @@ data class GalBeat(
     val backdropLabel: String,
     val mood: String,
     val paragraphIndex: Int = 0,
+    val classicBackdropFile: String = backdropFile,
+    val classicBackdropLabel: String = backdropLabel,
 )
 
 object GalgameEngine {
@@ -111,10 +113,12 @@ object GalgameEngine {
         "Fan" to "ken",
     )
 
-    // 按名称长度降序排列，保证 "An Qing" / "Wen Lu" 优先于短名匹配
-    private val LONG_SPEAKER_KEYS: List<String> = SPEAKER_CAST.keys
+    // 按名称长度降序排列并预编译词边界正则，避免运行期重复分配 Regex
+    private val LONG_SPEAKER_REGEXES: List<Pair<String, Regex>> = SPEAKER_CAST.keys
         .filter { it.length >= 3 }
         .sortedByDescending { it.length }
+        .map { name -> name to Regex("\\b${Regex.escape(name)}\\b") }
+    private val MOTHER_SPEAKER_RE = Regex("\\b(?:your mother|my mother|mother)\\b|母亲|妈妈", RegexOption.IGNORE_CASE)
 
     private val SPEECH_VERBS = "(?:said|asked|replied|answered|whispered|murmured|called|added|told|laughed|sighed|noted|warned|offered|suggested|promised|explained|read)"
     private val SPEAKER_BEFORE = Regex("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
@@ -135,10 +139,10 @@ object GalgameEngine {
     )
 
     private val BLUSH_RE = Regex("\\b(?:blush\\w*|shy\\w*|embarrass\\w*|awkward\\w*|flush\\w*|warmth)\\b|脸红|羞|不好意思", RegexOption.IGNORE_CASE)
-    private val ANGRY_RE = Regex("\\b(?:angr\\w*|furious|protest\\w*|refus\\w*|deni\\w*|argued?|shout\\w*|demand\\w*|warn\\w*|stern\\w*|firmly)\\b|生气|怒|抗议|反驳|警告", RegexOption.IGNORE_CASE)
+    private val ANGRY_RE = Regex("\\b(?:angr\\w*|furious|protest\\w*|refus\\w*|deni\\w*|argued?|shout\\w*|demand\\w*|warn\\w*|sternly|firmly)\\b|生气|怒|抗议|反驳|警告", RegexOption.IGNORE_CASE)
     private val SURPRISE_RE = Regex("\\b(?:surpris\\w*|gasp\\w*|sudden\\w*|shock\\w*|stared|blinked)\\b|惊|突然|愣", RegexOption.IGNORE_CASE)
-    private val THINK_RE = Regex("\\b(?:read\\w*|note\\w*|notebook|ledger|letter|page|list|check\\w*|record\\w*|archive|study|studying|wonder\\w*|think\\w*|thought|memor\\w*|script)\\b|翻看|笔记|账本|信纸|核对|记录|思考", RegexOption.IGNORE_CASE)
-    private val SMILE_RE = Regex("\\b(?:smil\\w*|laugh\\w*|warm\\w*|glad|relief|relieved|thank\\w*|welcome|bright\\w*|hope\\w*|gentle|kind\\w*|cheer\\w*|grin\\w*|happy|happily)\\b|笑|开心|温暖|感谢|欣慰", RegexOption.IGNORE_CASE)
+    private val THINK_RE = Regex("\\b(?:read(?:ing|er|s)?|note(?:s|d|book|pad)?|ledger|letter|page|list|check\\w*|record\\w*|archive|study|studying|wonder\\w*|think\\w*|thought|memor\\w*|script)\\b|翻看|笔记|账本|信纸|核对|记录|思考", RegexOption.IGNORE_CASE)
+    private val SMILE_RE = Regex("\\b(?:smil\\w*|laugh\\w*|warm\\w*|glad|relief|relieved|thank\\w*|welcome|bright\\w*|hope\\w*|gentle|kind(?:ly|ness)?|cheer\\w*|grin\\w*|happy|happily)\\b|笑|开心|温暖|感谢|欣慰", RegexOption.IGNORE_CASE)
     private val SAD_RE = Regex("\\b(?:rain\\w*|cold|dark\\w*|sorry|fear\\w*|worri\\w*|anxious|afraid|broken|lost|cry\\w*|tears?|silent|silence|danger\\w*|funeral|storm\\w*|fail\\w*|tired|weary|sad\\w*|trouble\\w*|threat\\w*)\\b|忧|怕|沉默|担心|疲惫|难过|遗憾", RegexOption.IGNORE_CASE)
 
     /** 精确复刻 `src/views/campaign-art.ts` 的 6 册 × 全章节场景图序列。 */
@@ -256,36 +260,37 @@ object GalgameEngine {
         }
     }
 
-    private val BG_DISPATCH_RE = Regex("\\b(?:dispatch|landline|tide paper|lead seal|porridge|dispatch cabinet|clearance form|ticket window)\\b|调度室|调度台|陆线|潮纸|铅封|白粥|调度铁柜|售票窗")
+    private val BG_DISPATCH_RE = Regex("\\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜")
     private val BG_HARBOR_MIST_RE = Regex("\\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\\b|渡口|码头|护桩|渡船|船尾|海雾|渔港")
-    private val BG_STATION_RE = Regex("\\b(?:nanbu station|railway|train|platform|ticket|waiting room|station)\\b|南埠站|车站|站台|铁轨|列车|候车厅")
+    private val BG_STATION_RE = Regex("\\b(?:nanbu station|railway|train|platform|ticket window|waiting room|station)\\b|南埠站|车站|站台|铁轨|列车|候车厅|售票窗")
     private val BG_RAIN_WET_RE = Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip)\\b|雨|冻雨|暴雨")
-    private val BG_HEARING_RE = Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif|panel)\\b|听证|议会|话筒|广播|录音室")
+    private val BG_HEARING_RE = Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif\\w*|panel)\\b|听证|议会|话筒|广播|录音室")
     private val BG_CLINIC_RE = Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage|oxygen)\\b|医务室|诊所|医院|病房|氧气")
     private val BG_ARCHIVE_RE = Regex("\\b(?:archive|library|shelf|shelves|register|ledger|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册")
     private val BG_CLASSROOM_RE = Regex("\\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\\b|教室|黑板|课桌|讲台")
     private val BG_ATELIER_RE = Regex("\\b(?:atelier|art room|canvas|easel|paint|sketch)\\b|美术教室|画室|画架")
     private val BG_STAGE_RE = Regex("\\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\\b|礼堂|舞台|排练|剧场")
-    private val BG_YARD_RE = Regex("\\b(?:playground|schoolyard|campus|school gate|bell)\\b|操场|校门|校园")
+    private val BG_YARD_RE = Regex("\\b(?:playground|schoolyard|campus|school gate|school bell)\\b|操场|校门|校园")
     private val BG_CORRIDOR_RE = Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道")
     private val BG_STORAGE_RE = Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory|gatehouse|sluice)\\b|库房|仓库|器材室|储藏室|闸房|水闸")
     private val BG_SHIP_RE = Regex("\\b(?:cabin|cargo|deck|port|vessel|sailor|ship)\\b|船舱|港口|船舷")
     private val BG_SHIP_IN_RE = Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道")
-    private val BG_COAST_RE = Regex("\\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\\b|盐田|盐池|海岸|海堤|潮汐|沙滩|落日")
+    private val BG_COAST_RE = Regex("\\b(?:salt pond|coastline|seashore|coast|shore|sea wall|salt marsh|beach|estuary)\\b|盐田|盐池|海岸|海堤|沙滩")
     private val BG_BRIDGE_RE = Regex("\\b(?:bridge|overpass|railing)\\b|大桥|桥面|栏杆")
     private val BG_RIVER_RE = Regex("\\b(?:river|stream|canal|waterway|creek)\\b|河道|溪流|运河|河边")
-    private val BG_BANK_RE = Regex("\\b(?:lake|pond|boardwalk|park|bank)\\b|湖边|栈道|公园|堤岸")
+    private val BG_BANK_RE = Regex("\\b(?:lake|lakeside|pond|boardwalk|riverbank|waterfront|park)\\b|湖边|栈道|公园|堤岸")
     private val BG_CAFE_RE = Regex("\\b(?:cafe|coffee|bakery|terrace|tea|mug)\\b|咖啡馆|咖啡|茶馆")
     private val BG_SHOP_RE = Regex("\\b(?:shop|store|market|stall|counter|merchant|textile)\\b|小店|铺子|集市|商铺|商店")
     private val BG_SHOP_STREET_RE = Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道")
     private val BG_MEETING_RE = Regex("\\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\\b|会议室|办公室|委员会|律师")
     private val BG_RAIN_STREET_RE = Regex("\\b(?:downpour|puddle|umbrella|rainy street)\\b|大雨|暴雨|雨巷|雨夜")
 
-    /** 根据当前句子/段落真实提到的地点/意象匹配最贴合的场景图，大幅提升图文关联度（预编译正则，零重复开销）。 */
-    private fun inferContextualBackdrop(en: String, zh: String): BackdropInfo? {
+    /** 根据当前句子真实提到的地点/意象匹配最贴合的场景图，并按词书隔离专属背景（预编译正则，零重复开销）。 */
+    private fun inferContextualBackdrop(en: String, zh: String, book: String = "cet6"): BackdropInfo? {
         val text = "$en $zh".lowercase()
+        val isCet6 = book == "cet6" || book == "cet6_full"
         return when {
-            BG_DISPATCH_RE.containsMatchIn(text) -> DISPATCH_OFFICE
+            isCet6 && BG_DISPATCH_RE.containsMatchIn(text) -> DISPATCH_OFFICE
             BG_STATION_RE.containsMatchIn(text) -> if (BG_RAIN_WET_RE.containsMatchIn(text)) RAINY_STATION else STATION
             BG_HARBOR_MIST_RE.containsMatchIn(text) -> HARBOR_MIST
             BG_HEARING_RE.containsMatchIn(text) -> MICROPHONES
@@ -538,11 +543,11 @@ object GalgameEngine {
             val firstTok = speechCand.split(' ').first()
             if (firstTok !in SPEAKER_STOP) return speechCand
         }
-        if (Regex("\\b(?:your mother|my mother|mother)\\b|母亲|妈妈", RegexOption.IGNORE_CASE).containsMatchIn("$en $zh")) {
+        if (MOTHER_SPEAKER_RE.containsMatchIn("$en $zh")) {
             return "母亲"
         }
-        for (name in LONG_SPEAKER_KEYS) {
-            if (Regex("\\b${Regex.escape(name)}\\b").containsMatchIn(en)) {
+        for ((name, rx) in LONG_SPEAKER_REGEXES) {
+            if (rx.containsMatchIn(en)) {
                 return name
             }
         }
@@ -573,24 +578,33 @@ object GalgameEngine {
         }
     }
 
-    fun buildBeats(scene: ResolvedScene, chapterBgs: List<BackdropInfo>): List<GalBeat> {
-        val beats = mutableListOf<GalBeat>()
+    fun buildBeats(scene: ResolvedScene, chapterBgs: List<BackdropInfo>, book: String = "cet6"): List<GalBeat> {
+        val rawPieces = mutableListOf<Triple<Int, String, String>>()
+        scene.text.forEachIndexed { pIdx, (en, zh) ->
+            for ((beatEn, beatZh) in splitPassageToBeats(en, zh)) {
+                rawPieces.add(Triple(pIdx, beatEn, beatZh))
+            }
+        }
+        val beats = ArrayList<GalBeat>(rawPieces.size)
         val safeBgs = chapterBgs.ifEmpty { listOf(RAINY_STATION) }
+        val total = rawPieces.size.coerceAtLeast(1)
         var currentBg = safeBgs.first()
         var lastSwitchBeat = -99
         var lastPIdx = -1
 
-        fun addBeat(en: String, zh: String, pIdx: Int, paraBg: BackdropInfo?) {
+        for ((idx, triple) in rawPieces.withIndex()) {
+            val (pIdx, en, zh) = triple
             val isNewParagraph = pIdx != lastPIdx
             lastPIdx = pIdx
-            val sentBg = inferContextualBackdrop(en, zh)
-            val matchedBg = sentBg ?: if (isNewParagraph) paraBg else null
-            if (matchedBg != null && matchedBg != currentBg) {
-                if (beats.isEmpty() || isNewParagraph || beats.size - lastSwitchBeat >= 2) {
-                    currentBg = matchedBg
-                    lastSwitchBeat = beats.size
+            // 仅基于当前句因果推断场景，绝不提前偷看同段后续未读句子造成剧透
+            val sentBg = inferContextualBackdrop(en, zh, book)
+            if (sentBg != null && sentBg != currentBg) {
+                if (beats.isEmpty() || isNewParagraph || idx - lastSwitchBeat >= 2) {
+                    currentBg = sentBg
+                    lastSwitchBeat = idx
                 }
             }
+            val classicBg = safeBgs[((idx * safeBgs.size) / total).coerceIn(0, safeBgs.lastIndex)]
             val speakerName = extractSpeakerName(en, zh)
             val isDialogue = en.contains('"') || en.contains('“') || zh.contains('“')
             val speakerLabel = when {
@@ -600,7 +614,7 @@ object GalgameEngine {
             }
             beats.add(
                 GalBeat(
-                    index = beats.size,
+                    index = idx,
                     speaker = speakerLabel,
                     speakerName = speakerName,
                     en = en,
@@ -609,15 +623,10 @@ object GalgameEngine {
                     backdropLabel = currentBg.label,
                     mood = inferMood(en, zh),
                     paragraphIndex = pIdx,
+                    classicBackdropFile = classicBg.file,
+                    classicBackdropLabel = classicBg.label,
                 ),
             )
-        }
-
-        scene.text.forEachIndexed { pIdx, (en, zh) ->
-            val paraBg = inferContextualBackdrop(en, zh)
-            for ((beatEn, beatZh) in splitPassageToBeats(en, zh)) {
-                addBeat(beatEn, beatZh, pIdx, paraBg)
-            }
         }
         return beats
     }

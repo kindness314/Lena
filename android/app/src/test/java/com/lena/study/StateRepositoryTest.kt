@@ -166,19 +166,23 @@ class StateRepositoryTest {
             galCastMode = "lena",
             galPinnedOutfit = "dress",
             galHideSprite = true,
+            galAnimeCastMode = "auto",
+            galAnimeHideSprite = false,
             galShowZh = false,
             arcadeBest = mapOf("blitz" to 320),
         )
         val merged = StateRepository.mergeNativePrefsIntoWebJson(existingWeb, np)
         assertEquals("keepMe", (merged["webOnlyFlag"] as JsonPrimitive).content)
 
-        val restored = StateRepository.applyWebPrefsToNative(merged, NativePrefs())
+        val restored = StateRepository.applyWebPrefsToNative(merged, NativePrefs(galAnimeCastMode = "lena", galAnimeHideSprite = true))
         assertEquals(20, restored.readerFontSize)
         assertEquals(1.8f, restored.readerLineScale, 0.01f)
         assertEquals("quiz", restored.reviewStyle)
         assertEquals("lena", restored.galCastMode)
         assertEquals("dress", restored.galPinnedOutfit)
         assertTrue(restored.galHideSprite)
+        assertEquals("auto", restored.galAnimeCastMode)
+        assertFalse(restored.galAnimeHideSprite)
         assertFalse(restored.galShowZh)
         assertEquals(320, restored.arcadeBest["blitz"])
     }

@@ -1597,7 +1597,8 @@
         "deadline",
         "expire",
         "term",
-        "到期"
+        "到期",
+        "platform"
       ],
       "moods": [
         "surprise",

@@ -141,7 +141,28 @@ class GalgameEngineTest {
         val ch4HearingPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 0, 0), semanticBeats, null)
         assertEquals("cg_cet6_05_cadastral_hearing", ch4HearingPlan[3]?.id)
 
-        // 停用词与短词防误触：即使说话人和情绪都匹配 Lena/smile，clearance 不得命中 clear，got 不得命中 go，单字汉字不得误触
+        // 1) 纯英文多词短语正则验证（防止双重转义导致空格无法匹配）：仅靠英文短语 "tide paper" + "lead seal" 即可命中，且绝不依赖中文
+        val englishPhraseOnlyBeats = listOf(
+            GalBeat(0, "旁白", null, "Rain fell outside the quiet hall.", "雨落在寂静的厅外。", "salt-station-rain.webp", "雨夜车站", "neutral", paragraphIndex = 0),
+            GalBeat(1, "Su", "Su", "She broke the lead seal and unfolded the tide paper.", "她拆开封口展开那张纸。", "bg_cet6_dispatch_office.webp", "调度室", "think", paragraphIndex = 1),
+        )
+        val phrasePlan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), englishPhraseOnlyBeats, null)
+        assertEquals("cg_cet6_02_tide_paper", phrasePlan[1]?.id)
+
+        // 2) 同段因果防剧透：同段 Beat 0 尚未演到事件时，绝不被同段 Beat 2 的关键词提前剧透事件 CG
+        val sameParaSpoilerBeats = listOf(
+            GalBeat(0, "旁白", null, "She paused outside the quiet corridor.", "她在安静的走廊外停下脚步。", "clinic.webp", "医务室", "neutral", paragraphIndex = 0),
+            GalBeat(1, "旁白", null, "Nobody answered at first.", "起初没有人应声。", "clinic.webp", "医务室", "neutral", paragraphIndex = 0),
+            GalBeat(2, "Luo", "Luo", "Dr. Luo handed her a clean cup beside the oxygen cylinder.", "罗医生在氧气瓶旁递来一只干净茶杯。", "clinic.webp", "医务室", "neutral", paragraphIndex = 0),
+            GalBeat(3, "Luo", "Luo", "\"Drink slowly,\" he added.", "“慢慢喝，”他又补充道。", "clinic.webp", "医务室", "smile", paragraphIndex = 0),
+        )
+        val causalPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 3), sameParaSpoilerBeats, null)
+        assertNull("Beat 0 must NOT trigger Beat 2 Event CG early", causalPlan[0])
+        assertNull("Beat 1 must NOT trigger Beat 2 Event CG early", causalPlan[1])
+        assertEquals("cg_cet6_07_clinic_cup", causalPlan[2]?.id)
+        assertEquals("cg_cet6_07_clinic_cup", causalPlan[3]?.id) // 已触发事件 CG 在同段后续台词平稳延续
+
+        // 3) 真正可触发的停用词防误触：若未过滤停用词，文本中的精确词 "clear" + "morning" 会满足双命中并触发 noise_test_char
         val noisyManifest = StoryPackManifest(
             book = "zk",
             version = 2,
@@ -152,17 +173,30 @@ class GalgameEngineTest {
                     kind = "char",
                     titleZh = "晴朗晨风",
                     filePath = "cg/noise.webp",
-                    keywords = listOf("clear", "go", "亮", "面"),
+                    keywords = listOf("clear", "morning", "go", "亮"),
                     speakers = listOf("Lena"),
                     moods = listOf("smile"),
                 ),
             ),
         )
         val evacuationBeats = listOf(
-            GalBeat(0, "Lena", "Lena", "Release was conditional on evacuation, and a clearance form duly got stamped.", "撤离完成单照例盖章，他亮着嗓子说里面没事。", "bg_cet6_dispatch_office.webp", "调度室", "smile", paragraphIndex = 0),
+            GalBeat(0, "Lena", "Lena", "It was a clear morning to go out.", "这是一个晴朗的早晨，他亮着嗓子出门。", "moon-school.webp", "校园", "smile", paragraphIndex = 0),
         )
         val noisePlan = StoryCgCatalog.planAnimeArtForChapter("zk", emptyList(), evacuationBeats, noisyManifest, packRev = 99)
         assertFalse(noisePlan.any { it?.id == "noise_test_char" })
+
+        // 4) 跨词书背景隔离 + 情绪正则防误触：toefl 出现 dispatch 不切六级调度室；stern/ready/kindergarten 不误触发情绪
+        val toeflScene = ResolvedScene(
+            titleEn = "Archive",
+            titleZh = "档案室",
+            text = listOf(
+                "They will dispatch the ready notice from the stern of the boat near the kindergarten." to "他们将从幼儿园旁的船尾发出准备好的通知。",
+            ),
+            choices = emptyList(),
+        )
+        val toeflBeats = GalgameEngine.buildBeats(toeflScene, GalgameEngine.chapterBackdrops("toefl", emptyList()), "toefl")
+        assertFalse(toeflBeats.first().backdropFile == "bg_cet6_dispatch_office.webp")
+        assertEquals("neutral", toeflBeats.first().mood)
 
         // 可组合两层舞台（Layer 2 透明二次元立绘）：
         // - 事件 CG 上不叠立绘；

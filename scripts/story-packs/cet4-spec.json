@@ -395,7 +395,7 @@
       "id": "cet4_p016",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "八点前的四个去处",
       "titleEn": "Four Stops Before Eight",

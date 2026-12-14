@@ -17,13 +17,29 @@ function makeBeat(partial: Partial<GalBeat> & Pick<GalBeat, "index" | "en" | "zh
 }
 
 describe("Web semantic story art & composable anime stage", () => {
-  it("matches contextual backdrops by location keywords", () => {
-    expect(inferWebContextualBackdrop("Su broke the lead seal beside the dispatch desk.", "苏婶拆开调度台旁铅封。")?.file)
+  it("matches contextual backdrops by location keywords and isolates cet6 dispatch room", () => {
+    expect(inferWebContextualBackdrop("Su broke the lead seal beside the dispatch desk.", "苏婶拆开调度台旁铅封。", "cet6")?.file)
       .toBe("bg_cet6_dispatch_office.webp");
-    expect(inferWebContextualBackdrop("Freezing rain fell on Nanbu Station.", "冻雨落在南埠站。")?.file)
+    expect(inferWebContextualBackdrop("They will dispatch a message from campus.", "他们从校园发出通知。", "toefl")?.file)
+      .not.toBe("bg_cet6_dispatch_office.webp");
+    expect(inferWebContextualBackdrop("Freezing rain fell on Nanbu Station.", "冻雨落在南埠站。", "cet6")?.file)
       .toBe("salt-station-rain.webp");
-    expect(inferWebContextualBackdrop("Wen Lu checked the red lamp on the ferry piling.", "闻芦查看渡口护桩红灯。")?.file)
+    expect(inferWebContextualBackdrop("Wen Lu checked the red lamp on the ferry piling.", "闻芦查看渡口护桩红灯。", "cet6")?.file)
       .toBe("bg_cet6_harbor_mist.webp");
+  });
+
+  it("prevents mid-paragraph forward spoilers while preserving post-trigger continuity", () => {
+    const samePara: GalBeat[] = [
+      makeBeat({ index: 0, paragraphIndex: 0, en: "She paused outside the quiet hall.", zh: "她在寂静的门外停下。" }),
+      makeBeat({ index: 1, paragraphIndex: 0, en: "Nobody answered at first.", zh: "起初没人应声。" }),
+      makeBeat({ index: 2, paragraphIndex: 0, en: "Dr. Luo handed her a clean cup beside the oxygen cylinder.", zh: "罗医生在氧气瓶旁递来干净茶杯。", speaker: "dialogue", speakerName: "Luo" }),
+      makeBeat({ index: 3, paragraphIndex: 0, en: "\"Drink slowly,\" he added.", zh: "“慢慢喝，”他又说。", speaker: "dialogue", speakerName: "Luo" }),
+    ];
+    const plan = planWebChapterArt("cet6", [0, 3], samePara, { file: "clinic.webp", description: "医务室" });
+    expect(plan[0]?.cg).toBeNull();
+    expect(plan[1]?.cg).toBeNull();
+    expect(plan[2]?.cg?.id).toBe("cg_cet6_07_clinic_cup");
+    expect(plan[3]?.cg?.id).toBe("cg_cet6_07_clinic_cup");
   });
 
   it("isolates Event CGs strictly to their chapter and mission", () => {

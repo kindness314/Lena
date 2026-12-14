@@ -409,7 +409,7 @@
       "id": "gk_p016",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "六点前的四条查证线索",
       "titleEn": "Four Leads Before Six",
@@ -506,7 +506,9 @@
         "铁盒",
         "年份",
         "考勤",
-        "翻找"
+        "翻找",
+        "opening",
+        "factory"
       ],
       "speakers": [],
       "moods": [
@@ -769,7 +771,8 @@
         "第二张表",
         "考勤表",
         "证明",
-        "日期"
+        "日期",
+        "勤表"
       ],
       "speakers": [
         "Yun"
@@ -1356,7 +1359,8 @@
         "挂上",
         "展板",
         "对齐",
-        "吊轨"
+        "吊轨",
+        "hanging"
       ],
       "speakers": [
         "Yun",
@@ -1663,7 +1667,9 @@
         "归还",
         "工资袋",
         "保护",
-        "完好"
+        "完好",
+        "borrowed",
+        "envelopes"
       ],
       "speakers": [
         "Yun"
@@ -1810,7 +1816,7 @@
       "id": "gk_p068",
       "chapterIdx": 5,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "周六热热闹闹的社区展厅",
       "titleEn": "Bustling Saturday Community Gallery",

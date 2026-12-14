@@ -411,7 +411,7 @@
       "id": "ielts_p016",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "只剩一个上午的实地踏勘",
       "titleEn": "A Morning to Spend",
@@ -918,7 +918,8 @@
         "租约",
         "条款",
         "出租",
-        "保障"
+        "保障",
+        "渡轮"
       ],
       "speakers": [
         "Inez"
@@ -1356,7 +1357,8 @@
         "时刻表",
         "潮汐",
         "换乘",
-        "清晰"
+        "清晰",
+        "ferry"
       ],
       "speakers": [],
       "moods": [
@@ -1858,7 +1860,7 @@
       "id": "ielts_p068",
       "chapterIdx": 5,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "新坡板启用的六点二十首航",
       "titleEn": "Inaugural 6:20 Accessible Crossing",

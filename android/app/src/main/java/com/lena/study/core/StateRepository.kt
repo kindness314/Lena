@@ -634,6 +634,8 @@ class StateRepository(context: Context) {
             base["galCastMode"] = JsonPrimitive(np.galCastMode)
             base["galOutfit"] = JsonPrimitive(np.galPinnedOutfit)
             base["galHideSprite"] = JsonPrimitive(np.galHideSprite)
+            base["galAnimeCastMode"] = JsonPrimitive(np.galAnimeCastMode)
+            base["galAnimeHideSprite"] = JsonPrimitive(np.galAnimeHideSprite)
             base["galShowZh"] = JsonPrimitive(np.galShowZh)
             base["readerFontSize"] = JsonPrimitive(np.readerFontSize)
             base["readerLineScale"] = JsonPrimitive(np.readerLineScale)
@@ -658,6 +660,10 @@ class StateRepository(context: Context) {
                     ?.takeIf { it.isNotBlank() } ?: current.galPinnedOutfit,
                 galHideSprite = runCatching { obj["galHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
                     ?: current.galHideSprite,
+                galAnimeCastMode = runCatching { obj["galAnimeCastMode"]?.jsonPrimitive?.content }.getOrNull()
+                    ?.takeIf { it == "auto" || it == "lena" } ?: current.galAnimeCastMode,
+                galAnimeHideSprite = runCatching { obj["galAnimeHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+                    ?: current.galAnimeHideSprite,
                 galShowZh = runCatching { obj["galShowZh"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
                     ?: current.galShowZh,
                 readerFontSize = runCatching { obj["readerFontSize"]?.jsonPrimitive?.intOrNull }.getOrNull()
