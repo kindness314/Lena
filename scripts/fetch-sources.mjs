@@ -26,7 +26,7 @@ async function download(url, dest, expected, maxBytes) {
   const res = await fetch(url, {
     redirect: expected.kind === "gutenberg" ? "error" : "follow",
     signal: AbortSignal.timeout(timeoutMs),
-    headers: { "user-agent": "lena-cet6-data-fetch/1.0 (+local study app)" },
+    headers: { "user-agent": "lena-data-fetch/1.0 (+local study app)" },
   });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   if (new URL(res.url).protocol !== "https:") throw new Error(`redirected to non-HTTPS: ${res.url}`);

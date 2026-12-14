@@ -2,7 +2,7 @@
 
 从 Lena 的私聊练习英语词汇，读小说和英文资讯，或体验分支视觉小说《雨夜来信》。英语语音对话使用自己配置的供应商。
 
-在线使用：<https://kindness314.github.io/lena-cet6/>（手机 Chrome 打开后可「添加到主屏幕」）。
+在线使用：<https://kindness314.github.io/Lena/>（手机 Chrome 打开后可「添加到主屏幕」）。
 
 ## 内容
 

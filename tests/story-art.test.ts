@@ -427,14 +427,14 @@ describe("Web semantic story art & composable anime stage", () => {
     } = await import("../src/core/live2d-stage");
 
     // 1) 全 16 角色白名单映射与 BASE_URL 兼容路径解析
-    expect(bundledLive2dRigIdForSprite("/lena-cet6/art/story/anime_sprites/lena_winter_neutral.webp?v=1")).toBe("lena_winter_neutral");
+    expect(bundledLive2dRigIdForSprite("/Lena/art/story/anime_sprites/lena_winter_neutral.webp?v=1")).toBe("lena_winter_neutral");
     expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/lena_winter_think.webp")).toBe("lena_winter_think");
     expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/elder_woman_warm.webp")).toBe("elder_woman_warm");
     expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/doctor_man_calm.webp")).toBe("doctor_man_calm");
     expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/unknown_npc.webp")).toBeNull();
     expect(bundledLive2dRigIdForSprite(null)).toBeNull();
-    expect(resolveLive2dRigBaseUrl("/lena-cet6/art/story/anime_sprites/lena_winter_smile.webp", "lena_winter_smile"))
-      .toBe("/lena-cet6/art/story/live2d_rigs/lena_winter_smile/");
+    expect(resolveLive2dRigBaseUrl("/Lena/art/story/anime_sprites/lena_winter_smile.webp", "lena_winter_smile"))
+      .toBe("/Lena/art/story/live2d_rigs/lena_winter_smile/");
     expect(resolveLive2dRigBaseUrl("art/story/anime_sprites/lena_winter_sad.webp", "lena_winter_sad"))
       .toBe("art/story/live2d_rigs/lena_winter_sad/");
 

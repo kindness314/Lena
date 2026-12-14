@@ -19,7 +19,7 @@ import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
 const val STORY_PACK_RELEASE_BASE =
-    "https://github.com/kindness314/lena-cet6/releases/download/story-art-packs"
+    "https://github.com/kindness314/Lena/releases/download/story-art-packs"
 
 @Serializable
 data class StoryPackManifest(
