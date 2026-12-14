@@ -1,0 +1,138 @@
+{
+  "version": 2,
+  "id": "lena_casual_calm",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.4289,
+    0.3761
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      29,
+      438,
+      702,
+      812
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      88,
+      39,
+      476,
+      479
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        211,
+        247,
+        231,
+        112
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        206,
+        240,
+        237,
+        139
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        318,
+        381,
+        74,
+        50
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        312,
+        381,
+        84,
+        61
+      ]
+    }
+  },
+  "blush": {
+    "left": [
+      254.9,
+      364.6
+    ],
+    "right": [
+      400.8,
+      344.8
+    ],
+    "radius": [
+      32.1,
+      15.4
+    ],
+    "maxAlpha": 0.18
+  },
+  "motionProfile": {
+    "gestureAmplitude": 0.94,
+    "gestureSpeed": 0.96,
+    "gazeActivity": 0.88,
+    "idleIntervalMs": [
+      5400,
+      8800
+    ],
+    "hairLag": 1.12,
+    "speechExpressiveness": 0.9,
+    "headTiltBias": 0.2
+  },
+  "hair_back": {
+    "file": "hair_back.webp",
+    "box": [
+      92,
+      238,
+      467,
+      274
+    ]
+  },
+  "eyes_gaze": {
+    "sclera": {
+      "file": "eye_sclera.webp",
+      "box": [
+        188,
+        222,
+        273,
+        175
+      ]
+    },
+    "iris": {
+      "file": "eye_iris.webp",
+      "box": [
+        188,
+        222,
+        273,
+        175
+      ]
+    },
+    "frame": {
+      "file": "eye_frame.webp",
+      "box": [
+        188,
+        222,
+        273,
+        175
+      ]
+    },
+    "maxShiftPx": [
+      2.61,
+      1.8
+    ],
+    "maxLeak": 0.0
+  }
+}

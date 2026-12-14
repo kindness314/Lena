@@ -811,8 +811,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
       live2d.setPointer(nx, ny);
     });
-    canvas.addEventListener("pointerdown", () => {
-      if (artStyle === "live2d") live2d.triggerTap();
+    canvas.addEventListener("pointerdown", (e) => {
+      if (artStyle === "live2d") live2d.triggerTap(e.clientX, e.clientY);
     });
 
     const uiSubtrees = [topbar, titleBanner, climaxOverlay, dialoguePanel];
@@ -1321,6 +1321,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
             speaking: webSpeaking,
             weather,
             useCubismForCurrent: Boolean(animeShowSprite && !hasEventCg && cubismMatchesSpeaker),
+            beatKey: `${book}:${path.join("-")}:${beatIdx}`,
+            beatText: beat.en,
           });
           return;
         }

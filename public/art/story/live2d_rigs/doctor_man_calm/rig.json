@@ -1,0 +1,95 @@
+{
+  "version": 2,
+  "id": "doctor_man_calm",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.4862,
+    0.315
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      24,
+      201,
+      711,
+      1049
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      222,
+      23,
+      295,
+      412
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        286,
+        151,
+        156,
+        84
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        286,
+        151,
+        156,
+        84
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        345,
+        259,
+        81,
+        54
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        345,
+        258,
+        80,
+        58
+      ]
+    }
+  },
+  "blush": {
+    "left": [
+      323.4,
+      236.7
+    ],
+    "right": [
+      404.6,
+      236.7
+    ],
+    "radius": [
+      26.5,
+      12.7
+    ],
+    "maxAlpha": 0.11
+  },
+  "motionProfile": {
+    "gestureAmplitude": 0.75,
+    "gestureSpeed": 0.88,
+    "gazeActivity": 0.68,
+    "idleIntervalMs": [
+      6600,
+      10200
+    ],
+    "hairLag": 0.58,
+    "speechExpressiveness": 0.8,
+    "headTiltBias": -0.3
+  }
+}

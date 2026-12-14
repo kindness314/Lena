@@ -84,12 +84,24 @@ object Live2dSceneClassifier {
         }
     }
 
-    /** 内置多层骨骼 Live2D 立绘包白名单（含独立 body/head 与手绘眨眼/口型差分，杜绝对其余 12 位角色发起无效资产读取）。 */
+    /** 内置全角色 16 套 2.5D 多层骨骼 Live2D 立绘包白名单（含独立 body/head/可选 hair_back & eyes_gaze 与手绘眨眼/口型差分）。 */
     val BUNDLED_RIG_IDS: Set<String> = setOf(
         "lena_winter_neutral",
         "lena_winter_smile",
         "lena_winter_think",
         "lena_winter_sad",
+        "lena_school_smile",
+        "lena_school_think",
+        "lena_casual_calm",
+        "elder_woman_warm",
+        "elder_woman_serious",
+        "gentle_woman_calm",
+        "gentle_woman_smile",
+        "young_woman_bright",
+        "senior_man_steady",
+        "doctor_man_calm",
+        "youth_boy_bright",
+        "youth_boy_serious",
     )
 
     fun bundledRigIdForSprite(spriteRelPath: String?): String? {
@@ -133,6 +145,542 @@ class Live2dSpring1D(
     fun reset(v: Float = 0f) {
         value = if (v.isFinite()) v else 0f
         velocity = 0f
+    }
+}
+
+/** 角色个体运动性格参数（来自 rig.json v2 motionProfile，避免 16 位角色动作机械千人一面）。 */
+data class Live2dMotionProfile(
+    val gestureAmplitude: Float = 1.0f,
+    val gestureSpeed: Float = 1.0f,
+    val gazeActivity: Float = 0.85f,
+    val idleIntervalMinSec: Float = 5.2f,
+    val idleIntervalMaxSec: Float = 8.8f,
+    val hairLag: Float = 1.0f,
+    val speechExpressiveness: Float = 0.90f,
+    val headTiltBias: Float = 0.0f,
+)
+
+enum class Live2dMotionKind(val durationSec: Float, val priority: Int) {
+    NONE(0f, 0),
+    HAPPY_HOP(0.68f, 60),
+    SURPRISE_JUMP(0.56f, 60),
+    THINK_TILT(0.92f, 60),
+    SIGH_DROP(0.98f, 60),
+    ANGRY_SHAKE(0.62f, 60),
+    NOD(0.54f, 60),
+    SHY_HEADPAT(1.18f, 80),
+    BODY_RECOIL(0.56f, 80),
+}
+
+data class Live2dMotionPose(
+    val rootXNorm: Float = 0f,
+    val rootYNorm: Float = 0f,
+    val bodyRollDeg: Float = 0f,
+    val headYaw: Float = 0f,
+    val headPitch: Float = 0f,
+    val headRollDeg: Float = 0f,
+    val gazeX: Float = 0f,
+    val gazeY: Float = 0f,
+    val blink: Float = 0f,
+    val blush: Float = 0f,
+    val hairLagDeg: Float = 0f,
+    val coatSwayNorm: Float = 0f,
+    val activeGesture: Live2dMotionKind = Live2dMotionKind.NONE,
+)
+
+/** 眼球追踪与 3 阶眨眼的严格互斥渲染权重契约：眨眼区间内 100% 停绘眼球层，杜绝半透明双瞳重影。 */
+data class Live2dEyeRenderWeights(
+    val drawGaze: Boolean,
+    val gazeRecenterScale: Float,
+    val eyesHalfAlpha: Float,
+    val eyesClosedAlpha: Float,
+)
+
+fun computeEyeRenderWeights(blinkAmount: Float): Live2dEyeRenderWeights {
+    val b = if (blinkAmount.isFinite()) blinkAmount.coerceIn(0f, 1f) else 0f
+    fun sStep(e0: Float, e1: Float, x: Float): Float {
+        val t = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+    if (b < 0.08f) {
+        val recenter = 1f - sStep(0.02f, 0.08f, b)
+        return Live2dEyeRenderWeights(
+            drawGaze = true,
+            gazeRecenterScale = recenter,
+            eyesHalfAlpha = 0f,
+            eyesClosedAlpha = 0f,
+        )
+    }
+    return Live2dEyeRenderWeights(
+        drawGaze = false,
+        gazeRecenterScale = 0f,
+        eyesHalfAlpha = sStep(0.08f, 0.44f, b),
+        eyesClosedAlpha = sStep(0.44f, 0.90f, b),
+    )
+}
+
+/** 将归一化眼球偏移量严格约束在 9×9 质检验证过的椭圆安全包络内：(dx/maxX)^2 + (dy/maxY)^2 <= 1。 */
+fun clampEllipticalGaze(gazeX: Float, gazeY: Float, maxShiftX: Float, maxShiftY: Float): Pair<Float, Float> {
+    val mx = maxShiftX.coerceAtLeast(0f)
+    val my = maxShiftY.coerceAtLeast(0f)
+    if (mx <= 0.001f || my <= 0.001f) return 0f to 0f
+    var nx = if (gazeX.isFinite()) gazeX else 0f
+    var ny = if (gazeY.isFinite()) gazeY else 0f
+    val r2 = nx * nx + ny * ny
+    if (r2 > 1f) {
+        val inv = 1f / kotlin.math.sqrt(r2)
+        nx *= inv
+        ny *= inv
+    }
+    return (nx * mx) to (ny * my)
+}
+
+/**
+ * 确定性分通道 2.5D Live2D 动作编排引擎（Kotlin 与 Web TS 100% 同构，纯算法可单测）：
+ * - 通道优先级：Touch (80) > Dialogue Emotion (60) > Speech Gesture (40) > Idle (20) > Breath (10)；
+ * - 防刷屏契约：单并发主动作、beatKey 去重、情绪 680ms 冷却、点触 520ms 冷却；
+ * - 眼先于头（Eyes Lead Head）：眼球弹簧刚度（165）显著高于转头弹簧（68），实现约 110ms 眼动先行；
+ * - 句读感知语音手势：160ms 平滑语音能量触发克制微点头 + 交替重心微移；
+ * - 独立性格空闲生命感：按角色 idleInterval 单次触发侧目/换重心/深呼吸/双眨眼之一。
+ */
+class Live2dMotionEngine(
+    seed: Int = 2026,
+    initialProfile: Live2dMotionProfile = Live2dMotionProfile(),
+) {
+    private var profile: Live2dMotionProfile = initialProfile
+    private var rngState: Int = if (seed == 0) 2026 else seed
+
+    private var elapsedSec: Float = 0f
+    private var lastBeatKey: String = ""
+    private var lastEmotionTriggerSec: Float = -10f
+    private var lastTouchTriggerSec: Float = -10f
+
+    private var activeGesture: Live2dMotionKind = Live2dMotionKind.NONE
+    private var gestureStartSec: Float = 0f
+    private var gestureDir: Float = 1f
+
+    // 自然眨眼状态机
+    private var nextBlinkSec: Float = 2.2f
+    private var blinkPhase: Float = -1f
+    private var doubleBlinkQueued: Boolean = false
+
+    // 空闲微动作状态机（同一时刻仅执行一个）
+    private var nextIdleSec: Float = 4.6f
+    private var idleKind: Int = 0 // 0=none, 1=glance, 2=weightShift, 3=deepBreath
+    private var idleStartSec: Float = 0f
+    private var idleDurationSec: Float = 0f
+    private var idleDir: Float = 1f
+
+    // 句读感知语音手势
+    private var speechEnergySmooth: Float = 0f
+    private var prevSpeechEnergy: Float = 0f
+    private var lastSpeechAccentSec: Float = -10f
+    private var speechSideSign: Float = 1f
+    private var speechAccentEndSec: Float = -1f
+    private var speechAccentStartSec: Float = -1f
+
+    // 分通道二阶弹簧阻尼振子（眼动弹簧显著快于头部，确保眼先于头）
+    private val rootXSpring = Live2dSpring1D(stiffness = 78f, damping = 11.5f)
+    private val rootYSpring = Live2dSpring1D(stiffness = 96f, damping = 12.0f)
+    private val bodyRollSpring = Live2dSpring1D(stiffness = 54f, damping = 9.0f)
+    private val headYawSpring = Live2dSpring1D(stiffness = 68f, damping = 10.5f)
+    private val headPitchSpring = Live2dSpring1D(stiffness = 76f, damping = 11.0f)
+    private val headRollSpring = Live2dSpring1D(stiffness = 66f, damping = 9.8f)
+    private val gazeXSpring = Live2dSpring1D(stiffness = 165f, damping = 19.0f)
+    private val gazeYSpring = Live2dSpring1D(stiffness = 165f, damping = 19.0f)
+    private val blushSpring = Live2dSpring1D(stiffness = 28f, damping = 9.2f)
+    private val hairLagSpring = Live2dSpring1D(stiffness = 50f, damping = 6.8f)
+    private val coatSwaySpring = Live2dSpring1D(stiffness = 38f, damping = 5.8f)
+
+    private fun nextRand01(): Float {
+        var x = rngState
+        x = x xor (x shl 13)
+        x = x xor (x ushr 17)
+        x = x xor (x shl 5)
+        rngState = if (x == 0) 1337 else x
+        return ((x ushr 1).toFloat() / Int.MAX_VALUE.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun setProfile(newProfile: Live2dMotionProfile) {
+        profile = newProfile
+    }
+
+    fun resetForCharacter(newProfile: Live2dMotionProfile) {
+        profile = newProfile
+        activeGesture = Live2dMotionKind.NONE
+        idleKind = 0
+        lastBeatKey = ""
+        lastEmotionTriggerSec = -10f
+        lastTouchTriggerSec = -10f
+        blinkPhase = -1f
+        doubleBlinkQueued = false
+        nextBlinkSec = elapsedSec + 1.8f + nextRand01() * 2.0f
+        speechEnergySmooth = 0f
+        prevSpeechEnergy = 0f
+        lastSpeechAccentSec = -10f
+        speechAccentStartSec = -1f
+        speechAccentEndSec = -1f
+        rootXSpring.reset(0f)
+        rootYSpring.reset(0f)
+        bodyRollSpring.reset(0f)
+        headYawSpring.reset(0f)
+        headPitchSpring.reset(0f)
+        headRollSpring.reset(0f)
+        gazeXSpring.reset(0f)
+        gazeYSpring.reset(0f)
+        blushSpring.reset(0f)
+        hairLagSpring.reset(0f)
+        coatSwaySpring.reset(0f)
+        nextIdleSec = elapsedSec + profile.idleIntervalMinSec * 0.65f
+    }
+
+    /** 剧情节拍或情绪切换入口（带 beatKey 去重与 680ms 情绪节流冷却）。 */
+    fun onBeat(beatKey: String, mood: String, text: String = ""): Boolean {
+        val cleanKey = beatKey.trim()
+        if (cleanKey.isNotEmpty() && cleanKey == lastBeatKey) return false
+        lastBeatKey = cleanKey
+        if (elapsedSec - lastEmotionTriggerSec < 0.68f) return false
+        val chosen = pickEmotionGesture(mood, text)
+        if (chosen == Live2dMotionKind.NONE) return false
+        if (tryStartGesture(chosen, if (nextRand01() > 0.5f) 1f else -1f)) {
+            lastEmotionTriggerSec = elapsedSec
+            return true
+        }
+        return false
+    }
+
+    /** 舞台点触反馈（带 520ms 点触节流冷却；摸头触发害羞闭眼微红，点身体触发轻快侧身回弹）。 */
+    fun triggerTouch(isHeadZone: Boolean, sideHint: Float = 0f): Boolean {
+        if (elapsedSec - lastTouchTriggerSec < 0.52f) return false
+        val kind = if (isHeadZone) Live2dMotionKind.SHY_HEADPAT else Live2dMotionKind.BODY_RECOIL
+        val dir = when {
+            sideHint > 0.08f -> 1f
+            sideHint < -0.08f -> -1f
+            else -> if (nextRand01() > 0.5f) 1f else -1f
+        }
+        if (tryStartGesture(kind, dir)) {
+            lastTouchTriggerSec = elapsedSec
+            if (isHeadZone) {
+                headPitchSpring.impulse(3.2f)
+                headRollSpring.impulse(dir * 10f)
+            } else {
+                bodyRollSpring.impulse(-dir * 8f)
+                headRollSpring.impulse(dir * 12f)
+                hairLagSpring.impulse(-dir * 14f)
+            }
+            return true
+        }
+        return false
+    }
+
+    private fun pickEmotionGesture(mood: String, text: String): Live2dMotionKind {
+        val m = mood.lowercase().trim()
+        val hasExclaim = text.contains('!') || text.contains('！')
+        val hasQuestion = text.contains('?') || text.contains('？')
+        return when {
+            m == "surprise" || m == "shock" -> Live2dMotionKind.SURPRISE_JUMP
+            m == "angry" -> Live2dMotionKind.ANGRY_SHAKE
+            m == "sad" -> Live2dMotionKind.SIGH_DROP
+            m == "think" -> Live2dMotionKind.THINK_TILT
+            m == "smile" || m == "smile-blush" || m == "blush" || m == "happy" ->
+                if (hasExclaim) Live2dMotionKind.HAPPY_HOP else Live2dMotionKind.NOD
+            hasQuestion -> Live2dMotionKind.THINK_TILT
+            hasExclaim -> Live2dMotionKind.SURPRISE_JUMP
+            else -> Live2dMotionKind.NONE
+        }
+    }
+
+    private fun tryStartGesture(kind: Live2dMotionKind, dir: Float): Boolean {
+        if (kind == Live2dMotionKind.NONE) return false
+        if (activeGesture != Live2dMotionKind.NONE) {
+            val activeDur = (activeGesture.durationSec / profile.gestureSpeed.coerceIn(0.75f, 1.35f)).coerceAtLeast(0.25f)
+            val stillRunning = (elapsedSec - gestureStartSec) < activeDur
+            if (stillRunning && kind.priority <= activeGesture.priority) {
+                return false
+            }
+        }
+        activeGesture = kind
+        gestureStartSec = elapsedSec
+        gestureDir = if (dir >= 0f) 1f else -1f
+        idleKind = 0
+        return true
+    }
+
+    fun step(
+        dt: Float,
+        mood: String,
+        parallaxX: Float,
+        parallaxY: Float,
+        mouthLevel: Float,
+        isSpeaking: Boolean,
+    ): Live2dMotionPose {
+        val safeDt = dt.coerceIn(0f, 0.04f)
+        elapsedSec += safeDt
+        val t = elapsedSec
+        val amp = profile.gestureAmplitude.coerceIn(0.65f, 1.25f)
+        val spd = profile.gestureSpeed.coerceIn(0.75f, 1.35f)
+        val m = mood.lowercase().trim()
+
+        // 1. 维护当前主动作进度
+        var gProgress = -1f
+        if (activeGesture != Live2dMotionKind.NONE) {
+            val dur = (activeGesture.durationSec / spd).coerceAtLeast(0.25f)
+            val p = (t - gestureStartSec) / dur
+            if (p >= 1f) {
+                activeGesture = Live2dMotionKind.NONE
+            } else {
+                gProgress = p.coerceIn(0f, 1f)
+            }
+        }
+
+        // 2. 自然眨眼时间线（非对称闭合+偶发双眨眼）
+        var naturalBlink = 0f
+        if (blinkPhase < 0f) {
+            if (t >= nextBlinkSec) {
+                blinkPhase = 0f
+                doubleBlinkQueued = nextRand01() < 0.22f
+            }
+        } else {
+            blinkPhase += safeDt / 0.165f
+            if (blinkPhase >= 1f) {
+                if (doubleBlinkQueued) {
+                    doubleBlinkQueued = false
+                    blinkPhase = 0f
+                } else {
+                    blinkPhase = -1f
+                    nextBlinkSec = t + 2.6f + nextRand01() * 2.8f
+                }
+            } else {
+                naturalBlink = if (blinkPhase < 0.40f) {
+                    kotlin.math.sin((blinkPhase / 0.40f) * (kotlin.math.PI.toFloat() * 0.5f))
+                } else {
+                    kotlin.math.cos(((blinkPhase - 0.40f) / 0.60f) * (kotlin.math.PI.toFloat() * 0.5f))
+                }.coerceIn(0f, 1f)
+            }
+        }
+
+        // 3. 句读感知语音微手势（160ms 平滑能量上升沿触发克制点头 + 交替肩部重心）
+        val safeMouth = if (isSpeaking) mouthLevel.coerceIn(0f, 1f) else 0f
+        val energyAlpha = (safeDt / 0.16f).coerceIn(0f, 1f)
+        prevSpeechEnergy = speechEnergySmooth
+        speechEnergySmooth += (safeMouth - speechEnergySmooth) * energyAlpha
+        if (isSpeaking && speechEnergySmooth > 0.18f && prevSpeechEnergy <= 0.18f && (t - lastSpeechAccentSec) >= 0.65f) {
+            lastSpeechAccentSec = t
+            speechAccentStartSec = t
+            speechAccentEndSec = t + 0.42f
+            speechSideSign = -speechSideSign
+        }
+        var speechNodPitch = 0f
+        var speechRoll = 0f
+        var speechBodyRoll = 0f
+        if (t in speechAccentStartSec..speechAccentEndSec) {
+            val u = ((t - speechAccentStartSec) / (speechAccentEndSec - speechAccentStartSec)).coerceIn(0f, 1f)
+            val env = kotlin.math.sin(u * kotlin.math.PI.toFloat())
+            val expr = profile.speechExpressiveness.coerceIn(0.5f, 1.2f)
+            speechNodPitch = env * 0.22f * expr
+            speechRoll = env * 0.85f * speechSideSign * expr
+            speechBodyRoll = env * 0.42f * speechSideSign * expr
+        }
+
+        // 4. 单一空闲微动作生命循环（无主动作且非激昂说话时）
+        if (idleKind != 0 && (t - idleStartSec) >= idleDurationSec) {
+            idleKind = 0
+        }
+        if (activeGesture == Live2dMotionKind.NONE && idleKind == 0 && t >= nextIdleSec) {
+            val minGap = profile.idleIntervalMinSec.coerceIn(3.5f, 12f)
+            val maxGap = profile.idleIntervalMaxSec.coerceAtLeast(minGap + 1f)
+            nextIdleSec = t + minGap + nextRand01() * (maxGap - minGap)
+            val pick = nextRand01()
+            idleStartSec = t
+            idleDir = if (nextRand01() > 0.5f) 1f else -1f
+            when {
+                pick < 0.44f -> {
+                    idleKind = 1 // 侧目微张望（眼先动、头慢随）
+                    idleDurationSec = 1.85f
+                }
+                pick < 0.72f -> {
+                    idleKind = 2 // 轻柔换重心
+                    idleDurationSec = 2.10f
+                }
+                pick < 0.90f -> {
+                    idleKind = 3 // 深呼吸舒气
+                    idleDurationSec = 1.95f
+                }
+                else -> {
+                    if (blinkPhase < 0f) {
+                        blinkPhase = 0f
+                        doubleBlinkQueued = true
+                    }
+                }
+            }
+        }
+
+        // 5. 合成各通道目标值（低优先级基准层 -> 语音层 -> 空闲层 -> 主编排动作层）
+        val px = parallaxX.coerceIn(-1f, 1f)
+        val py = parallaxY.coerceIn(-1f, 1f)
+        val moodTiltBias = when (m) {
+            "think" -> -1.35f
+            "sad" -> 1.05f
+            "smile", "smile-blush", "blush" -> 0.55f
+            else -> 0f
+        } + profile.headTiltBias
+
+        var tgtRootX = 0f
+        var tgtRootY = 0f
+        var tgtBodyRoll = (px * 0.85f + kotlin.math.sin(t * 0.72f) * 0.45f) + speechBodyRoll
+        var tgtHeadYaw = (px * 0.58f + kotlin.math.sin(t * 0.55f) * 0.16f).coerceIn(-0.85f, 0.85f)
+        var tgtHeadPitch = (-py * 0.35f + kotlin.math.sin(t * 0.88f + 0.6f) * 0.08f + speechNodPitch).coerceIn(-0.85f, 0.85f)
+        var tgtHeadRoll = (px * 3.1f + kotlin.math.sin(t * 0.82f) * 1.45f + 0.42f * kotlin.math.sin(t * 1.44f + 0.9f) + moodTiltBias + speechRoll)
+        var tgtGazeX = (px * 0.65f + kotlin.math.sin(t * 0.62f + 0.4f) * 0.20f * profile.gazeActivity).coerceIn(-0.92f, 0.92f)
+        var tgtGazeY = (py * 0.45f + kotlin.math.cos(t * 0.48f) * 0.12f * profile.gazeActivity).coerceIn(-0.85f, 0.85f)
+        var tgtBlush = when (m) {
+            "blush", "smile-blush" -> 0.72f
+            "smile" -> 0.24f
+            else -> 0f
+        }
+        var gestureBlink = 0f
+        var suppressBlink = false
+
+        // 叠加空闲生命动作（仅当无主动作时）
+        if (activeGesture == Live2dMotionKind.NONE && idleKind != 0) {
+            val u = ((t - idleStartSec) / idleDurationSec.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+            val env = kotlin.math.sin(u * kotlin.math.PI.toFloat())
+            when (idleKind) {
+                1 -> {
+                    // 眼动更早抵达峰值，头随后跟进（眼睛引领视线）
+                    val gazeEnv = kotlin.math.sin((u * 1.18f).coerceIn(0f, 1f) * kotlin.math.PI.toFloat())
+                    tgtGazeX += idleDir * 0.68f * gazeEnv * profile.gazeActivity
+                    tgtGazeY += -0.14f * gazeEnv * profile.gazeActivity
+                    tgtHeadYaw += idleDir * 0.34f * env * amp
+                    tgtHeadRoll += idleDir * 1.25f * env * amp
+                }
+                2 -> {
+                    tgtRootX += idleDir * 0.0085f * env * amp
+                    tgtBodyRoll += idleDir * 1.15f * env * amp
+                    tgtHeadRoll -= idleDir * 0.95f * env * amp
+                }
+                3 -> {
+                    tgtRootY += -0.006f * env * amp
+                    tgtHeadPitch += -0.16f * env * amp
+                }
+            }
+        }
+
+        // 叠加高优先级编排动作（含预备势与过冲回弹）
+        if (activeGesture != Live2dMotionKind.NONE && gProgress >= 0f) {
+            val p = gProgress
+            val pi = kotlin.math.PI.toFloat()
+            when (activeGesture) {
+                Live2dMotionKind.HAPPY_HOP -> {
+                    // 0..0.18 蓄力下蹲 -> 0.18..0.72 轻快跃起 -> 0.72..1.0 柔和落位
+                    val hop = if (p < 0.18f) {
+                        kotlin.math.sin((p / 0.18f) * pi) * 0.008f
+                    } else {
+                        -kotlin.math.sin(((p - 0.18f) / 0.82f) * pi) * 0.024f
+                    }
+                    val env = kotlin.math.sin(p * pi)
+                    tgtRootY += hop * amp
+                    tgtHeadRoll += gestureDir * 3.2f * env * amp
+                    tgtHeadPitch += -0.22f * env * amp
+                    tgtGazeY += -0.28f * env
+                    tgtBlush = maxOf(tgtBlush, 0.36f * env)
+                }
+                Live2dMotionKind.SURPRISE_JUMP -> {
+                    val env = kotlin.math.sin(p * pi)
+                    val recoil = -kotlin.math.sin((p / 0.55f).coerceIn(0f, 1f) * pi) * 0.026f
+                    tgtRootY += recoil * amp
+                    tgtHeadPitch += -0.45f * env * amp
+                    tgtBodyRoll += -gestureDir * 1.4f * env * amp
+                    tgtGazeY += -0.18f * env
+                    suppressBlink = p < 0.65f
+                }
+                Live2dMotionKind.THINK_TILT -> {
+                    val env = kotlin.math.sin(p * pi)
+                    val gazeEnv = kotlin.math.sin((p * 1.25f).coerceIn(0f, 1f) * pi)
+                    tgtGazeX += gestureDir * 0.78f * gazeEnv
+                    tgtGazeY += -0.42f * gazeEnv
+                    tgtHeadYaw += gestureDir * 0.42f * env * amp
+                    tgtHeadRoll += -gestureDir * 3.8f * env * amp
+                    tgtHeadPitch += -0.18f * env * amp
+                }
+                Live2dMotionKind.SIGH_DROP -> {
+                    val env = kotlin.math.sin(p * pi)
+                    tgtRootY += 0.014f * env * amp
+                    tgtHeadPitch += 0.48f * env * amp
+                    tgtHeadRoll += gestureDir * 1.6f * env * amp
+                    tgtGazeY += 0.42f * env
+                    gestureBlink = maxOf(gestureBlink, 0.65f * env)
+                }
+                Live2dMotionKind.ANGRY_SHAKE -> {
+                    val damp = (1f - p) * kotlin.math.sin(p * pi)
+                    val osc = kotlin.math.sin(p * pi * 4f)
+                    tgtHeadYaw += osc * 0.72f * damp * amp
+                    tgtHeadRoll += osc * 2.6f * damp * amp
+                    tgtBodyRoll += -osc * 1.1f * damp * amp
+                    suppressBlink = p < 0.5f
+                }
+                Live2dMotionKind.NOD -> {
+                    val nodWave = kotlin.math.sin(p * pi * 2f).coerceAtLeast(0f) * (1f - p * 0.35f)
+                    tgtHeadPitch += nodWave * 0.46f * amp
+                    tgtRootY += nodWave * 0.006f * amp
+                }
+                Live2dMotionKind.SHY_HEADPAT -> {
+                    val env = kotlin.math.sin(p * pi)
+                    tgtRootY += 0.011f * env * amp
+                    tgtHeadPitch += 0.36f * env * amp
+                    tgtHeadRoll += gestureDir * 3.4f * env * amp
+                    tgtBodyRoll += gestureDir * 0.9f * env * amp
+                    tgtGazeY += 0.30f * env
+                    gestureBlink = maxOf(gestureBlink, kotlin.math.sin(((p - 0.08f) / 0.78f).coerceIn(0f, 1f) * pi) * 0.88f)
+                    tgtBlush = maxOf(tgtBlush, 0.95f * env)
+                }
+                Live2dMotionKind.BODY_RECOIL -> {
+                    val env = kotlin.math.sin(p * pi)
+                    tgtRootX += -gestureDir * 0.016f * env * amp
+                    tgtBodyRoll += -gestureDir * 2.4f * env * amp
+                    tgtHeadYaw += gestureDir * 0.44f * env * amp
+                    tgtHeadRoll += gestureDir * 3.0f * env * amp
+                    tgtGazeX += gestureDir * 0.82f * env
+                    tgtBlush = maxOf(tgtBlush, 0.32f * env)
+                }
+                Live2dMotionKind.NONE -> Unit
+            }
+        }
+
+        // 6. 分通道二阶弹簧积分
+        val outRootX = rootXSpring.step(tgtRootX.coerceIn(-0.03f, 0.03f), safeDt).coerceIn(-0.035f, 0.035f)
+        val outRootY = rootYSpring.step(tgtRootY.coerceIn(-0.035f, 0.035f), safeDt).coerceIn(-0.04f, 0.04f)
+        val outBodyRoll = bodyRollSpring.step(tgtBodyRoll.coerceIn(-4.2f, 4.2f), safeDt).coerceIn(-5.0f, 5.0f)
+        val outHeadYaw = headYawSpring.step(tgtHeadYaw.coerceIn(-1f, 1f), safeDt).coerceIn(-1f, 1f)
+        val outHeadPitch = headPitchSpring.step(tgtHeadPitch.coerceIn(-1f, 1f), safeDt).coerceIn(-1f, 1f)
+        val outHeadRoll = headRollSpring.step(tgtHeadRoll.coerceIn(-8.0f, 8.0f), safeDt).coerceIn(-9.5f, 9.5f)
+        val outGazeX = gazeXSpring.step(tgtGazeX.coerceIn(-1f, 1f), safeDt).coerceIn(-1f, 1f)
+        val outGazeY = gazeYSpring.step(tgtGazeY.coerceIn(-1f, 1f), safeDt).coerceIn(-1f, 1f)
+        val outBlush = blushSpring.step(tgtBlush.coerceIn(0f, 1f), safeDt).coerceIn(0f, 1f)
+
+        val tgtHairLag = ((-outHeadRoll * 0.48f - outHeadYaw * 2.8f + kotlin.math.sin(t * 1.92f) * 1.05f) * profile.hairLag)
+            .coerceIn(-6.5f, 6.5f)
+        val outHairLag = hairLagSpring.step(tgtHairLag, safeDt).coerceIn(-8.5f, 8.5f)
+        val tgtCoat = (px * 0.82f + outBodyRoll * 0.25f + kotlin.math.sin(t * 1.32f + 0.4f) * 0.58f).coerceIn(-1.8f, 1.8f)
+        val outCoat = coatSwaySpring.step(tgtCoat, safeDt).coerceIn(-2.4f, 2.4f)
+
+        val finalBlink = if (suppressBlink) gestureBlink else maxOf(naturalBlink, gestureBlink)
+
+        return Live2dMotionPose(
+            rootXNorm = outRootX,
+            rootYNorm = outRootY,
+            bodyRollDeg = outBodyRoll,
+            headYaw = outHeadYaw,
+            headPitch = outHeadPitch,
+            headRollDeg = outHeadRoll,
+            gazeX = outGazeX,
+            gazeY = outGazeY,
+            blink = finalBlink.coerceIn(0f, 1f),
+            blush = outBlush,
+            hairLagDeg = outHairLag,
+            coatSwayNorm = outCoat,
+            activeGesture = activeGesture,
+        )
     }
 }
 

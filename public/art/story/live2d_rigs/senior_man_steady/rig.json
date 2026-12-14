@@ -1,0 +1,95 @@
+{
+  "version": 2,
+  "id": "senior_man_steady",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.4961,
+    0.2674
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      18,
+      291,
+      724,
+      959
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      257,
+      85,
+      240,
+      277
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        316,
+        183,
+        148,
+        69
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        322,
+        162,
+        156,
+        93
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        341,
+        279,
+        87,
+        54
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        329,
+        265,
+        108,
+        73
+      ]
+    }
+  },
+  "blush": {
+    "left": [
+      359.4,
+      252.0
+    ],
+    "right": [
+      440.6,
+      252.0
+    ],
+    "radius": [
+      26.5,
+      12.7
+    ],
+    "maxAlpha": 0.1
+  },
+  "motionProfile": {
+    "gestureAmplitude": 0.72,
+    "gestureSpeed": 0.84,
+    "gazeActivity": 0.62,
+    "idleIntervalMs": [
+      7000,
+      11000
+    ],
+    "hairLag": 0.55,
+    "speechExpressiveness": 0.76,
+    "headTiltBias": -0.2
+  }
+}

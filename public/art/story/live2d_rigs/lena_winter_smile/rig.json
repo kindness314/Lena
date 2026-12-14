@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "lena_winter_smile",
   "canvas": [
     760,
@@ -64,5 +64,75 @@
         48
       ]
     }
+  },
+  "blush": {
+    "left": [
+      325.8,
+      261.1
+    ],
+    "right": [
+      416.4,
+      266.4
+    ],
+    "radius": [
+      19.9,
+      9.6
+    ],
+    "maxAlpha": 0.16
+  },
+  "motionProfile": {
+    "gestureAmplitude": 1.04,
+    "gestureSpeed": 1.04,
+    "gazeActivity": 0.95,
+    "idleIntervalMs": [
+      4800,
+      8000
+    ],
+    "hairLag": 1.15,
+    "speechExpressiveness": 0.98,
+    "headTiltBias": 0.6
+  },
+  "hair_back": {
+    "file": "hair_back.webp",
+    "box": [
+      203,
+      210,
+      285,
+      176
+    ]
+  },
+  "eyes_gaze": {
+    "sclera": {
+      "file": "eye_sclera.webp",
+      "box": [
+        271,
+        177,
+        192,
+        108
+      ]
+    },
+    "iris": {
+      "file": "eye_iris.webp",
+      "box": [
+        271,
+        177,
+        192,
+        108
+      ]
+    },
+    "frame": {
+      "file": "eye_frame.webp",
+      "box": [
+        271,
+        177,
+        192,
+        108
+      ]
+    },
+    "maxShiftPx": [
+      3.4,
+      1.8
+    ],
+    "maxLeak": 0.0
   }
 }

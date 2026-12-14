@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "lena_winter_sad",
   "canvas": [
     760,
@@ -64,5 +64,75 @@
         59
       ]
     }
+  },
+  "blush": {
+    "left": [
+      301.5,
+      407.5
+    ],
+    "right": [
+      462.0,
+      391.5
+    ],
+    "radius": [
+      35.3,
+      16.9
+    ],
+    "maxAlpha": 0.17
+  },
+  "motionProfile": {
+    "gestureAmplitude": 0.8,
+    "gestureSpeed": 0.86,
+    "gazeActivity": 0.72,
+    "idleIntervalMs": [
+      6400,
+      9800
+    ],
+    "hairLag": 1.05,
+    "speechExpressiveness": 0.78,
+    "headTiltBias": 1.1
+  },
+  "hair_back": {
+    "file": "hair_back.webp",
+    "box": [
+      120,
+      278,
+      516,
+      246
+    ]
+  },
+  "eyes_gaze": {
+    "sclera": {
+      "file": "eye_sclera.webp",
+      "box": [
+        224,
+        235,
+        314,
+        187
+      ]
+    },
+    "iris": {
+      "file": "eye_iris.webp",
+      "box": [
+        224,
+        235,
+        314,
+        187
+      ]
+    },
+    "frame": {
+      "file": "eye_frame.webp",
+      "box": [
+        224,
+        235,
+        314,
+        187
+      ]
+    },
+    "maxShiftPx": [
+      4.64,
+      2.4
+    ],
+    "maxLeak": 0.0
   }
 }

@@ -627,10 +627,16 @@ fun StoryScreen(
             onVisibleStageChanged = { v -> visibleStage = v },
             modifier = bgParallaxMod,
         )
-        if (isLive2dStyle && !visibleStage.isCg && !stageArt.isCg) {
-            val weatherKind = remember(stageArt.path) { Live2dSceneClassifier.classifyWeather(stageArt.path) }
+        val storyWeatherKind = remember(isLive2dStyle, visibleStage.isCg, stageArt.isCg, stageArt.path) {
+            if (isLive2dStyle && !visibleStage.isCg && !stageArt.isCg) {
+                Live2dSceneClassifier.classifyWeather(stageArt.path)
+            } else {
+                Live2dWeatherKind.NONE
+            }
+        }
+        if (storyWeatherKind != Live2dWeatherKind.NONE) {
             Live2dWeatherOverlay(
-                kind = weatherKind,
+                kind = storyWeatherKind,
                 parallax = gyroParallax,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -682,6 +688,9 @@ fun StoryScreen(
                     modifier = standeeModifier,
                     spriteRelPath = spriteFile,
                     speechMouthLevel = speechMouthLevel,
+                    weatherKind = storyWeatherKind,
+                    beatKey = "${chapter.id}:$beatIdx",
+                    beatText = beat.en,
                 )
             }
             if (useCubismMoc3 && activeMoc3 != null) {
@@ -1801,10 +1810,12 @@ private fun StoryLettersPane(
                 Modifier.fillMaxSize()
             },
         )
-        if (isLive2dStyle) {
-            val wKind = remember(bgFile) { Live2dSceneClassifier.classifyWeather(bgFile) }
+        val lettersWeatherKind = remember(isLive2dStyle, bgFile) {
+            if (isLive2dStyle) Live2dSceneClassifier.classifyWeather(bgFile) else Live2dWeatherKind.NONE
+        }
+        if (lettersWeatherKind != Live2dWeatherKind.NONE) {
             Live2dWeatherOverlay(
-                kind = wKind,
+                kind = lettersWeatherKind,
                 parallax = lettersParallax,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1835,6 +1846,9 @@ private fun StoryLettersPane(
                     modifier = lettersStandeeMod,
                     spriteRelPath = spriteFile,
                     speechMouthLevel = lettersSpeechMouth,
+                    weatherKind = lettersWeatherKind,
+                    beatKey = "letters:$sceneId:$safeLineIdx",
+                    beatText = plainText,
                 )
             }
             if (lettersUseCubism && lettersActiveMoc3 != null) {

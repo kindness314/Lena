@@ -1,0 +1,95 @@
+{
+  "version": 2,
+  "id": "youth_boy_bright",
+  "canvas": [
+    760,
+    1250
+  ],
+  "neckPivot": [
+    0.4711,
+    0.4112
+  ],
+  "body": {
+    "file": "body.webp",
+    "box": [
+      18,
+      444,
+      724,
+      806
+    ]
+  },
+  "head": {
+    "file": "head.webp",
+    "box": [
+      197,
+      163,
+      322,
+      390
+    ]
+  },
+  "patches": {
+    "eyes_half": {
+      "file": "eyes_half.webp",
+      "box": [
+        286,
+        317,
+        157,
+        75
+      ]
+    },
+    "eyes_closed": {
+      "file": "eyes_closed.webp",
+      "box": [
+        268,
+        299,
+        182,
+        140
+      ]
+    },
+    "mouth_mid": {
+      "file": "mouth_mid.webp",
+      "box": [
+        319,
+        441,
+        127,
+        71
+      ]
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "box": [
+        356,
+        441,
+        59,
+        20
+      ]
+    }
+  },
+  "blush": {
+    "left": [
+      311.7,
+      409.0
+    ],
+    "right": [
+      406.3,
+      409.0
+    ],
+    "radius": [
+      30.9,
+      14.9
+    ],
+    "maxAlpha": 0.16
+  },
+  "motionProfile": {
+    "gestureAmplitude": 1.06,
+    "gestureSpeed": 1.08,
+    "gazeActivity": 0.95,
+    "idleIntervalMs": [
+      4600,
+      7600
+    ],
+    "hairLag": 0.72,
+    "speechExpressiveness": 1.0,
+    "headTiltBias": 0.5
+  }
+}

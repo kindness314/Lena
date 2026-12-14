@@ -4,8 +4,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -48,9 +54,13 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.lena.study.core.Live2dModelEntry
 import com.lena.study.core.Live2dModelManager
+import com.lena.study.core.Live2dMotionEngine
+import com.lena.study.core.Live2dMotionPose
+import com.lena.study.core.Live2dMotionProfile
 import com.lena.study.core.Live2dSceneClassifier
-import com.lena.study.core.Live2dSpring1D
 import com.lena.study.core.Live2dWeatherKind
+import com.lena.study.core.clampEllipticalGaze
+import com.lena.study.core.computeEyeRenderWeights
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -164,6 +174,30 @@ private data class Live2dRigLayer(
     val h: Float,
 )
 
+private data class Live2dEyeGazeLayers(
+    val sclera: Live2dRigLayer,
+    val iris: Live2dRigLayer,
+    val frame: Live2dRigLayer,
+    val maxShiftX: Float,
+    val maxShiftY: Float,
+) {
+    fun isHealthy(): Boolean =
+        !sclera.bitmap.isRecycled && !iris.bitmap.isRecycled && !frame.bitmap.isRecycled
+
+    fun byteCount(): Int =
+        sclera.bitmap.allocationByteCount + iris.bitmap.allocationByteCount + frame.bitmap.allocationByteCount
+}
+
+private data class Live2dBlushMeta(
+    val leftX: Float,
+    val leftY: Float,
+    val rightX: Float,
+    val rightY: Float,
+    val radiusX: Float,
+    val radiusY: Float,
+    val maxAlpha: Float,
+)
+
 private data class LoadedLive2dRig(
     val id: String,
     val canvasW: Float,
@@ -176,6 +210,10 @@ private data class LoadedLive2dRig(
     val eyesClosed: Live2dRigLayer,
     val mouthMid: Live2dRigLayer,
     val mouthOpen: Live2dRigLayer,
+    val hairBack: Live2dRigLayer? = null,
+    val eyesGaze: Live2dEyeGazeLayers? = null,
+    val blush: Live2dBlushMeta? = null,
+    val motionProfile: Live2dMotionProfile = Live2dMotionProfile(),
     // 预计算全部五官差分在 head 局部坐标系下的联合保护区（含网格单元插值缓冲），确保发梢变形 0.00px 侵入五官/眼镜
     val faceGuardU0: Float,
     val faceGuardU1: Float,
@@ -188,11 +226,29 @@ private data class LoadedLive2dRig(
             !eyesHalf.bitmap.isRecycled &&
             !eyesClosed.bitmap.isRecycled &&
             !mouthMid.bitmap.isRecycled &&
-            !mouthOpen.bitmap.isRecycled
+            !mouthOpen.bitmap.isRecycled &&
+            (hairBack == null || !hairBack.bitmap.isRecycled) &&
+            (eyesGaze == null || eyesGaze.isHealthy())
+
+    fun estimatedByteCount(): Int {
+        var total = body.bitmap.allocationByteCount +
+            head.bitmap.allocationByteCount +
+            eyesHalf.bitmap.allocationByteCount +
+            eyesClosed.bitmap.allocationByteCount +
+            mouthMid.bitmap.allocationByteCount +
+            mouthOpen.bitmap.allocationByteCount
+        hairBack?.let { total += it.bitmap.allocationByteCount }
+        eyesGaze?.let { total += it.byteCount() }
+        return total.coerceAtLeast(1024)
+    }
 }
 
 private object Live2dRigCache {
-    private val cache = LruCache<String, LoadedLive2dRig>(4)
+    // 按真实解码像素字节预算（16 MiB）管理 16 套 2.5D 多层骨骼包，严防快速切角色触发峰值 OOM
+    private const val MAX_CACHE_BYTES = 16 * 1024 * 1024
+    private val cache = object : LruCache<String, LoadedLive2dRig>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: LoadedLive2dRig): Int = value.estimatedByteCount()
+    }
 
     fun get(id: String): LoadedLive2dRig? = synchronized(cache) {
         cache.get(id)?.takeIf { it.isHealthy() }
@@ -259,8 +315,65 @@ private fun loadBundledLive2dRig(context: Context, rigId: String): LoadedLive2dR
     val mouthMid = parseRigLayer(context, baseDir, patches.optJSONObject("mouth_mid"), canvasW, canvasH) ?: return null
     val mouthOpen = parseRigLayer(context, baseDir, patches.optJSONObject("mouth_open"), canvasW, canvasH) ?: return null
 
-    // 根据本套立绘真实五官差分包围盒计算刚性保护区（额外留出 1.2 个网格单元边界防止双线性网格插值渗入）
-    val allPatches = arrayOf(eyesHalf, eyesClosed, mouthMid, mouthOpen)
+    // 可选 2.5D 后发景深层 hair_back.webp
+    val hairBack = parseRigLayer(context, baseDir, root.optJSONObject("hair_back"), canvasW, canvasH)
+
+    // 可选 9×9 质检眼球三明治追踪层 eyes_gaze（三层全齐才启用，任一缺失则干净跳过）
+    val eyesGaze = root.optJSONObject("eyes_gaze")?.let { eg ->
+        val sclera = parseRigLayer(context, baseDir, eg.optJSONObject("sclera"), canvasW, canvasH)
+        val iris = parseRigLayer(context, baseDir, eg.optJSONObject("iris"), canvasW, canvasH)
+        val frame = parseRigLayer(context, baseDir, eg.optJSONObject("frame"), canvasW, canvasH)
+        val shiftArr = eg.optJSONArray("maxShiftPx")
+        val sx = shiftArr?.optDouble(0, 0.0)?.toFloat()?.coerceIn(0f, 8f) ?: 0f
+        val sy = shiftArr?.optDouble(1, 0.0)?.toFloat()?.coerceIn(0f, 6f) ?: 0f
+        if (sclera != null && iris != null && frame != null && sx > 0.5f && sy > 0.5f) {
+            Live2dEyeGazeLayers(sclera, iris, frame, sx, sy)
+        } else null
+    }
+
+    // 可选脸颊腮红几何元数据
+    val blush = root.optJSONObject("blush")?.let { bl ->
+        val leftArr = bl.optJSONArray("left")
+        val rightArr = bl.optJSONArray("right")
+        val radArr = bl.optJSONArray("radius")
+        if (leftArr != null && rightArr != null && radArr != null && leftArr.length() >= 2 && rightArr.length() >= 2 && radArr.length() >= 2) {
+            Live2dBlushMeta(
+                leftX = leftArr.optDouble(0, 0.0).toFloat(),
+                leftY = leftArr.optDouble(1, 0.0).toFloat(),
+                rightX = rightArr.optDouble(0, 0.0).toFloat(),
+                rightY = rightArr.optDouble(1, 0.0).toFloat(),
+                radiusX = radArr.optDouble(0, 22.0).toFloat().coerceIn(8f, 90f),
+                radiusY = radArr.optDouble(1, 11.0).toFloat().coerceIn(4f, 60f),
+                maxAlpha = bl.optDouble("maxAlpha", 0.16).toFloat().coerceIn(0.05f, 0.28f),
+            )
+        } else null
+    }
+
+    // 可选角色个体运动性格参数
+    val motionProfile = root.optJSONObject("motionProfile")?.let { mp ->
+        val idleArr = mp.optJSONArray("idleIntervalMs")
+        val idleMinSec = ((idleArr?.optDouble(0, 5200.0) ?: 5200.0) / 1000.0).toFloat().coerceIn(3.5f, 12f)
+        val idleMaxSec = ((idleArr?.optDouble(1, 8800.0) ?: 8800.0) / 1000.0).toFloat().coerceAtLeast(idleMinSec + 1f)
+        Live2dMotionProfile(
+            gestureAmplitude = mp.optDouble("gestureAmplitude", 1.0).toFloat().coerceIn(0.65f, 1.25f),
+            gestureSpeed = mp.optDouble("gestureSpeed", 1.0).toFloat().coerceIn(0.75f, 1.35f),
+            gazeActivity = mp.optDouble("gazeActivity", 0.85).toFloat().coerceIn(0.3f, 1.2f),
+            idleIntervalMinSec = idleMinSec,
+            idleIntervalMaxSec = idleMaxSec,
+            hairLag = mp.optDouble("hairLag", 1.0).toFloat().coerceIn(0.4f, 1.4f),
+            speechExpressiveness = mp.optDouble("speechExpressiveness", 0.9).toFloat().coerceIn(0.5f, 1.2f),
+            headTiltBias = mp.optDouble("headTiltBias", 0.0).toFloat().coerceIn(-2.5f, 2.5f),
+        )
+    } ?: Live2dMotionProfile()
+
+    // 根据本套立绘真实五官差分包围盒（含眼球三明治区域）计算刚性保护区，确保发梢滞后 0.00px 侵入五官/眼镜
+    val allPatches = buildList {
+        add(eyesHalf)
+        add(eyesClosed)
+        add(mouthMid)
+        add(mouthOpen)
+        eyesGaze?.let { add(it.frame) }
+    }
     var minX = Float.POSITIVE_INFINITY
     var minY = Float.POSITIVE_INFINITY
     var maxX = Float.NEGATIVE_INFINITY
@@ -290,6 +403,10 @@ private fun loadBundledLive2dRig(context: Context, rigId: String): LoadedLive2dR
         eyesClosed = eyesClosed,
         mouthMid = mouthMid,
         mouthOpen = mouthOpen,
+        hairBack = hairBack,
+        eyesGaze = eyesGaze,
+        blush = blush,
+        motionProfile = motionProfile,
         faceGuardU0 = guardU0,
         faceGuardU1 = guardU1,
         faceGuardV0 = guardV0,
@@ -305,12 +422,11 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
 }
 
 /**
- * Live2D Pro 核 A · 多层骨骼分层立绘 + 二阶弹簧阻尼物理引擎（60fps 原生硬件加速）：
- * - 对内置 Lena 冬装多层立绘包（body + head + 手绘眨眼/口型差分）：
- *   1. Pass 1 绘制独立 `body.webp`（胸腔呼吸起伏 + 下摆弹簧阻尼微摆，零脖子穿帮）；
- *   2. Pass 2 以 `neckPivot` 为真实颈部转轴旋转独立 `head.webp`（仅对外侧垂落发梢施加滞后惯性，眼镜/眉眼核心 0.00px 畸变）；
- *   3. 在同一头部变换矩阵内平滑叠绘真实手绘眨眼差分（`eyes_half` / `eyes_closed`）与 TTS 朗读口型差分（`mouth_mid` / `mouth_open`）；
- * - 对其余 12 位超清 760×1250 去毛边透明立绘：无缝回退至清爽单层弹簧阻尼呼吸 + 头部微倾 + 衣摆物理飘动（彻底移除模糊五官网格挤压）。
+ * Live2D Pro 核 A v2 · 全角色 16 套 2.5D 多层骨骼立绘 + 确定性动作编排物理引擎（60fps 原生硬件加速）：
+ * 1. Pass 0 绘制独立后发景深层 `hair_back.webp`（置于身体后方，以反向视差营造 2.5D 立体深度）；
+ * 2. Pass 1 绘制独立身体层 `body.webp`（胸腔自然呼吸起伏 + 肩部重心反向微转 + 下摆弹簧阻尼微摆）；
+ * 3. Pass 2 在共享权威面部坐标系 `M_face` 内绘制 `head.webp`（五官/眼镜刚性保护 0.00px 畸变）+ 害羞腮红 + 9×9 质检眼球三明治追踪（眨眼时严格替换消除双瞳重影）+ 3 阶手绘眨眼 + 3 阶真实 TTS 口型；
+ * 4. Pass 3 在紧边界离屏层内施加单次克制 `SRC_ATOP` 场景环境光染色（3%–8%），绝不破坏透明轮廓或造成叠层暗斑。
  */
 @Composable
 fun Live2dMeshStandee(
@@ -323,14 +439,25 @@ fun Live2dMeshStandee(
     modifier: Modifier = Modifier,
     spriteRelPath: String? = null,
     speechMouthLevel: Float = 0f,
+    weatherKind: Live2dWeatherKind = Live2dWeatherKind.NONE,
+    beatKey: String = "",
+    beatText: String = "",
 ) {
     val context = LocalContext.current
     var loadedRig by remember { mutableStateOf<LoadedLive2dRig?>(null) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loadedKey by remember { mutableStateOf("") }
+    var activeCharacterKey by remember { mutableStateOf("") }
     var entryStartNs by remember { mutableLongStateOf(0L) }
-    var tapPulseTick by remember { mutableIntStateOf(0) }
     val latestOnDecoded by rememberUpdatedState(onDecoded)
+    val motionEngine = remember { Live2dMotionEngine(seed = 2026) }
+    // 记录最近一帧立绘的精确身体与面部绘制矩阵及布局缩放，供触摸点完整矩阵逆变换精准区分头/身/透明空白
+    val lastLayoutBounds = remember { floatArrayOf(0f, 0f, 1f, 0f) } // baseLeft, baseTop, scale, headAnchorBreathDy
+    val lastBodyMatrix = remember { Matrix() }
+    val lastFaceMatrix = remember { Matrix() }
+    val touchInvMatrix = remember { Matrix() }
+    val touchPointBuf = remember { FloatArray(2) }
+    var rigLoadEpoch by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(cacheKey, modelData, spriteRelPath) {
         val rigId = Live2dSceneClassifier.bundledRigIdForSprite(spriteRelPath)
@@ -340,10 +467,18 @@ fun Live2dMeshStandee(
             null
         }
         if (rig != null && rig.isHealthy()) {
+            val switchedChar = activeCharacterKey != rig.id
+            activeCharacterKey = rig.id
             loadedRig = rig
             bitmap = null
             loadedKey = cacheKey
             entryStartNs = System.nanoTime()
+            if (switchedChar) {
+                motionEngine.resetForCharacter(rig.motionProfile)
+            } else {
+                motionEngine.setProfile(rig.motionProfile)
+            }
+            rigLoadEpoch += 1
             latestOnDecoded(true)
             return@LaunchedEffect
         }
@@ -360,10 +495,19 @@ fun Live2dMeshStandee(
             }.getOrNull()
         }
         if (decoded != null && !decoded.isRecycled) {
+            val charKey = spriteRelPath?.trim().orEmpty().ifEmpty { cacheKey }
+            val switchedChar = activeCharacterKey != charKey
+            activeCharacterKey = charKey
             loadedRig = null
             bitmap = decoded
             loadedKey = cacheKey
             entryStartNs = System.nanoTime()
+            if (switchedChar) {
+                motionEngine.resetForCharacter(Live2dMotionProfile())
+            } else {
+                motionEngine.setProfile(Live2dMotionProfile())
+            }
+            rigLoadEpoch += 1
             latestOnDecoded(true)
         } else {
             loadedRig = null
@@ -373,39 +517,26 @@ fun Live2dMeshStandee(
         }
     }
 
+    // 剧情节拍 / 情绪切换或新角色 rig 复位就绪后派发编排动作（beatKey 去重 + 角色级冷却）
+    LaunchedEffect(beatKey, mood, beatText, rigLoadEpoch) {
+        if (loadedKey != cacheKey) return@LaunchedEffect
+        if (beatKey.isNotBlank() || mood.isNotBlank()) {
+            motionEngine.onBeat(beatKey.ifBlank { "$cacheKey:$mood" }, mood, beatText)
+        }
+    }
+
     var animTimeSec by remember { mutableFloatStateOf(0f) }
-    var blinkAmount by remember { mutableFloatStateOf(0f) }
     var smoothedMouthLevel by remember { mutableFloatStateOf(0f) }
-    var headAngleDeg by remember { mutableFloatStateOf(0f) }
-    var headNodNorm by remember { mutableFloatStateOf(0f) }
-    var hairLagDeg by remember { mutableFloatStateOf(0f) }
-    var coatSwayNorm by remember { mutableFloatStateOf(0f) }
+    var currentPose by remember { mutableStateOf(Live2dMotionPose()) }
 
     val latestSpeaking by rememberUpdatedState(isSpeaking)
     val latestSpeechMouth by rememberUpdatedState(speechMouthLevel)
     val latestParallax by rememberUpdatedState(parallax)
     val latestMood by rememberUpdatedState(mood)
 
-    val headAngleSpring = remember { Live2dSpring1D(stiffness = 72f, damping = 9.5f) }
-    val headNodSpring = remember { Live2dSpring1D(stiffness = 95f, damping = 11.5f) }
-    val hairLagSpring = remember { Live2dSpring1D(stiffness = 52f, damping = 6.8f) }
-    val coatSwaySpring = remember { Live2dSpring1D(stiffness = 38f, damping = 5.6f) }
-
-    LaunchedEffect(tapPulseTick) {
-        if (tapPulseTick > 0) {
-            val dir = if (tapPulseTick % 2 == 0) 1f else -1f
-            headAngleSpring.impulse(dir * 16f)
-            headNodSpring.impulse(0.075f)
-            hairLagSpring.impulse(-dir * 14f)
-        }
-    }
-
     LaunchedEffect(Unit) {
         var firstNs = 0L
         var lastNs = 0L
-        var nextBlinkSec = 2.0f + Random.nextFloat() * 2.2f
-        var blinkPhase = -1f
-        var doubleBlinkQueued = false
 
         while (true) {
             withFrameNanos { frameNs ->
@@ -418,61 +549,20 @@ fun Live2dMeshStandee(
                 val t = (frameNs - firstNs) / 1_000_000_000f
                 animTimeSec = t
 
-                // 自然眨眼时间线（快速闭合 + 柔和睁开 + 偶发双眨眼）
-                if (blinkPhase < 0f) {
-                    if (t >= nextBlinkSec) {
-                        blinkPhase = 0f
-                        doubleBlinkQueued = Random.nextFloat() < 0.22f
-                    }
-                    blinkAmount = 0f
-                } else {
-                    blinkPhase += dt / 0.165f
-                    if (blinkPhase >= 1f) {
-                        if (doubleBlinkQueued) {
-                            doubleBlinkQueued = false
-                            blinkPhase = 0f
-                        } else {
-                            blinkPhase = -1f
-                            nextBlinkSec = t + 2.6f + Random.nextFloat() * 2.8f
-                        }
-                        blinkAmount = 0f
-                    } else {
-                        // 非对称眨眼包络：前 40% 迅速闭合，后 60% 舒缓睁开
-                        blinkAmount = if (blinkPhase < 0.40f) {
-                            sin((blinkPhase / 0.40f) * (PI.toFloat() * 0.5f))
-                        } else {
-                            cos(((blinkPhase - 0.40f) / 0.60f) * (PI.toFloat() * 0.5f))
-                        }.coerceIn(0f, 1f)
-                    }
-                }
-
                 // 由 TtsManager 实时输出的 PCM RMS 能量 / onRangeStart 词边界驱动真实口型，平滑防抖动
                 val rawMouth = if (latestSpeaking) latestSpeechMouth.coerceIn(0f, 1f) else 0f
                 val mouthRate = if (rawMouth > smoothedMouthLevel) 22f else 15f
                 smoothedMouthLevel += (rawMouth - smoothedMouthLevel) * (dt * mouthRate).coerceIn(0f, 1f)
 
                 val p = latestParallax
-                val moodLower = latestMood.lowercase()
-                val moodTiltBias = when (moodLower) {
-                    "think" -> -1.4f
-                    "sad" -> 1.1f
-                    "smile", "smile-blush", "blush" -> 0.6f
-                    else -> 0f
-                }
-                val speakAccent = if (smoothedMouthLevel > 0.04f) {
-                    sin(t * 5.2f) * 0.72f * smoothedMouthLevel
-                } else 0f
-
-                val targetAngle = (p.x * 4.6f + sin(t * 0.85f) * 1.75f + 0.50f * sin(t * 1.48f + 0.9f) + moodTiltBias + speakAccent)
-                    .coerceIn(-7.5f, 7.5f)
-                val targetNod = (-p.y * 0.007f + smoothedMouthLevel * 0.0042f).coerceIn(-0.018f, 0.018f)
-
-                headAngleDeg = headAngleSpring.step(targetAngle, dt).coerceIn(-9f, 9f)
-                headNodNorm = headNodSpring.step(targetNod, dt).coerceIn(-0.025f, 0.025f)
-                val targetHairLag = (-headAngleDeg * 0.52f + sin(t * 1.95f) * 1.15f).coerceIn(-6f, 6f)
-                hairLagDeg = hairLagSpring.step(targetHairLag, dt).coerceIn(-8f, 8f)
-                val targetCoat = (p.x * 0.85f + sin(t * 1.32f + 0.4f) * 0.62f).coerceIn(-1.6f, 1.6f)
-                coatSwayNorm = coatSwaySpring.step(targetCoat, dt).coerceIn(-2.2f, 2.2f)
+                currentPose = motionEngine.step(
+                    dt = dt,
+                    mood = latestMood,
+                    parallaxX = p.x,
+                    parallaxY = p.y,
+                    mouthLevel = smoothedMouthLevel,
+                    isSpeaking = latestSpeaking,
+                )
             }
         }
     }
@@ -494,16 +584,66 @@ fun Live2dMeshStandee(
     val patchPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     }
+    val blushPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG)
+    }
+    val envTintPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+    }
     val patchRect = remember { RectF() }
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                // 非消费式观测按下事件：既触发弹簧物理点头回弹，又不截断父级舞台的推进/赏图点击
+                // 非消费式观测按下坐标并通过实际绘制矩阵逆变换精准区分头部/身体/透明空白区
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-                    tapPulseTick += 1
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                    val rigNow = loadedRig
+                    val scaleNow = lastLayoutBounds[2]
+                    if (rigNow != null && scaleNow > 0.001f) {
+                        val bLeft = lastLayoutBounds[0]
+                        val bTop = lastLayoutBounds[1]
+                        val headBreathDy = lastLayoutBounds[3]
+                        // 1. 优先用 M_face 逆矩阵测试是否命中头部包围盒
+                        var hitHead = false
+                        var headSideHint = 0f
+                        if (lastFaceMatrix.invert(touchInvMatrix)) {
+                            touchPointBuf[0] = down.position.x
+                            touchPointBuf[1] = down.position.y
+                            touchInvMatrix.mapPoints(touchPointBuf)
+                            val rx = (touchPointBuf[0] - bLeft) / scaleNow
+                            val ry = (touchPointBuf[1] - (bTop + headBreathDy)) / scaleNow
+                            val hb = rigNow.head
+                            if (rx >= hb.x - 14f && rx <= hb.x + hb.w + 14f && ry >= hb.y - 14f && ry <= hb.y + hb.h + 10f) {
+                                hitHead = true
+                                headSideHint = ((rx / rigNow.canvasW) - 0.5f) * 2f
+                            }
+                        }
+                        if (hitHead) {
+                            motionEngine.triggerTouch(isHeadZone = true, sideHint = headSideHint)
+                        } else if (lastBodyMatrix.invert(touchInvMatrix)) {
+                            // 2. 用 M_body 逆矩阵测试是否命中身体包围盒；落于透明空白区时不误触发角色回弹
+                            touchPointBuf[0] = down.position.x
+                            touchPointBuf[1] = down.position.y
+                            touchInvMatrix.mapPoints(touchPointBuf)
+                            val bxRig = (touchPointBuf[0] - bLeft) / scaleNow
+                            val byRig = (touchPointBuf[1] - bTop) / scaleNow
+                            val bb = rigNow.body
+                            if (bxRig >= bb.x - 10f && bxRig <= bb.x + bb.w + 10f && byRig >= bb.y - 10f && byRig <= bb.y + bb.h + 10f) {
+                                val sideHint = ((bxRig / rigNow.canvasW) - 0.5f) * 2f
+                                motionEngine.triggerTouch(isHeadZone = false, sideHint = sideHint)
+                            }
+                        }
+                    } else if (bitmap != null && size.width > 0 && size.height > 0) {
+                        val nx = down.position.x / size.width
+                        val ny = down.position.y / size.height
+                        if (nx in 0.12f..0.88f && ny in 0.04f..0.98f) {
+                            motionEngine.triggerTouch(isHeadZone = ny < 0.42f, sideHint = (nx - 0.5f) * 2f)
+                        }
+                    }
                 }
             },
     ) {
@@ -515,6 +655,7 @@ fun Live2dMeshStandee(
         val entryEase = 1f - (1f - entryT) * (1f - entryT) * (1f - entryT)
         val baseAlpha = (0.25f + 0.75f * entryEase).coerceIn(0f, 1f)
 
+        val pose = currentPose
         val moodLower = mood.lowercase()
         val breathRate = when (moodLower) {
             "angry", "surprise" -> 2.10f
@@ -523,6 +664,7 @@ fun Live2dMeshStandee(
         }
         val breath = sin(t * breathRate)
         val mouthOpenLevel = smoothedMouthLevel.coerceIn(0f, 1f)
+        val blinkAmount = pose.blink.coerceIn(0f, 1f)
 
         val rig = loadedRig
         if (rig != null && rig.isHealthy()) {
@@ -530,10 +672,12 @@ fun Live2dMeshStandee(
             val drawW = rig.canvasW * scale
             val drawH = rig.canvasH * scale
             val entryDy = (1f - entryEase) * drawH * 0.024f
-            val baseLeft = (size.width - drawW) * 0.5f + parallax.x * size.width * 0.020f
-            val baseTop = (size.height - drawH) + parallax.y * size.height * 0.010f + entryDy
+            val baseLeft = (size.width - drawW) * 0.5f + parallax.x * size.width * 0.020f + pose.rootXNorm * drawW
+            val baseTop = (size.height - drawH) + parallax.y * size.height * 0.010f + entryDy + pose.rootYNorm * drawH
+            lastLayoutBounds[0] = baseLeft
+            lastLayoutBounds[1] = baseTop
+            lastLayoutBounds[2] = scale
 
-            // Pass 1: 独立身体层（胸腔自然呼吸起伏 + 下摆弹簧阻尼微摆，底部稳定锚定）
             val bodyLayer = rig.body
             val bx = baseLeft + bodyLayer.x * scale
             val by = baseTop + bodyLayer.y * scale
@@ -550,7 +694,7 @@ fun Live2dMeshStandee(
                 val chestBell = sin((v.coerceIn(0.05f, 0.72f) - 0.05f) / 0.67f * PI.toFloat()).coerceAtLeast(0f)
                 val hemW = ((v - 0.42f) / 0.58f).coerceIn(0f, 1f)
                 val breathDy = neckBreathDy * upperW
-                val hemDx = coatSwayNorm * drawW * 0.0068f * hemW * hemW
+                val hemDx = pose.coatSwayNorm * drawW * 0.0068f * hemW * hemW
 
                 for (c in 0..bodyCols) {
                     val u = c.toFloat() / bodyCols.toFloat()
@@ -564,28 +708,71 @@ fun Live2dMeshStandee(
                 }
             }
 
-            // 仅在 260ms 入场淡入期启用离屏 saveLayerAlpha 整体淡入，彻底消除头/身/五官重叠区二次叠色重影；稳态零离屏开销
+            // 在紧边界单次离屏 saveLayer 内完成整人合成与克制 SRC_ATOP 环境光染色（仅入场或有场景天气时开启，绝无叠层暗斑或边缘光晕）
             layerPaint.alpha = 255
+            val useEnvGrade = weatherKind != Live2dWeatherKind.NONE
+            val useEntryLayer = baseAlpha < 0.995f
+            val useOffscreenLayer = useEnvGrade || useEntryLayer
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
-                val useEntryLayer = baseAlpha < 0.995f
-                val layerSaveCount = if (useEntryLayer) {
-                    nc.saveLayerAlpha(0f, 0f, size.width, size.height, (255f * baseAlpha).toInt().coerceIn(0, 255))
+                val layerLeft = (baseLeft - drawW * 0.08f).coerceAtLeast(0f)
+                val layerTop = (baseTop - drawH * 0.05f).coerceAtLeast(0f)
+                val layerRight = (baseLeft + drawW * 1.08f).coerceAtMost(size.width)
+                val layerBottom = (baseTop + drawH * 1.04f).coerceAtMost(size.height)
+                val layerSaveCount = if (useOffscreenLayer) {
+                    nc.saveLayerAlpha(
+                        layerLeft,
+                        layerTop,
+                        layerRight,
+                        layerBottom,
+                        (255f * baseAlpha).toInt().coerceIn(0, 255),
+                    )
                 } else {
                     -1
                 }
 
-                nc.drawBitmapMesh(bodyLayer.bitmap, bodyCols, bodyRows, bodyVerts, 0, null, 0, layerPaint)
-
-                // Pass 2: 独立头部层（绕 neckPivot 真实旋转 + 按各立绘实际差分包围盒严格锁死五官/眼镜刚性保护区）
+                val bodyAnchorX = bx + bw * 0.5f
+                val bodyAnchorY = by + bh
                 val pivotX = baseLeft + rig.neckPivotX * drawW
                 val pivotY = baseTop + rig.neckPivotY * drawH + headAnchorBreathDy
-                val headShiftX = parallax.x * drawW * 0.009f
-                val headShiftY = headNodNorm * drawH
+                val headShiftX = pose.headYaw * drawW * 0.0068f
+                val headShiftY = pose.headPitch * drawH * 0.0085f
 
+                // 记录精确身体矩阵与面部权威矩阵供触摸逆变换使用
+                lastLayoutBounds[3] = headAnchorBreathDy
+                lastBodyMatrix.reset()
+                lastBodyMatrix.postRotate(pose.bodyRollDeg, bodyAnchorX, bodyAnchorY)
+                lastFaceMatrix.set(lastBodyMatrix)
+                lastFaceMatrix.preTranslate(pivotX + headShiftX, pivotY + headShiftY)
+                lastFaceMatrix.preRotate(pose.headRollDeg)
+                lastFaceMatrix.preTranslate(-pivotX, -pivotY)
+
+                // 身体轻微重心旋转（头部与后发共同继承此重心枢轴）
+                nc.save()
+                nc.rotate(pose.bodyRollDeg, bodyAnchorX, bodyAnchorY)
+
+                // Pass 0: 2.5D 景深后发层（置于身体后方，以反向视差移动营造真实立体纵深）
+                rig.hairBack?.let { hb ->
+                    val hbShiftX = -pose.headYaw * drawW * 0.0040f + pose.hairLagDeg * drawW * 0.0014f
+                    val hbShiftY = -pose.headPitch * drawH * 0.0022f
+                    nc.save()
+                    nc.translate(pivotX + hbShiftX, pivotY + hbShiftY)
+                    nc.rotate(pose.headRollDeg * 0.62f)
+                    nc.translate(-pivotX, -pivotY)
+                    val hbx = baseLeft + hb.x * scale
+                    val hby = baseTop + hb.y * scale + headAnchorBreathDy
+                    patchRect.set(hbx, hby, hbx + hb.w * scale, hby + hb.h * scale)
+                    nc.drawBitmap(hb.bitmap, null, patchRect, layerPaint)
+                    nc.restore()
+                }
+
+                // Pass 1: 独立身体层（含 30px 隐藏颈部延伸，彻底杜绝转头露黑缝）
+                nc.drawBitmapMesh(bodyLayer.bitmap, bodyCols, bodyRows, bodyVerts, 0, null, 0, layerPaint)
+
+                // Pass 2: 共享权威面部坐标系 M_face（head + blush + eyes_gaze + blink + mouth 0.00px 绝对对齐）
                 nc.save()
                 nc.translate(pivotX + headShiftX, pivotY + headShiftY)
-                nc.rotate(headAngleDeg)
+                nc.rotate(pose.headRollDeg)
                 nc.translate(-pivotX, -pivotY)
 
                 val headLayer = rig.head
@@ -610,7 +797,7 @@ fun Live2dMeshStandee(
                                 u > rig.faceGuardU1 -> ((u - rig.faceGuardU1) / (1f - rig.faceGuardU1).coerceAtLeast(0.08f)).coerceIn(0f, 1f)
                                 else -> 0f
                             }
-                            hairLagDeg * drawW * 0.0022f * hairTipW * hairTipW * sideHairW
+                            pose.hairLagDeg * drawW * 0.0020f * hairTipW * hairTipW * sideHairW
                         }
                         headVerts[hPtr++] = hx + u * hw + lagDx
                         headVerts[hPtr++] = hy + v * hh
@@ -618,38 +805,98 @@ fun Live2dMeshStandee(
                 }
                 nc.drawBitmapMesh(headLayer.bitmap, headCols, headRows, headVerts, 0, null, 0, layerPaint)
 
-                // Pass 2b: 真实手绘 3 阶眨眼差分（睁 -> 半闭 -> 全闭，仅应用纯表情透明度）
-                fun drawPatch(patch: Live2dRigLayer, alphaFraction: Float) {
+                // Pass 2a: 自然柔和双颊腮红（摸头害羞或微笑时自然浮现）
+                val blushMeta = rig.blush
+                if (blushMeta != null && pose.blush > 0.015f) {
+                    val blushAlpha = (255f * (pose.blush * blushMeta.maxAlpha).coerceIn(0f, 0.28f)).toInt()
+                    if (blushAlpha > 2) {
+                        val rx = (blushMeta.radiusX * scale).coerceAtLeast(2f)
+                        val ry = (blushMeta.radiusY * scale).coerceAtLeast(1f)
+                        val aspectY = (ry / rx).coerceIn(0.25f, 1f)
+                        val centerColor = android.graphics.Color.argb(blushAlpha, 255, 126, 146)
+                        val edgeColor = android.graphics.Color.argb(0, 255, 126, 146)
+                        for (cheek in 0..1) {
+                            val cx = baseLeft + (if (cheek == 0) blushMeta.leftX else blushMeta.rightX) * scale
+                            val cy = baseTop + (if (cheek == 0) blushMeta.leftY else blushMeta.rightY) * scale + headAnchorBreathDy
+                            blushPaint.shader = RadialGradient(cx, cy, rx, centerColor, edgeColor, Shader.TileMode.CLAMP)
+                            nc.save()
+                            nc.scale(1f, aspectY, cx, cy)
+                            nc.drawCircle(cx, cy, rx, blushPaint)
+                            nc.restore()
+                        }
+                        blushPaint.shader = null
+                    }
+                }
+
+                fun drawPatch(patch: Live2dRigLayer, alphaFraction: Float, dxPx: Float = 0f, dyPx: Float = 0f) {
                     if (alphaFraction <= 0.01f) return
                     val a = (255f * alphaFraction.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
                     if (a <= 2) return
                     patchPaint.alpha = a
-                    val px = baseLeft + patch.x * scale
-                    val py = baseTop + patch.y * scale + headAnchorBreathDy
+                    val px = baseLeft + patch.x * scale + dxPx
+                    val py = baseTop + patch.y * scale + headAnchorBreathDy + dyPx
                     patchRect.set(px, py, px + patch.w * scale, py + patch.h * scale)
                     nc.drawBitmap(patch.bitmap, null, patchRect, patchPaint)
                 }
 
-                if (blinkAmount > 0.02f) {
-                    drawPatch(rig.eyesHalf, smoothStep(0.06f, 0.44f, blinkAmount))
-                    drawPatch(rig.eyesClosed, smoothStep(0.44f, 0.90f, blinkAmount))
+                // Pass 2b & 2c: 严格互斥替换语义——眨眼切入前将虹膜平滑回中并以 100% 实色绘制三明治眼球；进入眨眼区间后完全停绘眼球层再绘 3 阶眼睑，0.00% 双瞳重影
+                val eyeWeights = computeEyeRenderWeights(blinkAmount)
+                val eg = rig.eyesGaze
+                if (eg != null && eyeWeights.drawGaze) {
+                    val (sxCanvas, syCanvas) = clampEllipticalGaze(pose.gazeX, pose.gazeY, eg.maxShiftX, eg.maxShiftY)
+                    val dxCanvas = sxCanvas * eyeWeights.gazeRecenterScale
+                    val dyCanvas = syCanvas * eyeWeights.gazeRecenterScale
+                    if (abs(dxCanvas) > 0.05f || abs(dyCanvas) > 0.05f) {
+                        drawPatch(eg.sclera, 1f)
+                        drawPatch(eg.iris, 1f, dxPx = dxCanvas * scale, dyPx = dyCanvas * scale)
+                        drawPatch(eg.frame, 1f)
+                    }
+                } else if (!eyeWeights.drawGaze) {
+                    drawPatch(rig.eyesHalf, eyeWeights.eyesHalfAlpha)
+                    drawPatch(rig.eyesClosed, eyeWeights.eyesClosedAlpha)
                 }
 
-                // Pass 2c: 真实手绘 3 阶 TTS 口型差分（闭 -> 半张 -> 全开）
+                // Pass 2d: 真实手绘 3 阶 TTS 口型差分（闭 -> 半张 -> 全开）
                 if (mouthOpenLevel > 0.04f) {
                     drawPatch(rig.mouthMid, smoothStep(0.08f, 0.44f, mouthOpenLevel))
                     drawPatch(rig.mouthOpen, smoothStep(0.44f, 0.84f, mouthOpenLevel))
                 }
 
-                nc.restore()
-                if (useEntryLayer && layerSaveCount >= 0) {
+                nc.restore() // M_face
+                nc.restore() // bodyRoll
+
+                // Pass 3: 单次克制环境光染色（SRC_ATOP 严格保持透明通道不变，融入雨夜冷蓝/黄昏暖橘/晨雾银灰）
+                if (useEnvGrade && layerSaveCount >= 0) {
+                    val (topCol, botCol) = when (weatherKind) {
+                        Live2dWeatherKind.RAIN -> 0x152A568C to 0x0D142642
+                        Live2dWeatherKind.DUSK -> 0x16FFB066 to 0x0C8C3D30
+                        Live2dWeatherKind.MIST -> 0x11C4DAEE to 0x0892A9BF
+                        Live2dWeatherKind.DUST -> 0x10FFE2A8 to 0x06463826
+                        Live2dWeatherKind.NONE -> 0 to 0
+                    }
+                    if (topCol != 0) {
+                        envTintPaint.shader = LinearGradient(
+                            layerLeft,
+                            layerTop,
+                            layerLeft,
+                            layerBottom,
+                            topCol,
+                            botCol,
+                            Shader.TileMode.CLAMP,
+                        )
+                        nc.drawRect(layerLeft, layerTop, layerRight, layerBottom, envTintPaint)
+                        envTintPaint.shader = null
+                    }
+                }
+
+                if (useOffscreenLayer && layerSaveCount >= 0) {
                     nc.restoreToCount(layerSaveCount)
                 }
             }
             return@Canvas
         }
 
-        // 清爽单层弹簧阻尼引擎（其余 12 位超清 760×1250 去毛边角色：保留清晰五官，零模糊网格挤压）
+        // 清爽单层弹簧阻尼回退引擎（若资产解码异常时平滑兜底，零模糊五官网格挤压）
         val bmp = bitmap ?: return@Canvas
         if (bmp.isRecycled) return@Canvas
 
@@ -657,8 +904,8 @@ fun Live2dMeshStandee(
         val drawW = bmp.width * scale
         val drawH = bmp.height * scale
         val entryDy = (1f - entryEase) * drawH * 0.026f
-        val baseLeft = (size.width - drawW) * 0.5f + parallax.x * size.width * 0.022f
-        val baseTop = (size.height - drawH) + parallax.y * size.height * 0.012f
+        val baseLeft = (size.width - drawW) * 0.5f + parallax.x * size.width * 0.022f + pose.rootXNorm * drawW
+        val baseTop = (size.height - drawH) + parallax.y * size.height * 0.012f + pose.rootYNorm * drawH
 
         var ptr = 0
         for (r in 0..fallbackRows) {
@@ -669,9 +916,9 @@ fun Live2dMeshStandee(
             val chestBell = sin((v.coerceIn(0.18f, 0.88f) - 0.18f) / 0.70f * PI.toFloat()).coerceAtLeast(0f)
 
             val breathDy = -breath * drawH * 0.0078f * upperWeight
-            val speakNodDy = headNodNorm * drawH * headWeight
-            val headDx = (headAngleDeg * drawW * 0.0026f) * headWeight * headWeight
-            val clothWave = (coatSwayNorm * drawW * 0.0062f + sin(t * 1.95f - v * 2.8f) * drawW * 0.0042f)
+            val speakNodDy = pose.headPitch * drawH * 0.012f * headWeight
+            val headDx = (pose.headRollDeg * drawW * 0.0026f) * headWeight * headWeight
+            val clothWave = (pose.coatSwayNorm * drawW * 0.0062f + sin(t * 1.95f - v * 2.8f) * drawW * 0.0042f)
 
             for (c in 0..fallbackCols) {
                 val u = c.toFloat() / fallbackCols.toFloat()

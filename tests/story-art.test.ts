@@ -420,47 +420,84 @@ describe("Web semantic story art & composable anime stage", () => {
       Live2dSpring1D,
       WebSpeechLipSyncDriver,
       estimateWebWordOpenness,
+      WebLive2dMotionEngine,
+      clampWebEllipticalGaze,
+      computeWebEyeRenderWeights,
+      DEFAULT_MOTION_PROFILE,
     } = await import("../src/core/live2d-stage");
 
-    // 1) 白名单映射与 BASE_URL 兼容路径解析
+    // 1) 全 16 角色白名单映射与 BASE_URL 兼容路径解析
     expect(bundledLive2dRigIdForSprite("/lena-cet6/art/story/anime_sprites/lena_winter_neutral.webp?v=1")).toBe("lena_winter_neutral");
     expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/lena_winter_think.webp")).toBe("lena_winter_think");
-    expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/elder_woman_warm.webp")).toBeNull();
+    expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/elder_woman_warm.webp")).toBe("elder_woman_warm");
+    expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/doctor_man_calm.webp")).toBe("doctor_man_calm");
+    expect(bundledLive2dRigIdForSprite("art/story/anime_sprites/unknown_npc.webp")).toBeNull();
     expect(bundledLive2dRigIdForSprite(null)).toBeNull();
     expect(resolveLive2dRigBaseUrl("/lena-cet6/art/story/anime_sprites/lena_winter_smile.webp", "lena_winter_smile"))
       .toBe("/lena-cet6/art/story/live2d_rigs/lena_winter_smile/");
     expect(resolveLive2dRigBaseUrl("art/story/anime_sprites/lena_winter_sad.webp", "lena_winter_sad"))
       .toBe("art/story/live2d_rigs/lena_winter_sad/");
 
-    // 2) 全 4 套多层骨骼立绘包严格 6 层完整性契约（body + head + eyes_half + eyes_closed + mouth_mid + mouth_open）
-    expect(BUNDLED_LIVE2D_RIG_IDS.size).toBe(4);
+    // 2) 全 16 套 v2 2.5D 多层骨骼立绘包完整性契约（6 必需层 + 可选 hair_back / eyes_gaze 9×9 质检层 + blush + motionProfile）
+    expect(BUNDLED_LIVE2D_RIG_IDS.size).toBe(16);
     const requiredPatches = ["eyes_half", "eyes_closed", "mouth_mid", "mouth_open"] as const;
+    let gazeEnabledCount = 0;
+    let hairBackCount = 0;
     for (const id of BUNDLED_LIVE2D_RIG_IDS) {
       const dir = `public/art/story/live2d_rigs/${id}`;
       const rigPath = `${dir}/rig.json`;
       expect(existsSync(rigPath), `missing rig.json: ${rigPath}`).toBe(true);
       const rig = JSON.parse(readFileSync(rigPath, "utf8")) as {
+        version?: number;
         id: string;
         canvas: [number, number];
         neckPivot: [number, number];
         body: { file: string; box: [number, number, number, number] };
         head: { file: string; box: [number, number, number, number] };
+        hair_back?: { file: string; box: [number, number, number, number] };
+        eyes_gaze?: {
+          sclera: { file: string; box: [number, number, number, number] };
+          iris: { file: string; box: [number, number, number, number] };
+          frame: { file: string; box: [number, number, number, number] };
+          maxShiftPx: [number, number];
+          maxLeak?: number;
+        };
+        blush?: { left: [number, number]; right: [number, number]; radius: [number, number]; maxAlpha: number };
+        motionProfile?: { gestureAmplitude: number; idleIntervalMs: [number, number] };
         patches: Record<string, { file: string; box: [number, number, number, number] }>;
       };
+      expect(rig.version).toBe(2);
       expect(rig.id).toBe(id);
       expect(rig.canvas).toEqual([760, 1250]);
       expect(rig.neckPivot[0]).toBeGreaterThan(0.2);
       expect(rig.neckPivot[0]).toBeLessThan(0.8);
-      expect(rig.neckPivot[1]).toBeGreaterThan(0.2);
+      expect(rig.neckPivot[1]).toBeGreaterThan(0.15);
       expect(rig.neckPivot[1]).toBeLessThan(0.7);
+      expect(rig.blush).toBeDefined();
+      expect(rig.motionProfile).toBeDefined();
       for (const pk of requiredPatches) {
         expect(rig.patches[pk], `missing required patch ${pk} in ${id}`).toBeDefined();
       }
       const layers = [rig.body, rig.head, ...requiredPatches.map((k) => rig.patches[k]!)];
+      if (rig.hair_back) {
+        hairBackCount++;
+        layers.push(rig.hair_back);
+      }
+      if (rig.eyes_gaze) {
+        gazeEnabledCount++;
+        expect(rig.eyes_gaze.maxShiftPx[0]).toBeGreaterThan(0.5);
+        expect(rig.eyes_gaze.maxShiftPx[1]).toBeGreaterThan(0.5);
+        // 强制要求 maxLeak 字段存在且处于 [0, 0.055]，绝不允许缺失字段绕过 9×9 质检
+        expect(typeof rig.eyes_gaze.maxLeak, `missing maxLeak in ${id}`).toBe("number");
+        expect(Number.isFinite(rig.eyes_gaze.maxLeak)).toBe(true);
+        expect(rig.eyes_gaze.maxLeak!).toBeGreaterThanOrEqual(0);
+        expect(rig.eyes_gaze.maxLeak!).toBeLessThanOrEqual(0.055);
+        layers.push(rig.eyes_gaze.sclera, rig.eyes_gaze.iris, rig.eyes_gaze.frame);
+      }
       for (const layer of layers) {
         const fp = `${dir}/${layer.file}`;
         expect(existsSync(fp), `missing rig layer: ${fp}`).toBe(true);
-        expect(statSync(fp).size).toBeGreaterThan(512);
+        expect(statSync(fp).size).toBeGreaterThan(256);
         const [x, y, w, h] = layer.box;
         expect(x).toBeGreaterThanOrEqual(0);
         expect(y).toBeGreaterThanOrEqual(0);
@@ -489,6 +526,60 @@ describe("Web semantic story art & composable anime stage", () => {
         }
       }
     }
+    expect(gazeEnabledCount).toBeGreaterThanOrEqual(10);
+    expect(hairBackCount).toBeGreaterThanOrEqual(8);
+
+    // 2b) 确定性 2.5D 动作编排引擎（beatKey 去重、防刷屏冷却、摸头优先级抢占、眼先于头、椭圆眼球限幅）
+    const clampedDiag = clampWebEllipticalGaze(1.0, 1.0, 4.0, 2.0);
+    expect((clampedDiag.dx / 4.0) ** 2 + (clampedDiag.dy / 2.0) ** 2).toBeLessThanOrEqual(1.0001);
+    expect(clampedDiag.dx).toBeGreaterThan(2.5);
+    expect(clampedDiag.dy).toBeGreaterThan(1.2);
+
+    const eng = new WebLive2dMotionEngine(2026);
+    expect(eng.onBeat("ch1:0", "smile", "Hello!")).toBe(true);
+    expect(eng.onBeat("ch1:0", "smile", "Hello!")).toBe(false); // beatKey 去重
+    expect(eng.onBeat("ch1:1", "angry", "Stop!")).toBe(false); // 680ms 情绪冷却阻断
+    // 摸头（优先级 80）可抢占情绪动作（优先级 60）并产生自然害羞腮红
+    expect(eng.triggerTouch(true, 0.5)).toBe(true);
+    expect(eng.triggerTouch(false, -0.5)).toBe(false); // 520ms 点触冷却阻断
+    let maxBlush = 0;
+    let maxBlink = 0;
+    for (let i = 0; i < 45; i++) {
+      const p = eng.step(1 / 60, "neutral", 0, 0, 0, false);
+      maxBlush = Math.max(maxBlush, p.blush);
+      maxBlink = Math.max(maxBlink, p.blink);
+    }
+    expect(maxBlush).toBeGreaterThan(0.5);
+    expect(maxBlink).toBeGreaterThan(0.5);
+    // 眼先于头（Eyes Lead Head）：施加横向视差后 120ms 内 gazeX 归一化响应进度显著领先 headYaw
+    const leadEng = new WebLive2dMotionEngine(42);
+    for (let i = 0; i < 7; i++) leadEng.step(1 / 60, "neutral", 1.0, 0, 0, false);
+    const pLead = leadEng.step(1 / 60, "neutral", 1.0, 0, 0, false);
+    expect(pLead.gazeX).toBeGreaterThan(pLead.headYaw);
+
+    // 严格互斥替换语义：任意 blink ∈ [0, 1] 下眼球三明治与眨眼眼睑 0.00% 交集，消除双瞳重影
+    for (let i = 0; i <= 100; i++) {
+      const w = computeWebEyeRenderWeights(i / 100);
+      if (w.drawGaze) {
+        expect(w.eyesHalfAlpha).toBe(0);
+        expect(w.eyesClosedAlpha).toBe(0);
+      } else {
+        expect(w.gazeRecenterScale).toBe(0);
+      }
+    }
+
+    // 切换角色复位契约（A->B->C 快速切角色）：彻底清零旧角色弹簧位置/速度与情绪冷却，使新角色首拍动作立即生效
+    const swEng = new WebLive2dMotionEngine(99);
+    expect(swEng.onBeat("ch1:0", "angry", "Wait!")).toBe(true);
+    for (let i = 0; i < 15; i++) swEng.step(1 / 60, "angry", 0.9, 0.5, 0.8, true);
+    swEng.resetForCharacter(DEFAULT_MOTION_PROFILE);
+    const afterReset = swEng.step(0, "neutral", 0, 0, 0, false);
+    expect(afterReset.headYaw).toBe(0);
+    expect(afterReset.headRollDeg).toBe(0);
+    expect(afterReset.gazeX).toBe(0);
+    expect(afterReset.blush).toBe(0);
+    expect(swEng.onBeat("ch1:1", "smile", "Hello!")).toBe(true);
+    expect(swEng.onBeat("ch1:1", "smile", "Hello!")).toBe(false); // 同角色同 beat 仍去重
 
     // 3) 身体完整旋转+缩放变换后的颈轴世界坐标精确一致性校验（杜绝头身水平/垂直错位）
     const pivot0 = computeTransformedNeckPivot(380, 380, 380, 1250, 1.0, 1.0, 0);

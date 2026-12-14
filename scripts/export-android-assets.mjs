@@ -77,7 +77,24 @@ function readWebpDimensions(filePath) {
 }
 
 function verifyStaging() {
-  const rigIds = ["lena_winter_neutral", "lena_winter_smile", "lena_winter_think", "lena_winter_sad"];
+  const rigIds = [
+    "lena_winter_neutral",
+    "lena_winter_smile",
+    "lena_winter_think",
+    "lena_winter_sad",
+    "lena_school_smile",
+    "lena_school_think",
+    "lena_casual_calm",
+    "elder_woman_warm",
+    "elder_woman_serious",
+    "gentle_woman_calm",
+    "gentle_woman_smile",
+    "young_woman_bright",
+    "senior_man_steady",
+    "doctor_man_calm",
+    "youth_boy_bright",
+    "youth_boy_serious",
+  ];
   const required = [
     "data/words.json",
     "data/wordbooks.json",
@@ -119,6 +136,18 @@ function verifyStaging() {
       rig.patches?.mouth_mid,
       rig.patches?.mouth_open,
     ];
+    if (rig.hair_back) layers.push(rig.hair_back);
+    if (rig.eyes_gaze) {
+      const leak = rig.eyes_gaze.maxLeak;
+      if (typeof leak !== "number" || !Number.isFinite(leak) || leak < 0 || leak > 0.055) {
+        throw new Error(`Invalid or missing eyes_gaze.maxLeak in ${id}/rig.json: ${leak}`);
+      }
+      const shift = rig.eyes_gaze.maxShiftPx;
+      if (!Array.isArray(shift) || shift.length < 2 || !(shift[0] > 0.5 && shift[1] > 0.5)) {
+        throw new Error(`Invalid eyes_gaze.maxShiftPx in ${id}/rig.json`);
+      }
+      layers.push(rig.eyes_gaze.sclera, rig.eyes_gaze.iris, rig.eyes_gaze.frame);
+    }
     for (const layer of layers) {
       if (!layer?.file || !Array.isArray(layer.box) || layer.box.length < 4) {
         throw new Error(`Invalid rig layer spec in ${id}/rig.json`);

@@ -729,12 +729,65 @@ class GalgameEngineTest {
 
     @Test
     fun bundledLive2dRigLookupAndSpringPhysicsConvergeSafely() {
+        assertEquals(16, Live2dSceneClassifier.BUNDLED_RIG_IDS.size)
         assertEquals("lena_winter_neutral", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/lena_winter_neutral.webp"))
         assertEquals("lena_winter_think", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/lena_winter_think.webp?r=1"))
         assertEquals("lena_winter_smile", Live2dSceneClassifier.bundledRigIdForSprite("lena_winter_smile.webp"))
         assertEquals("lena_winter_sad", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/lena_winter_sad.webp"))
-        assertNull(Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/elder_woman_warm.webp"))
+        assertEquals("elder_woman_warm", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/elder_woman_warm.webp"))
+        assertEquals("doctor_man_calm", Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/doctor_man_calm.webp"))
+        assertNull(Live2dSceneClassifier.bundledRigIdForSprite("anime_sprites/unknown_npc.webp"))
         assertNull(Live2dSceneClassifier.bundledRigIdForSprite(null))
+
+        // 2.5D 动作编排引擎：椭圆眼球限幅、beatKey 去重、情绪/点触防刷屏、摸头抢占腮红、眼先于头
+        val (gx, gy) = com.lena.study.core.clampEllipticalGaze(1.0f, 1.0f, 4.0f, 2.0f)
+        assertTrue((gx / 4.0f) * (gx / 4.0f) + (gy / 2.0f) * (gy / 2.0f) <= 1.0001f)
+        assertTrue(gx > 2.5f && gy > 1.2f)
+
+        val motion = com.lena.study.core.Live2dMotionEngine(seed = 2026)
+        assertTrue(motion.onBeat("ch1:0", "smile", "Hello!"))
+        assertFalse(motion.onBeat("ch1:0", "smile", "Hello!")) // beatKey 去重
+        assertFalse(motion.onBeat("ch1:1", "angry", "Stop!")) // 680ms 冷却拦截
+        assertTrue(motion.triggerTouch(isHeadZone = true, sideHint = 0.5f)) // Touch (80) 抢占 Emotion (60)
+        assertFalse(motion.triggerTouch(isHeadZone = false, sideHint = -0.5f)) // 520ms 冷却拦截
+        var peakBlush = 0f
+        var peakBlink = 0f
+        repeat(45) {
+            val pose = motion.step(1f / 60f, "neutral", 0f, 0f, 0f, false)
+            peakBlush = maxOf(peakBlush, pose.blush)
+            peakBlink = maxOf(peakBlink, pose.blink)
+        }
+        assertTrue("Headpat should bloom soft blush, got $peakBlush", peakBlush > 0.5f)
+        assertTrue("Headpat should softly close eyes, got $peakBlink", peakBlink > 0.5f)
+
+        val leadEng = com.lena.study.core.Live2dMotionEngine(seed = 42)
+        repeat(7) { leadEng.step(1f / 60f, "neutral", 1f, 0f, 0f, false) }
+        val leadPose = leadEng.step(1f / 60f, "neutral", 1f, 0f, 0f, false)
+        assertTrue("Eyes must lead head turn (gazeX=${leadPose.gazeX}, headYaw=${leadPose.headYaw})", leadPose.gazeX > leadPose.headYaw)
+
+        // 眼球追踪与 3 阶眨眼严格互斥：任意 blink ∈ [0, 1] 不允许同时开启 gaze 与眼睑差分
+        for (i in 0..100) {
+            val w = com.lena.study.core.computeEyeRenderWeights(i / 100f)
+            if (w.drawGaze) {
+                assertEquals(0f, w.eyesHalfAlpha, 0.0001f)
+                assertEquals(0f, w.eyesClosedAlpha, 0.0001f)
+            } else {
+                assertEquals(0f, w.gazeRecenterScale, 0.0001f)
+            }
+        }
+
+        // 切换角色彻底复位弹簧/冷却并允许新角色首拍动作立即派发
+        val swEng = com.lena.study.core.Live2dMotionEngine(seed = 99)
+        assertTrue(swEng.onBeat("ch1:0", "angry", "Wait!"))
+        repeat(15) { swEng.step(1f / 60f, "angry", 0.9f, 0.5f, 0.8f, true) }
+        swEng.resetForCharacter(com.lena.study.core.Live2dMotionProfile())
+        val afterReset = swEng.step(0f, "neutral", 0f, 0f, 0f, false)
+        assertEquals(0f, afterReset.headYaw, 0.0001f)
+        assertEquals(0f, afterReset.headRollDeg, 0.0001f)
+        assertEquals(0f, afterReset.gazeX, 0.0001f)
+        assertEquals(0f, afterReset.blush, 0.0001f)
+        assertTrue(swEng.onBeat("ch1:1", "smile", "Hello!"))
+        assertFalse(swEng.onBeat("ch1:1", "smile", "Hello!"))
 
         val spring = Live2dSpring1D(stiffness = 72f, damping = 9.5f)
         spring.impulse(20f)

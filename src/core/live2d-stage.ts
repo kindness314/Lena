@@ -1,11 +1,23 @@
 export type Live2dWeatherKind = "none" | "rain" | "mist" | "dust" | "dusk";
 
-/** 内置多层骨骼 Live2D 立绘包白名单（含独立 body/head 与手绘眨眼/口型差分，杜绝对其余 12 位角色发起无效请求）。 */
+/** 内置全角色 16 套 2.5D 多层骨骼 Live2D 立绘包白名单（含独立 body/head/可选 hair_back & eyes_gaze 与手绘眨眼/口型差分）。 */
 export const BUNDLED_LIVE2D_RIG_IDS: ReadonlySet<string> = new Set([
   "lena_winter_neutral",
   "lena_winter_smile",
   "lena_winter_think",
   "lena_winter_sad",
+  "lena_school_smile",
+  "lena_school_think",
+  "lena_casual_calm",
+  "elder_woman_warm",
+  "elder_woman_serious",
+  "gentle_woman_calm",
+  "gentle_woman_smile",
+  "young_woman_bright",
+  "senior_man_steady",
+  "doctor_man_calm",
+  "youth_boy_bright",
+  "youth_boy_serious",
 ]);
 
 export function bundledLive2dRigIdForSprite(spriteSrc: string | null | undefined): string | null {
@@ -66,6 +78,518 @@ export class Live2dSpring1D {
   reset(v = 0): void {
     this.value = Number.isFinite(v) ? v : 0;
     this.velocity = 0;
+  }
+}
+
+export interface Live2dMotionProfile {
+  gestureAmplitude: number;
+  gestureSpeed: number;
+  gazeActivity: number;
+  idleIntervalMinSec: number;
+  idleIntervalMaxSec: number;
+  hairLag: number;
+  speechExpressiveness: number;
+  headTiltBias: number;
+}
+
+export const DEFAULT_MOTION_PROFILE: Readonly<Live2dMotionProfile> = {
+  gestureAmplitude: 1.0,
+  gestureSpeed: 1.0,
+  gazeActivity: 0.85,
+  idleIntervalMinSec: 5.2,
+  idleIntervalMaxSec: 8.8,
+  hairLag: 1.0,
+  speechExpressiveness: 0.9,
+  headTiltBias: 0.0,
+};
+
+export type Live2dMotionKind =
+  | "none"
+  | "happy_hop"
+  | "surprise_jump"
+  | "think_tilt"
+  | "sigh_drop"
+  | "angry_shake"
+  | "nod"
+  | "shy_headpat"
+  | "body_recoil";
+
+const MOTION_META: Record<Live2dMotionKind, { durationSec: number; priority: number }> = {
+  none: { durationSec: 0, priority: 0 },
+  happy_hop: { durationSec: 0.68, priority: 60 },
+  surprise_jump: { durationSec: 0.56, priority: 60 },
+  think_tilt: { durationSec: 0.92, priority: 60 },
+  sigh_drop: { durationSec: 0.98, priority: 60 },
+  angry_shake: { durationSec: 0.62, priority: 60 },
+  nod: { durationSec: 0.54, priority: 60 },
+  shy_headpat: { durationSec: 1.18, priority: 80 },
+  body_recoil: { durationSec: 0.56, priority: 80 },
+};
+
+export interface Live2dMotionPose {
+  rootXNorm: number;
+  rootYNorm: number;
+  bodyRollDeg: number;
+  headYaw: number;
+  headPitch: number;
+  headRollDeg: number;
+  gazeX: number;
+  gazeY: number;
+  blink: number;
+  blush: number;
+  hairLagDeg: number;
+  coatSwayNorm: number;
+  activeGesture: Live2dMotionKind;
+}
+
+/** 眼球追踪与 3 阶眨眼的严格互斥渲染权重契约（与 Android computeEyeRenderWeights 100% 一致）。 */
+export interface WebEyeRenderWeights {
+  drawGaze: boolean;
+  gazeRecenterScale: number;
+  eyesHalfAlpha: number;
+  eyesClosedAlpha: number;
+}
+
+export function computeWebEyeRenderWeights(blinkAmount: number): WebEyeRenderWeights {
+  const b = Number.isFinite(blinkAmount) ? Math.max(0, Math.min(1, blinkAmount)) : 0;
+  if (b < 0.08) {
+    return {
+      drawGaze: true,
+      gazeRecenterScale: 1 - smoothStep(0.02, 0.08, b),
+      eyesHalfAlpha: 0,
+      eyesClosedAlpha: 0,
+    };
+  }
+  return {
+    drawGaze: false,
+    gazeRecenterScale: 0,
+    eyesHalfAlpha: smoothStep(0.08, 0.44, b),
+    eyesClosedAlpha: smoothStep(0.44, 0.9, b),
+  };
+}
+
+/** 将归一化眼球偏移严格约束在 9×9 质检验证过的椭圆安全包络内：(dx/maxX)^2 + (dy/maxY)^2 <= 1。 */
+export function clampWebEllipticalGaze(
+  gazeX: number,
+  gazeY: number,
+  maxShiftX: number,
+  maxShiftY: number,
+): { dx: number; dy: number } {
+  const mx = Math.max(0, maxShiftX);
+  const my = Math.max(0, maxShiftY);
+  if (mx <= 0.001 || my <= 0.001) return { dx: 0, dy: 0 };
+  let nx = Number.isFinite(gazeX) ? gazeX : 0;
+  let ny = Number.isFinite(gazeY) ? gazeY : 0;
+  const r2 = nx * nx + ny * ny;
+  if (r2 > 1) {
+    const inv = 1 / Math.sqrt(r2);
+    nx *= inv;
+    ny *= inv;
+  }
+  return { dx: nx * mx, dy: ny * my };
+}
+
+/**
+ * 确定性分通道 2.5D Live2D 动作编排引擎（与 Android Kotlin Live2dMotionEngine 100% 同构）：
+ * - 通道优先级：Touch (80) > Dialogue Emotion (60) > Speech Gesture (40) > Idle (20) > Breath (10)；
+ * - 防刷屏契约：单并发主动作、beatKey 去重、情绪 680ms 冷却、点触 520ms 冷却；
+ * - 眼先于头（Eyes Lead Head）：眼球弹簧刚度 165 远高于转头 68；
+ * - 句读感知语音手势 + 角色个体空闲微动作。
+ */
+export class WebLive2dMotionEngine {
+  private profile: Live2dMotionProfile;
+  private rngState: number;
+  private elapsedSec = 0;
+  private lastBeatKey = "";
+  private lastEmotionTriggerSec = -10;
+  private lastTouchTriggerSec = -10;
+
+  private activeGesture: Live2dMotionKind = "none";
+  private gestureStartSec = 0;
+  private gestureDir = 1;
+
+  private nextBlinkSec = 2.2;
+  private blinkPhase = -1;
+  private doubleBlinkQueued = false;
+
+  private nextIdleSec = 4.6;
+  private idleKind = 0;
+  private idleStartSec = 0;
+  private idleDurationSec = 0;
+  private idleDir = 1;
+
+  private speechEnergySmooth = 0;
+  private prevSpeechEnergy = 0;
+  private lastSpeechAccentSec = -10;
+  private speechSideSign = 1;
+  private speechAccentStartSec = -1;
+  private speechAccentEndSec = -1;
+
+  private readonly rootXSpring = new Live2dSpring1D(78, 11.5);
+  private readonly rootYSpring = new Live2dSpring1D(96, 12.0);
+  private readonly bodyRollSpring = new Live2dSpring1D(54, 9.0);
+  private readonly headYawSpring = new Live2dSpring1D(68, 10.5);
+  private readonly headPitchSpring = new Live2dSpring1D(76, 11.0);
+  private readonly headRollSpring = new Live2dSpring1D(66, 9.8);
+  private readonly gazeXSpring = new Live2dSpring1D(165, 19.0);
+  private readonly gazeYSpring = new Live2dSpring1D(165, 19.0);
+  private readonly blushSpring = new Live2dSpring1D(28, 9.2);
+  private readonly hairLagSpring = new Live2dSpring1D(50, 6.8);
+  private readonly coatSwaySpring = new Live2dSpring1D(38, 5.8);
+
+  constructor(seed = 2026, initialProfile: Live2dMotionProfile = DEFAULT_MOTION_PROFILE) {
+    this.rngState = seed === 0 ? 2026 : seed | 0;
+    this.profile = { ...initialProfile };
+  }
+
+  private nextRand01(): number {
+    let x = this.rngState | 0;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this.rngState = x === 0 ? 1337 : x;
+    return (x >>> 0) / 4294967296;
+  }
+
+  setProfile(next: Live2dMotionProfile): void {
+    this.profile = { ...next };
+  }
+
+  resetForCharacter(next: Live2dMotionProfile): void {
+    this.profile = { ...next };
+    this.activeGesture = "none";
+    this.idleKind = 0;
+    this.lastBeatKey = "";
+    this.lastEmotionTriggerSec = -10;
+    this.lastTouchTriggerSec = -10;
+    this.blinkPhase = -1;
+    this.doubleBlinkQueued = false;
+    this.nextBlinkSec = this.elapsedSec + 1.8 + this.nextRand01() * 2.0;
+    this.speechEnergySmooth = 0;
+    this.prevSpeechEnergy = 0;
+    this.lastSpeechAccentSec = -10;
+    this.speechAccentStartSec = -1;
+    this.speechAccentEndSec = -1;
+    this.rootXSpring.reset(0);
+    this.rootYSpring.reset(0);
+    this.bodyRollSpring.reset(0);
+    this.headYawSpring.reset(0);
+    this.headPitchSpring.reset(0);
+    this.headRollSpring.reset(0);
+    this.gazeXSpring.reset(0);
+    this.gazeYSpring.reset(0);
+    this.blushSpring.reset(0);
+    this.hairLagSpring.reset(0);
+    this.coatSwaySpring.reset(0);
+    this.nextIdleSec = this.elapsedSec + this.profile.idleIntervalMinSec * 0.65;
+  }
+
+  onBeat(beatKey: string, mood: string, text = ""): boolean {
+    const cleanKey = beatKey.trim();
+    if (cleanKey && cleanKey === this.lastBeatKey) return false;
+    this.lastBeatKey = cleanKey;
+    if (this.elapsedSec - this.lastEmotionTriggerSec < 0.68) return false;
+    const chosen = this.pickEmotionGesture(mood, text);
+    if (chosen === "none") return false;
+    if (this.tryStartGesture(chosen, this.nextRand01() > 0.5 ? 1 : -1)) {
+      this.lastEmotionTriggerSec = this.elapsedSec;
+      return true;
+    }
+    return false;
+  }
+
+  triggerTouch(isHeadZone: boolean, sideHint = 0): boolean {
+    if (this.elapsedSec - this.lastTouchTriggerSec < 0.52) return false;
+    const kind: Live2dMotionKind = isHeadZone ? "shy_headpat" : "body_recoil";
+    const dir = sideHint > 0.08 ? 1 : sideHint < -0.08 ? -1 : this.nextRand01() > 0.5 ? 1 : -1;
+    if (this.tryStartGesture(kind, dir)) {
+      this.lastTouchTriggerSec = this.elapsedSec;
+      if (isHeadZone) {
+        this.headPitchSpring.impulse(3.2);
+        this.headRollSpring.impulse(dir * 10);
+      } else {
+        this.bodyRollSpring.impulse(-dir * 8);
+        this.headRollSpring.impulse(dir * 12);
+        this.hairLagSpring.impulse(-dir * 14);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private pickEmotionGesture(mood: string, text: string): Live2dMotionKind {
+    const m = mood.toLowerCase().trim();
+    const hasExclaim = text.includes("!") || text.includes("！");
+    const hasQuestion = text.includes("?") || text.includes("？");
+    if (m === "surprise" || m === "shock") return "surprise_jump";
+    if (m === "angry") return "angry_shake";
+    if (m === "sad") return "sigh_drop";
+    if (m === "think") return "think_tilt";
+    if (m === "smile" || m === "smile-blush" || m === "blush" || m === "happy") {
+      return hasExclaim ? "happy_hop" : "nod";
+    }
+    if (hasQuestion) return "think_tilt";
+    if (hasExclaim) return "surprise_jump";
+    return "none";
+  }
+
+  private tryStartGesture(kind: Live2dMotionKind, dir: number): boolean {
+    if (kind === "none") return false;
+    if (this.activeGesture !== "none") {
+      const spd = Math.max(0.75, Math.min(1.35, this.profile.gestureSpeed));
+      const activeDur = Math.max(0.25, MOTION_META[this.activeGesture].durationSec / spd);
+      const stillRunning = this.elapsedSec - this.gestureStartSec < activeDur;
+      if (stillRunning && MOTION_META[kind].priority <= MOTION_META[this.activeGesture].priority) {
+        return false;
+      }
+    }
+    this.activeGesture = kind;
+    this.gestureStartSec = this.elapsedSec;
+    this.gestureDir = dir >= 0 ? 1 : -1;
+    this.idleKind = 0;
+    return true;
+  }
+
+  step(
+    dt: number,
+    mood: string,
+    parallaxX: number,
+    parallaxY: number,
+    mouthLevel: number,
+    isSpeaking: boolean,
+  ): Live2dMotionPose {
+    const safeDt = Math.min(0.04, Math.max(0, dt));
+    this.elapsedSec += safeDt;
+    const t = this.elapsedSec;
+    const amp = Math.max(0.65, Math.min(1.25, this.profile.gestureAmplitude));
+    const spd = Math.max(0.75, Math.min(1.35, this.profile.gestureSpeed));
+    const m = mood.toLowerCase().trim();
+
+    let gProgress = -1;
+    if (this.activeGesture !== "none") {
+      const dur = Math.max(0.25, MOTION_META[this.activeGesture].durationSec / spd);
+      const p = (t - this.gestureStartSec) / dur;
+      if (p >= 1) this.activeGesture = "none";
+      else gProgress = Math.max(0, Math.min(1, p));
+    }
+
+    let naturalBlink = 0;
+    if (this.blinkPhase < 0) {
+      if (t >= this.nextBlinkSec) {
+        this.blinkPhase = 0;
+        this.doubleBlinkQueued = this.nextRand01() < 0.22;
+      }
+    } else {
+      this.blinkPhase += safeDt / 0.165;
+      if (this.blinkPhase >= 1) {
+        if (this.doubleBlinkQueued) {
+          this.doubleBlinkQueued = false;
+          this.blinkPhase = 0;
+        } else {
+          this.blinkPhase = -1;
+          this.nextBlinkSec = t + 2.6 + this.nextRand01() * 2.8;
+        }
+      } else if (this.blinkPhase < 0.4) {
+        naturalBlink = Math.sin((this.blinkPhase / 0.4) * (Math.PI * 0.5));
+      } else {
+        naturalBlink = Math.cos(((this.blinkPhase - 0.4) / 0.6) * (Math.PI * 0.5));
+      }
+    }
+
+    const safeMouth = isSpeaking ? Math.max(0, Math.min(1, mouthLevel)) : 0;
+    const energyAlpha = Math.max(0, Math.min(1, safeDt / 0.16));
+    this.prevSpeechEnergy = this.speechEnergySmooth;
+    this.speechEnergySmooth += (safeMouth - this.speechEnergySmooth) * energyAlpha;
+    if (isSpeaking && this.speechEnergySmooth > 0.18 && this.prevSpeechEnergy <= 0.18 && t - this.lastSpeechAccentSec >= 0.65) {
+      this.lastSpeechAccentSec = t;
+      this.speechAccentStartSec = t;
+      this.speechAccentEndSec = t + 0.42;
+      this.speechSideSign = -this.speechSideSign;
+    }
+    let speechNodPitch = 0;
+    let speechRoll = 0;
+    let speechBodyRoll = 0;
+    if (t >= this.speechAccentStartSec && t <= this.speechAccentEndSec) {
+      const u = Math.max(0, Math.min(1, (t - this.speechAccentStartSec) / Math.max(0.01, this.speechAccentEndSec - this.speechAccentStartSec)));
+      const env = Math.sin(u * Math.PI);
+      const expr = Math.max(0.5, Math.min(1.2, this.profile.speechExpressiveness));
+      speechNodPitch = env * 0.22 * expr;
+      speechRoll = env * 0.85 * this.speechSideSign * expr;
+      speechBodyRoll = env * 0.42 * this.speechSideSign * expr;
+    }
+
+    if (this.idleKind !== 0 && t - this.idleStartSec >= this.idleDurationSec) {
+      this.idleKind = 0;
+    }
+    if (this.activeGesture === "none" && this.idleKind === 0 && t >= this.nextIdleSec) {
+      const minGap = Math.max(3.5, Math.min(12, this.profile.idleIntervalMinSec));
+      const maxGap = Math.max(minGap + 1, this.profile.idleIntervalMaxSec);
+      this.nextIdleSec = t + minGap + this.nextRand01() * (maxGap - minGap);
+      const pick = this.nextRand01();
+      this.idleStartSec = t;
+      this.idleDir = this.nextRand01() > 0.5 ? 1 : -1;
+      if (pick < 0.44) {
+        this.idleKind = 1;
+        this.idleDurationSec = 1.85;
+      } else if (pick < 0.72) {
+        this.idleKind = 2;
+        this.idleDurationSec = 2.1;
+      } else if (pick < 0.9) {
+        this.idleKind = 3;
+        this.idleDurationSec = 1.95;
+      } else if (this.blinkPhase < 0) {
+        this.blinkPhase = 0;
+        this.doubleBlinkQueued = true;
+      }
+    }
+
+    const px = Math.max(-1, Math.min(1, parallaxX));
+    const py = Math.max(-1, Math.min(1, parallaxY));
+    const moodTiltBias =
+      (m === "think" ? -1.35 : m === "sad" ? 1.05 : m === "smile" || m === "smile-blush" || m === "blush" ? 0.55 : 0) +
+      this.profile.headTiltBias;
+
+    let tgtRootX = 0;
+    let tgtRootY = 0;
+    let tgtBodyRoll = px * 0.85 + Math.sin(t * 0.72) * 0.45 + speechBodyRoll;
+    let tgtHeadYaw = Math.max(-0.85, Math.min(0.85, px * 0.58 + Math.sin(t * 0.55) * 0.16));
+    let tgtHeadPitch = Math.max(-0.85, Math.min(0.85, -py * 0.35 + Math.sin(t * 0.88 + 0.6) * 0.08 + speechNodPitch));
+    let tgtHeadRoll = px * 3.1 + Math.sin(t * 0.82) * 1.45 + 0.42 * Math.sin(t * 1.44 + 0.9) + moodTiltBias + speechRoll;
+    let tgtGazeX = Math.max(-0.92, Math.min(0.92, px * 0.65 + Math.sin(t * 0.62 + 0.4) * 0.2 * this.profile.gazeActivity));
+    let tgtGazeY = Math.max(-0.85, Math.min(0.85, py * 0.45 + Math.cos(t * 0.48) * 0.12 * this.profile.gazeActivity));
+    let tgtBlush = m === "blush" || m === "smile-blush" ? 0.72 : m === "smile" ? 0.24 : 0;
+    let gestureBlink = 0;
+    let suppressBlink = false;
+
+    if (this.activeGesture === "none" && this.idleKind !== 0) {
+      const u = Math.max(0, Math.min(1, (t - this.idleStartSec) / Math.max(0.1, this.idleDurationSec)));
+      const env = Math.sin(u * Math.PI);
+      if (this.idleKind === 1) {
+        const gazeEnv = Math.sin(Math.min(1, u * 1.18) * Math.PI);
+        tgtGazeX += this.idleDir * 0.68 * gazeEnv * this.profile.gazeActivity;
+        tgtGazeY += -0.14 * gazeEnv * this.profile.gazeActivity;
+        tgtHeadYaw += this.idleDir * 0.34 * env * amp;
+        tgtHeadRoll += this.idleDir * 1.25 * env * amp;
+      } else if (this.idleKind === 2) {
+        tgtRootX += this.idleDir * 0.0085 * env * amp;
+        tgtBodyRoll += this.idleDir * 1.15 * env * amp;
+        tgtHeadRoll -= this.idleDir * 0.95 * env * amp;
+      } else if (this.idleKind === 3) {
+        tgtRootY += -0.006 * env * amp;
+        tgtHeadPitch += -0.16 * env * amp;
+      }
+    }
+
+    if (this.activeGesture !== "none" && gProgress >= 0) {
+      const p = gProgress;
+      const env = Math.sin(p * Math.PI);
+      switch (this.activeGesture) {
+        case "happy_hop": {
+          const hop = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) * 0.008 : -Math.sin(((p - 0.18) / 0.82) * Math.PI) * 0.024;
+          tgtRootY += hop * amp;
+          tgtHeadRoll += this.gestureDir * 3.2 * env * amp;
+          tgtHeadPitch += -0.22 * env * amp;
+          tgtGazeY += -0.28 * env;
+          tgtBlush = Math.max(tgtBlush, 0.36 * env);
+          break;
+        }
+        case "surprise_jump": {
+          const recoil = -Math.sin(Math.min(1, p / 0.55) * Math.PI) * 0.026;
+          tgtRootY += recoil * amp;
+          tgtHeadPitch += -0.45 * env * amp;
+          tgtBodyRoll += -this.gestureDir * 1.4 * env * amp;
+          tgtGazeY += -0.18 * env;
+          suppressBlink = p < 0.65;
+          break;
+        }
+        case "think_tilt": {
+          const gazeEnv = Math.sin(Math.min(1, p * 1.25) * Math.PI);
+          tgtGazeX += this.gestureDir * 0.78 * gazeEnv;
+          tgtGazeY += -0.42 * gazeEnv;
+          tgtHeadYaw += this.gestureDir * 0.42 * env * amp;
+          tgtHeadRoll += -this.gestureDir * 3.8 * env * amp;
+          tgtHeadPitch += -0.18 * env * amp;
+          break;
+        }
+        case "sigh_drop": {
+          tgtRootY += 0.014 * env * amp;
+          tgtHeadPitch += 0.48 * env * amp;
+          tgtHeadRoll += this.gestureDir * 1.6 * env * amp;
+          tgtGazeY += 0.42 * env;
+          gestureBlink = Math.max(gestureBlink, 0.65 * env);
+          break;
+        }
+        case "angry_shake": {
+          const damp = (1 - p) * env;
+          const osc = Math.sin(p * Math.PI * 4);
+          tgtHeadYaw += osc * 0.72 * damp * amp;
+          tgtHeadRoll += osc * 2.6 * damp * amp;
+          tgtBodyRoll += -osc * 1.1 * damp * amp;
+          suppressBlink = p < 0.5;
+          break;
+        }
+        case "nod": {
+          const nodWave = Math.max(0, Math.sin(p * Math.PI * 2)) * (1 - p * 0.35);
+          tgtHeadPitch += nodWave * 0.46 * amp;
+          tgtRootY += nodWave * 0.006 * amp;
+          break;
+        }
+        case "shy_headpat": {
+          tgtRootY += 0.011 * env * amp;
+          tgtHeadPitch += 0.36 * env * amp;
+          tgtHeadRoll += this.gestureDir * 3.4 * env * amp;
+          tgtBodyRoll += this.gestureDir * 0.9 * env * amp;
+          tgtGazeY += 0.3 * env;
+          const bU = Math.max(0, Math.min(1, (p - 0.08) / 0.78));
+          gestureBlink = Math.max(gestureBlink, Math.sin(bU * Math.PI) * 0.88);
+          tgtBlush = Math.max(tgtBlush, 0.95 * env);
+          break;
+        }
+        case "body_recoil": {
+          tgtRootX += -this.gestureDir * 0.016 * env * amp;
+          tgtBodyRoll += -this.gestureDir * 2.4 * env * amp;
+          tgtHeadYaw += this.gestureDir * 0.44 * env * amp;
+          tgtHeadRoll += this.gestureDir * 3.0 * env * amp;
+          tgtGazeX += this.gestureDir * 0.82 * env;
+          tgtBlush = Math.max(tgtBlush, 0.32 * env);
+          break;
+        }
+      }
+    }
+
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    const outRootX = clamp(this.rootXSpring.step(clamp(tgtRootX, -0.03, 0.03), safeDt), -0.035, 0.035);
+    const outRootY = clamp(this.rootYSpring.step(clamp(tgtRootY, -0.035, 0.035), safeDt), -0.04, 0.04);
+    const outBodyRoll = clamp(this.bodyRollSpring.step(clamp(tgtBodyRoll, -4.2, 4.2), safeDt), -5.0, 5.0);
+    const outHeadYaw = clamp(this.headYawSpring.step(clamp(tgtHeadYaw, -1, 1), safeDt), -1, 1);
+    const outHeadPitch = clamp(this.headPitchSpring.step(clamp(tgtHeadPitch, -1, 1), safeDt), -1, 1);
+    const outHeadRoll = clamp(this.headRollSpring.step(clamp(tgtHeadRoll, -8.0, 8.0), safeDt), -9.5, 9.5);
+    const outGazeX = clamp(this.gazeXSpring.step(clamp(tgtGazeX, -1, 1), safeDt), -1, 1);
+    const outGazeY = clamp(this.gazeYSpring.step(clamp(tgtGazeY, -1, 1), safeDt), -1, 1);
+    const outBlush = clamp(this.blushSpring.step(clamp(tgtBlush, 0, 1), safeDt), 0, 1);
+
+    const tgtHairLag = clamp((-outHeadRoll * 0.48 - outHeadYaw * 2.8 + Math.sin(t * 1.92) * 1.05) * this.profile.hairLag, -6.5, 6.5);
+    const outHairLag = clamp(this.hairLagSpring.step(tgtHairLag, safeDt), -8.5, 8.5);
+    const tgtCoat = clamp(px * 0.82 + outBodyRoll * 0.25 + Math.sin(t * 1.32 + 0.4) * 0.58, -1.8, 1.8);
+    const outCoat = clamp(this.coatSwaySpring.step(tgtCoat, safeDt), -2.4, 2.4);
+
+    const finalBlink = suppressBlink ? gestureBlink : Math.max(naturalBlink, gestureBlink);
+
+    return {
+      rootXNorm: outRootX,
+      rootYNorm: outRootY,
+      bodyRollDeg: outBodyRoll,
+      headYaw: outHeadYaw,
+      headPitch: outHeadPitch,
+      headRollDeg: outHeadRoll,
+      gazeX: outGazeX,
+      gazeY: outGazeY,
+      blink: clamp(finalBlink, 0, 1),
+      blush: outBlush,
+      hairLagDeg: outHairLag,
+      coatSwayNorm: outCoat,
+      activeGesture: this.activeGesture,
+    };
   }
 }
 
@@ -293,6 +817,24 @@ interface WebRigLayer {
   h: number;
 }
 
+interface WebEyeGazeLayers {
+  sclera: WebRigLayer;
+  iris: WebRigLayer;
+  frame: WebRigLayer;
+  maxShiftX: number;
+  maxShiftY: number;
+}
+
+interface WebBlushMeta {
+  leftX: number;
+  leftY: number;
+  rightX: number;
+  rightY: number;
+  radiusX: number;
+  radiusY: number;
+  maxAlpha: number;
+}
+
 interface LoadedWebRig {
   id: string;
   canvasW: number;
@@ -305,9 +847,13 @@ interface LoadedWebRig {
   eyesClosed: WebRigLayer;
   mouthMid: WebRigLayer;
   mouthOpen: WebRigLayer;
+  hairBack: WebRigLayer | null;
+  eyesGaze: WebEyeGazeLayers | null;
+  blush: WebBlushMeta | null;
+  motionProfile: Live2dMotionProfile;
 }
 
-const MAX_WEB_RIG_CACHE = 8;
+const MAX_WEB_RIG_CACHE = 6;
 const webRigCache = new Map<string, LoadedWebRig>();
 
 function putWebRigCache(key: string, rig: LoadedWebRig): void {
@@ -342,7 +888,16 @@ async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSi
     neckPivot?: unknown;
     body?: { file?: unknown; box?: unknown };
     head?: { file?: unknown; box?: unknown };
+    hair_back?: { file?: unknown; box?: unknown };
     patches?: Record<string, { file?: unknown; box?: unknown } | undefined>;
+    eyes_gaze?: {
+      sclera?: { file?: unknown; box?: unknown };
+      iris?: { file?: unknown; box?: unknown };
+      frame?: { file?: unknown; box?: unknown };
+      maxShiftPx?: unknown;
+    };
+    blush?: { left?: unknown; right?: unknown; radius?: unknown; maxAlpha?: unknown };
+    motionProfile?: Record<string, unknown>;
   };
   if (!Array.isArray(raw.canvas) || raw.canvas.length < 2 || !Array.isArray(raw.neckPivot) || raw.neckPivot.length < 2) {
     return null;
@@ -353,27 +908,84 @@ async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSi
   const neckPivotY = Math.max(0.1, Math.min(0.85, Number(raw.neckPivot[1])));
   if (!(canvasW >= 64 && canvasH >= 64)) return null;
 
-  const parseLayer = async (spec?: { file?: unknown; box?: unknown }): Promise<WebRigLayer | null> => {
+  let optionalLayerFailed = false;
+  const parseLayer = async (spec?: { file?: unknown; box?: unknown }, optional = false): Promise<WebRigLayer | null> => {
     if (!spec || typeof spec.file !== "string" || !Array.isArray(spec.box) || spec.box.length < 4) return null;
     const file = spec.file.trim();
     if (!file || file.includes("/") || file.includes("\\") || file.includes("..")) return null;
     const [x, y, w, h] = spec.box.map(Number);
     if (!(w > 1 && h > 1 && x >= 0 && y >= 0 && x + w <= canvasW + 2 && y + h <= canvasH + 2)) return null;
-    const img = await loadRigImage(`${baseUrl}${encodeURIComponent(file)}`);
-    if (signal.aborted) return null;
-    return { img, x, y, w, h };
+    try {
+      const img = await loadRigImage(`${baseUrl}${encodeURIComponent(file)}`);
+      if (signal.aborted) return null;
+      return { img, x, y, w, h };
+    } catch {
+      if (optional) optionalLayerFailed = true;
+      return null;
+    }
   };
 
-  const [body, head, eyesHalf, eyesClosed, mouthMid, mouthOpen] = await Promise.all([
+  const [body, head, eyesHalf, eyesClosed, mouthMid, mouthOpen, hairBack, gSclera, gIris, gFrame] = await Promise.all([
     parseLayer(raw.body),
     parseLayer(raw.head),
     parseLayer(raw.patches?.eyes_half),
     parseLayer(raw.patches?.eyes_closed),
     parseLayer(raw.patches?.mouth_mid),
     parseLayer(raw.patches?.mouth_open),
+    parseLayer(raw.hair_back, true),
+    parseLayer(raw.eyes_gaze?.sclera, true),
+    parseLayer(raw.eyes_gaze?.iris, true),
+    parseLayer(raw.eyes_gaze?.frame, true),
   ]);
   // 统一 6 层完整性契约：任一必需图层缺失或加载失败则整体回退至超清单层立绘
   if (signal.aborted || !body || !head || !eyesHalf || !eyesClosed || !mouthMid || !mouthOpen) return null;
+
+  let eyesGaze: WebEyeGazeLayers | null = null;
+  if (gSclera && gIris && gFrame && Array.isArray(raw.eyes_gaze?.maxShiftPx) && raw.eyes_gaze.maxShiftPx.length >= 2) {
+    const sx = Math.max(0, Math.min(8, Number(raw.eyes_gaze.maxShiftPx[0])));
+    const sy = Math.max(0, Math.min(6, Number(raw.eyes_gaze.maxShiftPx[1])));
+    if (sx > 0.5 && sy > 0.5) {
+      eyesGaze = { sclera: gSclera, iris: gIris, frame: gFrame, maxShiftX: sx, maxShiftY: sy };
+    }
+  }
+
+  let blush: WebBlushMeta | null = null;
+  if (
+    raw.blush &&
+    Array.isArray(raw.blush.left) &&
+    raw.blush.left.length >= 2 &&
+    Array.isArray(raw.blush.right) &&
+    raw.blush.right.length >= 2 &&
+    Array.isArray(raw.blush.radius) &&
+    raw.blush.radius.length >= 2
+  ) {
+    blush = {
+      leftX: Number(raw.blush.left[0]),
+      leftY: Number(raw.blush.left[1]),
+      rightX: Number(raw.blush.right[0]),
+      rightY: Number(raw.blush.right[1]),
+      radiusX: Math.max(8, Math.min(90, Number(raw.blush.radius[0]) || 22)),
+      radiusY: Math.max(4, Math.min(60, Number(raw.blush.radius[1]) || 11)),
+      maxAlpha: Math.max(0.05, Math.min(0.28, Number(raw.blush.maxAlpha) || 0.16)),
+    };
+  }
+
+  const mp = raw.motionProfile;
+  const idleArr = Array.isArray(mp?.idleIntervalMs) ? mp.idleIntervalMs : null;
+  const idleMinSec = Math.max(3.5, Math.min(12, ((idleArr ? Number(idleArr[0]) : 5200) || 5200) / 1000));
+  const idleMaxSec = Math.max(idleMinSec + 1, ((idleArr ? Number(idleArr[1]) : 8800) || 8800) / 1000);
+  const motionProfile: Live2dMotionProfile = mp
+    ? {
+        gestureAmplitude: Math.max(0.65, Math.min(1.25, Number(mp.gestureAmplitude) || 1.0)),
+        gestureSpeed: Math.max(0.75, Math.min(1.35, Number(mp.gestureSpeed) || 1.0)),
+        gazeActivity: Math.max(0.3, Math.min(1.2, Number(mp.gazeActivity) || 0.85)),
+        idleIntervalMinSec: idleMinSec,
+        idleIntervalMaxSec: idleMaxSec,
+        hairLag: Math.max(0.4, Math.min(1.4, Number(mp.hairLag) || 1.0)),
+        speechExpressiveness: Math.max(0.5, Math.min(1.2, Number(mp.speechExpressiveness) || 0.9)),
+        headTiltBias: Math.max(-2.5, Math.min(2.5, Number(mp.headTiltBias) || 0)),
+      }
+    : { ...DEFAULT_MOTION_PROFILE };
 
   const loaded: LoadedWebRig = {
     id: rigId,
@@ -387,8 +999,15 @@ async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSi
     eyesClosed,
     mouthMid,
     mouthOpen,
+    hairBack,
+    eyesGaze,
+    blush,
+    motionProfile,
   };
-  putWebRigCache(cacheKey, loaded);
+  // 仅当全部已声明可选图层均未发生临时加载失败时写入缓存，避免残缺降级结果污染后续缓存命中
+  if (!optionalLayerFailed) {
+    putWebRigCache(cacheKey, loaded);
+  }
   return loaded;
 }
 
@@ -950,6 +1569,8 @@ export interface Live2dProState {
   speaking: boolean;
   weather: Live2dWeatherKind;
   useCubismForCurrent: boolean;
+  beatKey?: string;
+  beatText?: string;
 }
 
 /**
@@ -993,15 +1614,28 @@ export class WebLive2dProController {
   private meshFallback2d: CanvasRenderingContext2D | null = null;
   private meshFallbackImg: HTMLImageElement | null = null;
 
-  private readonly headAngleSpring = new Live2dSpring1D(72, 9.5);
-  private readonly headNodSpring = new Live2dSpring1D(95, 11.5);
-  private readonly coatSwaySpring = new Live2dSpring1D(38, 5.6);
+  private readonly motionEngine = new WebLive2dMotionEngine(2026);
   private readonly lipSync = new WebSpeechLipSyncDriver();
-  private headAngleDeg = 0;
-  private headNodNorm = 0;
-  private coatSwayNorm = 0;
+  private currentPose: Live2dMotionPose = this.motionEngine.step(0, "neutral", 0, 0, 0, false);
+  private lastLayoutBounds = {
+    baseLeft: 0,
+    baseTop: 0,
+    scale: 1,
+    bodyAnchorX: 0,
+    bodyAnchorY: 0,
+    bodyRollRad: 0,
+    bodyScaleX: 1,
+    bodyScaleY: 1,
+    worldNeckX: 0,
+    worldNeckY: 0,
+    neckLocalX: 0,
+    neckLocalY: 0,
+    headShiftX: 0,
+    headShiftY: 0,
+    headRollRad: 0,
+  };
+  private activeCharacterKey = "";
   private mouthLevel = 0;
-  private tapCount = 0;
 
   private sandboxIframe: HTMLIFrameElement | null = null;
   private nextGen = 0;
@@ -1022,10 +1656,6 @@ export class WebLive2dProController {
   private rafId = 0;
   private startMs = 0;
   private lastMs = 0;
-  private nextBlinkSec = 2.4;
-  private blinkPhase = -1;
-  private doubleBlink = false;
-  private blinkAmt = 0;
   private entryMs = 0;
 
   private targetPx = 0;
@@ -1440,15 +2070,62 @@ export class WebLive2dProController {
     this.targetPy = Math.max(-1, Math.min(1, ny));
   }
 
-  triggerTap(): void {
+  triggerTap(clientX?: number, clientY?: number): void {
     if (this.destroyed) return;
-    this.tapCount += 1;
-    const dir = this.tapCount % 2 === 0 ? 1 : -1;
-    this.headAngleSpring.impulse(dir * 16);
-    this.headNodSpring.impulse(0.075);
     if (!this.cubismFrame.hidden && this.sandboxReady) {
       this.sandboxIframe?.contentWindow?.postMessage({ type: "tap" }, "*");
     }
+    if (clientX !== undefined && clientY !== undefined && this.activeRig && this.lastLayoutBounds.scale > 0.001) {
+      const rect = this.rigCanvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || this.rigCanvas.width <= 0 || this.rigCanvas.height <= 0) return;
+      const px = ((clientX - rect.left) * this.rigCanvas.width) / rect.width;
+      const py = ((clientY - rect.top) * this.rigCanvas.height) / rect.height;
+      const lb = this.lastLayoutBounds;
+
+      // 1. 精确逆变换 M_face：先撤回世界颈轴平移，再逆旋转 (bodyRollRad + headRollRad)，再还原 neckLocal
+      const fx = px - (lb.worldNeckX + lb.headShiftX);
+      const fy = py - (lb.worldNeckY + lb.headShiftY);
+      const faceAng = lb.bodyRollRad + lb.headRollRad;
+      const cosF = Math.cos(-faceAng);
+      const sinF = Math.sin(-faceAng);
+      const headWorldX = fx * cosF - fy * sinF + lb.neckLocalX;
+      const headWorldY = fx * sinF + fy * cosF + lb.neckLocalY;
+      const rxHead = (headWorldX - lb.baseLeft) / lb.scale;
+      const ryHead = (headWorldY - lb.baseTop) / lb.scale;
+      const hb = this.activeRig.head;
+      if (rxHead >= hb.x - 14 && rxHead <= hb.x + hb.w + 14 && ryHead >= hb.y - 14 && ryHead <= hb.y + hb.h + 10) {
+        this.motionEngine.triggerTouch(true, (rxHead / this.activeRig.canvasW - 0.5) * 2);
+        return;
+      }
+
+      // 2. 精确逆变换 M_body（撤销身体旋转与呼吸缩放）；落于透明空白区时不误触发回弹
+      const bx = px - lb.bodyAnchorX;
+      const by = py - lb.bodyAnchorY;
+      const cosB = Math.cos(-lb.bodyRollRad);
+      const sinB = Math.sin(-lb.bodyRollRad);
+      const bodyLocalX = (bx * cosB - by * sinB) / Math.max(0.5, lb.bodyScaleX) + lb.bodyAnchorX;
+      const bodyLocalY = (bx * sinB + by * cosB) / Math.max(0.5, lb.bodyScaleY) + lb.bodyAnchorY;
+      const rxBody = (bodyLocalX - lb.baseLeft) / lb.scale;
+      const ryBody = (bodyLocalY - lb.baseTop) / lb.scale;
+      const bb = this.activeRig.body;
+      if (rxBody >= bb.x - 10 && rxBody <= bb.x + bb.w + 10 && ryBody >= bb.y - 10 && ryBody <= bb.y + bb.h + 10) {
+        this.motionEngine.triggerTouch(false, (rxBody / this.activeRig.canvasW - 0.5) * 2);
+      }
+      return;
+    }
+
+    if (clientX !== undefined && clientY !== undefined) {
+      const rect = this.activeMeshCanvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const nx = (clientX - rect.left) / rect.width;
+        const ny = (clientY - rect.top) / rect.height;
+        if (nx >= 0.12 && nx <= 0.88 && ny >= 0.04 && ny <= 0.98) {
+          this.motionEngine.triggerTouch(ny < 0.42, (nx - 0.5) * 2);
+        }
+      }
+      return;
+    }
+    this.motionEngine.triggerTouch(false, 0);
   }
 
   beginSpeech(text: string, rate = 1): void {
@@ -1508,6 +2185,12 @@ export class WebLive2dProController {
         this.meshReady = false;
         this.clearMeshCanvas();
       }
+    }
+
+    // 在 loadMeshSprite 之后检查：若无异步加载中的 rig，立即派发节拍情绪动作；否则等待新 rig 加载复位后派发一次
+    if (this.state.enabled && !this.rigAbort && this.meshReady && (next.beatKey !== undefined || next.mood !== undefined)) {
+      const bk = this.state.beatKey?.trim() || `${this.state.spriteSrc ?? ""}:${this.state.mood}`;
+      this.motionEngine.onBeat(bk, this.state.mood, this.state.beatText ?? "");
     }
 
     const wantCubism = this.state.enabled && this.state.useCubismForCurrent && this.hasLoadedCubismModel();
@@ -1783,6 +2466,12 @@ export class WebLive2dProController {
       }
       this.meshReady = true;
       this.entryMs = performance.now();
+      if (this.activeCharacterKey !== src) {
+        this.activeCharacterKey = src;
+        this.motionEngine.resetForCharacter(DEFAULT_MOTION_PROFILE);
+      }
+      const bk = this.state.beatKey?.trim() || `${this.state.spriteSrc ?? ""}:${this.state.mood}`;
+      this.motionEngine.onBeat(bk, this.state.mood, this.state.beatText ?? "");
     };
     img.onerror = () => {
       if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
@@ -1812,17 +2501,26 @@ export class WebLive2dProController {
         .then((rig) => {
           if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
           if (rig && (this.rigCtx ?? (this.rigCtx = this.rigCanvas.getContext?.("2d") ?? null))) {
+            this.rigAbort = null;
+            const switched = this.activeCharacterKey !== rig.id;
+            this.activeCharacterKey = rig.id;
             this.activeRig = rig;
+            if (switched) this.motionEngine.resetForCharacter(rig.motionProfile);
+            else this.motionEngine.setProfile(rig.motionProfile);
+            const bk = this.state.beatKey?.trim() || `${this.state.spriteSrc ?? ""}:${this.state.mood}`;
+            this.motionEngine.onBeat(bk, this.state.mood, this.state.beatText ?? "");
             this.activeMeshCanvas.hidden = true;
             this.rigCanvas.hidden = false;
             this.meshReady = true;
             this.entryMs = performance.now();
             return;
           }
+          this.rigAbort = null;
           this.loadSingleMeshImage(src, seq);
         })
         .catch(() => {
           if (this.destroyed || this.spriteLoadSeq !== seq || this.meshLoadedSrc !== src) return;
+          this.rigAbort = null;
           this.loadSingleMeshImage(src, seq);
         });
       return;
@@ -1853,44 +2551,19 @@ export class WebLive2dProController {
       }
     }
 
-    if (this.blinkPhase < 0) {
-      if (t >= this.nextBlinkSec) {
-        this.blinkPhase = 0;
-        this.doubleBlink = Math.random() < 0.22;
-      }
-      this.blinkAmt = 0;
-    } else {
-      this.blinkPhase += dt / 0.165;
-      if (this.blinkPhase >= 1) {
-        if (this.doubleBlink) {
-          this.doubleBlink = false;
-          this.blinkPhase = 0;
-        } else {
-          this.blinkPhase = -1;
-          this.nextBlinkSec = t + 2.6 + Math.random() * 2.8;
-        }
-        this.blinkAmt = 0;
-      } else if (this.blinkPhase < 0.4) {
-        this.blinkAmt = Math.sin((this.blinkPhase / 0.4) * (Math.PI * 0.5));
-      } else {
-        this.blinkAmt = Math.cos(((this.blinkPhase - 0.4) / 0.6) * (Math.PI * 0.5));
-      }
-    }
-
     if (!this.state.speaking && this.lipSync.isActive()) {
       this.lipSync.end();
     }
     this.mouthLevel = this.lipSync.sample(nowMs / 1000, dt);
 
-    const moodLower = this.state.mood.toLowerCase();
-    const moodTiltBias = moodLower === "think" ? -1.4 : moodLower === "sad" ? 1.1 : (moodLower === "smile" || moodLower === "smile-blush" || moodLower === "blush" ? 0.6 : 0);
-    const speakAccent = this.mouthLevel > 0.04 ? Math.sin(t * 5.2) * 0.72 * this.mouthLevel : 0;
-    const targetAngle = Math.max(-7.5, Math.min(7.5, this.px * 4.6 + Math.sin(t * 0.85) * 1.75 + 0.5 * Math.sin(t * 1.48 + 0.9) + moodTiltBias + speakAccent));
-    const targetNod = Math.max(-0.018, Math.min(0.018, -this.py * 0.007 + this.mouthLevel * 0.0042));
-    this.headAngleDeg = Math.max(-9, Math.min(9, this.headAngleSpring.step(targetAngle, dt)));
-    this.headNodNorm = Math.max(-0.025, Math.min(0.025, this.headNodSpring.step(targetNod, dt)));
-    const targetCoat = Math.max(-1.6, Math.min(1.6, this.px * 0.85 + Math.sin(t * 1.32 + 0.4) * 0.62));
-    this.coatSwayNorm = Math.max(-2.2, Math.min(2.2, this.coatSwaySpring.step(targetCoat, dt)));
+    this.currentPose = this.motionEngine.step(
+      dt,
+      this.state.mood,
+      this.px,
+      this.py,
+      this.mouthLevel,
+      this.state.speaking,
+    );
 
     if (!this.weatherCanvas.hidden) this.renderWeather(t);
     if (!this.cubismFrame.hidden && this.sandboxReady && !this.sandboxPaused) {
@@ -1965,14 +2638,16 @@ export class WebLive2dProController {
     baseTop: number,
     scale: number,
     alpha: number,
+    dxPx = 0,
+    dyPx = 0,
   ): void {
     const a = Math.max(0, Math.min(1, alpha));
     if (a <= 0.01) return;
     ctx.globalAlpha = a;
     ctx.drawImage(
       layer.img,
-      baseLeft + layer.x * scale,
-      baseTop + layer.y * scale,
+      baseLeft + layer.x * scale + dxPx,
+      baseTop + layer.y * scale + dyPx,
       layer.w * scale,
       layer.h * scale,
     );
@@ -1992,6 +2667,7 @@ export class WebLive2dProController {
     }
     ctx.clearRect(0, 0, w, h);
 
+    const pose = this.currentPose;
     const scale = Math.min(w / rig.canvasW, h / rig.canvasH);
     const drawW = rig.canvasW * scale;
     const drawH = rig.canvasH * scale;
@@ -2002,14 +2678,13 @@ export class WebLive2dProController {
     this.rigCanvas.style.opacity = baseAlpha >= 0.995 ? "" : baseAlpha.toFixed(3);
 
     const entryDy = (1 - entryEase) * drawH * 0.024;
-    const baseLeft = (w - drawW) * 0.5 + this.px * w * 0.02;
-    const baseTop = h - drawH + this.py * h * 0.01 + entryDy;
+    const baseLeft = (w - drawW) * 0.5 + this.px * w * 0.02 + pose.rootXNorm * drawW;
+    const baseTop = h - drawH + this.py * h * 0.01 + entryDy + pose.rootYNorm * drawH;
 
     const m = this.state.mood.toLowerCase();
     const breathRate = m === "angry" || m === "surprise" ? 2.1 : m === "sad" || m === "think" ? 1.32 : 1.62;
     const breath = Math.sin(t * breathRate);
 
-    // Pass 1: 独立身体层（底部锚定 + 胸腔自然呼吸缩放 + 轻柔摆动）
     const body = rig.body;
     const bx = baseLeft + body.x * scale;
     const by = baseTop + body.y * scale;
@@ -2019,16 +2694,8 @@ export class WebLive2dProController {
     const bodyScaleY = 1 + breath * 0.0072;
     const bodyAnchorX = bx + bw * 0.5;
     const bodyAnchorY = by + bh;
-    const bodySwayRad = (this.coatSwayNorm * 0.38 * Math.PI) / 180;
-
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.translate(bodyAnchorX, bodyAnchorY);
-    ctx.rotate(bodySwayRad);
-    ctx.scale(bodyScaleX, bodyScaleY);
-    ctx.translate(-bodyAnchorX, -bodyAnchorY);
-    ctx.drawImage(body.img, bx, by, bw, bh);
-    ctx.restore();
+    // 与 Android 100% 同构：身体、颈轴、头部与后发仅受 pose.bodyRollDeg 驱动，coatSwayNorm 仅作用于下摆
+    const bodySwayRad = (pose.bodyRollDeg * Math.PI) / 180;
 
     // 使用完整身体旋转+缩放变换矩阵计算变换后颈部转轴世界坐标，实现 0.000px 严丝合缝颈轴联动
     const neckLocalX = baseLeft + rig.neckPivotX * drawW;
@@ -2042,20 +2709,113 @@ export class WebLive2dProController {
       bodyScaleY,
       bodySwayRad,
     );
-    const headShiftX = this.px * drawW * 0.009;
-    const headShiftY = this.headNodNorm * drawH;
 
-    // Pass 2: 独立头部层（继承身体颈轴位移与旋转，再叠加独立头部旋转、点头与纯手绘 3 阶表情差分）
+    // Pass 0: 2.5D 景深后发层（置于身体后方，以反向视差移动营造立体纵深）
+    if (rig.hairBack) {
+      const hbShiftX = -pose.headYaw * drawW * 0.004 + pose.hairLagDeg * drawW * 0.0014;
+      const hbShiftY = -pose.headPitch * drawH * 0.0022;
+      ctx.save();
+      ctx.translate(worldNeck.x + hbShiftX, worldNeck.y + hbShiftY);
+      ctx.rotate(bodySwayRad + (pose.headRollDeg * 0.62 * Math.PI) / 180);
+      ctx.translate(-neckLocalX, -neckLocalY);
+      this.drawRigLayerAt(ctx, rig.hairBack, baseLeft, baseTop, scale, 1);
+      ctx.restore();
+    }
+
+    // Pass 1: 独立身体层（上半身稳固跟随 bodyRollDeg，下 45% 衣摆独立叠加 coatSwayNorm 轻微切变，与 Android 一致）
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.translate(bodyAnchorX, bodyAnchorY);
+    ctx.rotate(bodySwayRad);
+    ctx.scale(bodyScaleX, bodyScaleY);
+    ctx.translate(-bodyAnchorX, -bodyAnchorY);
+    const splitFrac = 0.55;
+    const srcW = body.img.naturalWidth || body.w;
+    const srcH = body.img.naturalHeight || body.h;
+    const srcSplitY = Math.round(srcH * splitFrac);
+    const dstSplitY = by + bh * splitFrac;
+    const lowerHemDx = pose.coatSwayNorm * drawW * 0.0062;
+    // 上 55% 刚性胸肩区（保证颈轴 0.000px 严丝合缝）
+    ctx.drawImage(body.img, 0, 0, srcW, srcSplitY, bx, by, bw, bh * splitFrac + 0.5);
+    // 下 45% 衣摆区（仅底边施加温和切变微摆，顶部接缝 0px 错位）
+    ctx.save();
+    ctx.translate(bx, dstSplitY);
+    const shearX = lowerHemDx / Math.max(1, bh * (1 - splitFrac));
+    ctx.transform(1, 0, shearX, 1, 0, 0);
+    ctx.drawImage(body.img, 0, srcSplitY, srcW, srcH - srcSplitY, 0, 0, bw, bh * (1 - splitFrac));
+    ctx.restore();
+    ctx.restore();
+
+    // Pass 2: 共享权威面部坐标系 M_face（head + blush + eyes_gaze + blink + mouth 0.00px 绝对对齐）
+    const headShiftX = pose.headYaw * drawW * 0.0068;
+    const headShiftY = pose.headPitch * drawH * 0.0085;
+    const headRollRad = (pose.headRollDeg * Math.PI) / 180;
+    this.lastLayoutBounds = {
+      baseLeft,
+      baseTop,
+      scale,
+      bodyAnchorX,
+      bodyAnchorY,
+      bodyRollRad: bodySwayRad,
+      bodyScaleX,
+      bodyScaleY,
+      worldNeckX: worldNeck.x,
+      worldNeckY: worldNeck.y,
+      neckLocalX,
+      neckLocalY,
+      headShiftX,
+      headShiftY,
+      headRollRad,
+    };
     ctx.save();
     ctx.translate(worldNeck.x + headShiftX, worldNeck.y + headShiftY);
-    ctx.rotate(bodySwayRad + (this.headAngleDeg * Math.PI) / 180);
+    ctx.rotate(bodySwayRad + headRollRad);
     ctx.translate(-neckLocalX, -neckLocalY);
 
     this.drawRigLayerAt(ctx, rig.head, baseLeft, baseTop, scale, 1);
 
-    if (this.blinkAmt > 0.02) {
-      this.drawRigLayerAt(ctx, rig.eyesHalf, baseLeft, baseTop, scale, smoothStep(0.06, 0.44, this.blinkAmt));
-      this.drawRigLayerAt(ctx, rig.eyesClosed, baseLeft, baseTop, scale, smoothStep(0.44, 0.9, this.blinkAmt));
+    // Pass 2a: 自然柔和双颊腮红
+    if (rig.blush && pose.blush > 0.015) {
+      const alpha = Math.max(0, Math.min(0.28, pose.blush * rig.blush.maxAlpha));
+      if (alpha > 0.008) {
+        const rx = Math.max(2, rig.blush.radiusX * scale);
+        const ry = Math.max(1, rig.blush.radiusY * scale);
+        const aspectY = Math.max(0.25, Math.min(1, ry / rx));
+        const cheeks: Array<[number, number]> = [
+          [baseLeft + rig.blush.leftX * scale, baseTop + rig.blush.leftY * scale],
+          [baseLeft + rig.blush.rightX * scale, baseTop + rig.blush.rightY * scale],
+        ];
+        for (const [cx, cy] of cheeks) {
+          ctx.save();
+          ctx.globalAlpha = 1;
+          ctx.translate(cx, cy);
+          ctx.scale(1, aspectY);
+          const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+          grad.addColorStop(0, `rgba(255, 126, 146, ${alpha.toFixed(3)})`);
+          grad.addColorStop(1, "rgba(255, 126, 146, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Pass 2b & 2c: 严格互斥替换语义——眨眼切入前将虹膜平滑回中并以 100% 实色绘制三明治眼球；进入眨眼区间后完全停绘眼球层再绘 3 阶眼睑，0.00% 双瞳重影
+    const eyeWeights = computeWebEyeRenderWeights(pose.blink);
+    if (rig.eyesGaze && eyeWeights.drawGaze) {
+      const { dx, dy } = clampWebEllipticalGaze(pose.gazeX, pose.gazeY, rig.eyesGaze.maxShiftX, rig.eyesGaze.maxShiftY);
+      const dxC = dx * eyeWeights.gazeRecenterScale;
+      const dyC = dy * eyeWeights.gazeRecenterScale;
+      if (Math.abs(dxC) > 0.05 || Math.abs(dyC) > 0.05) {
+        this.drawRigLayerAt(ctx, rig.eyesGaze.sclera, baseLeft, baseTop, scale, 1);
+        this.drawRigLayerAt(ctx, rig.eyesGaze.iris, baseLeft, baseTop, scale, 1, dxC * scale, dyC * scale);
+        this.drawRigLayerAt(ctx, rig.eyesGaze.frame, baseLeft, baseTop, scale, 1);
+      }
+    } else if (!eyeWeights.drawGaze) {
+      this.drawRigLayerAt(ctx, rig.eyesHalf, baseLeft, baseTop, scale, eyeWeights.eyesHalfAlpha);
+      this.drawRigLayerAt(ctx, rig.eyesClosed, baseLeft, baseTop, scale, eyeWeights.eyesClosedAlpha);
     }
 
     if (this.mouthLevel > 0.04) {
@@ -2063,6 +2823,31 @@ export class WebLive2dProController {
       this.drawRigLayerAt(ctx, rig.mouthOpen, baseLeft, baseTop, scale, smoothStep(0.44, 0.84, this.mouthLevel));
     }
     ctx.restore();
+
+    // Pass 3: 单次克制环境光染色（source-atop 严格保护画布透明通道不变，融入雨夜/黄昏/晨雾/暖光氛围）
+    if (this.state.weather !== "none") {
+      const stops: [string, string] | null =
+        this.state.weather === "rain"
+          ? ["rgba(42, 86, 140, 0.082)", "rgba(20, 38, 66, 0.052)"]
+          : this.state.weather === "dusk"
+            ? ["rgba(255, 176, 102, 0.085)", "rgba(140, 61, 48, 0.048)"]
+            : this.state.weather === "mist"
+              ? ["rgba(196, 218, 238, 0.066)", "rgba(146, 169, 191, 0.032)"]
+              : this.state.weather === "dust"
+                ? ["rgba(255, 226, 168, 0.062)", "rgba(70, 56, 38, 0.024)"]
+                : null;
+      if (stops) {
+        ctx.save();
+        ctx.globalCompositeOperation = "source-atop";
+        ctx.globalAlpha = 1;
+        const grad = ctx.createLinearGradient(0, baseTop, 0, baseTop + drawH);
+        grad.addColorStop(0, stops[0]);
+        grad.addColorStop(1, stops[1]);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
+    }
   }
 
   private renderMesh(t: number, nowMs: number): void {
@@ -2074,11 +2859,12 @@ export class WebLive2dProController {
       this.activeMeshCanvas.height = h;
     }
 
+    const pose = this.currentPose;
     const scale = Math.min(w / this.meshTexW, h / this.meshTexH);
     const drawW = this.meshTexW * scale;
     const drawH = this.meshTexH * scale;
-    const baseLeft = (w - drawW) * 0.5 + this.px * w * 0.02;
-    const baseTop = h - drawH + this.py * h * 0.01;
+    const baseLeft = (w - drawW) * 0.5 + this.px * w * 0.02 + pose.rootXNorm * drawW;
+    const baseTop = h - drawH + this.py * h * 0.01 + pose.rootYNorm * drawH;
 
     const entryT = Math.min(1, Math.max(0, (nowMs - this.entryMs) / 260));
     const entryEase = 1 - (1 - entryT) ** 3;
@@ -2095,7 +2881,7 @@ export class WebLive2dProController {
         ctx.clearRect(0, 0, w, h);
         ctx.save();
         ctx.globalAlpha = 0.25 + 0.75 * entryEase;
-        const dy = -breath * drawH * 0.0075 + entryDy + this.headNodNorm * drawH;
+        const dy = -breath * drawH * 0.0075 + entryDy + pose.headPitch * drawH * 0.012;
         ctx.drawImage(this.meshFallbackImg, baseLeft, baseTop + dy, drawW, drawH);
         ctx.restore();
       }
@@ -2111,9 +2897,9 @@ export class WebLive2dProController {
       const chestBell = Math.max(0, Math.sin(((Math.max(0.18, Math.min(0.88, v)) - 0.18) / 0.7) * Math.PI));
 
       const breathDy = -breath * drawH * 0.0078 * upperW;
-      const speakNodDy = this.headNodNorm * drawH * headW;
-      const headDx = this.headAngleDeg * drawW * 0.0026 * headW * headW;
-      const clothWave = this.coatSwayNorm * drawW * 0.0062 + Math.sin(t * 1.95 - v * 2.8) * drawW * 0.0042;
+      const speakNodDy = pose.headPitch * drawH * 0.012 * headW;
+      const headDx = pose.headRollDeg * drawW * 0.0026 * headW * headW;
+      const clothWave = pose.coatSwayNorm * drawW * 0.0062 + Math.sin(t * 1.95 - v * 2.8) * drawW * 0.0042;
 
       for (let c = 0; c <= this.meshCols; c++) {
         const u = c / this.meshCols;
