@@ -24,6 +24,10 @@ export interface GalBeat {
   artSlot: number;
 }
 
+export function semanticZhOf(beat: Pick<GalBeat, "zh" | "zhIsParagraph">): string {
+  return beat.zhIsParagraph ? "" : beat.zh;
+}
+
 export interface GalScript {
   beats: readonly GalBeat[];
   totalSections: number;
@@ -178,15 +182,15 @@ export function splitPassageToBeats(passage: Passage): Array<{ en: string; zh: s
   return out;
 }
 
-function inferSpeaker(en: string, zh: string): { speaker: GalSpeaker; speakerName?: string } {
-  const isDialogue = QUOTE_RE.test(en) || QUOTE_RE.test(zh);
+function inferSpeaker(en: string, semanticZh: string): { speaker: GalSpeaker; speakerName?: string } {
+  const isDialogue = QUOTE_RE.test(en) || QUOTE_RE.test(semanticZh);
   if (!isDialogue) return { speaker: "narration" };
   const match = SPEAKER_AFTER.exec(en) ?? SPEAKER_BEFORE.exec(en);
   const candidate = match?.[1]?.trim();
   if (candidate && !SPEAKER_STOP.has(candidate.split(/\s+/)[0]!)) {
     return { speaker: "dialogue", speakerName: candidate };
   }
-  if (/\byour mother\b/i.test(en) || /母亲/.test(zh)) return { speaker: "dialogue", speakerName: "母亲" };
+  if (/\byour mother\b/i.test(en) || /母亲/.test(semanticZh)) return { speaker: "dialogue", speakerName: "母亲" };
   return { speaker: "dialogue" };
 }
 
@@ -220,7 +224,7 @@ export function buildGalScript(story: BookStory, path: BookPath, artCount: numbe
       if (commonBeatStart < 0) commonBeatStart = index;
       commonBeatEnd = index + 1;
     }
-    const { speaker, speakerName } = inferSpeaker(raw.en, raw.zh);
+    const { speaker, speakerName } = inferSpeaker(raw.en, semanticZhOf(raw));
     const expression = inferExpression(raw.en, speaker, index, isEnding);
     const artSlot = Math.min(slots - 1, Math.floor((index * slots) / total));
     return {

@@ -214,6 +214,8 @@ object StoryCgCatalog {
         "neighbor", "neighbour", "everyone", "somebody", "someone", "nobody", "hand", "eye", "eyes", "face", "voice",
         "head", "word", "words", "name", "names", "line", "page", "paper", "note", "list", "copy", "form", "mark",
         "sign", "signed", "file", "record", "plan", "air", "sky", "water", "rain", "wind", "sun", "lena",
+        "could", "would", "should", "might", "must", "shall", "will", "something", "anything", "nothing",
+        "everything", "public", "student", "teacher", "recording", "station", "panel",
     )
 
     private val NOISE_ZH_STOPWORDS: Set<String> = setOf(
@@ -519,11 +521,12 @@ object StoryCgCatalog {
     private fun maxLanguageHits(c: CompiledEntry, textLower: String): Int =
         maxOf(countNonOverlappingAscii(c.asciiRegexes, textLower), countNonOverlappingCjk(c.cjkKeywords, textLower))
 
-    /** 独立的永久收藏解锁资格判定：避免跨章语义借用提前剧透或误解锁其他支线/结局 CG。 */
-    fun canUnlockCgOnBeat(cg: StoryCgEntry, path: List<Int>): Boolean {
+    /** 独立的永久收藏解锁资格判定：避免跨章或共通段语义借用提前剧透或误解锁其他支线/结局 CG。 */
+    fun canUnlockCgOnBeat(cg: StoryCgEntry, path: List<Int>, isCommon: Boolean = false): Boolean {
         val chapterIdx = path.size
         val missionIdx = path.getOrNull(1) ?: -1
         if (cg.chapterIdx >= 0 && cg.chapterIdx != chapterIdx) return false
+        if (isCommon && cg.missionIdx != -1) return false
         if (cg.missionIdx != -1 && (chapterIdx < 2 || cg.missionIdx != missionIdx)) return false
         return true
     }
@@ -551,20 +554,19 @@ object StoryCgCatalog {
         val missionIdx = path.getOrNull(1) ?: -1
         val normalizedBook = if (book == "cet6_full") "cet6" else book
         val fp = contentFingerprint(allBookCgs)
-        val cacheKey = "$normalizedBook:v5:r$packRev:${manifest?.version ?: 0}:${allBookCgs.size}:$fp"
+        val cacheKey = "$normalizedBook:v6:r$packRev:${manifest?.version ?: 0}:${allBookCgs.size}:$fp"
         val compiledAll = compileEntriesCached(cacheKey, allBookCgs)
 
         // 严格过滤 Layer 1 候选池：
         // - 屏蔽 sprite（仅用于 Layer 2 透明人物叠加）
         // - 仅允许当前章（及匹配支线）的 CG/scene/char，彻底消除跨章串图
-        // - 全局 char 特写（chapterIdx == -1）单独保留为严格门控的高匹配特写池
+        // - 区分共通段纯场景池与支线纯场景池，共通段绝不借用支线室内图
         val chapterEntries = compiledAll.filter { c ->
             val e = c.entry
             e.kind != "sprite" &&
                 e.chapterIdx == chapterIdx &&
                 (e.missionIdx == -1 || (chapterIdx >= 2 && e.missionIdx == missionIdx))
         }
-        val chapterScenes = chapterEntries.filter { it.entry.kind == "scene" }
         val globalScenes = compiledAll.filter { c ->
             val e = c.entry
             e.kind == "scene" && e.chapterIdx == -1 && e.missionIdx == -1
@@ -577,23 +579,37 @@ object StoryCgCatalog {
 
         // 仅在开篇为正文首段的章节（0/1/3/5）允许 beatHint == 0 锚定（避免旧版图包中被扩充段推移的 beatHint 误触发）
         val beatZeroAllowsHint = chapterIdx in setOf(0, 1, 3, 5)
-        val defaultChapterBg = beats.firstOrNull()?.backdropFile.orEmpty()
 
         val result = ArrayList<StoryCgEntry?>(beats.size)
         val lastUsedBeat = HashMap<String, Int>()
         var current: CompiledEntry? = null
         var currentPara = -1
+        var prevIsCommon = false
         // 因果向后窗口：只累积当前段落「已读过」的句子，绝不提前偷看未读后文导致段内剧透！
         val seenParaBuf = StringBuilder()
 
         for (i in beats.indices) {
             val beat = beats[i]
             val pIdx = beat.paragraphIndex
-            val samePara = pIdx == currentPara
+            val exitedCommon = prevIsCommon && !beat.isCommon
+            val samePara = pIdx == currentPara && !exitedCommon
             if (!samePara) {
                 seenParaBuf.setLength(0)
             }
-            val beatLower = "${beat.en} ${beat.zh}".lowercase()
+            if (exitedCommon) {
+                // 共通段→支线跃迁：强制清空共通段 CG 残留
+                current = null
+            }
+
+            val semZh = beat.semanticZh
+            val narrEn = GalgameEngine.stripEnQuotes(beat.en)
+            val narrZh = GalgameEngine.stripZhQuotes(semZh)
+            val nonPresent = GalgameEngine.isNonPresentNarration(narrEn, narrZh)
+            val beatLower = "${beat.en} $semZh".lowercase()
+            val narrLower = "$narrEn $narrZh".lowercase()
+            val (quotedEnRaw, quotedZhRaw) = GalgameEngine.extractQuotedByLang(beat.en, semZh)
+            val quotedEnLower = quotedEnRaw.lowercase()
+            val quotedZhLower = quotedZhRaw.lowercase()
             if (seenParaBuf.isNotEmpty()) seenParaBuf.append(' ')
             seenParaBuf.append(beatLower)
             val seenLower = seenParaBuf.toString()
@@ -608,14 +624,26 @@ object StoryCgCatalog {
 
             for (c in chapterEntries) {
                 val e = c.entry
-                val beatHits = countKeywordHits(c, beatLower)
-                val seenHits = if (samePara) countKeywordHits(c, seenLower) else beatHits
-                val isBeatZeroAnchor = i == 0 && beatZeroAllowsHint && e.beatHint == 0 && e.missionIdx == -1 &&
-                    (beatHits > 0 || e.id == "cg_cet6_01_station_rain" || e.id == "cg_cet6_06_salt_dawn_ending")
+                // 共通段支线硬隔离：绝不触发 missionIdx != -1 的支线 CG/场景
+                if (beat.isCommon && e.missionIdx != -1) continue
 
-                // 首次触发事件 CG 必须由当前句直接命中（或同段已读前文命中 + 正在延续，或真值首拍锚定）
+                val narrHits = countKeywordHits(c, narrLower)
+                val fullHits = countKeywordHits(c, beatLower)
+                // 按单语言独立统计引语内命中取 max，防止中英互译同一词在引语里被算作 2 次
+                val quoteOnlyHits = if (narrHits == 0) {
+                    maxOf(countKeywordHits(c, quotedEnLower), countKeywordHits(c, quotedZhLower))
+                } else {
+                    (fullHits - narrHits).coerceAtLeast(0)
+                }
+                val seenHits = if (samePara) countKeywordHits(c, seenLower) else fullHits
+                val isCanonicalBeatZero = i == 0 && (e.id == "cg_cet6_01_station_rain" || e.id == "cg_cet6_06_salt_dawn_ending")
+                val isBeatZeroAnchor = i == 0 && beatZeroAllowsHint && e.beatHint == 0 && e.missionIdx == -1 &&
+                    (narrHits > 0 || isCanonicalBeatZero)
+
+                // 首次触发事件 CG 必须满足：非回忆/计划时态（仅延续或两张指定开篇/结局锚定可豁免），且旁白直接命中（或引语内命中 >= 2 强词，或同段延续/真值首拍锚定）
                 val isContinuingSame = samePara && current != null && e.id == current.entry.id && seenHits > 0
-                if (beatHits == 0 && !isContinuingSame && !isBeatZeroAnchor) continue
+                if (!isContinuingSame && !isCanonicalBeatZero && nonPresent) continue
+                if (narrHits == 0 && quoteOnlyHits < 2 && !isContinuingSame && !isBeatZeroAnchor) continue
 
                 var score = 0
                 if (e.missionIdx != -1 && e.missionIdx == missionIdx) score += 16
@@ -623,11 +651,14 @@ object StoryCgCatalog {
                 if (e.kind == "cg") score += 6
                 if (isBeatZeroAnchor) score += 48
 
-                if (beatHits > 0) {
-                    score += (26 + (beatHits - 1) * 12).coerceAtMost(62)
+                if (narrHits > 0) {
+                    score += (26 + (narrHits - 1) * 12).coerceAtMost(62)
                 }
-                if (seenHits > beatHits) {
-                    score += (10 + (seenHits - beatHits - 1) * 5).coerceAtMost(20)
+                if (quoteOnlyHits > 0) {
+                    score += (12 + (quoteOnlyHits - 1) * 8).coerceAtMost(28)
+                }
+                if (seenHits > fullHits) {
+                    score += (10 + (seenHits - fullHits - 1) * 5).coerceAtMost(20)
                 }
                 if (speakerLower.isNotEmpty() && speakerLower in c.speakersLower) score += 10
                 if (moodLower.isNotEmpty() && moodLower in c.moodsLower) score += 4
@@ -648,11 +679,11 @@ object StoryCgCatalog {
                 if (score > bestScore) {
                     bestScore = score
                     bestMatch = c
-                    bestDirectHits = beatHits
+                    bestDirectHits = narrHits + (quoteOnlyHits / 2)
                 }
             }
 
-            // 2) 若当前章无直接命中，依次检查全局带场景角色特写（严格约束角色/旁白情绪，绝不跨角误触）与全局环境场景（仅直接关键词命中）
+            // 2) 若当前章无直接命中，依次检查全局带场景角色特写（严格约束角色/旁白情绪，绝不跨角误触）与全局环境场景（带引语降权）
             if (bestMatch == null && globalCharCutins.isNotEmpty()) {
                 for (c in globalCharCutins) {
                     val monoHits = maxLanguageHits(c, beatLower)
@@ -672,18 +703,24 @@ object StoryCgCatalog {
                     }
                 }
             }
-            if (bestMatch == null && globalScenes.isNotEmpty()) {
+            if (bestMatch == null && globalScenes.isNotEmpty() && !nonPresent) {
                 for (c in globalScenes) {
-                    val beatHits = countKeywordHits(c, beatLower)
-                    if (beatHits >= 1) {
-                        val prevUse = lastUsedBeat[c.entry.id]
-                        if (prevUse != null && i - prevUse <= 12) continue
-                        val score = 14 + beatHits * 10
-                        if (score > bestScore) {
-                            bestScore = score
-                            bestMatch = c
-                            bestDirectHits = beatHits
-                        }
+                    val narrHits = countKeywordHits(c, narrLower)
+                    val fullHits = countKeywordHits(c, beatLower)
+                    val quoteOnlyHits = if (narrHits == 0) {
+                        maxOf(countKeywordHits(c, quotedEnLower), countKeywordHits(c, quotedZhLower))
+                    } else {
+                        (fullHits - narrHits).coerceAtLeast(0)
+                    }
+                    // 全局场景引语降权门控：若旁白无命中且仅引语命中 < 2，禁止触发
+                    if (narrHits == 0 && quoteOnlyHits < 2) continue
+                    val prevUse = lastUsedBeat[c.entry.id]
+                    if (prevUse != null && i - prevUse <= 12) continue
+                    val score = 14 + narrHits * 10 + quoteOnlyHits * 5
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestMatch = c
+                        bestDirectHits = narrHits + (quoteOnlyHits / 2)
                     }
                 }
             }
@@ -691,10 +728,9 @@ object StoryCgCatalog {
             // 3) 场景稳定延续与可组合底图决策：
             //    - 全局 char 特写绝不顺延到后续无关旁白；
             //    - 同段内若当前是本章事件 CG / 场景，保持连贯不乱跳；
-            //    - 跨段且无事件 CG 命中时：若 GalBeat 已精准命中具体地点背景，优先保留 null（让该地点场景 + Layer 2 透明立绘组合）；
-            //      否则仅在同章纯场景池平稳轮换（全局场景仅走直接关键词命中路径，不混入无关键词兜底轮换）。
+            //    - 跨段且无任何事件 CG / 场景关键词命中时，直接返回 null（彻底禁用无关键词盲轮换，
+            //      稳定停留在 VN 状态机锁定的当前真实场景底图 + Layer 2 透明二次元立绘）。
             val curIsGlobalChar = current != null && current.entry.chapterIdx == -1 && current.entry.kind == "char"
-            val hasSpecificContextualBg = beat.backdropFile.isNotEmpty() && beat.backdropFile != defaultChapterBg
             val chosen: CompiledEntry? = when {
                 bestMatch != null -> {
                     if (current != null && samePara && !curIsGlobalChar && current.entry.id != bestMatch.entry.id) {
@@ -707,19 +743,12 @@ object StoryCgCatalog {
                     }
                 }
                 samePara && current != null && !curIsGlobalChar -> current
-                chapterScenes.isNotEmpty() && !hasSpecificContextualBg -> {
-                    val curIsScene = current != null && current.entry.kind == "scene"
-                    if (curIsScene && (pIdx % 3 != 0)) {
-                        current
-                    } else {
-                        chapterScenes[(pIdx / 3).mod(chapterScenes.size)]
-                    }
-                }
                 else -> null
             }
 
             current = chosen
             currentPara = pIdx
+            prevIsCommon = beat.isCommon
             if (chosen != null) {
                 lastUsedBeat[chosen.entry.id] = i
             }

@@ -1,5 +1,6 @@
 package com.lena.study.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -60,11 +62,21 @@ fun WordDetailSheet(
         mutableStateOf(if (initiallyInGame) "小游戏队列里已有" else "加进小游戏")
     }
 
+    val context = LocalContext.current
+    fun speakOrNotify(text: String) {
+        if (!ui.state.settings.sound) {
+            Toast.makeText(context, "已关闭朗读音效，可在设置开启", Toast.LENGTH_SHORT).show()
+            return
+        }
+        onSpeak(text, request.isUserImported)
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -97,14 +109,12 @@ fun WordDetailSheet(
                         )
                     }
                 }
-                if (ui.state.settings.sound) {
-                    FilledTonalIconButton(onClick = { onSpeak(headword, request.isUserImported) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_volume),
-                            contentDescription = "朗读 $headword",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                FilledTonalIconButton(onClick = { speakOrNotify(headword) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_volume),
+                        contentDescription = "朗读 $headword",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
@@ -163,7 +173,7 @@ fun WordDetailSheet(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSpeak(en, request.isUserImported) },
+                                .clickable { speakOrNotify(en) },
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(en, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
@@ -178,7 +188,7 @@ fun WordDetailSheet(
                 Text("词形变化", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     info.forms.forEach { form ->
-                        SuggestionChip(onClick = { onSpeak(form, request.isUserImported) }, label = { Text(form) })
+                        SuggestionChip(onClick = { speakOrNotify(form) }, label = { Text(form) })
                     }
                 }
             }
@@ -189,7 +199,7 @@ fun WordDetailSheet(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSpeak(exEn, request.isUserImported) },
+                        .clickable { speakOrNotify(exEn) },
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(exEn, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif))
@@ -212,7 +222,11 @@ fun WordDetailSheet(
             }
 
             if (targetWord != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Button(
                         enabled = !chatBtnDone,
                         onClick = {

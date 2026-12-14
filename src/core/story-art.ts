@@ -1,5 +1,5 @@
 import type { BookPath } from "./book-campaign";
-import type { GalBeat } from "./galgame";
+import { semanticZhOf, type GalBeat } from "./galgame";
 import { inferSpriteMood, type SpriteCharId } from "./sprites";
 import type { BookId } from "./wordbooks";
 
@@ -110,50 +110,260 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
   },
 ];
 
-const BG_DISPATCH_RULE: readonly [RegExp, WebBackdrop] = [
-  /\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜/i,
-  { file: "bg_cet6_dispatch_office.webp", description: "南埠站旧调度室" },
-];
+// ── 三层 VN 场景状态机：成对引号剥离（支持引语内所有格/缩写撇号 Wen’s / Don't 及复数所有格 students’ 不提前闭合，且不误删旁白撇号）──
+const STRIP_EN_QUOTES = /"[^"]*"|“[^”]*”|(?<![A-Za-z0-9])‘(?:[^’]|’(?=[A-Za-z])|(?<=[A-Za-z]s)’(?=\s+[a-z]))*’(?![A-Za-z0-9])|(?<![A-Za-z0-9])'(?:[^']|'(?=[A-Za-z])|(?<=[A-Za-z]s)'(?=\s+[a-z]))*'(?![A-Za-z0-9])/g;
+const STRIP_ZH_QUOTES = /“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"/g;
 
-const BG_HARBOR_MIST_RULE: readonly [RegExp, WebBackdrop] = [
-  /\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\b|渡口|码头|护桩|渡船|船尾|海雾|渔港/i,
-  { file: "bg_cet6_harbor_mist.webp", description: "晨雾渔港木桩与灯影" },
-];
+// 回忆 / 计划时态盾（收紧 used to 排除被动 is/was used to；收紧中文曾排除姓氏；无条件拦截背景与首次 CG/全局场景）
+const NON_PRESENT_RE = /\b(?:years? ago|months? ago|weeks? ago|days? ago|long ago|back then|would have|remembered|recalled|memory of|memories of|flashback|had once|once worked|once lived|once stood|tomorrow|next week|next month|next morning|plans? to|planned to|planning to|going to visit|will (?:go to|visit|enter|meet at|head to)|would go to|hoped to|intended to|promised to|supposed to)\b|(?<!\bis\s)(?<!\bare\s)(?<!\bwas\s)(?<!\bwere\s)(?<!\bbe\s)(?<!\bbeen\s)(?<!\bbeing\s)\bused to\b|(?:[一二三四五六七八九十两\d]+年前|七年前|当年|从前|曾经|曾去|曾到|曾在|记得|想起|回忆|明天|明日|次日|打算去|计划去|准备去|要去|将去|改天)/i;
 
-const BG_RULES: readonly [RegExp, WebBackdrop][] = [
-  [/\b(?:nanbu station|freezing rain)\b|南埠站|冻雨/i, { file: "salt-station-rain.webp", description: "昏暗雨色中的南埠站" }],
-  [/\b(?:railway|train|platform|ticket window|waiting room|station)\b|车站|站台|铁轨|列车|候车厅|售票窗/i, { file: "station.webp", description: "车站入口广场" }],
-  [/\b(?:hearing|council|microphone|broadcast|recording|studio|testif\w*|panel)\b|听证|议会|话筒|广播|录音室/i, { file: "microphone-room.webp", description: "听证与录音长桌" }],
-  [/\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage|oxygen)\b|医务室|诊所|医院|病房|氧气/i, { file: "clinic.webp", description: "医务室" }],
-  [/\b(?:archive|library|shelf|shelves|register|ledger|catalog|reading room)\b|档案|图书馆|书架|阅览室|登记簿|账册/i, { file: "archive-shelves.webp", description: "档案阅览室书架" }],
-  [/\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\b|教室|黑板|课桌|讲台/i, { file: "school-classroom.webp", description: "教室课桌与黑板" }],
-  [/\b(?:atelier|art room|canvas|easel|paint|sketch)\b|美术教室|画室|画架/i, { file: "school-atelier.webp", description: "美术教室" }],
-  [/\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\b|礼堂|舞台|排练|剧场/i, { file: "auditorium.webp", description: "礼堂空舞台" }],
-  [/\b(?:playground|schoolyard|campus|school gate|school bell)\b|操场|校门|校园/i, { file: "school-yard.webp", description: "教学楼前操场" }],
-  [/\b(?:corridor|hallway|locker)\b|走廊|楼道/i, { file: "school-hall.webp", description: "校舍走廊" }],
-  [/\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory|gatehouse|sluice)\b|库房|仓库|器材室|储藏室|闸房|水闸/i, { file: "storage-room.webp", description: "器材库房与闸房" }],
-  [/\b(?:salt pond|coastline|seashore|coast|shore|sea wall|salt marsh|beach|estuary)\b|盐田|盐池|海岸|海堤|沙滩/i, { file: "salt-coast-dusk.webp", description: "晚霞盐滩与海岸" }],
-  [/\b(?:bridge|overpass|railing)\b|大桥|桥面|栏杆/i, { file: "bridge.webp", description: "红栏杆桥面" }],
-  [/\b(?:river|stream|canal|waterway|creek)\b|河道|溪流|运河|河边/i, { file: "bell-river.webp", description: "树影河道与木桥" }],
-  [/\b(?:lake|lakeside|pond|boardwalk|riverbank|waterfront|park)\b|湖边|栈道|公园|堤岸/i, { file: "lake-park.webp", description: "临水木栈道" }],
-  [/\b(?:cafe|coffee|bakery|terrace|tea|mug)\b|咖啡馆|咖啡|茶馆/i, { file: "cafe-terrace.webp", description: "咖啡馆露台" }],
-  [/\b(?:shop|store|market|stall|counter|merchant|textile)\b|小店|铺子|集市|商铺|商店/i, { file: "shopfront.webp", description: "街边小店" }],
-  [/\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\b|会议室|办公室|委员会|律师/i, { file: "meeting-room.webp", description: "会议室" }],
-  [/\b(?:downpour|puddle|umbrella|rainy street)\b|大雨|暴雨|雨巷|雨夜/i, { file: "rainy-street.webp", description: "大雨街巷" }],
-];
+// 现时抵达 / 空间在场强锚点（排除静态介词 inside the 等；用于判定强切换与锚点后最近地点优先）
+const ARRIVAL_ANCHOR_RE = /\b(?:stepped into|stepped onto|stepped out onto|walked into|walked onto|walked through|entered|arrived at|arrived in|reached|stood in|stood at|stood on|stood beside|stood outside|sat in|sat at|sat on|sat beside|pushed open|opened the door to|returned to|came into|went into|headed into|crossed into|moved into)\b|走进|步入|踏入|踏上|来到|到达|抵达|推开门|推开|站在|站到|坐在|坐到|坐进|回到|进了|进入|跨进|穿过|停在|守在|身处/i;
+
+// 词书强锚定地点词（收紧 hearing 避免误伤 "Hearing a noise"）
+const STRONG_ANCHOR_RE = /\b(?:nanbu station|dispatch desk|dispatch room|dispatch cabinet|gatehouse|(?:public|council|committee|formal|open) hearing|hearing (?:room|hall|chamber)|the hearing|listening booth|broadcast studio|recording studio|train station|railway station)\b|南埠站|调度室|调度台|闸房|听证会|听证|录音室|播音间/i;
+
+export function isNonPresentNarration(narrEn: string, narrZh: string): boolean {
+  const combined = `${narrEn} ${narrZh}`.trim();
+  return combined.length > 0 && NON_PRESENT_RE.test(combined);
+}
+
+export function stripNarrationQuotes(en: string, zh: string): { en: string; zh: string } {
+  return {
+    en: en.replace(STRIP_EN_QUOTES, " "),
+    zh: zh.replace(STRIP_ZH_QUOTES, " "),
+  };
+}
+
+function extractQuotedByLang(en: string, zh: string): { en: string; zh: string } {
+  const enParts: string[] = [];
+  const zhParts: string[] = [];
+  for (const m of en.matchAll(STRIP_EN_QUOTES)) enParts.push(m[0]);
+  for (const m of zh.matchAll(STRIP_ZH_QUOTES)) zhParts.push(m[0]);
+  return { en: enParts.join(" "), zh: zhParts.join(" ") };
+}
+
+// ── 统一底图常量（与 Android GalgameEngine.kt 对齐）──
+const BG_DISPATCH_OFFICE: WebBackdrop = { file: "bg_cet6_dispatch_office.webp", description: "南埠站旧调度室" };
+const BG_HARBOR_MIST: WebBackdrop = { file: "bg_cet6_harbor_mist.webp", description: "晨雾渔港木桩与灯影" };
+const BG_RAINY_STATION: WebBackdrop = { file: "salt-station-rain.webp", description: "昏暗雨色中的南埠站" };
+const BG_STATION: WebBackdrop = { file: "station.webp", description: "车站入口广场" };
+const BG_MICROPHONES: WebBackdrop = { file: "microphone-room.webp", description: "听证与录音长桌" };
+const BG_CLINIC: WebBackdrop = { file: "clinic.webp", description: "医务室" };
+const BG_SHELVES: WebBackdrop = { file: "archive-shelves.webp", description: "档案阅览室书架" };
+const BG_CLASSROOM: WebBackdrop = { file: "school-classroom.webp", description: "教室课桌与黑板" };
+const BG_ART_ROOM: WebBackdrop = { file: "school-atelier.webp", description: "美术教室" };
+const BG_STAGE: WebBackdrop = { file: "auditorium.webp", description: "礼堂空舞台" };
+const BG_SCHOOL_YARD: WebBackdrop = { file: "school-yard.webp", description: "教学楼前操场" };
+const BG_SCHOOL_HALL: WebBackdrop = { file: "school-hall.webp", description: "校舍走廊" };
+const BG_STORAGE: WebBackdrop = { file: "storage-room.webp", description: "器材库房与闸房" };
+const BG_HOME_KITCHEN: WebBackdrop = { file: "bg_home_kitchen_warm.webp", description: "温馨室内餐桌" };
+const BG_SHIP: WebBackdrop = { file: "ship-corridor.webp", description: "船舱走道" };
+const BG_DECK: WebBackdrop = { file: "ship-sunset.webp", description: "落日船舷与港口" };
+const BG_COAST: WebBackdrop = { file: "salt-coast-dusk.webp", description: "晚霞盐滩与海岸" };
+const BG_BRIDGE: WebBackdrop = { file: "bridge.webp", description: "红栏杆桥面" };
+const BG_RIVER: WebBackdrop = { file: "bell-river.webp", description: "树影河道与木桥" };
+const BG_BANK: WebBackdrop = { file: "lake-park.webp", description: "临水木栈道" };
+const BG_CAFE: WebBackdrop = { file: "cafe-terrace.webp", description: "咖啡馆露台" };
+const BG_SHOPS: WebBackdrop = { file: "shopping-street.webp", description: "沿街商铺步道" };
+const BG_STOREFRONT: WebBackdrop = { file: "shopfront.webp", description: "街边小店" };
+const BG_MEETING: WebBackdrop = { file: "meeting-room.webp", description: "会议室" };
+const BG_HIGH_ROAD: WebBackdrop = { file: "salt-upper-road.webp", description: "阴天围墙长街" };
+const BG_SIDE_STREET: WebBackdrop = { file: "riverside-road.webp", description: "河畔住宅弯道" };
+const BG_RAIN_STREET: WebBackdrop = { file: "rainy-street.webp", description: "大雨街巷" };
+
+// ── 全面去噪后的地点规则 + 补齐高频遗漏地点（双端 100% 同步）──
+const BG_DISPATCH_RE = /\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜/gi;
+const BG_NANBU_RAIN_RE = /\b(?:nanbu station|freezing rain)\b|南埠站|冻雨/gi;
+const BG_STATION_RE = /\b(?:(?:train|railway|nanbu|central|underground) station|(?:train|station|railway) platform|railway|train|ticket window|waiting room)\b|南埠站|火车站|车站|站台|铁轨|列车|候车厅|售票窗/gi;
+const BG_RAIN_WET_RE = /\b(?:rain|storm|freezing|wet|umbrella|drip|downpour)\b|雨|冻雨|暴雨/i;
+const BG_HARBOR_MIST_RE = /\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\b|渡口|码头|护桩|渡船|船尾|海雾|渔港/gi;
+const BG_HEARING_RE = /\b(?:(?:public|council|committee|formal|open) hearing|hearing (?:room|hall|chamber)|the hearing|council (?:chamber|hall|hearing)|microphone|broadcast (?:studio|booth|room)|recording (?:studio|room|booth)|listening (?:room|booth)|sound booth|radio (?:studio|booth|room)|testif\w*)\b|听证|议会大厅|话筒|广播室|广播站|播音间|试听间|试听台|录音室/gi;
+const BG_CLINIC_RE = /\b(?:clinic|hospital|ward|medicine|bandage|oxygen|infirmary)\b|医务室|诊所|医院|病房|氧气/gi;
+const BG_ARCHIVE_RE = /\b(?:archive|library|shelf|shelves|ledger|(?:library|card|archive) catalog|reading room|bookshelf|bookshelves)\b|档案|图书馆|书架|阅览室|账册/gi;
+const BG_ATELIER_RE = /\b(?:atelier|art room|art studio|canvas|easel)\b|美术教室|画室|画架/gi;
+const BG_CLASSROOM_RE = /\b(?:classroom|blackboard|chalkboard|lecture hall|homeroom)\b|教室|黑板|课桌|讲台/gi;
+const BG_STAGE_RE = /\b(?:on stage|auditorium stage|backstage|stage curtain|auditorium|rehearsal|spotlight|theater|theatre)\b|舞台|礼堂|剧场/gi;
+const BG_YARD_RE = /\b(?:playground|schoolyard|campus|school gate|school bell)\b|操场|校门|校园/gi;
+const BG_CORRIDOR_RE = /\b(?:corridor|hallway|locker)\b|走廊|楼道/gi;
+const BG_STORAGE_RE = /\b(?:storage|warehouse|basement|crate|supply room|gatehouse|sluice|garage|repair shop|auto shop|workshop|factory|textile mill|foundry)\b|库房|仓库|器材室|储藏室|闸房|水闸|修车铺|车库|修理间|工坊|工厂|车间|磨坊/gi;
+const BG_HOME_KITCHEN_RE = /\b(?:kitchen|stove|breakfast table|dining table|bedroom|living room|apartment|dormitory)\b|厨房|灶台|餐桌|早餐桌|卧室|客厅|公寓|宿舍/gi;
+const BG_SHIP_RE = /\b(?:cabin|cargo|deck|vessel|sailor|ship)\b|船舱|港口|船舷/gi;
+const BG_SHIP_IN_RE = /\b(?:corridor|cabin|inside|door|hall)\b|船舱|走道/i;
+const BG_COAST_RE = /\b(?:salt pond|coastline|seashore|coast|shore|sea wall|salt marsh|beach|estuary)\b|盐田|盐池|海岸|海堤|沙滩/gi;
+const BG_BRIDGE_RE = /\b(?:bridge|overpass|footbridge)\b|大桥|桥面|天桥/gi;
+const BG_RIVER_RE = /\b(?:river|canal|waterway|creek)\b|河道|溪流|运河|河边/gi;
+const BG_BANK_RE = /\b(?:lake|lakeside|pond|boardwalk|riverbank|waterfront)\b|湖边|栈道|堤岸/gi;
+const BG_COURTYARD_RE = /\b(?:courtyard|plaza|town square)\b|院子|庭院|广场/gi;
+const BG_CAFE_RE = /\b(?:tea house|tea shop|cafe|coffee shop|bakery)\b|咖啡馆|茶馆/gi;
+const BG_SPECIALTY_SHOP_RE = /\b(?:laundromat|laundry|tailor|grocery|dairy|butcher|pharmacy|bookshop|bookstore|post office|noodle stall)\b|洗衣店|裁缝铺|杂货店|肉铺|药店|书店|邮局|面摊/gi;
+const BG_SHOP_RE = /\b(?:shop|market|(?:market|food|noodle|street) stall|merchant|textile)\b|小店|铺子|集市|商铺|商店/gi;
+const BG_SHOP_STREET_RE = /\b(?:street|alley|lane|arcade)\b|商业街|街道/i;
+const BG_MEETING_RE = /\b(?:meeting room|conference|committee|(?:meeting|council|committee|director'?s|planning) office|exhibition hall|gallery|museum|town hall|city hall)\b|会议室|办公室|委员会|展厅|美术馆|博物馆|市政厅/gi;
+const BG_BUS_RE = /\b(?:bus stop|bus shelter|coach|minibus|shuttle bus|city bus)\b|大巴|公交车|公交站|候车亭/gi;
+const BG_ALLEY_RE = /\b(?:alley|alleyway|side street|sidewalk|pavement|doorway|porch|crosswalk|intersection)\b|巷子|窄巷|小巷|门洞|门廊|人行道|街角/gi;
+const BG_RAIN_STREET_RE = /\b(?:downpour|puddle|umbrella|rainy street)\b|大雨|暴雨|雨巷|雨夜/gi;
+
+function testGlobal(rx: RegExp, text: string): boolean {
+  rx.lastIndex = 0;
+  return rx.test(text);
+}
+
+function collectRuleDistinctHits(rx: RegExp, text: string): number {
+  if (!text) return 0;
+  const spans: Array<[number, number]> = [];
+  const terms = new Set<string>();
+  rx.lastIndex = 0;
+  for (const m of text.matchAll(rx)) {
+    const start = m.index ?? -1;
+    if (start < 0) continue;
+    const end = start + m[0].length;
+    if (spans.some(([s, e]) => s < end && start < e)) continue;
+    const tok = m[0].trim().toLowerCase();
+    if (!tok || terms.has(tok)) continue;
+    spans.push([start, end]);
+    terms.add(tok);
+  }
+  return terms.size;
+}
+
+function earliestMatchAfter(rx: RegExp, text: string, anchorStart: number, anchorEnd: number): number {
+  if (!text || anchorStart < 0) return Number.POSITIVE_INFINITY;
+  rx.lastIndex = 0;
+  for (const m of text.matchAll(rx)) {
+    const start = m.index ?? -1;
+    if (start >= anchorStart) {
+      return Math.max(0, start - anchorEnd);
+    }
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+interface DetectedBackdrop {
+  readonly backdrop: WebBackdrop;
+  readonly strong: boolean;
+}
+
+function detectWebContextualBackdrop(en: string, zh: string, book: BookId = "cet6"): DetectedBackdrop | null {
+  const stripped = stripNarrationQuotes(en, zh);
+  const narrEn = stripped.en.trim();
+  const narrZh = stripped.zh.trim();
+  const narrText = `${narrEn} ${narrZh}`.trim();
+  if (!narrText) return null;
+
+  // 回忆 / 计划时态盾：无条件禁止切背景，不允许抵达动词击穿
+  if (isNonPresentNarration(narrEn, narrZh)) {
+    return null;
+  }
+
+  const isCet6 = book === "cet6" || book === "cet6_full";
+  const isHarborBook = isCet6 || book === "ielts";
+  const isCampusBook = book === "zk" || book === "gk";
+
+  const enAnchor = ARRIVAL_ANCHOR_RE.exec(narrEn);
+  const zhAnchor = ARRIVAL_ANCHOR_RE.exec(narrZh);
+  const hasArrival = enAnchor !== null || zhAnchor !== null;
+  const enAStart = enAnchor?.index ?? -1;
+  const enAEnd = enAnchor ? enAnchor.index + enAnchor[0].length : -1;
+  const zhAStart = zhAnchor?.index ?? -1;
+  const zhAEnd = zhAnchor ? zhAnchor.index + zhAnchor[0].length : -1;
+
+  // 规则表顺序：BG_ATELIER_RE 优先于 BG_CLASSROOM_RE（美术教室优先于教室），council office 归入 MEETING
+  const rules: Array<readonly [RegExp, () => WebBackdrop]> = [];
+  if (isCet6) rules.push([BG_DISPATCH_RE, () => BG_DISPATCH_OFFICE]);
+  rules.push([BG_NANBU_RAIN_RE, () => BG_RAINY_STATION]);
+  rules.push([BG_STATION_RE, () => (BG_RAIN_WET_RE.test(narrText) ? BG_RAINY_STATION : BG_STATION)]);
+  if (isHarborBook) rules.push([BG_HARBOR_MIST_RE, () => BG_HARBOR_MIST]);
+  rules.push([BG_HEARING_RE, () => BG_MICROPHONES]);
+  rules.push([BG_CLINIC_RE, () => BG_CLINIC]);
+  rules.push([BG_ARCHIVE_RE, () => BG_SHELVES]);
+  rules.push([BG_ATELIER_RE, () => BG_ART_ROOM]);
+  rules.push([BG_CLASSROOM_RE, () => BG_CLASSROOM]);
+  rules.push([BG_STAGE_RE, () => BG_STAGE]);
+  rules.push([BG_YARD_RE, () => BG_SCHOOL_YARD]);
+  rules.push([BG_CORRIDOR_RE, () => BG_SCHOOL_HALL]);
+  rules.push([BG_STORAGE_RE, () => BG_STORAGE]);
+  rules.push([BG_HOME_KITCHEN_RE, () => BG_HOME_KITCHEN]);
+  rules.push([BG_SHIP_RE, () => (BG_SHIP_IN_RE.test(narrText) ? BG_SHIP : BG_DECK)]);
+  rules.push([BG_COAST_RE, () => BG_COAST]);
+  rules.push([BG_BRIDGE_RE, () => BG_BRIDGE]);
+  rules.push([BG_RIVER_RE, () => BG_RIVER]);
+  rules.push([BG_BANK_RE, () => BG_BANK]);
+  rules.push([BG_COURTYARD_RE, () => (isCampusBook ? BG_SCHOOL_YARD : BG_BANK)]);
+  rules.push([BG_CAFE_RE, () => BG_CAFE]);
+  rules.push([BG_SPECIALTY_SHOP_RE, () => BG_STOREFRONT]);
+  rules.push([BG_SHOP_RE, () => (BG_SHOP_STREET_RE.test(narrText) ? BG_SHOPS : BG_STOREFRONT)]);
+  rules.push([BG_MEETING_RE, () => BG_MEETING]);
+  rules.push([BG_BUS_RE, () => BG_HIGH_ROAD]);
+  rules.push([BG_ALLEY_RE, () => (BG_RAIN_WET_RE.test(narrText) ? BG_RAIN_STREET : (isCet6 ? BG_HIGH_ROAD : BG_SIDE_STREET))]);
+  rules.push([BG_RAIN_STREET_RE, () => BG_RAIN_STREET]);
+
+  let backdrop: WebBackdrop | null = null;
+  let matchedRule: RegExp | null = null;
+
+  // 若命中抵达锚点，优先选择紧跟在抵达动词之后、距锚点最近的地点词（避免 "entered the kitchen after leaving the train station" 误选车站）
+  if (hasArrival) {
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const [rx, resolveBg] of rules) {
+      const d = Math.min(
+        earliestMatchAfter(rx, narrEn, enAStart, enAEnd),
+        earliestMatchAfter(rx, narrZh, zhAStart, zhAEnd),
+      );
+      if (d < bestDist) {
+        bestDist = d;
+        matchedRule = rx;
+        backdrop = resolveBg();
+      }
+    }
+  }
+
+  if (!backdrop || !matchedRule) {
+    for (const [rx, resolveBg] of rules) {
+      if (testGlobal(rx, narrText)) {
+        matchedRule = rx;
+        backdrop = resolveBg();
+        break;
+      }
+    }
+  }
+
+  if (!backdrop || !matchedRule) return null;
+
+  // 按单语言独立统计目标场景词数取 max，避免中英互译同一词翻倍破坏 2-Hit 滞回锁
+  const distinctHits = Math.max(
+    collectRuleDistinctHits(matchedRule, narrEn),
+    collectRuleDistinctHits(matchedRule, narrZh),
+  );
+  const strong = hasArrival || STRONG_ANCHOR_RE.test(narrText) || distinctHits >= 2;
+  return { backdrop, strong };
+}
 
 export function inferWebContextualBackdrop(en: string, zh: string, book: BookId = "cet6"): WebBackdrop | null {
-  const text = `${en} ${zh}`;
-  if ((book === "cet6" || book === "cet6_full") && BG_DISPATCH_RULE[0].test(text)) {
-    return BG_DISPATCH_RULE[1];
-  }
-  const isHarborBook = book === "cet6" || book === "cet6_full" || book === "ielts";
-  for (let i = 0; i < BG_RULES.length; i++) {
-    if (i === 2 && isHarborBook && BG_HARBOR_MIST_RULE[0].test(text)) {
-      return BG_HARBOR_MIST_RULE[1];
+  return detectWebContextualBackdrop(en, zh, book)?.backdrop ?? null;
+}
+
+/** 共通扩张段（Ch3 / Ch5）独立起手场景底图，避免共通段起手借用支线室内图（双端 100% 一致）。 */
+export function commonOpeningBackdrop(book: BookId, chapterIdx: number): WebBackdrop | null {
+  const normBook = book === "cet6_full" ? "cet6" : book;
+  if (chapterIdx === 2) {
+    switch (normBook) {
+      case "cet6": return BG_HIGH_ROAD;
+      case "zk": return BG_STAGE;
+      case "gk": return BG_STORAGE;
+      case "cet4": return BG_RAIN_STREET;
+      case "ielts": return BG_BANK;
+      case "toefl": return BG_SHELVES;
     }
-    const [rx, bg] = BG_RULES[i]!;
-    if (rx.test(text)) return bg;
+  }
+  if (chapterIdx === 4) {
+    switch (normBook) {
+      case "cet6": return BG_RAINY_STATION;
+      case "zk": return BG_STAGE;
+      case "gk": return BG_STORAGE;
+      case "cet4": return BG_MICROPHONES;
+      case "ielts": return BG_HARBOR_MIST;
+      case "toefl": return BG_MEETING;
+    }
   }
   return null;
 }
@@ -237,7 +447,7 @@ const CAST_ANIME_ROLE: Readonly<Record<SpriteCharId, string>> = {
  * Web 端可组合二次元立绘（Layer 2）：
  * - 事件 CG 演出时返回 null，避免叠人；
  * - 纯环境旁白（无明确说话人）返回 null，让场景氛围自然呼吸；
- * - 其余对话或角色出场按词书 + 角色原型 + 情绪组合对应透明二次元立绘。
+ * - 其余对话或角色出场按词书 + 角色原型 + 情绪组合对应透明二次元立绘（情绪仅读 semanticZh）。
  */
 export function resolveWebAnimeSprite(
   book: BookId,
@@ -259,7 +469,7 @@ export function resolveWebAnimeSprite(
     return null;
   }
 
-  const mood = inferSpriteMood(beat.en, beat.zh);
+  const mood = inferSpriteMood(beat.en, semanticZhOf(beat));
   const normBook = book === "cet6_full" ? "cet6" : book;
   switch (role) {
     case "elder_woman":
@@ -324,6 +534,7 @@ function compileKw(kw: string): RegExp | string | null {
 }
 
 function countHits(compiled: readonly (RegExp | string)[], textLower: string): number {
+  if (!textLower) return 0;
   let n = 0;
   for (const item of compiled) {
     if (typeof item === "string") {
@@ -341,7 +552,11 @@ export interface PlannedWebBeatArt {
 }
 
 /**
- * 为整章每一拍规划因果语义场景底图与事件 CG（严格同章隔离 + 向后因果窗口，绝不提前偷看同段未读后文剧透）。
+ * 为整章每一拍规划三层 VN 场景状态机底图与事件 CG：
+ * - 全管线仅使用 semanticZh（zhIsParagraph 为真时隔离整段译文防串场）；
+ * - 引号剥离 + 回忆/计划时态盾 + 强/弱 2-Hit 滞回锁 + 防乒乓；
+ * - 共通段独立起手图、支线 CG 硬隔离与共通→支线跃迁强制重置；
+ * - 事件 CG 引语降权与严格同章因果向后窗口。
  */
 export function planWebChapterArt(
   book: BookId,
@@ -365,20 +580,96 @@ export function planWebChapterArt(
     : [];
 
   const beatZeroAllowsHint = chapterIdx === 0 || chapterIdx === 1 || chapterIdx === 3 || chapterIdx === 5;
+  const commonOpening = commonOpeningBackdrop(book, chapterIdx);
   const out: PlannedWebBeatArt[] = [];
-  let currentBg = defaultBackdrop;
+
+  let currentBg: WebBackdrop = beats[0]!.isCommon && commonOpening ? commonOpening : defaultBackdrop;
+  let prevBg: WebBackdrop | null = null;
+  let lastSwitch = -99;
+  let lastSwitchPara = -1;
+  let pendingBg: WebBackdrop | null = null;
+  let pendingHits = 0;
+  let prevIsCommon = false;
+
   let currentCg: WebStoryCg | null = null;
   let lastPara = -1;
   let seenParaLower = "";
 
   for (let i = 0; i < beats.length; i++) {
     const b = beats[i]!;
+    const semZh = semanticZhOf(b);
     const samePara = b.paragraphIndex === lastPara;
-    if (!samePara) seenParaLower = "";
-    const sentBg = inferWebContextualBackdrop(b.en, b.zh, book);
-    if (sentBg) currentBg = sentBg;
+    const isNewPara = !samePara;
+    const exitedCommon = prevIsCommon && !b.isCommon;
 
-    const bLower = `${b.en} ${b.zh}`.toLowerCase();
+    if (isNewPara || exitedCommon) {
+      seenParaLower = "";
+      pendingBg = null;
+      pendingHits = 0;
+    }
+
+    const detected = detectWebContextualBackdrop(b.en, semZh, book);
+    if (exitedCommon) {
+      // 共通段→支线正文跃迁：仅强切换覆盖支线首图，弱命中一律切回支线首图并清空 CG 残留
+      currentBg = detected?.strong ? detected.backdrop : defaultBackdrop;
+      prevBg = null;
+      lastSwitch = i;
+      lastSwitchPara = b.paragraphIndex;
+      pendingBg = null;
+      pendingHits = 0;
+      currentCg = null;
+    } else if (detected) {
+      const candidate = detected.backdrop;
+      if (candidate.file === currentBg.file) {
+        pendingBg = null;
+        pendingHits = 0;
+      } else {
+        const isPingPong = prevBg !== null && candidate.file === prevBg.file && (i - lastSwitch) < 6;
+        if (detected.strong) {
+          const dwellOk = (i - lastSwitch) >= 4 || (isNewPara && (i - lastSwitch) >= 2);
+          if (dwellOk) {
+            prevBg = currentBg;
+            currentBg = candidate;
+            lastSwitch = i;
+            lastSwitchPara = b.paragraphIndex;
+          }
+          // 无论强切换是否通过驻留锁，均清空旧弱切换 pending 状态
+          pendingBg = null;
+          pendingHits = 0;
+        } else if (isPingPong) {
+          // 防乒乓：6 拍内切回 prevBg 必须满足强切换条件
+          pendingBg = null;
+          pendingHits = 0;
+        } else {
+          // 弱切换 2-Hit Hysteresis：同段累计 2 拍命中同一候选才切换
+          if (pendingBg && pendingBg.file === candidate.file) {
+            pendingHits += 1;
+          } else {
+            pendingBg = candidate;
+            pendingHits = 1;
+          }
+          if (pendingHits >= 2) {
+            const dwellOk = (i - lastSwitch) >= 4 || (b.paragraphIndex !== lastSwitchPara && (i - lastSwitch) >= 2);
+            if (dwellOk) {
+              prevBg = currentBg;
+              currentBg = candidate;
+              lastSwitch = i;
+              lastSwitchPara = b.paragraphIndex;
+              pendingBg = null;
+              pendingHits = 0;
+            }
+          }
+        }
+      }
+    }
+
+    const stripped = stripNarrationQuotes(b.en, semZh);
+    const nonPresent = isNonPresentNarration(stripped.en, stripped.zh);
+    const narrLower = `${stripped.en} ${stripped.zh}`.toLowerCase();
+    const quoted = extractQuotedByLang(b.en, semZh);
+    const quotedEnLower = quoted.en.toLowerCase();
+    const quotedZhLower = quoted.zh.toLowerCase();
+    const bLower = `${b.en} ${semZh}`.toLowerCase();
     seenParaLower = seenParaLower ? `${seenParaLower} ${bLower}` : bLower;
     const spkLower = b.speakerName?.trim().toLowerCase() ?? "";
 
@@ -387,36 +678,51 @@ export function planWebChapterArt(
     let bestDirect = 0;
 
     for (const item of chapterCgs) {
-      const bh = countHits(item.compiled, bLower);
-      const sh = samePara ? countHits(item.compiled, seenParaLower) : bh;
-      const isB0 = i === 0 && beatZeroAllowsHint && item.cg.beatHint === 0 && item.cg.missionIdx === -1;
-      const continuing = samePara && currentCg !== null && currentCg.id === item.cg.id && sh > 0;
-      // 事件 CG 首次触发必须依赖当前句或已读前文延续，绝不偷看同段未读后文
-      if (bh === 0 && !continuing && !isB0) continue;
+      if (b.isCommon && item.cg.missionIdx !== -1) continue;
+      const narrHits = countHits(item.compiled, narrLower);
+      const fullHits = countHits(item.compiled, bLower);
+      // 按单语言独立统计引语内命中取 max，防止中英互译同一词在引语里被算作 2 次
+      const quoteOnlyHits = narrHits === 0
+        ? Math.max(countHits(item.compiled, quotedEnLower), countHits(item.compiled, quotedZhLower))
+        : Math.max(0, fullHits - narrHits);
+      const sh = samePara && !exitedCommon ? countHits(item.compiled, seenParaLower) : fullHits;
+      // 与 Android 对齐：Beat 0 锚定必须有旁白直接命中或属于两张指定开篇/结局锚定 CG
+      const isCanonicalB0 = i === 0 && (item.cg.id === "cg_cet6_01_station_rain" || item.cg.id === "cg_cet6_06_salt_dawn_ending");
+      const isB0 = i === 0 && beatZeroAllowsHint && item.cg.beatHint === 0 && item.cg.missionIdx === -1 &&
+        (narrHits > 0 || isCanonicalB0);
+      const continuing = samePara && !exitedCommon && currentCg !== null && currentCg.id === item.cg.id && sh > 0;
+
+      // 回忆/计划时态盾同样作用于首次触发事件 CG（普通 beatHint === 0 亦不可绕过）
+      if (!continuing && !isCanonicalB0 && nonPresent) continue;
+      // 引语降权门控：若旁白无命中且仅引语命中 < 2，且非同段延续/非 Beat 0 锚定，禁止首次触发事件 CG
+      if (narrHits === 0 && quoteOnlyHits < 2 && !continuing && !isB0) continue;
+
       let sc = 16;
       if (isB0) sc += 48;
-      if (bh > 0) sc += Math.min(60, 26 + (bh - 1) * 12);
-      if (sh > bh) sc += Math.min(20, 10 + (sh - bh - 1) * 5);
+      if (narrHits > 0) sc += Math.min(60, 26 + (narrHits - 1) * 12);
+      if (quoteOnlyHits > 0) sc += Math.min(28, 12 + (quoteOnlyHits - 1) * 8);
+      if (sh > fullHits) sc += Math.min(20, 10 + (sh - fullHits - 1) * 5);
       if (spkLower && item.speakersLower.has(spkLower)) sc += 10;
-      if (currentCg && currentCg.id === item.cg.id && samePara) sc += 16;
+      if (currentCg && currentCg.id === item.cg.id && samePara && !exitedCommon) sc += 16;
       if (sc > bestScore) {
         bestScore = sc;
         bestCg = item.cg;
-        bestDirect = bh;
+        bestDirect = narrHits + Math.floor(quoteOnlyHits / 2);
       }
     }
 
     if (bestCg) {
-      if (currentCg && samePara && currentCg.id !== bestCg.id && bestDirect < 2) {
+      if (currentCg && samePara && !exitedCommon && currentCg.id !== bestCg.id && bestDirect < 2) {
         // 同段保持稳定，除非新 CG 句内直接命中 >= 2 个强词
       } else {
         currentCg = bestCg;
       }
-    } else if (!samePara) {
+    } else if (!samePara || exitedCommon) {
       currentCg = null;
     }
 
     lastPara = b.paragraphIndex;
+    prevIsCommon = b.isCommon;
     out.push({ backdrop: currentBg, cg: currentCg });
   }
   return out;

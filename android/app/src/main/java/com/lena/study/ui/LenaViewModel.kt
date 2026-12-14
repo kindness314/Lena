@@ -1600,13 +1600,19 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return ok
     }
 
-    /** 持久化《雨夜来信》番外进度到 state.story，切 Tab/重启不丢前置选项。 */
-    fun saveStoryLettersProgress(sceneId: String, lineIdx: Int, visited: Set<String>) {
+    /** 持久化《雨夜来信》番外进度到 state.story，切 Tab/重启不丢前置选项与已收集结局。 */
+    fun saveStoryLettersProgress(
+        sceneId: String,
+        lineIdx: Int,
+        visited: Set<String>,
+        endings: Set<String> = emptySet(),
+    ) {
         val payload = JsonObject(
             mapOf(
                 "sceneId" to JsonPrimitive(sceneId),
                 "lineIdx" to JsonPrimitive(lineIdx.coerceAtLeast(0)),
                 "visited" to JsonArray(visited.map { JsonPrimitive(it) }),
+                "endings" to JsonArray(endings.map { JsonPrimitive(it) }),
             ),
         )
         updateState { st -> st.copy(story = payload) }

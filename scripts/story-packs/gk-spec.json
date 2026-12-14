@@ -14,10 +14,8 @@
       "captionZh": "旧纺织厂展厅工作台上，大幅样稿印着醒目的大字标题，芸芸敏锐发现了措辞破绽。",
       "keywords": [
         "large type",
-        "panel",
         "proof",
         "exhibition",
-        "mill",
         "board",
         "大字",
         "展板",
@@ -44,13 +42,17 @@
       "captionZh": "红砖老厂房在暮色中安静下来，高大的锯齿形玻璃屋顶透进淡蓝天光。",
       "keywords": [
         "last bell",
-        "mill",
         "factory",
         "brick",
         "下班铃",
         "纺织厂",
         "厂房",
-        "老厂"
+        "老厂",
+        "bell",
+        "下班铃响",
+        "healthy although",
+        "prescription",
+        "stomachache"
       ],
       "speakers": [],
       "moods": [
@@ -70,9 +72,7 @@
       "captionZh": "展厅开幕前夕，芸芸捧着旧账页复印件认真请求任老师留出核实与改稿的时间。",
       "keywords": [
         "revise",
-        "teacher",
         "ren",
-        "panel",
         "exhibit",
         "修改",
         "展板",
@@ -253,7 +253,7 @@
     },
     {
       "id": "gk_p010",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -263,7 +263,6 @@
       "keywords": [
         "courtyard",
         "path",
-        "mill",
         "tree",
         "autumn",
         "厂区",
@@ -280,7 +279,7 @@
     },
     {
       "id": "gk_p011",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -306,7 +305,7 @@
     },
     {
       "id": "gk_p012",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -330,7 +329,7 @@
     },
     {
       "id": "gk_p013",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -356,7 +355,7 @@
     },
     {
       "id": "gk_p014",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -382,7 +381,7 @@
     },
     {
       "id": "gk_p015",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -394,7 +393,6 @@
         "school",
         "map",
         "study",
-        "student",
         "社团",
         "学校",
         "活动室",
@@ -423,7 +421,9 @@
         "六点",
         "截稿",
         "线索",
-        "查证"
+        "查证",
+        "exit",
+        "himself"
       ],
       "speakers": [
         "Yun"
@@ -479,8 +479,7 @@
         "proof",
         "柜台",
         "印刷",
-        "样稿",
-        "师傅"
+        "样稿"
       ],
       "speakers": [
         "Yun"
@@ -532,11 +531,9 @@
         "tea",
         "back step",
         "step",
-        "fang",
         "cup",
         "后门",
         "台阶",
-        "方姨",
         "stepped"
       ],
       "speakers": [
@@ -780,7 +777,8 @@
         "考勤表",
         "证明",
         "日期",
-        "勤表"
+        "勤表",
+        "letter"
       ],
       "speakers": [
         "Yun"
@@ -911,12 +909,10 @@
       "titleEn": "Tea on the Back Step",
       "captionZh": "阳光斜洒在老厂后门台阶，方姨捧着热茶轻声说起当年夜班下班的往事。",
       "keywords": [
-        "fang",
         "tea",
         "back step",
         "story",
         "night shift",
-        "方姨",
         "热茶",
         "台阶",
         "夜班"
@@ -943,12 +939,12 @@
         "private",
         "consent",
         "card",
-        "public",
         "respect",
         "隐私",
         "采访卡",
         "公开",
-        "保留"
+        "保留",
+        "staying fang"
       ],
       "speakers": [
         "Fang",
@@ -979,7 +975,8 @@
         "碎布",
         "花纹",
         "车间",
-        "手工"
+        "手工",
+        "staying"
       ],
       "speakers": [
         "Fang"
@@ -1003,7 +1000,9 @@
         "sheet",
         "后院",
         "微风",
-        "阳光"
+        "阳光",
+        "your mother",
+        "shifted"
       ],
       "speakers": [],
       "moods": [
@@ -1029,7 +1028,9 @@
         "念给",
         "确认",
         "同意",
-        "口述"
+        "口述",
+        "blanket",
+        "daughter"
       ],
       "speakers": [
         "Fang",
@@ -1117,7 +1118,8 @@
         "街道图",
         "两条路",
         "对照",
-        "绕行"
+        "绕行",
+        "road bridge"
       ],
       "speakers": [
         "Yun",
@@ -1148,7 +1150,10 @@
         "铭牌",
         "石墩",
         "落成",
-        "bridge"
+        "bridge",
+        "worn edge",
+        "east",
+        "pavement"
       ],
       "speakers": [],
       "moods": [
@@ -1196,12 +1201,12 @@
       "keywords": [
         "dated map",
         "return",
-        "mill",
         "evidence",
         "地图",
         "带回",
         "年代",
-        "厂里"
+        "厂里",
+        "road"
       ],
       "speakers": [
         "Yun"
@@ -1229,7 +1234,8 @@
         "夕阳",
         "波光",
         "河面",
-        "金色"
+        "金色",
+        "taken"
       ],
       "speakers": [],
       "moods": [
@@ -1257,7 +1263,10 @@
         "柜台",
         "样稿",
         "修订",
-        "印刷"
+        "印刷",
+        "restaurant menu",
+        "dumplings",
+        "printer"
       ],
       "speakers": [
         "Yun"
@@ -1285,7 +1294,10 @@
         "工作台",
         "定稿",
         "说明",
-        "版面"
+        "版面",
+        "spread",
+        "till",
+        "beside"
       ],
       "speakers": [
         "Yun",
@@ -1316,7 +1328,9 @@
         "裁纸",
         "留白",
         "边框",
-        "照片"
+        "照片",
+        "towels",
+        "flood"
       ],
       "speakers": [],
       "moods": [
@@ -1334,7 +1348,6 @@
       "titleEn": "Qiao Sorting Timeline Tags",
       "captionZh": "搭档乔同学把不同年代的标签按顺序码成一长排，清清楚楚不错一位。",
       "keywords": [
-        "qiao",
         "timeline",
         "tag",
         "order",
@@ -1364,7 +1377,6 @@
       "captionZh": "两人一左一右把修改好的大展板稳稳挂上展厅钢丝吊轨，对齐水平线。",
       "keywords": [
         "hang",
-        "panel",
         "straight",
         "frame",
         "挂上",
@@ -1374,7 +1386,10 @@
         "hanging",
         "silver necklace",
         "hanger",
-        "hung"
+        "hung",
+        "towels hanging",
+        "sitting",
+        "title"
       ],
       "speakers": [
         "Yun",
@@ -1527,7 +1542,10 @@
         "留言簿",
         "写下",
         "签名",
-        "补充"
+        "补充",
+        "condition report",
+        "taking",
+        "shut"
       ],
       "speakers": [],
       "moods": [
@@ -1626,7 +1644,6 @@
         "choice",
         "archive",
         "future",
-        "public",
         "决定",
         "抉择",
         "档案",
@@ -1655,7 +1672,6 @@
         "周六",
         "阳光",
         "开馆",
-        "mill",
         "windows"
       ],
       "speakers": [],
@@ -1758,13 +1774,13 @@
       "titleEn": "Aunt Fang Before Her Approved Card",
       "captionZh": "方姨微笑着读完展板上只保留了公开内容的采访摘录，轻轻拍了拍芸芸的手。",
       "keywords": [
-        "fang",
         "card",
         "proud",
         "trust",
-        "方姨",
         "采访卡",
-        "信任"
+        "信任",
+        "aunt",
+        "fang"
       ],
       "speakers": [
         "Fang",
@@ -1913,11 +1929,9 @@
         "back step",
         "photo",
         "tea",
-        "fang",
         "together",
         "台阶",
         "合影",
-        "方姨",
         "热茶"
       ],
       "speakers": [
@@ -2075,7 +2089,6 @@
       "captionZh": "下班铃早已成为记忆，而红砖厂房在清澈秋阳下迎来了属于社区的新生命。",
       "keywords": [
         "tower",
-        "mill",
         "钟楼",
         "厂房",
         "秋阳",
@@ -2129,10 +2142,11 @@
       "keywords": [
         "together",
         "autumn",
-        "mill",
         "合影",
         "一起",
-        "红砖"
+        "红砖",
+        "courtyard",
+        "方姨"
       ],
       "speakers": [
         "Lena",
@@ -2161,7 +2175,12 @@
         "伴读",
         "upon",
         "brochure",
-        "cupboard"
+        "cupboard",
+        "thirst counted",
+        "disappeared",
+        "symptom",
+        "seemed delighted",
+        "instead"
       ],
       "speakers": [
         "Lena"
@@ -2242,7 +2261,10 @@
         "严肃",
         "serious question",
         "guaranteed",
-        "applicant"
+        "applicant",
+        "reporter brought",
+        "national",
+        "annual"
       ],
       "speakers": [
         "Lena"
@@ -2323,7 +2345,8 @@
         "展厅",
         "media company",
         "grant",
-        "museum"
+        "museum",
+        "later bought"
       ],
       "speakers": [
         "Lena"
@@ -2375,8 +2398,7 @@
         "done",
         "芸芸",
         "cleaner",
-        "wanted",
-        "would"
+        "wanted"
       ],
       "speakers": [
         "Yun"
@@ -2402,7 +2424,10 @@
         "firm",
         "芸芸",
         "追问",
-        "证据"
+        "证据",
+        "loose sheet",
+        "firmly",
+        "surname"
       ],
       "speakers": [
         "Yun"
@@ -2538,7 +2563,6 @@
       "captionZh": "一身挺括西装外套的任老师温和却严谨，始终强调每一句话都须有据可查。",
       "keywords": [
         "ren",
-        "teacher",
         "guide",
         "source",
         "任老师",
@@ -2569,7 +2593,6 @@
         "master",
         "counter",
         "印刷",
-        "师傅",
         "printer might",
         "picture"
       ],
@@ -2594,7 +2617,6 @@
       "keywords": [
         "mist",
         "brick",
-        "mill",
         "dawn",
         "薄雾",
         "红砖"
@@ -2642,7 +2664,6 @@
         "machine",
         "wood",
         "textile",
-        "mill",
         "exhibit",
         "织机",
         "车间",

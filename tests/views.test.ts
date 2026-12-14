@@ -15,6 +15,7 @@ import { renderGoals } from "../src/views/goals";
 import { renderRead } from "../src/views/read";
 import { renderReview } from "../src/views/review";
 import { renderSettings } from "../src/views/settings";
+import { renderStory } from "../src/views/story";
 import { renderWordbooks } from "../src/views/wordbooks";
 
 const makeWord = (w: string, zh: string, freq: number): Word => ({
@@ -727,6 +728,169 @@ describe("view interactions", () => {
       expect(climaxOverlay.hidden).toBe(true);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("syncs auto-play button state on every stopAuto path and keeps ch1 reread button when beatIdx > 0", () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speaking: false, speak, cancel });
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      text: string;
+      lang = "";
+      onend: (() => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      constructor(text: string) { this.text = text; }
+    });
+    try {
+      const ctx = createTestCtx("cet6");
+      ctx.state.settings.sound = true;
+      writeBookCampaign(newBookCampaign());
+      const choice = { label: ["Continue", "继续"] as const, consequence: ["Next", "下一步"] as const };
+      const padCh = { title: ["Pad", "占位"] as const, text: [["Pad.", "占位。"] as const] as const };
+      const padAp = {
+        choice,
+        hearing: padCh.text,
+        proceed: choice,
+        decisionLead: padCh.text[0],
+        aftermath: padCh.text[0],
+        outcomes: [[padCh.text[0], padCh.text[0]], [padCh.text[0], padCh.text[0]], [padCh.text[0], padCh.text[0]]] as const,
+      };
+      const padM = { choice, chapter: padCh, approaches: [padAp, padAp] as const };
+      const miniStory: BookStory = {
+        title: ["North of the Salt Line", "盐线以北"],
+        opening: {
+          title: ["Ch 1", "第 1 章"],
+          text: [
+            ["First beat in chapter one.", "第一章第一句。"],
+            ["Second beat in chapter one.", "第一章第二句。"],
+          ],
+        },
+        openingChoice: choice,
+        briefing: padCh,
+        missions: [padM, padM, padM, padM],
+        hearingTitle: ["Hearing", "听证"],
+        decision: padCh,
+        resolutions: [choice, choice, choice],
+        endings: [
+          [padCh, padCh, padCh],
+          [padCh, padCh, padCh],
+          [padCh, padCh, padCh],
+          [padCh, padCh, padCh],
+        ],
+        expansion: [[], [], [], [], [], []],
+      };
+
+      const view = renderCampaign(ctx, miniStory);
+      document.body.append(view);
+      const autoBtn = [...view.querySelectorAll<HTMLButtonElement>(".gal-mini-btn")].find(b => b.textContent === "自动")!;
+      const logBtn = [...view.querySelectorAll<HTMLButtonElement>(".gal-hud-btn")].find(b => b.textContent === "记录")!;
+      const chapterPill = view.querySelector<HTMLButtonElement>(".gal-hud-pill")!;
+
+      // 开启自动推进 -> 按钮应切到「停止」态
+      autoBtn.click();
+      expect(autoBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(autoBtn.textContent).toBe("停止");
+
+      // 打开对话记录会触发 stopAuto()，必须自动恢复按钮文案与 aria-pressed
+      logBtn.click();
+      expect(autoBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(autoBtn.textContent).toBe("自动");
+      view.querySelector<HTMLDialogElement>(".gal-log-dialog")?.removeAttribute("open");
+
+      // 再次开启自动推进，通过键盘 ArrowRight 推进（同时停掉自动），按钮同步恢复并推进到第 2 句
+      autoBtn.click();
+      expect(autoBtn.getAttribute("aria-pressed")).toBe("true");
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+      expect(autoBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(autoBtn.textContent).toBe("自动");
+      expect(view.querySelector(".gal-en")?.textContent).toContain("Second beat");
+
+      // 第一章 beatIdx > 0 打开菜单时，保留「从第一章重读」按钮
+      chapterPill.click();
+      const menuDialog = view.querySelector<HTMLDialogElement>(".gal-menu-dialog")!;
+      const rereadBtn = [...menuDialog.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("从第一章重读"));
+      expect(rereadBtn).toBeDefined();
+    } finally {
+      window.dispatchEvent(new Event("route:before"));
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("supports dual art style switching, epilogue later backdrops, ending rewind, and speech cancel in Story Letters", () => {
+    const cancel = vi.fn();
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel });
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      text: string;
+      lang = "";
+      constructor(text: string) { this.text = text; }
+    });
+    try {
+      const ctx = createTestCtx("cet6");
+      ctx.state.settings.sound = true;
+      // 定位到第 1 章 Lena 登场句（door page 4）
+      ctx.state.story = { scene: "door", page: 4, decisions: [], endings: [] };
+
+      const view = renderStory(ctx);
+      document.body.append(view);
+      const bg = view.querySelector<HTMLImageElement>(".vn-bg")!;
+      const sprite = view.querySelector<HTMLImageElement>(".vn-sprite")!;
+      const styleBtn = view.querySelector<HTMLButtonElement>(".vn-style-btn")!;
+
+      // 默认精致二次元模式
+      expect(styleBtn.textContent).toBe("二次元");
+      expect(styleBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(bg.getAttribute("src")).toContain("bg_letters_entry_night.webp");
+      expect(sprite.hidden).toBe(false);
+      expect(sprite.getAttribute("src")).toContain("anime_sprites/lena_winter_neutral.webp");
+
+      // 切换为经典漫画式并持久化到 lena.gal.artStyle
+      styleBtn.click();
+      expect(localStorage.getItem("lena.gal.artStyle")).toBe("classic");
+      expect(styleBtn.textContent).toBe("漫画式");
+      expect(styleBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(bg.getAttribute("src")).toMatch(/\/night\.webp$/);
+      expect(sprite.getAttribute("src")).toContain("lena-calm.webp");
+
+      // 切回二次元并翻页时应调用 speechSynthesis.cancel()
+      styleBtn.click();
+      expect(localStorage.getItem("lena.gal.artStyle")).toBe("anime");
+      const nextBtn = view.querySelector<HTMLButtonElement>(".vn-next")!;
+      cancel.mockClear();
+      nextBtn.click();
+      expect(cancel).toHaveBeenCalledTimes(1);
+
+      // 验证尾声 return 结局末页：「后来」背景切换为 bg_home_kitchen_warm.webp、隐藏立绘、提供「回看上一句」
+      ctx.state.story = {
+        scene: "return",
+        page: 5,
+        decisions: ["tell", "consent", "return"],
+        endings: ["return"],
+      };
+      const endingView = renderStory(ctx);
+      document.body.replaceChildren(endingView);
+      const endBg = endingView.querySelector<HTMLImageElement>(".vn-bg")!;
+      const endSprite = endingView.querySelector<HTMLImageElement>(".vn-sprite")!;
+      expect(endBg.getAttribute("src")).toContain("bg_home_kitchen_warm.webp");
+      expect(endSprite.hidden).toBe(true);
+      expect(endingView.querySelector(".vn-place")?.textContent).toBe("后来");
+
+      const rewindEndingBtn = [...endingView.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "回看上一句");
+      expect(rewindEndingBtn).toBeDefined();
+      cancel.mockClear();
+      rewindEndingBtn!.click();
+      expect(ctx.state.story.page).toBe(4);
+      expect(cancel).toHaveBeenCalledTimes(1);
+
+      // 切页（route:before）时停止朗读
+      cancel.mockClear();
+      window.dispatchEvent(new Event("route:before"));
+      expect(cancel).toHaveBeenCalled();
+    } finally {
       vi.unstubAllGlobals();
     }
   });

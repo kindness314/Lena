@@ -288,6 +288,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   let autoTimer: number | undefined;
   let autoSession = 0;
   let cancelSpeak: (() => void) | null = null;
+  let syncAutoUi: (() => void) | null = null;
   let transitioning = false;
 
   const events = new AbortController();
@@ -299,6 +300,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     window.clearTimeout(autoTimer);
     autoTimer = undefined;
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    syncAutoUi?.();
   };
 
   const status = h("p", { class: "gal-toast", attrs: { role: "status" } });
@@ -315,6 +317,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
   window.addEventListener("route:before", () => {
     stopAuto();
+    syncAutoUi = null;
     for (const dlg of [logDialog, menuDialog, lookupDialog]) closeDialog(dlg);
     events.abort();
   }, { once: true, signal: events.signal });
@@ -603,6 +606,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       autoBtn.setAttribute("aria-pressed", String(autoPlay));
       autoBtn.textContent = autoPlay ? "停止" : "自动";
     }
+    syncAutoUi = syncAutoBtn;
 
     function runAutoStep(): void {
       if (!autoPlay || !root.isConnected || showClimaxOverlay) return;
@@ -1043,7 +1047,9 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         ),
       );
 
-      const points = [[], ...(snapshot.books[book]?.forks ?? [])].filter(point => !sameBookPath(point, path));
+      const points = [[], ...(snapshot.books[book]?.forks ?? [])].filter(
+        point => !sameBookPath(point, path) || (point.length === 0 && beatIdx > 0),
+      );
       const rewindList = points.length
         ? h("div", { class: "stack" },
             h("h4", { class: "gal-menu-sub", text: "回档重选" }),

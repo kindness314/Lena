@@ -5,6 +5,9 @@ data class ResolvedScene(
     val titleZh: String,
     val text: List<Pair<String, String>>,
     val choices: List<StoryChoice>,
+    val commonParaStart: Int = 0,
+    val commonParaEnd: Int = 0,
+    val chapterIdx: Int = -1,
 )
 
 data class BackdropInfo(
@@ -24,7 +27,11 @@ data class GalBeat(
     val paragraphIndex: Int = 0,
     val classicBackdropFile: String = backdropFile,
     val classicBackdropLabel: String = backdropLabel,
-)
+    val isCommon: Boolean = false,
+    val zhIsParagraph: Boolean = false,
+) {
+    val semanticZh: String get() = if (zhIsParagraph) "" else zh
+}
 
 object GalgameEngine {
     // 25 张真实存在的公版高清场景背景（全部位于 assets/art/story/）
@@ -55,12 +62,13 @@ object GalgameEngine {
     private val COAST = BackdropInfo("salt-coast-dusk.webp", "晚霞盐滩与海岸")
     private val HARBOR_MIST = BackdropInfo("bg_cet6_harbor_mist.webp", "晨雾渔港木桩与灯影")
     private val DISPATCH_OFFICE = BackdropInfo("bg_cet6_dispatch_office.webp", "南埠站旧调度室")
+    private val HOME_KITCHEN = BackdropInfo("bg_home_kitchen_warm.webp", "温馨室内餐桌")
 
     val ALL_BACKDROPS: List<BackdropInfo> = listOf(
         SCHOOL, SCHOOL_HALL, SCHOOL_YARD, CLASSROOM, ART_ROOM, STAGE, STORAGE,
         SHELVES, MEETING, MICROPHONES, CLINIC, STATION, RAINY_STATION, HIGH_ROAD,
         SIDE_STREET, SHOPS, STOREFRONT, CAFE, RAIN_STREET, RIVER, BRIDGE, BANK,
-        SHIP, DECK, COAST, HARBOR_MIST, DISPATCH_OFFICE,
+        SHIP, DECK, COAST, HARBOR_MIST, DISPATCH_OFFICE, HOME_KITCHEN,
     )
 
     private val BOOK_LENA_OUTFITS = mapOf(
@@ -154,9 +162,9 @@ object GalgameEngine {
                 1 -> listOf(STAGE, SCHOOL_HALL, ART_ROOM, STORAGE)
                 2 -> listOf(
                     listOf(STAGE, SCHOOL_HALL, CLASSROOM),
-                    listOf(ART_ROOM, STORAGE, STAGE),
+                    listOf(STAGE, ART_ROOM, STORAGE),
                     listOf(SCHOOL_HALL, SCHOOL, STAGE),
-                    listOf(STORAGE, ART_ROOM, STAGE),
+                    listOf(STAGE, STORAGE, SCHOOL_HALL),
                 )[m]
                 3 -> listOf(STAGE, STORAGE, SCHOOL_HALL)
                 4 -> listOf(SCHOOL_HALL, STAGE, SCHOOL)
@@ -168,11 +176,11 @@ object GalgameEngine {
                 )[m]
             }
             "gk" -> when (path.size) {
-                0 -> listOf(STORAGE, RAIN_STREET, MEETING, SHELVES)
-                1 -> listOf(SHELVES, STORAGE, BRIDGE, SHOPS)
+                0 -> listOf(STORAGE, MEETING, SHELVES)
+                1 -> listOf(SHELVES, STORAGE, MEETING)
                 2 -> listOf(
                     listOf(STORAGE, SHELVES, MEETING),
-                    listOf(MEETING, SIDE_STREET, CAFE),
+                    listOf(MEETING, SIDE_STREET, STORAGE),
                     listOf(BRIDGE, SIDE_STREET, RIVER),
                     listOf(SHOPS, STOREFRONT, STORAGE),
                 )[m]
@@ -197,22 +205,22 @@ object GalgameEngine {
                 3 -> listOf(MICROPHONES, MEETING, STAGE)
                 4 -> listOf(MICROPHONES, STAGE, MEETING)
                 else -> listOf(
-                    listOf(STATION, MICROPHONES, SIDE_STREET),
+                    listOf(MICROPHONES, STATION, SIDE_STREET),
                     listOf(MICROPHONES, STOREFRONT, MEETING),
                     listOf(STAGE, MICROPHONES, STORAGE),
-                    listOf(CAFE, STOREFRONT, MICROPHONES),
+                    listOf(MICROPHONES, CAFE, STOREFRONT),
                 )[m]
             }
             "ielts" -> when (path.size) {
                 0 -> listOf(BANK, SHIP, STATION, CAFE)
-                1 -> listOf(SHIP, DECK, MEETING, BANK)
+                1 -> listOf(SHIP, HARBOR_MIST, MEETING, BANK)
                 2 -> listOf(
                     listOf(BANK, BRIDGE, SHIP),
                     listOf(STORAGE, SHIP, BANK),
                     listOf(RIVER, BANK, BRIDGE),
                     listOf(STATION, BANK, SHIP),
                 )[m]
-                3 -> listOf(MEETING, BANK, MICROPHONES, BRIDGE)
+                3 -> listOf(MICROPHONES, MEETING, BANK)
                 4 -> listOf(MEETING, BRIDGE, BANK, SHIP)
                 else -> listOf(
                     listOf(BANK, BRIDGE, STATION),
@@ -222,12 +230,12 @@ object GalgameEngine {
                 )[m]
             }
             "toefl" -> when (path.size) {
-                0 -> listOf(SHELVES, MICROPHONES, STORAGE)
+                0 -> listOf(MICROPHONES, SHELVES, STORAGE)
                 1 -> listOf(MEETING, SHELVES, MICROPHONES)
                 2 -> listOf(
-                    listOf(MICROPHONES, CAFE, SHELVES),
+                    listOf(MICROPHONES, MEETING, SHELVES),
                     listOf(MICROPHONES, SCHOOL_HALL, MEETING),
-                    listOf(BRIDGE, RIVER, SHELVES),
+                    listOf(MICROPHONES, SHELVES, BRIDGE),
                     listOf(SHELVES, STORAGE, MEETING),
                 )[m]
                 3 -> listOf(MICROPHONES, MEETING, SHELVES)
@@ -235,21 +243,21 @@ object GalgameEngine {
                 else -> listOf(
                     listOf(SHELVES, STAGE, MICROPHONES),
                     listOf(MEETING, STAGE, SHELVES),
-                    listOf(SHOPS, MICROPHONES, SHELVES),
+                    listOf(STAGE, MICROPHONES, SHELVES),
                     listOf(STORAGE, SHELVES, MEETING),
                 )[m]
             }
             else -> when (path.size) { // cet6 盐线以北
-                0 -> listOf(RAINY_STATION, DISPATCH_OFFICE, HIGH_ROAD, COAST)
-                1 -> listOf(DISPATCH_OFFICE, STATION, HARBOR_MIST, CLINIC)
+                0 -> listOf(RAINY_STATION, DISPATCH_OFFICE, HIGH_ROAD)
+                1 -> listOf(DISPATCH_OFFICE, STATION, HIGH_ROAD)
                 2 -> listOf(
                     listOf(HARBOR_MIST, SHIP, DECK),
-                    listOf(BANK, RIVER, STORAGE),
+                    listOf(STORAGE, BANK, RIVER),
                     listOf(SCHOOL, SCHOOL_HALL, CLASSROOM),
                     listOf(CLINIC, HIGH_ROAD, STATION),
                 )[m]
                 3 -> listOf(MICROPHONES, DISPATCH_OFFICE, HIGH_ROAD, MEETING)
-                4 -> listOf(RAINY_STATION, MEETING, HARBOR_MIST)
+                4 -> listOf(RAINY_STATION, MEETING, MICROPHONES)
                 else -> listOf(
                     listOf(HARBOR_MIST, DECK, COAST),
                     listOf(BANK, STORAGE, HIGH_ROAD),
@@ -260,61 +268,250 @@ object GalgameEngine {
         }
     }
 
-    private val BG_DISPATCH_RE = Regex("\\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜")
-    private val BG_HARBOR_MIST_RE = Regex("\\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\\b|渡口|码头|护桩|渡船|船尾|海雾|渔港")
-    private val BG_STATION_RE = Regex("\\b(?:nanbu station|railway|train|platform|ticket window|waiting room|station)\\b|南埠站|车站|站台|铁轨|列车|候车厅|售票窗")
-    private val BG_RAIN_WET_RE = Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip)\\b|雨|冻雨|暴雨")
-    private val BG_HEARING_RE = Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif\\w*|panel)\\b|听证|议会|话筒|广播|录音室")
-    private val BG_CLINIC_RE = Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage|oxygen)\\b|医务室|诊所|医院|病房|氧气")
-    private val BG_ARCHIVE_RE = Regex("\\b(?:archive|library|shelf|shelves|register|ledger|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册")
-    private val BG_CLASSROOM_RE = Regex("\\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\\b|教室|黑板|课桌|讲台")
-    private val BG_ATELIER_RE = Regex("\\b(?:atelier|art room|canvas|easel|paint|sketch)\\b|美术教室|画室|画架")
-    private val BG_STAGE_RE = Regex("\\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\\b|礼堂|舞台|排练|剧场")
-    private val BG_YARD_RE = Regex("\\b(?:playground|schoolyard|campus|school gate|school bell)\\b|操场|校门|校园")
-    private val BG_CORRIDOR_RE = Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道")
-    private val BG_STORAGE_RE = Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory|gatehouse|sluice)\\b|库房|仓库|器材室|储藏室|闸房|水闸")
-    private val BG_SHIP_RE = Regex("\\b(?:cabin|cargo|deck|port|vessel|sailor|ship)\\b|船舱|港口|船舷")
-    private val BG_SHIP_IN_RE = Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道")
-    private val BG_COAST_RE = Regex("\\b(?:salt pond|coastline|seashore|coast|shore|sea wall|salt marsh|beach|estuary)\\b|盐田|盐池|海岸|海堤|沙滩")
-    private val BG_BRIDGE_RE = Regex("\\b(?:bridge|overpass|railing)\\b|大桥|桥面|栏杆")
-    private val BG_RIVER_RE = Regex("\\b(?:river|stream|canal|waterway|creek)\\b|河道|溪流|运河|河边")
-    private val BG_BANK_RE = Regex("\\b(?:lake|lakeside|pond|boardwalk|riverbank|waterfront|park)\\b|湖边|栈道|公园|堤岸")
-    private val BG_CAFE_RE = Regex("\\b(?:cafe|coffee|bakery|terrace|tea|mug)\\b|咖啡馆|咖啡|茶馆")
-    private val BG_SHOP_RE = Regex("\\b(?:shop|store|market|stall|counter|merchant|textile)\\b|小店|铺子|集市|商铺|商店")
-    private val BG_SHOP_STREET_RE = Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道")
-    private val BG_MEETING_RE = Regex("\\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\\b|会议室|办公室|委员会|律师")
-    private val BG_RAIN_STREET_RE = Regex("\\b(?:downpour|puddle|umbrella|rainy street)\\b|大雨|暴雨|雨巷|雨夜")
-
-    /** 根据当前句子真实提到的地点/意象匹配最贴合的场景图，并按词书隔离专属背景（预编译正则，零重复开销）。 */
-    private fun inferContextualBackdrop(en: String, zh: String, book: String = "cet6"): BackdropInfo? {
-        val text = "$en $zh".lowercase()
-        val isCet6 = book == "cet6" || book == "cet6_full"
-        val isHarborBook = isCet6 || book == "ielts"
-        return when {
-            isCet6 && BG_DISPATCH_RE.containsMatchIn(text) -> DISPATCH_OFFICE
-            BG_STATION_RE.containsMatchIn(text) -> if (BG_RAIN_WET_RE.containsMatchIn(text)) RAINY_STATION else STATION
-            isHarborBook && BG_HARBOR_MIST_RE.containsMatchIn(text) -> HARBOR_MIST
-            BG_HEARING_RE.containsMatchIn(text) -> MICROPHONES
-            BG_CLINIC_RE.containsMatchIn(text) -> CLINIC
-            BG_ARCHIVE_RE.containsMatchIn(text) -> SHELVES
-            BG_CLASSROOM_RE.containsMatchIn(text) -> CLASSROOM
-            BG_ATELIER_RE.containsMatchIn(text) -> ART_ROOM
-            BG_STAGE_RE.containsMatchIn(text) -> STAGE
-            BG_YARD_RE.containsMatchIn(text) -> SCHOOL_YARD
-            BG_CORRIDOR_RE.containsMatchIn(text) -> SCHOOL_HALL
-            BG_STORAGE_RE.containsMatchIn(text) -> STORAGE
-            BG_SHIP_RE.containsMatchIn(text) -> if (BG_SHIP_IN_RE.containsMatchIn(text)) SHIP else DECK
-            BG_COAST_RE.containsMatchIn(text) -> COAST
-            BG_BRIDGE_RE.containsMatchIn(text) -> BRIDGE
-            BG_RIVER_RE.containsMatchIn(text) -> RIVER
-            BG_BANK_RE.containsMatchIn(text) -> BANK
-            BG_CAFE_RE.containsMatchIn(text) -> CAFE
-            BG_SHOP_RE.containsMatchIn(text) -> if (BG_SHOP_STREET_RE.containsMatchIn(text)) SHOPS else STOREFRONT
-            BG_MEETING_RE.containsMatchIn(text) -> MEETING
-            BG_RAIN_STREET_RE.containsMatchIn(text) -> RAIN_STREET
+    /** 共通扩张段（Ch3 / Ch5）独立起手场景底图，双端 100% 一致。 */
+    fun commonOpeningBackdrop(book: String, chapterIdx: Int): BackdropInfo? {
+        val normBook = if (book == "cet6_full") "cet6" else book
+        return when (chapterIdx) {
+            2 -> when (normBook) {
+                "cet6" -> HIGH_ROAD
+                "zk" -> STAGE
+                "gk" -> STORAGE
+                "cet4" -> RAIN_STREET
+                "ielts" -> BANK
+                "toefl" -> SHELVES
+                else -> null
+            }
+            4 -> when (normBook) {
+                "cet6" -> RAINY_STATION
+                "zk" -> STAGE
+                "gk" -> STORAGE
+                "cet4" -> MICROPHONES
+                "ielts" -> HARBOR_MIST
+                "toefl" -> MEETING
+                else -> null
+            }
             else -> null
         }
     }
+
+    // ── 三层 VN 场景状态机：成对引号剥离（支持引语内所有格/缩写撇号 Wen’s / Don't 及复数所有格 students’ 不提前闭合，且不误删旁白撇号）──
+    private val STRIP_EN_QUOTES = Regex("\"[^\"]*\"|“[^”]*”|(?<![A-Za-z0-9])‘(?:[^’]|’(?=[A-Za-z])|(?<=[A-Za-z]s)’(?=\\s+[a-z]))*’(?![A-Za-z0-9])|(?<![A-Za-z0-9])'(?:[^']|'(?=[A-Za-z])|(?<=[A-Za-z]s)'(?=\\s+[a-z]))*'(?![A-Za-z0-9])")
+    private val STRIP_ZH_QUOTES = Regex("“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|\"[^\"]*\"")
+
+    // 回忆 / 计划时态盾（收紧 used to 排除被动 is/was used to；收紧中文曾排除姓氏；无条件拦截背景与首次 CG/全局场景）
+    private val NON_PRESENT_RE = Regex(
+        "\\b(?:years? ago|months? ago|weeks? ago|days? ago|long ago|back then|would have|remembered|recalled|memory of|memories of|flashback|had once|once worked|once lived|once stood|tomorrow|next week|next month|next morning|plans? to|planned to|planning to|going to visit|will (?:go to|visit|enter|meet at|head to)|would go to|hoped to|intended to|promised to|supposed to)\\b|(?<!\\bis\\s)(?<!\\bare\\s)(?<!\\bwas\\s)(?<!\\bwere\\s)(?<!\\bbe\\s)(?<!\\bbeen\\s)(?<!\\bbeing\\s)\\bused to\\b|(?:[一二三四五六七八九十两\\d]+年前|七年前|当年|从前|曾经|曾去|曾到|曾在|记得|想起|回忆|明天|明日|次日|打算去|计划去|准备去|要去|将去|改天)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // 现时抵达 / 空间在场强锚点（排除静态介词 inside the 等；用于判定强切换与锚点后最近地点优先）
+    private val ARRIVAL_ANCHOR_RE = Regex(
+        "\\b(?:stepped into|stepped onto|stepped out onto|walked into|walked onto|walked through|entered|arrived at|arrived in|reached|stood in|stood at|stood on|stood beside|stood outside|sat in|sat at|sat on|sat beside|pushed open|opened the door to|returned to|came into|went into|headed into|crossed into|moved into)\\b|走进|步入|踏入|踏上|来到|到达|抵达|推开门|推开|站在|站到|坐在|坐到|坐进|回到|进了|进入|跨进|穿过|停在|守在|身处",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // 词书强锚定地点词（收紧 hearing 避免误伤 "Hearing a noise"）
+    private val STRONG_ANCHOR_RE = Regex(
+        "\\b(?:nanbu station|dispatch desk|dispatch room|dispatch cabinet|gatehouse|(?:public|council|committee|formal|open) hearing|hearing (?:room|hall|chamber)|the hearing|listening booth|broadcast studio|recording studio|train station|railway station)\\b|南埠站|调度室|调度台|闸房|听证会|听证|录音室|播音间",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isNonPresentNarration(narrEn: String, narrZh: String): Boolean {
+        val combined = "$narrEn $narrZh".trim()
+        return combined.isNotEmpty() && NON_PRESENT_RE.containsMatchIn(combined)
+    }
+
+    fun stripEnQuotes(en: String): String = STRIP_EN_QUOTES.replace(en, " ")
+
+    fun stripZhQuotes(zh: String): String = STRIP_ZH_QUOTES.replace(zh, " ")
+
+    fun extractQuotedByLang(en: String, zh: String): Pair<String, String> {
+        val enSb = StringBuilder()
+        for (m in STRIP_EN_QUOTES.findAll(en)) {
+            if (enSb.isNotEmpty()) enSb.append(' ')
+            enSb.append(m.value)
+        }
+        val zhSb = StringBuilder()
+        for (m in STRIP_ZH_QUOTES.findAll(zh)) {
+            if (zhSb.isNotEmpty()) zhSb.append(' ')
+            zhSb.append(m.value)
+        }
+        return enSb.toString() to zhSb.toString()
+    }
+
+    fun extractQuotedText(en: String, zh: String): String {
+        val (e, z) = extractQuotedByLang(en, zh)
+        return "$e $z".trim()
+    }
+
+    // ── 全面去噪后的地点规则 + 补齐高频遗漏地点（与 Web story-art.ts 100% 同步）──
+    private val BG_DISPATCH_RE = Regex("\\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜")
+    private val BG_NANBU_RAIN_RE = Regex("\\b(?:nanbu station|freezing rain)\\b|南埠站|冻雨")
+    private val BG_STATION_RE = Regex("\\b(?:(?:train|railway|nanbu|central|underground) station|(?:train|station|railway) platform|railway|train|ticket window|waiting room)\\b|南埠站|火车站|车站|站台|铁轨|列车|候车厅|售票窗")
+    private val BG_RAIN_WET_RE = Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip|downpour)\\b|雨|冻雨|暴雨")
+    private val BG_HARBOR_MIST_RE = Regex("\\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\\b|渡口|码头|护桩|渡船|船尾|海雾|渔港")
+    private val BG_HEARING_RE = Regex("\\b(?:(?:public|council|committee|formal|open) hearing|hearing (?:room|hall|chamber)|the hearing|council (?:chamber|hall|hearing)|microphone|broadcast (?:studio|booth|room)|recording (?:studio|room|booth)|listening (?:room|booth)|sound booth|radio (?:studio|booth|room)|testif\\w*)\\b|听证|议会大厅|话筒|广播室|广播站|播音间|试听间|试听台|录音室")
+    private val BG_CLINIC_RE = Regex("\\b(?:clinic|hospital|ward|medicine|bandage|oxygen|infirmary)\\b|医务室|诊所|医院|病房|氧气")
+    private val BG_ARCHIVE_RE = Regex("\\b(?:archive|library|shelf|shelves|ledger|(?:library|card|archive) catalog|reading room|bookshelf|bookshelves)\\b|档案|图书馆|书架|阅览室|账册")
+    private val BG_ATELIER_RE = Regex("\\b(?:atelier|art room|art studio|canvas|easel)\\b|美术教室|画室|画架")
+    private val BG_CLASSROOM_RE = Regex("\\b(?:classroom|blackboard|chalkboard|lecture hall|homeroom)\\b|教室|黑板|课桌|讲台")
+    private val BG_STAGE_RE = Regex("\\b(?:on stage|auditorium stage|backstage|stage curtain|auditorium|rehearsal|spotlight|theater|theatre)\\b|舞台|礼堂|剧场")
+    private val BG_YARD_RE = Regex("\\b(?:playground|schoolyard|campus|school gate|school bell)\\b|操场|校门|校园")
+    private val BG_CORRIDOR_RE = Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道")
+    private val BG_STORAGE_RE = Regex("\\b(?:storage|warehouse|basement|crate|supply room|gatehouse|sluice|garage|repair shop|auto shop|workshop|factory|textile mill|foundry)\\b|库房|仓库|器材室|储藏室|闸房|水闸|修车铺|车库|修理间|工坊|工厂|车间|磨坊")
+    private val BG_HOME_KITCHEN_RE = Regex("\\b(?:kitchen|stove|breakfast table|dining table|bedroom|living room|apartment|dormitory)\\b|厨房|灶台|餐桌|早餐桌|卧室|客厅|公寓|宿舍")
+    private val BG_SHIP_RE = Regex("\\b(?:cabin|cargo|deck|vessel|sailor|ship)\\b|船舱|港口|船舷")
+    private val BG_SHIP_IN_RE = Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道")
+    private val BG_COAST_RE = Regex("\\b(?:salt pond|coastline|seashore|coast|shore|sea wall|salt marsh|beach|estuary)\\b|盐田|盐池|海岸|海堤|沙滩")
+    private val BG_BRIDGE_RE = Regex("\\b(?:bridge|overpass|footbridge)\\b|大桥|桥面|天桥")
+    private val BG_RIVER_RE = Regex("\\b(?:river|canal|waterway|creek)\\b|河道|溪流|运河|河边")
+    private val BG_BANK_RE = Regex("\\b(?:lake|lakeside|pond|boardwalk|riverbank|waterfront)\\b|湖边|栈道|堤岸")
+    private val BG_COURTYARD_RE = Regex("\\b(?:courtyard|plaza|town square)\\b|院子|庭院|广场")
+    private val BG_CAFE_RE = Regex("\\b(?:tea house|tea shop|cafe|coffee shop|bakery)\\b|咖啡馆|茶馆")
+    private val BG_SPECIALTY_SHOP_RE = Regex("\\b(?:laundromat|laundry|tailor|grocery|dairy|butcher|pharmacy|bookshop|bookstore|post office|noodle stall)\\b|洗衣店|裁缝铺|杂货店|肉铺|药店|书店|邮局|面摊")
+    private val BG_SHOP_RE = Regex("\\b(?:shop|market|(?:market|food|noodle|street) stall|merchant|textile)\\b|小店|铺子|集市|商铺|商店")
+    private val BG_SHOP_STREET_RE = Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道")
+    private val BG_MEETING_RE = Regex("\\b(?:meeting room|conference|committee|(?:meeting|council|committee|director'?s|planning) office|exhibition hall|gallery|museum|town hall|city hall)\\b|会议室|办公室|委员会|展厅|美术馆|博物馆|市政厅")
+    private val BG_BUS_RE = Regex("\\b(?:bus stop|bus shelter|coach|minibus|shuttle bus|city bus)\\b|大巴|公交车|公交站|候车亭")
+    private val BG_ALLEY_RE = Regex("\\b(?:alley|alleyway|side street|sidewalk|pavement|doorway|porch|crosswalk|intersection)\\b|巷子|窄巷|小巷|门洞|门廊|人行道|街角")
+    private val BG_RAIN_STREET_RE = Regex("\\b(?:downpour|puddle|umbrella|rainy street)\\b|大雨|暴雨|雨巷|雨夜")
+
+    private data class DetectedBackdrop(
+        val backdrop: BackdropInfo,
+        val strong: Boolean,
+    )
+
+    private fun countRuleDistinctHits(rx: Regex, textLower: String): Int {
+        if (textLower.isEmpty()) return 0
+        val spans = mutableListOf<IntRange>()
+        val terms = HashSet<String>()
+        for (m in rx.findAll(textLower)) {
+            val r = m.range
+            if (spans.any { it.first <= r.last && r.first <= it.last }) continue
+            val tok = m.value.trim()
+            if (tok.isEmpty() || !terms.add(tok)) continue
+            spans.add(r)
+        }
+        return terms.size
+    }
+
+    private fun earliestMatchAfter(rx: Regex, textLower: String, anchorStart: Int, anchorEnd: Int): Int {
+        if (textLower.isEmpty() || anchorStart < 0) return Int.MAX_VALUE
+        for (m in rx.findAll(textLower)) {
+            if (m.range.first >= anchorStart) {
+                return (m.range.first - anchorEnd).coerceAtLeast(0)
+            }
+        }
+        return Int.MAX_VALUE
+    }
+
+    private fun detectContextualBackdrop(en: String, zh: String, book: String = "cet6"): DetectedBackdrop? {
+        val narrEn = stripEnQuotes(en).trim()
+        val narrZh = stripZhQuotes(zh).trim()
+        val narrText = "$narrEn $narrZh".trim()
+        if (narrText.isEmpty()) return null
+
+        // 回忆 / 计划时态盾：无条件禁止切背景，不允许抵达动词击穿
+        if (isNonPresentNarration(narrEn, narrZh)) {
+            return null
+        }
+
+        val enLower = narrEn.lowercase()
+        val zhLower = narrZh.lowercase()
+        val text = narrText.lowercase()
+        val isCet6 = book == "cet6" || book == "cet6_full"
+        val isHarborBook = isCet6 || book == "ielts"
+        val isCampusBook = book == "zk" || book == "gk"
+
+        val enAnchor = ARRIVAL_ANCHOR_RE.find(narrEn)
+        val zhAnchor = ARRIVAL_ANCHOR_RE.find(narrZh)
+        val hasArrival = enAnchor != null || zhAnchor != null
+        val enAStart = enAnchor?.range?.first ?: -1
+        val enAEnd = enAnchor?.let { it.range.last + 1 } ?: -1
+        val zhAStart = zhAnchor?.range?.first ?: -1
+        val zhAEnd = zhAnchor?.let { it.range.last + 1 } ?: -1
+
+        // 规则表顺序：BG_ATELIER_RE 优先于 BG_CLASSROOM_RE（美术教室优先于教室），council office 归入 MEETING
+        val rules = buildList<Pair<Regex, () -> BackdropInfo>> {
+            if (isCet6) add(BG_DISPATCH_RE to { DISPATCH_OFFICE })
+            add(BG_NANBU_RAIN_RE to { RAINY_STATION })
+            add(BG_STATION_RE to { if (BG_RAIN_WET_RE.containsMatchIn(text)) RAINY_STATION else STATION })
+            if (isHarborBook) add(BG_HARBOR_MIST_RE to { HARBOR_MIST })
+            add(BG_HEARING_RE to { MICROPHONES })
+            add(BG_CLINIC_RE to { CLINIC })
+            add(BG_ARCHIVE_RE to { SHELVES })
+            add(BG_ATELIER_RE to { ART_ROOM })
+            add(BG_CLASSROOM_RE to { CLASSROOM })
+            add(BG_STAGE_RE to { STAGE })
+            add(BG_YARD_RE to { SCHOOL_YARD })
+            add(BG_CORRIDOR_RE to { SCHOOL_HALL })
+            add(BG_STORAGE_RE to { STORAGE })
+            add(BG_HOME_KITCHEN_RE to { HOME_KITCHEN })
+            add(BG_SHIP_RE to { if (BG_SHIP_IN_RE.containsMatchIn(text)) SHIP else DECK })
+            add(BG_COAST_RE to { COAST })
+            add(BG_BRIDGE_RE to { BRIDGE })
+            add(BG_RIVER_RE to { RIVER })
+            add(BG_BANK_RE to { BANK })
+            add(BG_COURTYARD_RE to { if (isCampusBook) SCHOOL_YARD else BANK })
+            add(BG_CAFE_RE to { CAFE })
+            add(BG_SPECIALTY_SHOP_RE to { STOREFRONT })
+            add(BG_SHOP_RE to { if (BG_SHOP_STREET_RE.containsMatchIn(text)) SHOPS else STOREFRONT })
+            add(BG_MEETING_RE to { MEETING })
+            add(BG_BUS_RE to { HIGH_ROAD })
+            add(BG_ALLEY_RE to {
+                when {
+                    BG_RAIN_WET_RE.containsMatchIn(text) -> RAIN_STREET
+                    isCet6 -> HIGH_ROAD
+                    else -> SIDE_STREET
+                }
+            })
+            add(BG_RAIN_STREET_RE to { RAIN_STREET })
+        }
+
+        var matchedBackdrop: BackdropInfo? = null
+        var matchedRule: Regex? = null
+
+        // 若命中抵达锚点，优先选择紧跟在抵达动词之后、距锚点最近的地点词
+        if (hasArrival) {
+            var bestDist = Int.MAX_VALUE
+            for ((rx, resolveBg) in rules) {
+                val d = minOf(
+                    earliestMatchAfter(rx, enLower, enAStart, enAEnd),
+                    earliestMatchAfter(rx, zhLower, zhAStart, zhAEnd),
+                )
+                if (d < bestDist) {
+                    bestDist = d
+                    matchedRule = rx
+                    matchedBackdrop = resolveBg()
+                }
+            }
+        }
+
+        if (matchedBackdrop == null || matchedRule == null) {
+            for ((rx, resolveBg) in rules) {
+                if (rx.containsMatchIn(text)) {
+                    matchedRule = rx
+                    matchedBackdrop = resolveBg()
+                    break
+                }
+            }
+        }
+
+        val finalBg = matchedBackdrop ?: return null
+        val finalRule = matchedRule ?: return null
+
+        // 按单语言独立统计目标场景词数取 max，避免中英互译同一词翻倍破坏 2-Hit 滞回锁
+        val distinctHits = maxOf(
+            countRuleDistinctHits(finalRule, enLower),
+            countRuleDistinctHits(finalRule, zhLower),
+        )
+        val strong = hasArrival || STRONG_ANCHOR_RE.containsMatchIn(narrText) || distinctHits >= 2
+        return DetectedBackdrop(backdrop = finalBg, strong = strong)
+    }
+
+    /** 根据当前句子旁白真实提到的现时地点匹配最贴合的场景图，并按词书隔离专属背景。 */
+    fun inferContextualBackdrop(en: String, zh: String, book: String = "cet6"): BackdropInfo? =
+        detectContextualBackdrop(en, zh, book)?.backdrop
 
     /**
      * 100% 复刻 `src/core/book-story.ts` 的 `bookScene(story, path)` 逻辑，
@@ -332,19 +529,21 @@ object GalgameEngine {
             addAll(extra)
             addAll(base.text.subList(at, base.text.size))
         }
-        return base.copy(text = merged)
+        return base.copy(text = merged, commonParaStart = at, commonParaEnd = at + extra.size)
     }
 
     private fun toPairs(raw: List<List<String>>): List<Pair<String, String>> =
         raw.mapNotNull { p -> if (p.size >= 2) p[0] to p[1] else null }
 
     private fun originalScene(story: BookStory, path: List<Int>): ResolvedScene {
+        val chIdx = path.size
         if (path.isEmpty()) {
             return ResolvedScene(
                 titleEn = story.opening.title.getOrElse(0) { "" },
                 titleZh = story.opening.title.getOrElse(1) { "" },
                 text = toPairs(story.opening.text),
                 choices = listOf(story.openingChoice),
+                chapterIdx = chIdx,
             )
         }
         if (path.size == 1) {
@@ -353,6 +552,7 @@ object GalgameEngine {
                 titleZh = story.briefing.title.getOrElse(1) { "" },
                 text = toPairs(story.briefing.text),
                 choices = story.missions.map { it.choice },
+                chapterIdx = chIdx,
             )
         }
         val mission = story.missions.getOrNull(path[1]) ?: story.missions.first()
@@ -362,6 +562,7 @@ object GalgameEngine {
                 titleZh = mission.chapter.title.getOrElse(1) { "" },
                 text = toPairs(mission.chapter.text),
                 choices = mission.approaches.map { it.choice },
+                chapterIdx = chIdx,
             )
         }
         val approach = mission.approaches.getOrNull(path[2]) ?: mission.approaches.first()
@@ -371,6 +572,7 @@ object GalgameEngine {
                 titleZh = story.hearingTitle.getOrElse(1) { "" },
                 text = toPairs(approach.hearing),
                 choices = listOf(approach.proceed),
+                chapterIdx = chIdx,
             )
         }
         if (path.size == 4) {
@@ -388,6 +590,7 @@ object GalgameEngine {
                 titleZh = story.decision.title.getOrElse(1) { "" },
                 text = lead + toPairs(story.decision.text),
                 choices = choices,
+                chapterIdx = chIdx,
             )
         }
         val resIdx = path[4].coerceIn(0, 2)
@@ -403,6 +606,7 @@ object GalgameEngine {
             titleZh = ending.title.getOrElse(1) { "" },
             text = combined,
             choices = emptyList(),
+            chapterIdx = chIdx,
         )
     }
 
@@ -504,31 +708,51 @@ object GalgameEngine {
         return pairs
     }
 
-    /** 合并相邻的极短对齐拍（英文 <= 180 且中文 <= 75），兼顾阅读流畅与 100% 原文覆盖。 */
-    fun splitPassageToBeats(enFull: String, zhFull: String): List<Pair<String, String>> {
+    private data class SplitPiece(
+        val en: String,
+        val zh: String,
+        val zhIsParagraph: Boolean,
+    )
+
+    private fun splitPassagePieces(enFull: String, zhFull: String): List<SplitPiece> {
         val enTrim = enFull.trim()
         val zhTrim = zhFull.trim()
         if (enTrim.isEmpty()) return emptyList()
-        val aligned = alignSentences(splitEnSentences(enTrim), splitZhSentences(zhTrim))
-        if (aligned.isEmpty()) return listOf(enTrim to zhTrim)
-        val out = mutableListOf<Pair<String, String>>()
+        val enSents = splitEnSentences(enTrim)
+        val zhSents = splitZhSentences(zhTrim)
+        // 仅中英文严格 1 对 1 句级切分时 zhIsParagraph 为 false；分句数不等或回退整段 zh 共享时为 true
+        val isExactSentenceSplit = enSents.isNotEmpty() && enSents.size == zhSents.size
+        val aligned = alignSentences(enSents, zhSents)
+        if (aligned.isEmpty()) {
+            return listOf(SplitPiece(enTrim, zhTrim, zhIsParagraph = !isExactSentenceSplit || enSents.size > 1))
+        }
+        val out = mutableListOf<SplitPiece>()
         var i = 0
         while (i < aligned.size) {
             val cur = aligned[i]
             val next = aligned.getOrNull(i + 1)
-            val curSpeaker = extractSpeakerName(cur.first, cur.second)
-            val nextSpeaker = next?.let { extractSpeakerName(it.first, it.second) }
+            val curZh = if (isExactSentenceSplit) cur.second else ""
+            val nextZh = if (isExactSentenceSplit) next?.second.orEmpty() else ""
+            val curSpeaker = extractSpeakerName(cur.first, curZh)
+            val nextSpeaker = next?.let { extractSpeakerName(it.first, nextZh) }
             val differentSpeakers = curSpeaker != null && nextSpeaker != null && curSpeaker != nextSpeaker
             if (next != null && !differentSpeakers && cur.first.length + next.first.length <= 180 && cur.second.length + next.second.length <= 75) {
-                out.add("${cur.first} ${next.first}" to "${cur.second}${next.second}")
+                val mergedZh = "${cur.second}${next.second}"
+                val isPara = !isExactSentenceSplit || (aligned.size > 1 && mergedZh == zhTrim)
+                out.add(SplitPiece("${cur.first} ${next.first}", mergedZh, zhIsParagraph = isPara))
                 i += 2
             } else {
-                out.add(cur)
+                val isPara = !isExactSentenceSplit || (aligned.size > 1 && cur.second == zhTrim)
+                out.add(SplitPiece(cur.first, cur.second, zhIsParagraph = isPara))
                 i += 1
             }
         }
         return out
     }
+
+    /** 合并相邻的极短对齐拍（英文 <= 180 且中文 <= 75），兼顾阅读流畅与 100% 原文覆盖。 */
+    fun splitPassageToBeats(enFull: String, zhFull: String): List<Pair<String, String>> =
+        splitPassagePieces(enFull, zhFull).map { it.en to it.zh }
 
     /**
      * 修复短名误判（如 "An investigation..." 误判为 "An" -> ken）：
@@ -579,35 +803,116 @@ object GalgameEngine {
         }
     }
 
-    fun buildBeats(scene: ResolvedScene, chapterBgs: List<BackdropInfo>, book: String = "cet6"): List<GalBeat> {
-        val rawPieces = mutableListOf<Triple<Int, String, String>>()
+    private data class RawBeatPiece(
+        val paragraphIndex: Int,
+        val isCommon: Boolean,
+        val en: String,
+        val zh: String,
+        val zhIsParagraph: Boolean = false,
+    )
+
+    fun buildBeats(
+        scene: ResolvedScene,
+        chapterBgs: List<BackdropInfo>,
+        book: String = "cet6",
+        chapterIdx: Int = scene.chapterIdx,
+    ): List<GalBeat> {
+        val rawPieces = mutableListOf<RawBeatPiece>()
         scene.text.forEachIndexed { pIdx, (en, zh) ->
-            for ((beatEn, beatZh) in splitPassageToBeats(en, zh)) {
-                rawPieces.add(Triple(pIdx, beatEn, beatZh))
+            val isCommon = scene.commonParaEnd > scene.commonParaStart &&
+                pIdx >= scene.commonParaStart && pIdx < scene.commonParaEnd
+            for (sp in splitPassagePieces(en, zh)) {
+                rawPieces.add(RawBeatPiece(pIdx, isCommon, sp.en, sp.zh, zhIsParagraph = sp.zhIsParagraph))
             }
         }
         val beats = ArrayList<GalBeat>(rawPieces.size)
         val safeBgs = chapterBgs.ifEmpty { listOf(RAINY_STATION) }
+        val branchOpening = safeBgs.first()
+        val commonOpening = commonOpeningBackdrop(book, chapterIdx)
         val total = rawPieces.size.coerceAtLeast(1)
-        var currentBg = safeBgs.first()
+
+        var currentBg = if (rawPieces.firstOrNull()?.isCommon == true && commonOpening != null) {
+            commonOpening
+        } else {
+            branchOpening
+        }
+        var prevBg: BackdropInfo? = null
         var lastSwitchBeat = -99
+        var lastSwitchPara = -1
+        var pendingBg: BackdropInfo? = null
+        var pendingHits = 0
+        var prevIsCommon = false
         var lastPIdx = -1
 
-        for ((idx, triple) in rawPieces.withIndex()) {
-            val (pIdx, en, zh) = triple
+        for ((idx, piece) in rawPieces.withIndex()) {
+            val pIdx = piece.paragraphIndex
+            val en = piece.en
+            val zh = piece.zh
+            val semanticZh = if (piece.zhIsParagraph) "" else zh
             val isNewParagraph = pIdx != lastPIdx
-            lastPIdx = pIdx
-            // 仅基于当前句因果推断场景，绝不提前偷看同段后续未读句子造成剧透
-            val sentBg = inferContextualBackdrop(en, zh, book)
-            if (sentBg != null && sentBg != currentBg) {
-                if (beats.isEmpty() || isNewParagraph || idx - lastSwitchBeat >= 2) {
-                    currentBg = sentBg
-                    lastSwitchBeat = idx
+            val exitedCommon = prevIsCommon && !piece.isCommon
+
+            if (isNewParagraph || exitedCommon) {
+                pendingBg = null
+                pendingHits = 0
+            }
+
+            // 仅基于当前句旁白因果推断场景（三层状态机：引号剥离 + 时态盾 + 强弱滞回 + 防乒乓）
+            val detected = detectContextualBackdrop(en, semanticZh, book)
+            if (exitedCommon) {
+                // 共通→支线跃迁首拍：仅强切换覆盖支线首图，弱命中不得覆盖支线首图
+                currentBg = if (detected?.strong == true) detected.backdrop else branchOpening
+                prevBg = null
+                lastSwitchBeat = idx
+                lastSwitchPara = pIdx
+                pendingBg = null
+                pendingHits = 0
+            } else if (detected != null) {
+                val candidate = detected.backdrop
+                if (candidate == currentBg) {
+                    pendingBg = null
+                    pendingHits = 0
+                } else {
+                    val isPingPong = prevBg != null && candidate == prevBg && (idx - lastSwitchBeat) < 6
+                    if (detected.strong) {
+                        val dwellOk = (idx - lastSwitchBeat) >= 4 || (isNewParagraph && (idx - lastSwitchBeat) >= 2)
+                        if (dwellOk) {
+                            prevBg = currentBg
+                            currentBg = candidate
+                            lastSwitchBeat = idx
+                            lastSwitchPara = pIdx
+                        }
+                        // 无论强切换是否通过驻留锁，均清空旧弱切换 pending 状态
+                        pendingBg = null
+                        pendingHits = 0
+                    } else if (isPingPong) {
+                        pendingBg = null
+                        pendingHits = 0
+                    } else {
+                        if (pendingBg == candidate) {
+                            pendingHits += 1
+                        } else {
+                            pendingBg = candidate
+                            pendingHits = 1
+                        }
+                        if (pendingHits >= 2) {
+                            val dwellOk = (idx - lastSwitchBeat) >= 4 || (pIdx != lastSwitchPara && (idx - lastSwitchBeat) >= 2)
+                            if (dwellOk) {
+                                prevBg = currentBg
+                                currentBg = candidate
+                                lastSwitchBeat = idx
+                                lastSwitchPara = pIdx
+                                pendingBg = null
+                                pendingHits = 0
+                            }
+                        }
+                    }
                 }
             }
+
             val classicBg = safeBgs[((idx * safeBgs.size) / total).coerceIn(0, safeBgs.lastIndex)]
-            val speakerName = extractSpeakerName(en, zh)
-            val isDialogue = en.contains('"') || en.contains('“') || zh.contains('“')
+            val speakerName = extractSpeakerName(en, semanticZh)
+            val isDialogue = en.contains('"') || en.contains('“') || semanticZh.contains('“')
             val speakerLabel = when {
                 speakerName != null -> speakerName
                 isDialogue -> "对话"
@@ -622,12 +927,16 @@ object GalgameEngine {
                     zh = zh,
                     backdropFile = currentBg.file,
                     backdropLabel = currentBg.label,
-                    mood = inferMood(en, zh),
+                    mood = inferMood(en, semanticZh),
                     paragraphIndex = pIdx,
                     classicBackdropFile = classicBg.file,
                     classicBackdropLabel = classicBg.label,
+                    isCommon = piece.isCommon,
+                    zhIsParagraph = piece.zhIsParagraph,
                 ),
             )
+            lastPIdx = pIdx
+            prevIsCommon = piece.isCommon
         }
         return beats
     }

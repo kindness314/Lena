@@ -17,11 +17,25 @@
 
 .vn-scene-info {
   display: flex;
-  gap: 0.25rem 1rem;
+  gap: 0.35rem 0.75rem;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   padding: 0.7rem clamp(0.8rem, 3.5vw, 1.5rem);
+}
+
+.vn-scene-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.vn-style-btn {
+  min-height: 30px;
+  padding: 0.15rem 0.65rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .vn .vn-chapter {
@@ -64,12 +78,24 @@
 }
 
 .vn-sprite {
-  top: -9%;
+  bottom: 0;
   left: 54%;
   width: auto;
-  height: 177%;
+  height: 94%;
+  max-height: 96%;
+  max-width: 82%;
+  object-fit: contain;
+  object-position: bottom center;
   transform: translateX(-50%);
   filter: drop-shadow(0 4px 9px #18202b66);
+}
+
+.vn-sprite.is-anime {
+  height: 96%;
+  max-height: 98%;
+  max-width: 86%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
 }
 
 .vn [hidden] {

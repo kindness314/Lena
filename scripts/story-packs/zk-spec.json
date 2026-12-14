@@ -68,7 +68,6 @@
       "titleEn": "Rabbit Shadow on the Sill",
       "captionZh": "窗台阳光把剪纸小兔子的影子拉得长长的，落在教室木地板上。",
       "keywords": [
-        "rabbit",
         "shadow",
         "cutout",
         "兔子",
@@ -230,7 +229,7 @@
     },
     {
       "id": "zk_p009",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -257,7 +256,7 @@
     },
     {
       "id": "zk_p010",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -285,7 +284,7 @@
     },
     {
       "id": "zk_p011",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -313,7 +312,7 @@
     },
     {
       "id": "zk_p012",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -338,7 +337,7 @@
     },
     {
       "id": "zk_p013",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -367,7 +366,7 @@
     },
     {
       "id": "zk_p014",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -393,7 +392,7 @@
     },
     {
       "id": "zk_p015",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -431,12 +430,9 @@
       "captionZh": "宁宁和小伙伴们捧着排练本站在礼堂门边，认真向钱老师说明演出计划。",
       "keywords": [
         "hall",
-        "teacher",
-        "qian",
         "allow",
         "rehearsal",
         "借用",
-        "钱老师",
         "礼堂",
         "申请"
       ],
@@ -466,7 +462,10 @@
         "分工",
         "四个",
         "帮忙",
-        "一起"
+        "一起",
+        "invent",
+        "speech",
+        "sentence"
       ],
       "speakers": [
         "Ning",
@@ -712,7 +711,8 @@
         "商量",
         "顺序",
         "小声",
-        "窗边"
+        "窗边",
+        "cotton"
       ],
       "speakers": [
         "Ning",
@@ -763,10 +763,12 @@
       "keywords": [
         "breath",
         "shy",
-        "小博",
         "台词",
         "吸气",
-        "试演"
+        "试演",
+        "mouth",
+        "laid",
+        "sitting"
       ],
       "speakers": [
         "Bo"
@@ -792,7 +794,8 @@
         "seat",
         "最后一排",
         "听见",
-        "清楚"
+        "清楚",
+        "louder"
       ],
       "speakers": [
         "Bo"
@@ -820,7 +823,9 @@
         "吸气",
         "放松",
         "慢慢",
-        "紧张"
+        "紧张",
+        "coat",
+        "opened"
       ],
       "speakers": [
         "Bo"
@@ -851,7 +856,10 @@
         "望见",
         "asking them",
         "besides",
-        "they"
+        "they",
+        "sharp sound",
+        "rows",
+        "carried"
       ],
       "speakers": [
         "Bo"
@@ -931,7 +939,8 @@
         "loose",
         "白纸片",
         "往下掉",
-        "月亮"
+        "月亮",
+        "dropped behind"
       ],
       "speakers": [
         "Jia"
@@ -991,7 +1000,10 @@
         "双手",
         "升起",
         "holding",
-        "hands"
+        "hands",
+        "ning raised",
+        "jumped",
+        "round"
       ],
       "speakers": [
         "Jia"
@@ -1018,7 +1030,8 @@
         "screen",
         "云朵",
         "两只鸟",
-        "幕布"
+        "幕布",
+        "picked"
       ],
       "speakers": [
         "Jia"
@@ -1044,7 +1057,8 @@
         "小朋友",
         "一起",
         "托月亮",
-        "帮忙"
+        "帮忙",
+        "round shadow"
       ],
       "speakers": [
         "Jia"
@@ -1098,7 +1112,10 @@
         "鸭子",
         "湿鸭子",
         "水波",
-        "池塘"
+        "池塘",
+        "boot dropped",
+        "yellow duck",
+        "boot"
       ],
       "speakers": [
         "Min"
@@ -1127,7 +1144,10 @@
         "水波",
         "波纹",
         "玻璃纸",
-        "倒影"
+        "倒影",
+        "without setting",
+        "boots",
+        "foot"
       ],
       "speakers": [
         "Min"
@@ -1141,7 +1161,7 @@
     {
       "id": "zk_p042",
       "chapterIdx": 2,
-      "missionIdx": 2,
+      "missionIdx": 1,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "捞月亮的水面剪影",
@@ -1149,13 +1169,13 @@
       "captionZh": "小兔子俯身望向水面摇晃的月亮倒影，两只小鸭子好奇地游过来。",
       "keywords": [
         "reflection",
-        "rabbit",
         "moon",
-        "something",
         "倒影",
         "水里",
         "小兔",
-        "月亮"
+        "月亮",
+        "jumped toward",
+        "raised"
       ],
       "speakers": [
         "Min"
@@ -1185,7 +1205,10 @@
         "拟音",
         "点水",
         "making",
-        "sounds"
+        "sounds",
+        "brought them",
+        "shaking",
+        "squeezed"
       ],
       "speakers": [
         "Min"
@@ -1213,7 +1236,9 @@
         "夹子",
         "荷叶",
         "彩纸",
-        "纸片"
+        "纸片",
+        "trying",
+        "without"
       ],
       "speakers": [
         "Min"
@@ -1282,7 +1307,7 @@
     {
       "id": "zk_p047",
       "chapterIdx": 2,
-      "missionIdx": 3,
+      "missionIdx": 1,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "再放低一点的贴心高度",
@@ -1296,7 +1321,8 @@
         "前排",
         "调低",
         "setting",
-        "screen"
+        "screen",
+        "dropped"
       ],
       "speakers": [
         "Ning"
@@ -1321,7 +1347,8 @@
         "准备",
         "shower",
         "windows",
-        "nothing"
+        "tapped",
+        "pencil"
       ],
       "speakers": [
         "Ning"
@@ -1403,7 +1430,8 @@
         "quietly",
         "安静下来",
         "礼堂里的",
-        "下来"
+        "下来",
+        "pipe"
       ],
       "speakers": [
         "Ning"
@@ -1478,7 +1506,8 @@
         "moon",
         "云背后",
         "飘过",
-        "笑声"
+        "笑声",
+        "laughed"
       ],
       "speakers": [],
       "moods": [
@@ -1599,7 +1628,6 @@
       "titleEn": "Something Glowing in the Water",
       "captionZh": "幕布下方水波轻晃，小鸭子叼着落入水中的月影游向对岸。",
       "keywords": [
-        "something",
         "duck",
         "shine",
         "swim",
@@ -1689,7 +1717,6 @@
         "touch",
         "curious",
         "props",
-        "rabbit",
         "道具",
         "好奇",
         "展示",
@@ -1741,13 +1768,11 @@
       "titleEn": "Teacher Qian's Warm Praise",
       "captionZh": "一直站在侧门守候的钱老师走上前，笑着夸赞大家把空礼堂变成了星空。",
       "keywords": [
-        "teacher",
-        "qian",
         "praise",
         "well done",
-        "钱老师",
         "夸赞",
-        "表扬"
+        "表扬",
+        "qian"
       ],
       "speakers": [
         "Qian"
@@ -1774,7 +1799,6 @@
         "收拾",
         "收好",
         "整理",
-        "rabbit could",
         "current",
         "folding"
       ],
@@ -1832,7 +1856,10 @@
         "晚霞",
         "真的月亮",
         "抬头",
-        "walking"
+        "walking",
+        "puppets",
+        "asks",
+        "covered"
       ],
       "speakers": [],
       "moods": [
@@ -1954,7 +1981,6 @@
       "keywords": [
         "class",
         "brave",
-        "小博",
         "举手",
         "朗读",
         "勇敢",
@@ -2182,7 +2208,10 @@
         "一起",
         "platform will",
         "develop",
-        "strict"
+        "strict",
+        "pleasure",
+        "arrived",
+        "brother"
       ],
       "speakers": [
         "Lena"
@@ -2336,7 +2365,9 @@
         "cute",
         "害羞",
         "谢谢",
-        "不好意思"
+        "不好意思",
+        "even",
+        "whole"
       ],
       "speakers": [
         "Lena"
@@ -2413,8 +2444,7 @@
         "宁宁",
         "routine",
         "noon",
-        "knees",
-        "should"
+        "knees"
       ],
       "speakers": [
         "Ning"
@@ -2464,7 +2494,10 @@
         "brave",
         "小博",
         "勇敢",
-        "开口"
+        "开口",
+        "laughed maybe",
+        "expect",
+        "hears"
       ],
       "speakers": [
         "Bo"
@@ -2614,7 +2647,6 @@
       "captionZh": "推了推眼镜的钱老师爽快答应借出礼堂，微笑守在门边看孩子们的排练。",
       "keywords": [
         "qian",
-        "teacher",
         "hall",
         "allow",
         "钱老师",
@@ -2644,7 +2676,6 @@
       "captionZh": "白兔、纸船、两只小鸭与云朵构成清澈梦幻的剪纸月夜画卷。",
       "keywords": [
         "story",
-        "rabbit",
         "moon",
         "duck",
         "cloud",

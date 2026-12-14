@@ -47,6 +47,8 @@ STOPWORDS_EN = {
     "neighbor", "neighbour", "everyone", "somebody", "someone", "nobody", "hand", "eye", "eyes", "face", "voice",
     "head", "word", "words", "name", "names", "line", "page", "paper", "note", "list", "copy", "form", "mark",
     "sign", "signed", "file", "record", "plan", "air", "sky", "water", "rain", "wind", "sun", "lena",
+    "could", "would", "should", "might", "must", "shall", "will", "something", "anything", "nothing",
+    "everything", "public", "student", "teacher", "recording", "station", "panel", "rabbit", "mill",
 }
 
 STOPWORDS_ZH = {
@@ -56,7 +58,7 @@ STOPWORDS_ZH = {
     "路线", "道路", "工作", "办法", "事情", "地方", "问题", "回答", "声音", "今天", "明天", "昨天",
     "欣慰", "陪伴", "倾听", "平静", "晴朗", "晴天", "平安", "协助", "人手", "出门", "时刻", "期限",
     "名字", "姓名", "名单", "副本", "文件", "纸张", "窗户", "门口", "房间", "屋里", "外面", "里面",
-    "五点", "四个人", "两个时间", "早上", "晚上", "下午", "中午",
+    "五点", "四个人", "两个时间", "早上", "晚上", "下午", "中午", "师傅", "学生", "广播",
 }
 
 
@@ -219,17 +221,55 @@ def _all_route_paths(story: dict) -> list[tuple[int, ...]]:
     return paths
 
 
+STRIP_EN_QUOTES = re.compile(r'"[^"]*"|“[^”]*”|(?:^|(?<=\s))‘[^’]*’')
+STRIP_ZH_QUOTES = re.compile(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"')
+
+
+def _book_scene_with_common(story: dict, path: list[int]) -> tuple[list[list[str]], int, int]:
+    if len(path) == 0:
+        base = story["opening"]["text"]
+    elif len(path) == 1:
+        base = story["briefing"]["text"]
+    elif len(path) == 2:
+        base = story["missions"][path[1]]["chapter"]["text"]
+    elif len(path) == 3:
+        base = story["missions"][path[1]]["approaches"][path[2]]["hearing"]
+    elif len(path) == 4:
+        app = story["missions"][path[1]]["approaches"][path[2]]
+        lead = [app["decisionLead"]] if app.get("decisionLead") else []
+        base = lead + story["decision"]["text"]
+    else:
+        m_idx, a_idx, r_idx = path[1], path[2], path[4]
+        app = story["missions"][m_idx]["approaches"][a_idx]
+        end = story["endings"][m_idx][r_idx]["text"]
+        aft = [app["aftermath"]] if app.get("aftermath") else []
+        out = app["outcomes"][r_idx]
+        base = (end + aft + out) if story.get("aftermathPosition") == "after" else (aft + end + out)
+
+    extra = story.get("expansion", [])
+    exp = extra[len(path)] if len(path) < len(extra) else []
+    if not exp:
+        return list(base), 0, 0
+    boundaries = [1, max(0, len(base) - 1), 0, len(base), 0, len(base)]
+    at = min(max(0, boundaries[len(path)]), len(base))
+    return list(base[:at]) + list(exp) + list(base[at:]), at, at + len(exp)
+
+
 def _build_beats(story: dict, path: tuple[int, ...]) -> list[dict]:
-    paras = book_scene(story, list(path))
+    paras, c_start, c_end = _book_scene_with_common(story, list(path))
     beats = []
     for p_idx, pair in enumerate(paras):
         en, zh = pair[0].strip(), pair[1].strip()
         en_s = [s.strip() for s in SENT_SPLIT.split(en) if s.strip()] or [en]
         zh_s = [s.strip() for s in ZH_SPLIT.split(zh) if s.strip()]
         same_n = len(en_s) == len(zh_s)
+        is_common = c_start <= p_idx < c_end
         for i, es in enumerate(en_s):
-            zs = zh_s[i] if same_n else zh
+            zs = zh_s[i] if same_n else ""  # zhIsParagraph isolation: never leak full-paragraph zh into beat-level matching
             low = f"{es} {zs}".lower()
+            narr_en = STRIP_EN_QUOTES.sub(" ", es)
+            narr_zh = STRIP_ZH_QUOTES.sub(" ", zs)
+            narr_low = f"{narr_en} {narr_zh}".lower()
             m_zh = ZH_SPEAKER_RE.search(zs)
             sp = m_zh.group(1).lower() if m_zh else ""
             if not sp:
@@ -246,7 +286,16 @@ def _build_beats(story: dict, path: tuple[int, ...]) -> list[dict]:
                 mood = "think"
             else:
                 mood = "neutral"
-            beats.append({"en": es, "zh": zs, "lower": low, "pIdx": p_idx, "speaker": sp, "mood": mood})
+            beats.append({
+                "en": es,
+                "zh": zs,
+                "lower": low,
+                "narrLower": narr_low,
+                "pIdx": p_idx,
+                "isCommon": is_common,
+                "speaker": sp,
+                "mood": mood,
+            })
     return beats
 
 
@@ -324,7 +373,10 @@ def _sim_plan_chapter(compiled_all: list[dict], path: tuple[int, ...], beats: li
         same_para = p_idx == cur_para
         if not same_para:
             seen_parts = []
+        if i > 0 and beats[i - 1]["isCommon"] and not b["isCommon"]:
+            current = None
         bl = b["lower"]
+        nl = b["narrLower"]
         seen_parts.append(bl)
         sl = " ".join(seen_parts)
         sp = b["speaker"]
@@ -337,7 +389,11 @@ def _sim_plan_chapter(compiled_all: list[dict], path: tuple[int, ...], beats: li
 
         for c in ch_entries:
             e = c["entry"]
+            if b["isCommon"] and e.get("missionIdx", -1) != -1:
+                continue
             bh = _count_non_overlap_ascii(c["ascii"], bl) + _count_non_overlap_cjk(c["cjk"], bl)
+            nh = _count_non_overlap_ascii(c["ascii"], nl) + _count_non_overlap_cjk(c["cjk"], nl)
+            quote_only = max(0, bh - nh)
             sh = (_count_non_overlap_ascii(c["ascii"], sl) + _count_non_overlap_cjk(c["cjk"], sl)) if same_para else bh
             is_b0 = (
                 i == 0 and b0_ok and e.get("beatHint", -1) == 0 and e.get("missionIdx", -1) == -1
@@ -345,6 +401,8 @@ def _sim_plan_chapter(compiled_all: list[dict], path: tuple[int, ...], beats: li
             )
             is_cont = same_para and current is not None and e["id"] == current["entry"]["id"] and sh > 0
             if bh == 0 and not is_cont and not is_b0:
+                continue
+            if not is_cont and not is_b0 and nh == 0 and quote_only < 2:
                 continue
             sc = 16 if (e.get("missionIdx", -1) != -1 and e.get("missionIdx") == m_idx) else 10
             if e.get("kind") == "cg":
@@ -393,7 +451,8 @@ def _sim_plan_chapter(compiled_all: list[dict], path: tuple[int, ...], beats: li
         if best is None and g_scenes:
             for c in g_scenes:
                 bh = _count_non_overlap_ascii(c["ascii"], bl) + _count_non_overlap_cjk(c["cjk"], bl)
-                if bh >= 1:
+                nh = _count_non_overlap_ascii(c["ascii"], nl) + _count_non_overlap_cjk(c["cjk"], nl)
+                if nh >= 1 or bh >= 2:
                     prev = last_used.get(c["entry"]["id"])
                     if prev is not None and i - prev <= 12:
                         continue
@@ -417,9 +476,6 @@ def _sim_plan_chapter(compiled_all: list[dict], path: tuple[int, ...], beats: li
                 chosen = best
         elif same_para and current is not None and not cur_is_gc:
             chosen = current
-        elif ch_scenes:
-            cur_is_sc = current is not None and current["entry"].get("kind") == "scene"
-            chosen = current if (cur_is_sc and p_idx % 3 != 0) else ch_scenes[(p_idx // 3) % len(ch_scenes)]
         else:
             chosen = None
 
@@ -526,6 +582,10 @@ def ensure_reachability(book: str, story: dict, spec: dict) -> tuple[int, int, i
                 pl = plans[p]
                 for bi, b in enumerate(beats):
                     if bi == 0 and len(p) in {0, 1, 3, 5}:
+                        continue
+                    if b["isCommon"] and m_idx != -1:
+                        continue
+                    if ch >= 0 and not b["narrLower"].strip():
                         continue
                     owner = pl[bi]
                     if owner is not None and counts[owner] <= 2:

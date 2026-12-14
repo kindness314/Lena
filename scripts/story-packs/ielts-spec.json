@@ -75,11 +75,9 @@
       "titleEn": "Boarding with Ruth at Dawn",
       "captionZh": "露丝背着防水记事夹板微笑招手，带你一起踏上贝尔码头清晨第一班河湾渡轮。",
       "keywords": [
-        "ruth",
         "board",
         "ferry",
         "deck",
-        "露丝",
         "上船",
         "渡轮",
         "早班"
@@ -180,12 +178,10 @@
       "titleEn": "Pavel Waiting Before the Steep Ramp",
       "captionZh": "乘轮椅通勤的帕维尔停在坡道口静静目测斜度，脸上带着克制却坚定的神情。",
       "keywords": [
-        "pavel",
         "wheelchair",
         "chair",
         "ramp",
         "access",
-        "帕维尔",
         "轮椅",
         "坡道",
         "无障碍"
@@ -230,7 +226,7 @@
     },
     {
       "id": "ielts_p009",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -255,7 +251,7 @@
     },
     {
       "id": "ielts_p010",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -282,7 +278,7 @@
     },
     {
       "id": "ielts_p011",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -309,7 +305,7 @@
     },
     {
       "id": "ielts_p012",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -333,7 +329,7 @@
     },
     {
       "id": "ielts_p013",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -359,7 +355,7 @@
     },
     {
       "id": "ielts_p014",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -384,7 +380,7 @@
     },
     {
       "id": "ielts_p015",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -444,7 +440,6 @@
       "titleEn": "Measuring the Tide Drop with Dev",
       "captionZh": "土木工程师德夫单膝跪在木栈边缘拉出明亮黄卷尺，精确记下低潮坡度限值。",
       "keywords": [
-        "dev",
         "engineer",
         "measure",
         "tape",
@@ -506,13 +501,11 @@
       "keywords": [
         "first task",
         "board",
-        "oona",
         "repair",
         "hinge",
         "safety",
         "第一件事",
         "工单板",
-        "乌娜",
         "维修"
       ],
       "speakers": [
@@ -537,13 +530,11 @@
         "lease plan",
         "lease",
         "clause",
-        "inez",
         "map",
         "draw",
         "租赁",
         "附图",
-        "条款",
-        "伊内丝"
+        "条款"
       ],
       "speakers": [
         "Inez"
@@ -563,14 +554,12 @@
       "titleEn": "Counting the Cost of Missed Trips",
       "captionZh": "帕维尔平静算起一笔账：每次低潮上不了船，就得绕行一小时错过理疗与工作。",
       "keywords": [
-        "pavel",
         "cost",
         "miss",
         "detour",
         "truth",
         "代价",
         "未能成行",
-        "帕维尔",
         "绕行",
         "counting",
         "missed",
@@ -655,13 +644,11 @@
       "titleEn": "Mina's Commuter Survey Clipboard",
       "captionZh": "社区志愿者米娜抱着厚厚一叠早班乘客反馈表，记录着推婴儿车与老人乘船的真实诉求。",
       "keywords": [
-        "mina",
         "survey",
         "feedback",
         "commuter",
         "stroller",
         "elder",
-        "米娜",
         "问卷",
         "反馈",
         "乘客"
@@ -794,14 +781,17 @@
       "titleEn": "Inviting Pavel to Speak",
       "captionZh": "露丝郑重邀请帕维尔在中午预算会上亲自发言，让决策者听见最真实的一线需求。",
       "keywords": [
-        "pavel",
         "meeting",
         "invite",
         "direct",
-        "帕维尔",
         "发言",
         "会上",
-        "亲自"
+        "亲自",
+        "ramp starts",
+        "brakes",
+        "soon",
+        "starts",
+        "hands"
       ],
       "speakers": [
         "Pavel",
@@ -832,7 +822,13 @@
         "无障碍小巴",
         "小巴",
         "接送",
-        "试行"
+        "试行",
+        "ramp gets",
+        "landing",
+        "gets steep",
+        "tape measure",
+        "backwards",
+        "easing"
       ],
       "speakers": [],
       "moods": [
@@ -843,7 +839,7 @@
     {
       "id": "ielts_p031",
       "chapterIdx": 2,
-      "missionIdx": 0,
+      "missionIdx": 1,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "坡度限值写入技术档案",
@@ -855,11 +851,13 @@
         "limit",
         "archive",
         "standard",
-        "dev",
         "坡度",
         "限值",
         "档案",
-        "标准"
+        "标准",
+        "firm estimate",
+        "inherit",
+        "operator"
       ],
       "speakers": [
         "Dev"
@@ -914,12 +912,16 @@
         "shuttle",
         "guarantee",
         "term",
-        "inez",
         "租约",
         "条款",
         "出租",
         "保障",
-        "渡轮"
+        "渡轮",
+        "brochure calling",
+        "seen",
+        "ferry accessible",
+        "calling",
+        "brochure"
       ],
       "speakers": [
         "Inez"
@@ -943,12 +945,15 @@
         "shed",
         "repair",
         "work order",
-        "oona",
         "parts",
         "修理棚",
         "工单",
-        "乌娜",
-        "零件"
+        "零件",
+        "service",
+        "yard",
+        "figure buys",
+        "labour",
+        "hours"
       ],
       "speakers": [
         "Oona"
@@ -977,7 +982,10 @@
         "防滑",
         "铰链",
         "甲板",
-        "安全"
+        "安全",
+        "says ruth",
+        "supervise",
+        "they"
       ],
       "speakers": [
         "Oona",
@@ -991,7 +999,7 @@
     {
       "id": "ielts_p036",
       "chapterIdx": 2,
-      "missionIdx": 1,
+      "missionIdx": 0,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "电焊火花中的新加长坡板",
@@ -1007,7 +1015,10 @@
         "焊接",
         "加长",
         "坡板",
-        "技师"
+        "技师",
+        "your forms",
+        "logged",
+        "always"
       ],
       "speakers": [],
       "moods": [
@@ -1048,7 +1059,7 @@
     {
       "id": "ielts_p038",
       "chapterIdx": 2,
-      "missionIdx": 1,
+      "missionIdx": 3,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "那串标着泊位号的黄铜钥匙",
@@ -1061,7 +1072,9 @@
         "lock",
         "shed",
         "那串钥匙",
-        "钥匙"
+        "钥匙",
+        "notebook",
+        "promise"
       ],
       "speakers": [
         "Oona"
@@ -1089,7 +1102,11 @@
         "归档",
         "验收",
         "诚实",
-        "完整"
+        "完整",
+        "says",
+        "maintenance budget",
+        "included",
+        "overhaul"
       ],
       "speakers": [],
       "moods": [
@@ -1142,7 +1159,10 @@
         "清理",
         "铁箅",
         "排水",
-        "畅通"
+        "畅通",
+        "drainage officer",
+        "fence",
+        "district"
       ],
       "speakers": [
         "Dev",
@@ -1172,7 +1192,8 @@
         "路缘",
         "修平",
         "斜坡",
-        "平整"
+        "平整",
+        "coming"
       ],
       "speakers": [],
       "moods": [
@@ -1198,7 +1219,10 @@
         "白鹭",
         "河湾",
         "自然",
-        "芦苇"
+        "芦苇",
+        "lower speed",
+        "though",
+        "past"
       ],
       "speakers": [],
       "moods": [
@@ -1223,7 +1247,8 @@
         "干爽",
         "防滑",
         "安心",
-        "slip"
+        "slip",
+        "officer"
       ],
       "speakers": [],
       "moods": [
@@ -1249,7 +1274,16 @@
         "长椅",
         "汇报",
         "提纲",
-        "河堤"
+        "河堤",
+        "pipe blocks",
+        "allotments",
+        "days",
+        "ditch behind",
+        "pipe",
+        "blocks",
+        "stays",
+        "along",
+        "looks"
       ],
       "speakers": [
         "Ruth"
@@ -1276,7 +1310,9 @@
         "排队",
         "通勤",
         "早班",
-        "候船"
+        "候船",
+        "kiosk oona",
+        "rationing"
       ],
       "speakers": [],
       "moods": [
@@ -1304,7 +1340,9 @@
         "票价",
         "测算",
         "客流",
-        "试行"
+        "试行",
+        "count passengers",
+        "gate"
       ],
       "speakers": [
         "Ruth",
@@ -1332,7 +1370,11 @@
         "婴儿车",
         "妈妈",
         "轻松",
-        "上船"
+        "上船",
+        "prising",
+        "couple",
+        "buggy",
+        "推婴儿车"
       ],
       "speakers": [],
       "moods": [
@@ -1343,7 +1385,7 @@
     {
       "id": "ielts_p049",
       "chapterIdx": 2,
-      "missionIdx": 3,
+      "missionIdx": 0,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "码头玻璃窗上的潮汐时刻表",
@@ -1358,7 +1400,11 @@
         "潮汐",
         "换乘",
         "清晰",
-        "ferry"
+        "ferry",
+        "gets",
+        "tide provided",
+        "agrees",
+        "clinic"
       ],
       "speakers": [],
       "moods": [
@@ -1384,7 +1430,11 @@
         "早茶",
         "生意",
         "两岸",
-        "摊主"
+        "摊主",
+        "kiosk",
+        "monthly revenue",
+        "payments",
+        "reconcile"
       ],
       "speakers": [],
       "moods": [
@@ -1458,11 +1508,9 @@
       "titleEn": "Pavel Speaking at the Council",
       "captionZh": "帕维尔摇动轮椅来到话筒前，语气温和却有力地讲出那差几寸坡道背后的真实生活。",
       "keywords": [
-        "pavel",
         "microphone",
         "council",
         "truth",
-        "帕维尔",
         "发言",
         "话筒"
       ],
@@ -1485,13 +1533,11 @@
       "titleEn": "Dev Presenting Slope Measurements",
       "captionZh": "土木工程师德夫立在白板旁展示低潮实测数据，清清楚楚说明加长坡板如何达标。",
       "keywords": [
-        "dev",
         "slope",
         "chart",
         "data",
         "proof",
         "technical",
-        "德夫",
         "数据",
         "坡度",
         "对比"
@@ -1515,12 +1561,10 @@
       "titleEn": "Oona Confirming Shipyard Costs",
       "captionZh": "身穿干净工装夹克的乌娜当场核实每项工期与耗材，用实打实的报价打消预算疑虑。",
       "keywords": [
-        "oona",
         "quote",
         "cost",
         "shipyard",
         "honest",
-        "乌娜",
         "报价",
         "工期",
         "船厂"
@@ -1544,13 +1588,11 @@
       "titleEn": "Inez Reviewing Lease Clauses",
       "captionZh": "规划师伊内丝戴着细框眼镜冷静提醒：无论自营还是出租，无障碍条款都须具备约束力。",
       "keywords": [
-        "inez",
         "clause",
         "lease",
         "rule",
         "oversight",
         "legal",
-        "伊内丝",
         "条款",
         "约束",
         "规划"
@@ -1686,7 +1728,10 @@
         "通过",
         "掌声",
         "松了口气",
-        "成功"
+        "成功",
+        "week trial",
+        "independent",
+        "retain"
       ],
       "speakers": [
         "Ruth",
@@ -1789,8 +1834,6 @@
         "height",
         "rail",
         "detail",
-        "pavel",
-        "dev",
         "扶手",
         "高度",
         "细节",
@@ -1868,7 +1911,6 @@
       "keywords": [
         "6:20",
         "new ramp",
-        "pavel",
         "smooth",
         "board",
         "首航",
@@ -1923,7 +1965,6 @@
         "peel",
         "tape",
         "smooth",
-        "ruth",
         "done",
         "撕掉",
         "白胶带",
@@ -2002,12 +2043,10 @@
       "keywords": [
         "board",
         "done",
-        "oona",
         "shipyard",
         "complete",
         "工单板",
         "完成",
-        "乌娜",
         "星期四"
       ],
       "speakers": [
@@ -2054,8 +2093,6 @@
       "keywords": [
         "keys",
         "handover",
-        "ruth",
-        "inez",
         "transparent",
         "钥匙",
         "交接",
@@ -2111,7 +2148,6 @@
       "captionZh": "候船厅明亮墙面贴出清晰的季度准点率与无障碍维护公示，让每位乘客都能参与监督。",
       "keywords": [
         "oversight",
-        "public",
         "chart",
         "quality",
         "trust",
@@ -2195,7 +2231,10 @@
         "quay",
         "码头",
         "伴读",
-        "blurry"
+        "blurry",
+        "archive himself",
+        "touchy",
+        "damage"
       ],
       "speakers": [
         "Lena"
@@ -2354,7 +2393,13 @@
       "keywords": [
         "blush",
         "浅笑",
-        "河风"
+        "河风",
+        "suggestion",
+        "martin",
+        "himself",
+        "fastidious",
+        "foolish",
+        "prose"
       ],
       "speakers": [
         "Lena"
@@ -2409,7 +2454,10 @@
         "露丝",
         "排班",
         "flask knows",
-        "means"
+        "means",
+        "numerical instrument",
+        "adjusting",
+        "repeating"
       ],
       "speakers": [
         "Ruth"
@@ -2469,7 +2517,10 @@
         "port engineer",
         "rises",
         "experience",
-        "程师"
+        "程师",
+        "period they",
+        "national",
+        "rang"
       ],
       "speakers": [
         "Dev"
@@ -2561,7 +2612,10 @@
         "问卷",
         "volunteer tries",
         "despatch",
-        "soggy"
+        "soggy",
+        "mina makes",
+        "violent",
+        "remark"
       ],
       "speakers": [
         "Mina"

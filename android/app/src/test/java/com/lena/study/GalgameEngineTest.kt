@@ -277,4 +277,254 @@ class GalgameEngineTest {
         val ch1SpoilerPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), spoilerBeats, null)
         assertFalse(ch1SpoilerPlan.any { it?.id == "cg_cet6_06_salt_dawn_ending" })
     }
+
+    @Test
+    fun vnStateMachineEnforcesQuoteStrippingTenseShieldHysteresisAndDenoising() {
+        // 1) 引号剥离（支持引语内所有格/缩写撇号 Wen’s / Don't 不提前闭合，且不误删旁白撇号）+ 纯台词不切背景
+        val stripped = GalgameEngine.stripEnQuotes("\"Tomorrow we'll visit the clinic,\" she said near Wen's boat, though he didn't answer.")
+        assertTrue(stripped.contains("Wen's"))
+        assertTrue(stripped.contains("didn't"))
+        assertFalse(stripped.contains("clinic"))
+        assertNull(GalgameEngine.inferContextualBackdrop("‘Don't go to Wen’s train station.’ he muttered.", "‘别去闻芦的火车站。’他嘀咕道。", "cet6"))
+        assertNull(GalgameEngine.inferContextualBackdrop("‘The students’ train station is closed.’", "‘学生们的火车站关门了。’", "cet6"))
+        assertNull(GalgameEngine.inferContextualBackdrop("'Don’t enter the clinic.' she warned.", "“别进诊所。”她警告道。", "cet6"))
+        assertNull(GalgameEngine.inferContextualBackdrop("\"We should go to the clinic tomorrow,\" she said.", "“明天去诊所，”她说。", "cet6"))
+
+        // 2) 回忆/计划时态盾：无条件禁止切背景，抵达动词不可击穿；被动 is used to 与中文姓氏曾不误伤
+        assertNull(GalgameEngine.inferContextualBackdrop("Seven years ago, he entered the clinic.", "七年前，他走进了诊所。", "cet6"))
+        assertNull(GalgameEngine.inferContextualBackdrop("Tomorrow he will enter the hospital.", "明天他将进入医院。", "cet6"))
+        assertNull(GalgameEngine.inferContextualBackdrop("Tomorrow she planned to visit the archive library.", "明天她打算去档案馆。", "toefl"))
+        assertEquals(
+            "storage-room.webp",
+            GalgameEngine.inferContextualBackdrop("The basement is used to store spare crates in the warehouse.", "地下室用来在仓库里堆放备用箱。", "gk")?.file,
+        )
+        assertEquals(
+            "clinic.webp",
+            GalgameEngine.inferContextualBackdrop("Old Zeng walked into the clinic.", "曾先生走进了诊所。", "cet6")?.file,
+        )
+
+        // 3) 抵达锚点优先选择紧跟在抵达动词后面的地点词
+        assertEquals(
+            "bg_home_kitchen_warm.webp",
+            GalgameEngine.inferContextualBackdrop("He entered the kitchen after leaving the train station.", "他离开火车站后走进了厨房。", "cet6")?.file,
+        )
+
+        // 4) 歧义词去噪 + 规则优先级（美术教室 > 教室；council office -> MEETING；Hearing a noise -> null）+ 新增高频地点
+        assertNull(GalgameEngine.inferContextualBackdrop("The radio station aired an evening bulletin.", "电台播报了晚间消息。", "cet4"))
+        assertNull(GalgameEngine.inferContextualBackdrop("They carried the wooden display panel.", "他们搬着木制展板。", "gk"))
+        assertNull(GalgameEngine.inferContextualBackdrop("A nurse spoke with the doctor outside.", "护士在外面与医生交谈。", "ielts"))
+        assertNull(GalgameEngine.inferContextualBackdrop("She held a warm mug of tea by the port railing.", "她端着热茶杯站在栏杆旁。", "cet6"))
+        assertNull(GalgameEngine.inferContextualBackdrop("Hearing a noise, she stopped.", "听到响动，她停了下来。", "cet6"))
+        assertEquals(
+            "meeting-room.webp",
+            GalgameEngine.inferContextualBackdrop("She waited outside the council office.", "她在议会办公室外等候。", "cet6")?.file,
+        )
+        assertEquals(
+            "school-atelier.webp",
+            GalgameEngine.inferContextualBackdrop("Sunlight warmed the quiet room.", "阳光照进安静的美术教室。", "zk")?.file,
+        )
+        assertEquals(
+            "bg_home_kitchen_warm.webp",
+            GalgameEngine.inferContextualBackdrop("Soup simmered on the kitchen stove beside the dining table.", "汤在厨房灶台和餐桌旁炖着。", "cet6")?.file,
+        )
+        assertEquals(
+            "storage-room.webp",
+            GalgameEngine.inferContextualBackdrop("He checked the engine inside the repair shop garage.", "他在修车铺车库检查引擎。", "gk")?.file,
+        )
+        assertEquals(
+            "microphone-room.webp",
+            GalgameEngine.inferContextualBackdrop("She adjusted the dials inside the listening booth.", "她在试听间里调校旋钮。", "cet4")?.file,
+        )
+
+        // 4) 2-Hit 滞回防抖 + 跨段清空 + 防乒乓（每拍英文长度拉开以避免被极短合并器并作同一拍）
+        val hystScene = ResolvedScene(
+            titleEn = "Walk",
+            titleZh = "行走",
+            text = listOf(
+                ("A quiet cafe glowed softly along the damp stones across the old corner while clouds drifted overhead in silence. " +
+                    "The cafe awning swung slowly above the shuttered wooden glass as evening wind rolled down the empty lane.") to
+                    "一家安静的咖啡馆在潮湿石板路的拐角温柔地亮着灯，头顶的云层在沉默中缓缓飘移。咖啡馆的遮阳棚在紧闭的木框玻璃上方轻轻摇晃，晚风沿着空巷吹过。",
+                "The bridge was visible far away." to "远处可以望见那座大桥。",
+                "Lights blinked along the bridge." to "大桥上方灯光闪烁。",
+                "She stepped onto the bridge in silence." to "她沉默地踏上桥面。",
+                ("A cafe sign flickered far behind across the dim wet pavement while footsteps faded along the iron rail. " +
+                    "Another cafe window lit up beside the far bend as mist curled upward from the dark water below.") to
+                    "身后遥远潮湿的路面尽头有一块咖啡馆招牌在闪烁，脚步声顺着铁栏渐渐远去。远端拐角旁另一扇咖啡馆窗户亮了起来，薄雾从幽暗的水面缓缓升起。",
+                "She walked into the cafe to warm her hands." to "她走进咖啡馆暖手。",
+            ),
+            choices = emptyList(),
+            chapterIdx = 1,
+        )
+        val hystBeats = GalgameEngine.buildBeats(
+            hystScene,
+            listOf(BackdropInfo("salt-upper-road.webp", "长街")),
+            book = "cet6",
+        )
+        // 第 0 拍单拍弱词不切，第 1 拍同段达成 2-Hit 切 cafe -> 跨段单拍 bridge 不切 -> 强切换切 bridge -> 6 拍内防乒乓阻断弱词 cafe -> 强切换切回 cafe
+        assertEquals("salt-upper-road.webp", hystBeats[0].backdropFile)
+        assertEquals("cafe-terrace.webp", hystBeats[1].backdropFile)
+        val bridgeIdx = hystBeats.indexOfFirst { it.en.contains("stepped onto the bridge") }
+        assertTrue(bridgeIdx >= 0)
+        assertEquals("bridge.webp", hystBeats[bridgeIdx].backdropFile)
+        val afterBridgeWeak1 = hystBeats.first { it.en.contains("cafe sign flickered") }
+        val afterBridgeWeak2 = hystBeats.first { it.en.contains("Another cafe window") }
+        assertEquals("bridge.webp", afterBridgeWeak1.backdropFile)
+        assertEquals("bridge.webp", afterBridgeWeak2.backdropFile)
+        val returnStrong = hystBeats.first { it.en.contains("walked into the cafe") }
+        assertEquals("cafe-terrace.webp", returnStrong.backdropFile)
+    }
+
+    @Test
+    fun isolatesIsCommonAndZhIsParagraphAndDownweightsQuoteOnlyCgTriggers() {
+        // 1) buildBeats 自动计算 zhIsParagraph：1 对 1 句级切分为 false；中英文分句数不等时为 true 且 semanticZh 为空
+        val splitScene = ResolvedScene(
+            titleEn = "Split",
+            titleZh = "分句",
+            text = listOf(
+                "Rain fell softly." to "雨轻轻落下。",
+                "Mr. Chen stood near the gate. Rain poured down steadily. Nobody spoke a word." to "陈先生站在门边，雨下个不停，没人说话。",
+            ),
+            choices = emptyList(),
+            chapterIdx = 0,
+        )
+        val splitBeats = GalgameEngine.buildBeats(splitScene, GalgameEngine.chapterBackdrops("cet6", emptyList()), "cet6")
+        assertFalse(splitBeats.first { it.paragraphIndex == 0 }.zhIsParagraph)
+        val unequalBeat = splitBeats.first { it.paragraphIndex == 1 }
+        assertTrue(unequalBeat.zhIsParagraph)
+        assertEquals("", unequalBeat.semanticZh)
+
+        // zhIsParagraph 语义净化：整段中文包含诊所/氧气/茶杯，semanticZh 必须为空，不触发事件 CG
+        val paraBeat = GalBeat(
+            index = 0,
+            speaker = "Su",
+            speakerName = "Su",
+            en = "She waited quietly outside.",
+            zh = "罗医生在诊所留观室的氧气瓶旁递来干净茶杯。",
+            backdropFile = "salt-upper-road.webp",
+            backdropLabel = "长街",
+            mood = "neutral",
+            paragraphIndex = 0,
+            zhIsParagraph = true,
+        )
+        assertEquals("", paraBeat.semanticZh)
+        val paraPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 3), listOf(paraBeat), null)
+        assertNull(paraPlan[0])
+
+        // 2) isCommon 共通段独立起手图 + 支线硬隔离 + 跃迁重置（弱词不得覆盖支线首图）+ canUnlockCgOnBeat 隔离
+        assertEquals("salt-upper-road.webp", GalgameEngine.commonOpeningBackdrop("cet6", 2)?.file)
+        assertEquals("bg_cet6_harbor_mist.webp", GalgameEngine.commonOpeningBackdrop("ielts", 4)?.file)
+
+        val ch3Scene = ResolvedScene(
+            titleEn = "Clinic Branch",
+            titleZh = "诊所支线",
+            text = listOf(
+                "Rain drifted along the upper wall." to "雨飘过围墙长街。",
+                "A small cafe glowed down the lane." to "巷尾一家小咖啡馆亮着灯。",
+                "Dr. Luo handed her a clean cup beside the oxygen cylinder in the clinic ward." to "罗医生在诊所留观室的氧气瓶旁递来一只干净茶杯。",
+            ),
+            choices = emptyList(),
+            commonParaStart = 0,
+            commonParaEnd = 1,
+            chapterIdx = 2,
+        )
+        val ch3Beats = GalgameEngine.buildBeats(ch3Scene, GalgameEngine.chapterBackdrops("cet6", listOf(0, 3)), "cet6")
+        assertTrue(ch3Beats[0].isCommon)
+        assertEquals("salt-upper-road.webp", ch3Beats[0].backdropFile) // 共通段独立起手图
+        assertFalse(ch3Beats[1].isCommon)
+        assertEquals("clinic.webp", ch3Beats[1].backdropFile) // 跃迁至支线首拍含弱词 cafe 不得覆盖支线首图
+
+        // 共通段硬隔离 + 引语降权 + 计划时态禁止首次触发事件 CG
+        val commonClinicBeat = GalBeat(
+            index = 0,
+            speaker = "Luo",
+            speakerName = "Luo",
+            en = "Dr. Luo checked the oxygen cylinder and clean teacup in the clinic.",
+            zh = "罗医生核对诊所的氧气瓶和茶杯。",
+            backdropFile = "salt-upper-road.webp",
+            backdropLabel = "长街",
+            mood = "neutral",
+            paragraphIndex = 0,
+            isCommon = true,
+        )
+        val quoteOnlyBranchBeat = GalBeat(
+            index = 1,
+            speaker = "Luo",
+            speakerName = "Luo",
+            en = "\"Check the clinic later,\" he murmured.",
+            zh = "“待会儿看看诊所，”他低声道。",
+            backdropFile = "clinic.webp",
+            backdropLabel = "医务室",
+            mood = "neutral",
+            paragraphIndex = 1,
+            isCommon = false,
+        )
+        val futurePlanBeat = GalBeat(
+            index = 2,
+            speaker = "旁白",
+            speakerName = null,
+            en = "Tomorrow we will visit the clinic ward to check Dr. Luo's oxygen cylinder and clean cup.",
+            zh = "明天我们将去诊所留观室核对罗医生的氧气瓶和干净茶杯。",
+            backdropFile = "clinic.webp",
+            backdropLabel = "医务室",
+            mood = "neutral",
+            paragraphIndex = 2,
+            isCommon = false,
+        )
+        val realBranchBeat = GalBeat(
+            index = 3,
+            speaker = "Luo",
+            speakerName = "Luo",
+            en = "Dr. Luo handed her a clean cup beside the oxygen cylinder in the clinic ward.",
+            zh = "罗医生在诊所留观室的氧气瓶旁递来一只干净茶杯。",
+            backdropFile = "clinic.webp",
+            backdropLabel = "医务室",
+            mood = "neutral",
+            paragraphIndex = 3,
+            isCommon = false,
+        )
+        val cgPlan = StoryCgCatalog.planAnimeArtForChapter(
+            "cet6",
+            listOf(0, 3),
+            listOf(commonClinicBeat, quoteOnlyBranchBeat, futurePlanBeat, realBranchBeat),
+            null,
+        )
+        assertNull("Common section must NOT trigger branch CG", cgPlan[0])
+        assertNull("Single quote-only hit must NOT trigger CG", cgPlan[1])
+        assertNull("Future plan tense must NOT trigger first-time CG", cgPlan[2])
+        assertEquals("cg_cet6_07_clinic_cup", cgPlan[3]?.id)
+
+        val clinicCg = StoryCgCatalog.bundledCgs.first { it.id == "cg_cet6_07_clinic_cup" }
+        assertFalse(StoryCgCatalog.canUnlockCgOnBeat(clinicCg, listOf(0, 3), isCommon = true))
+        assertTrue(StoryCgCatalog.canUnlockCgOnBeat(clinicCg, listOf(0, 3), isCommon = false))
+
+        // 无关键词段落绝不盲轮换到无关同章场景（如雨夜面摊/律所）
+        val ch5SceneManifest = StoryPackManifest(
+            book = "cet6",
+            version = 4,
+            cgs = listOf(
+                StoryCgManifestItem(
+                    id = "cet6_p059_night_noodle_stall",
+                    chapterIdx = 4,
+                    kind = "scene",
+                    titleZh = "雨夜面摊",
+                    filePath = "cg/cet6_p059_night_noodle_stall.webp",
+                    keywords = listOf("noodle stall", "面摊"),
+                ),
+            ),
+        )
+        val neutralCh5Beat = GalBeat(
+            index = 0,
+            speaker = "旁白",
+            speakerName = null,
+            en = "They lifted the iron jack carefully against the damp hinge.",
+            zh = "他们小心翼翼地把千斤顶抵在潮湿的合页下。",
+            backdropFile = "salt-station-rain.webp",
+            backdropLabel = "南埠站",
+            mood = "neutral",
+            paragraphIndex = 0,
+            isCommon = true,
+        )
+        val ch5Plan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 0, 0, 0), listOf(neutralCh5Beat), ch5SceneManifest, packRev = 109)
+        assertNull("Unmatched Ch5 paragraph must NOT blindly rotate onto noodle stall", ch5Plan[0])
+    }
 }

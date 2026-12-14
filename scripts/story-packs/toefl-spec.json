@@ -132,12 +132,10 @@
         "interview",
         "table",
         "transcript",
-        "student",
         "dining",
         "食堂",
         "访谈",
-        "文字稿",
-        "学生"
+        "文字稿"
       ],
       "speakers": [],
       "moods": [
@@ -160,7 +158,6 @@
         "bell",
         "tower",
         "field",
-        "recording",
         "echo",
         "钟响",
         "十一秒",
@@ -236,7 +233,7 @@
     },
     {
       "id": "toefl_p009",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -263,7 +260,7 @@
     },
     {
       "id": "toefl_p010",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -274,11 +271,9 @@
         "campus",
         "quad",
         "university",
-        "student",
         "tree",
         "校园",
         "大学",
-        "学生",
         "教学楼"
       ],
       "speakers": [],
@@ -290,7 +285,7 @@
     },
     {
       "id": "toefl_p011",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -316,7 +311,7 @@
     },
     {
       "id": "toefl_p012",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -342,7 +337,7 @@
     },
     {
       "id": "toefl_p013",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -368,7 +363,7 @@
     },
     {
       "id": "toefl_p014",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -377,7 +372,6 @@
       "captionZh": "玻璃隔断里摆着老式话筒与盘带机，墙上贴着历届校园声音采集队的合影。",
       "keywords": [
         "radio",
-        "recording",
         "campus",
         "mic",
         "录音间",
@@ -392,7 +386,7 @@
     },
     {
       "id": "toefl_p015",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -425,15 +419,8 @@
       "captionZh": "闭馆钟响后，特蕾莎、琼、伊莱与妮娅仍留在试听室灯光下，分头追溯四段声音来源。",
       "keywords": [
         "stayed behind",
-        "teresa",
-        "june",
-        "eli",
-        "nia",
         "archive",
         "留了下来",
-        "特蕾莎",
-        "伊莱",
-        "妮娅",
         "stayed",
         "behind",
         "来源"
@@ -570,13 +557,11 @@
       "captionZh": "伊莱翻开当年的剪辑记录本，找到那一处为了压缩展厅时长而切掉七秒的精确记号。",
       "keywords": [
         "edit log",
-        "eli",
         "cut",
         "mistake",
         "log",
         "timestamp",
         "剪辑记录",
-        "伊莱",
         "剪辑",
         "失误"
       ],
@@ -599,13 +584,11 @@
       "titleEn": "Nia Field-Recording the Bell",
       "captionZh": "声景设计师妮娅在暮色广场举起毛绒防风指向话筒，采集钟楼回响做声学比对。",
       "keywords": [
-        "nia",
         "field",
         "microphone",
         "bell",
         "acoustic",
         "compare",
-        "妮娅",
         "实地录音",
         "钟声",
         "比对"
@@ -659,11 +642,8 @@
       "titleEn": "Camila Reviewing Family Letters",
       "captionZh": "受访者亲属卡米拉在安静咖啡座翻看旧日书信，思索是否愿意把完整故事公之于众。",
       "keywords": [
-        "camila",
         "letter",
         "decide",
-        "public",
-        "卡米拉",
         "公开",
         "思索"
       ],
@@ -686,11 +666,9 @@
       "titleEn": "Miriam Listening to the Raw Tape",
       "captionZh": "退休教员米里亚姆戴着耳机静静听完那段熟悉的食堂访谈，眼神泛起温柔怀念。",
       "keywords": [
-        "miriam",
         "raw",
         "interview",
         "memory",
-        "米里亚姆",
         "访谈",
         "原始",
         "怀念"
@@ -777,7 +755,10 @@
         "食堂",
         "访谈",
         "文字稿",
-        "对照"
+        "对照",
+        "daughter camila",
+        "emailed",
+        "strike"
       ],
       "speakers": [
         "June",
@@ -807,7 +788,10 @@
         "预约",
         "受监督",
         "试听",
-        "拨款"
+        "拨款",
+        "teresa moreno",
+        "flattened",
+        "hair"
       ],
       "speakers": [
         "Teresa",
@@ -837,7 +821,12 @@
         "加注",
         "说明",
         "两版",
-        "诚实"
+        "诚实",
+        "moreno",
+        "microphone camila",
+        "fingertip",
+        "dishes",
+        "brought"
       ],
       "speakers": [
         "June"
@@ -850,7 +839,7 @@
     {
       "id": "toefl_p031",
       "chapterIdx": 2,
-      "missionIdx": 0,
+      "missionIdx": 3,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "受访者亲笔签下的开放范围",
@@ -864,7 +853,10 @@
         "授权",
         "放心",
         "隐私",
-        "范围"
+        "范围",
+        "memorial",
+        "daughter",
+        "donor"
       ],
       "speakers": [
         "Miriam"
@@ -917,7 +909,10 @@
         "分线器",
         "共同",
         "一起听",
-        "耳机"
+        "耳机",
+        "mother wanted",
+        "feel",
+        "though"
       ],
       "speakers": [
         "Teresa",
@@ -942,12 +937,12 @@
         "semantic",
         "change",
         "edit log",
-        "eli",
         "shift",
         "语义变化",
         "剪辑记录",
-        "伊莱",
-        "标出"
+        "标出",
+        "nineteen",
+        "edited"
       ],
       "speakers": [
         "Eli"
@@ -968,7 +963,6 @@
       "titleEn": "Eli Signing the Editorial Erratum",
       "captionZh": "没有推诿也未隐瞒，伊莱郑重在勘误说明上签下自己的名字，承认当年剪辑过急。",
       "keywords": [
-        "eli",
         "mistake",
         "erratum",
         "honest",
@@ -976,7 +970,7 @@
         "署名",
         "说明",
         "失误",
-        "伊莱"
+        "leaned closer"
       ],
       "speakers": [
         "Eli"
@@ -1020,7 +1014,7 @@
     {
       "id": "toefl_p037",
       "chapterIdx": 2,
-      "missionIdx": 1,
+      "missionIdx": 3,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "剪辑台前的一段红白拼接胶带",
@@ -1036,7 +1030,10 @@
         "拼接",
         "剪接",
         "磁带",
-        "取舍"
+        "取舍",
+        "inventory miriam",
+        "holt",
+        "donated"
       ],
       "speakers": [],
       "moods": [
@@ -1056,12 +1053,12 @@
       "keywords": [
         "coffee",
         "screen",
-        "eli",
-        "june",
         "深夜",
         "复核",
         "音轨",
-        "咖啡"
+        "咖啡",
+        "leaned",
+        "closer"
       ],
       "speakers": [
         "Eli",
@@ -1090,7 +1087,10 @@
         "还原",
         "呼吸",
         "温度",
-        "回放"
+        "回放",
+        "reusable",
+        "cables",
+        "producer"
       ],
       "speakers": [
         "Eli"
@@ -1113,8 +1113,6 @@
         "identify",
         "bell",
         "field",
-        "recording",
-        "nia",
         "overtone",
         "辨认",
         "钟声",
@@ -1149,7 +1147,16 @@
         "比对",
         "来源明确",
         "佐证",
-        "诺亚"
+        "诺亚",
+        "streetcar departure",
+        "month",
+        "identified",
+        "clearly identified",
+        "streetcar",
+        "departure",
+        "signal",
+        "clearly",
+        "against"
       ],
       "speakers": [
         "Nia",
@@ -1177,7 +1184,11 @@
         "两个",
         "地点",
         "保留",
-        "严谨"
+        "严谨",
+        "facilities engineer",
+        "viaduct",
+        "preparing",
+        "industrial"
       ],
       "speakers": [
         "Nia",
@@ -1205,7 +1216,13 @@
         "campus",
         "到达广场",
         "广场",
-        "钟声"
+        "钟声",
+        "seconds later",
+        "eleven",
+        "times",
+        "bell sounded",
+        "seconds",
+        "later"
       ],
       "speakers": [],
       "moods": [
@@ -1232,7 +1249,13 @@
         "声谱",
         "曲线",
         "佐证",
-        "声学"
+        "声学",
+        "foundry horn",
+        "east",
+        "sites",
+        "east viaduct",
+        "foundry",
+        "horn"
       ],
       "speakers": [],
       "moods": [
@@ -1259,7 +1282,13 @@
         "石阶",
         "回声",
         "验证",
-        "图书馆"
+        "图书馆",
+        "horn east",
+        "requested",
+        "facilities",
+        "industrial sites",
+        "tour",
+        "engineer"
       ],
       "speakers": [
         "Nia",
@@ -1289,7 +1318,9 @@
         "七秒钟",
         "一面墙",
         "留白",
-        "展厅"
+        "展厅",
+        "june waited",
+        "explained"
       ],
       "speakers": [
         "Mel"
@@ -1313,12 +1344,12 @@
         "question",
         "gallery",
         "visitor",
-        "student",
         "headphones",
         "展厅里",
         "一问",
         "发问",
-        "摘下耳机"
+        "摘下耳机",
+        "else"
       ],
       "speakers": [],
       "moods": [
@@ -1341,7 +1372,10 @@
         "sound",
         "bench",
         "装置",
-        "慢下来"
+        "慢下来",
+        "release forms",
+        "logs",
+        "desk"
       ],
       "speakers": [],
       "moods": [
@@ -1368,7 +1402,10 @@
         "夜窗",
         "海报",
         "画册",
-        "设计"
+        "设计",
+        "daughter june",
+        "deposit",
+        "waited"
       ],
       "speakers": [
         "Mel"
@@ -1396,7 +1433,10 @@
         "展签",
         "索引",
         "预约",
-        "全本"
+        "全本",
+        "june rested",
+        "cardboard",
+        "spine"
       ],
       "speakers": [],
       "moods": [
@@ -1424,7 +1464,10 @@
         "reel",
         "耳机",
         "从头至尾",
-        "盘带子"
+        "盘带子",
+        "forms",
+        "release",
+        "wanted"
       ],
       "speakers": [],
       "moods": [
@@ -1443,10 +1486,8 @@
       "titleEn": "Archive Review Panel Hearing",
       "captionZh": "图书馆顶层研讨厅内，教授、档案员、学生与家属代表齐聚长桌，共议盘带公开尺度。",
       "keywords": [
-        "panel",
         "review",
         "committee",
-        "public",
         "discuss",
         "ethics",
         "评审",
@@ -1473,13 +1514,11 @@
       "titleEn": "Teresa on Archival Ethics",
       "captionZh": "资深档案员特蕾莎从容陈述：保存历史不意味着剥夺当事人的语境与沉默权。",
       "keywords": [
-        "teresa",
         "ethics",
         "silence",
         "right",
         "archive",
         "preserve",
-        "特蕾莎",
         "伦理",
         "语境"
       ],
@@ -1502,10 +1541,8 @@
       "titleEn": "Camila Speaking for the Family",
       "captionZh": "卡米拉平静告诉在座师生：只要保留完整停顿与说明，母亲的声音值得被温柔听见。",
       "keywords": [
-        "camila",
         "mother",
         "consent",
-        "卡米拉",
         "家属",
         "值得",
         "speaking"
@@ -1529,12 +1566,10 @@
       "titleEn": "Eli Presenting the Edit Erratum",
       "captionZh": "伊莱站起身坦诚宣读自己署名的剪辑勘误，赢得全桌学者与同学的尊重掌声。",
       "keywords": [
-        "eli",
         "honest",
         "erratum",
         "respect",
         "admit",
-        "伊莱",
         "勘误",
         "坦诚",
         "尊重",
@@ -1559,11 +1594,9 @@
       "titleEn": "Nia Playing the Bell Comparison",
       "captionZh": "会议室音箱传出清澈钟声与十一秒回响，所有人都直观听懂了那段严谨的声学佐证。",
       "keywords": [
-        "nia",
         "bell",
         "evidence",
         "acoustic",
-        "妮娅",
         "钟声",
         "播放",
         "佐证"
@@ -1587,13 +1620,14 @@
       "titleEn": "June Presenting Annotated Transcripts",
       "captionZh": "研究生琼把两版带完整注脚的文字稿分发到每位委员面前，清晰还原每处语义差。",
       "keywords": [
-        "june",
         "transcript",
         "annotated",
         "research",
         "注释本",
         "文字稿",
-        "还原"
+        "还原",
+        "june",
+        "的文字稿"
       ],
       "speakers": [
         "June"
@@ -1803,11 +1837,9 @@
       "titleEn": "Miriam Pressing Play Herself",
       "captionZh": "最终按下开幕播放键的，正是当年亲历者的代表——把讲述权真正交还给本人。",
       "keywords": [
-        "miriam",
         "press play",
         "owner",
         "按下播放键",
-        "米里亚姆",
         "交还",
         "herself",
         "代表"
@@ -1969,7 +2001,6 @@
       "keywords": [
         "soundscape",
         "map",
-        "nia",
         "noah",
         "bell",
         "library",
@@ -2002,8 +2033,7 @@
         "students",
         "future",
         "晚饭后",
-        "图书馆",
-        "学生"
+        "图书馆"
       ],
       "speakers": [],
       "moods": [
@@ -2021,12 +2051,10 @@
       "titleEn": "Camila Donating Family Tapes",
       "captionZh": "因为看见档案团队的真诚与克制，卡米拉微笑着把更多家族口述磁带郑重托付档案馆。",
       "keywords": [
-        "camila",
         "donate",
         "trust",
         "tape",
         "gift",
-        "卡米拉",
         "托付",
         "信任",
         "磁带"
@@ -2050,7 +2078,6 @@
       "titleEn": "June's Published Oral History Paper",
       "captionZh": "研究生琼在学术研讨会上分享了完整保留沉默语境的方法论，赢得热烈掌声。",
       "keywords": [
-        "june",
         "publish",
         "seminar",
         "academic",
@@ -2302,7 +2329,10 @@
         "捍卫",
         "supervisor selected",
         "millionaire",
-        "munificent"
+        "munificent",
+        "contributor meant",
+        "select",
+        "borrower"
       ],
       "speakers": [
         "Lena"
@@ -2462,7 +2492,6 @@
       "captionZh": "抱着厚厚逐字稿的研究生琼眼神清亮，最擅长从细微文字差异里读出真实脉络。",
       "keywords": [
         "june",
-        "student",
         "research",
         "transcript",
         "grad",
@@ -2607,7 +2636,10 @@
         "分享",
         "uncertain",
         "patron",
-        "using"
+        "using",
+        "producer agreed",
+        "assuage",
+        "distrust"
       ],
       "speakers": [
         "Camila"
@@ -2638,7 +2670,10 @@
         "前辈",
         "retired teacher",
         "chuckle",
-        "fascinate"
+        "fascinate",
+        "influential senator",
+        "sympathy",
+        "succeed"
       ],
       "speakers": [
         "Miriam"

@@ -33,6 +33,8 @@ const bank = illustration("lake-park.webp", "沿着绿水伸展的木栈道");
 const ship = illustration("ship-corridor.webp", "夕光映在船舱走道的门窗上");
 const deck = illustration("ship-sunset.webp", "从船舷栏杆望出去的落日和水面");
 const coast = illustration("salt-coast-dusk.webp", "晚霞下的沙滩与海面");
+const harborMist = illustration("bg_cet6_harbor_mist.webp", "晨雾渔港木桩与灯影");
+const dispatchOffice = illustration("bg_cet6_dispatch_office.webp", "南埠站旧调度室");
 
 function gallery(cover: Illustration, ...scenes: Illustration[]): ChapterArt {
   return { cover, scenes };
@@ -52,9 +54,9 @@ const illustrations: Record<BookId, {
     briefing: gallery(stage, schoolHall, artRoom, storage),
     missions: [
       gallery(stage, schoolHall, classroom),
-      gallery(artRoom, storage, stage),
+      gallery(stage, artRoom, storage),
       gallery(schoolHall, school, stage),
-      gallery(storage, artRoom, stage),
+      gallery(stage, storage, schoolHall),
     ],
     hearing: gallery(stage, storage, schoolHall),
     decision: gallery(schoolHall, stage, school),
@@ -66,11 +68,11 @@ const illustrations: Record<BookId, {
     ],
   },
   gk: {
-    opening: gallery(storage, rain, meeting, shelves),
-    briefing: gallery(shelves, storage, bridge, shops),
+    opening: gallery(storage, meeting, shelves),
+    briefing: gallery(shelves, storage, meeting),
     missions: [
       gallery(storage, shelves, meeting),
-      gallery(meeting, sideStreet, cafe),
+      gallery(meeting, sideStreet, storage),
       gallery(bridge, sideStreet, river),
       gallery(shops, storefront, storage),
     ],
@@ -95,43 +97,43 @@ const illustrations: Record<BookId, {
     hearing: gallery(microphones, meeting, stage),
     decision: gallery(microphones, stage, meeting),
     endings: [
-      gallery(station, microphones, sideStreet),
+      gallery(microphones, station, sideStreet),
       gallery(microphones, storefront, meeting),
       gallery(stage, microphones, storage),
-      gallery(cafe, storefront, microphones),
+      gallery(microphones, cafe, storefront),
     ],
   },
   cet6: {
-    opening: gallery(rainyStation, deck, highRoad, coast),
-    briefing: gallery(station, highRoad, bank, clinic),
+    opening: gallery(rainyStation, dispatchOffice, highRoad),
+    briefing: gallery(dispatchOffice, station, highRoad),
     missions: [
-      gallery(ship, deck, bank),
-      gallery(bank, river, storage),
+      gallery(harborMist, ship, deck),
+      gallery(storage, bank, river),
       gallery(school, schoolHall, classroom),
       gallery(clinic, highRoad, station),
     ],
-    hearing: gallery(microphones, station, highRoad, meeting),
-    decision: gallery(rainyStation, meeting, highRoad),
+    hearing: gallery(microphones, dispatchOffice, highRoad, meeting),
+    decision: gallery(rainyStation, meeting, microphones),
     endings: [
-      gallery(ship, deck, bank),
+      gallery(harborMist, deck, coast),
       gallery(bank, storage, highRoad),
       gallery(classroom, schoolHall, highRoad),
       gallery(clinic, highRoad, station),
     ],
   },
   cet6_full: {
-    opening: gallery(rainyStation, deck, highRoad, coast),
-    briefing: gallery(station, highRoad, bank, clinic),
+    opening: gallery(rainyStation, dispatchOffice, highRoad),
+    briefing: gallery(dispatchOffice, station, highRoad),
     missions: [
-      gallery(ship, deck, bank),
-      gallery(bank, river, storage),
+      gallery(harborMist, ship, deck),
+      gallery(storage, bank, river),
       gallery(school, schoolHall, classroom),
       gallery(clinic, highRoad, station),
     ],
-    hearing: gallery(microphones, station, highRoad, meeting),
-    decision: gallery(rainyStation, meeting, highRoad),
+    hearing: gallery(microphones, dispatchOffice, highRoad, meeting),
+    decision: gallery(rainyStation, meeting, microphones),
     endings: [
-      gallery(ship, deck, bank),
+      gallery(harborMist, deck, coast),
       gallery(bank, storage, highRoad),
       gallery(classroom, schoolHall, highRoad),
       gallery(clinic, highRoad, station),
@@ -139,14 +141,14 @@ const illustrations: Record<BookId, {
   },
   ielts: {
     opening: gallery(bank, ship, station, cafe),
-    briefing: gallery(ship, deck, meeting, bank),
+    briefing: gallery(ship, harborMist, meeting, bank),
     missions: [
       gallery(bank, bridge, ship),
       gallery(storage, ship, bank),
       gallery(river, bank, bridge),
       gallery(station, bank, ship),
     ],
-    hearing: gallery(meeting, bank, microphones, bridge),
+    hearing: gallery(microphones, meeting, bank),
     decision: gallery(meeting, bridge, bank, ship),
     endings: [
       gallery(bank, bridge, station),
@@ -156,12 +158,12 @@ const illustrations: Record<BookId, {
     ],
   },
   toefl: {
-    opening: gallery(shelves, microphones, storage),
+    opening: gallery(microphones, shelves, storage),
     briefing: gallery(meeting, shelves, microphones),
     missions: [
-      gallery(microphones, cafe, shelves),
+      gallery(microphones, meeting, shelves),
       gallery(microphones, schoolHall, meeting),
-      gallery(bridge, river, shelves),
+      gallery(microphones, shelves, bridge),
       gallery(shelves, storage, meeting),
     ],
     hearing: gallery(microphones, meeting, shelves),
@@ -169,7 +171,7 @@ const illustrations: Record<BookId, {
     endings: [
       gallery(shelves, stage, microphones),
       gallery(meeting, stage, shelves),
-      gallery(shops, microphones, shelves),
+      gallery(stage, microphones, shelves),
       gallery(storage, shelves, meeting),
     ],
   },

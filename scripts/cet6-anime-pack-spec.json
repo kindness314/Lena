@@ -385,15 +385,7 @@
       "keywords": [
         "succession",
         "aloud",
-        "two times",
-        "wen lu",
-        "cen",
-        "an qing",
-        "luo",
-        "闻芦",
-        "阿岑",
-        "安晴",
-        "罗医生"
+        "two times"
       ],
       "moods": [
         "think",
@@ -679,7 +671,10 @@
         "制氧机",
         "船舷",
         "沙袋",
-        "船班"
+        "船班",
+        "ferry carried",
+        "concentrator",
+        "borrowed"
       ],
       "speakers": [
         "Wen Lu"
@@ -743,7 +738,10 @@
         "码头",
         "夜雾",
         "木栈",
-        "渡运"
+        "渡运",
+        "company invoice",
+        "sandbags",
+        "carried"
       ],
       "moods": [
         "sad",
@@ -901,7 +899,12 @@
         "闸房",
         "阀门",
         "控制箱",
-        "时序"
+        "时序",
+        "minutes waiting",
+        "repeated",
+        "clearance",
+        "dispatch desk",
+        "repeated pressure"
       ],
       "moods": [
         "neutral",
@@ -927,7 +930,9 @@
         "安置点",
         "教室",
         "街坊",
-        "邻里"
+        "邻里",
+        "given",
+        "qing"
       ],
       "speakers": [
         "An Qing"
@@ -953,7 +958,6 @@
         "residence",
         "admitted",
         "pupil",
-        "student",
         "surname",
         "名册",
         "借读",
@@ -988,7 +992,10 @@
         "铅笔",
         "走廊",
         "童年",
-        "记号"
+        "记号",
+        "exercise books",
+        "knelt",
+        "spread"
       ],
       "speakers": [
         "An Qing"
@@ -1019,7 +1026,10 @@
         "标注",
         "地图",
         "地籍员",
-        "范围图"
+        "范围图",
+        "identify their",
+        "privately",
+        "homes"
       ],
       "speakers": [
         "An Qing"
@@ -1045,7 +1055,6 @@
         "blackboard",
         "desk",
         "primary",
-        "teacher",
         "小学",
         "操场",
         "校园",
@@ -1370,7 +1379,6 @@
         "hall",
         "witness",
         "crowd",
-        "public",
         "旁听",
         "观察员",
         "实习生",
@@ -1691,7 +1699,7 @@
     },
     {
       "id": "cet6_p058_twilight_lighthouse",
-      "chapterIdx": 4,
+      "chapterIdx": 2,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -1966,7 +1974,10 @@
         "复议",
         "cried",
         "excitement",
-        "absolutely"
+        "absolutely",
+        "black circle",
+        "expired",
+        "monday"
       ],
       "moods": [
         "smile",
@@ -1976,7 +1987,7 @@
     {
       "id": "cet6_p069_new_column_names",
       "chapterIdx": 5,
-      "missionIdx": 2,
+      "missionIdx": 1,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "名册旁添出的新一栏",
@@ -2111,7 +2122,10 @@
         "tea",
         "clinic",
         "候诊",
-        "都到了"
+        "都到了",
+        "reviewers verified",
+        "stores",
+        "sizes"
       ],
       "speakers": [
         "Luo"
@@ -2200,7 +2214,7 @@
     },
     {
       "id": "cet6_p078_golden_harbor",
-      "chapterIdx": 5,
+      "chapterIdx": 4,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -2295,8 +2309,7 @@
         "笔记",
         "chalked",
         "meantime",
-        "readings",
-        "could"
+        "readings"
       ],
       "speakers": [
         "Lena"
@@ -2401,7 +2414,14 @@
       "keywords": [
         "winter",
         "storm",
-        "freezing"
+        "freezing",
+        "ticket dated",
+        "sewn",
+        "unpicked",
+        "dated",
+        "brass",
+        "lining",
+        "ticket"
       ],
       "speakers": [
         "Lena"
@@ -2423,7 +2443,8 @@
         "breeze",
         "future",
         "海风",
-        "grin"
+        "grin",
+        "smiled"
       ],
       "speakers": [
         "Lena"
@@ -2510,7 +2531,10 @@
         "descent",
         "iron",
         "stone",
-        "edge"
+        "edge",
+        "ledge",
+        "puddle",
+        "turning"
       ],
       "speakers": [
         "Wen Lu"
@@ -2616,7 +2640,6 @@
       "captionZh": "米色针织开衫配细边眼镜的安晴手抱木质夹板立在走廊窗边，亲和又可靠。",
       "keywords": [
         "an qing",
-        "teacher",
         "classmate",
         "school",
         "register",
@@ -2786,7 +2809,8 @@
         "pressed",
         "frame",
         "harder against",
-        "like"
+        "like",
+        "against"
       ],
       "moods": [
         "think"

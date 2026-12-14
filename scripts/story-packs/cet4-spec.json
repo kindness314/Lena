@@ -43,10 +43,8 @@
       "titleEn": "Opening the Returned Letter with Mei",
       "captionZh": "在演播室暖灯下，梅姨用拆信刀轻轻划开封口，取出二十年前首播夜的手写纸条。",
       "keywords": [
-        "mei",
         "letter",
         "broadcast",
-        "梅姨",
         "拆开",
         "首播"
       ],
@@ -74,7 +72,6 @@
         "microphone",
         "broadcast",
         "演播室",
-        "广播",
         "话筒",
         "电波"
       ],
@@ -127,7 +124,6 @@
       "keywords": [
         "bus",
         "terminus",
-        "station",
         "driver",
         "depot",
         "公交",
@@ -221,7 +217,7 @@
     },
     {
       "id": "cet4_p009",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -249,7 +245,7 @@
     },
     {
       "id": "cet4_p010",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -271,7 +267,7 @@
     },
     {
       "id": "cet4_p011",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -297,7 +293,7 @@
     },
     {
       "id": "cet4_p012",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -322,7 +318,7 @@
     },
     {
       "id": "cet4_p013",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -348,7 +344,7 @@
     },
     {
       "id": "cet4_p014",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -373,7 +369,7 @@
     },
     {
       "id": "cet4_p015",
-      "chapterIdx": 0,
+      "chapterIdx": -1,
       "missionIdx": -1,
       "beatHint": -1,
       "kind": "scene",
@@ -593,12 +589,10 @@
       "titleEn": "Ruth Sorting Listener Notes",
       "captionZh": "露丝把叠成方块的旧点歌条按月份理齐，其中一张写着熟悉的第二行签名。",
       "keywords": [
-        "ruth",
         "message",
         "sort",
         "song",
         "request",
-        "露丝",
         "留言",
         "点歌",
         "整理"
@@ -622,7 +616,6 @@
       "titleEn": "Lian Bringing Warm Breakfast",
       "captionZh": "连妹妹拎着刚出炉的纸袋面包推门进来，叮嘱大家跑采访前先垫垫肚子。",
       "keywords": [
-        "lian",
         "bread",
         "breakfast",
         "bag",
@@ -648,7 +641,6 @@
       "captionZh": "澄澈朝阳掠过对面屋檐，把社区小广播站的玻璃窗镀上一层明朗金边。",
       "keywords": [
         "sunlight",
-        "station",
         "晨光",
         "窗外",
         "广播站",
@@ -722,12 +714,10 @@
       "keywords": [
         "three buses",
         "row",
-        "jian",
         "bus",
         "depot",
         "一排三辆车",
         "三辆车",
-        "建舅",
         "公交"
       ],
       "speakers": [
@@ -752,12 +742,13 @@
         "driver",
         "seat",
         "wheel",
-        "jian",
         "story",
         "驾驶位",
         "方向盘",
         "讲述",
-        "建舅"
+        "jian tapped",
+        "picking",
+        "fingers"
       ],
       "speakers": [
         "Jian"
@@ -785,7 +776,10 @@
         "报站",
         "铃响",
         "等车",
-        "录下"
+        "录下",
+        "bell passengers",
+        "testing",
+        "mechanic"
       ],
       "speakers": [
         "Jian"
@@ -811,7 +805,8 @@
         "等他打铃",
         "打铃",
         "后视镜",
-        "waiting"
+        "waiting",
+        "passengers"
       ],
       "speakers": [
         "Jian"
@@ -840,7 +835,9 @@
         "扶手",
         "车窗",
         "courtyard",
-        "cottage"
+        "cottage",
+        "seat picking",
+        "tapped"
       ],
       "speakers": [],
       "moods": [
@@ -863,8 +860,7 @@
         "memory",
         "线路牌",
         "末站",
-        "回忆",
-        "jian"
+        "回忆"
       ],
       "speakers": [
         "Jian"
@@ -887,12 +883,10 @@
       "keywords": [
         "weather",
         "song",
-        "fan",
         "repair",
         "tape",
         "天气预报",
         "后面的歌",
-        "范师傅",
         "老歌"
       ],
       "speakers": [
@@ -921,7 +915,9 @@
         "清理",
         "路况",
         "唱片",
-        "片段"
+        "片段",
+        "better",
+        "slot"
       ],
       "speakers": [
         "Fan"
@@ -972,13 +968,14 @@
       "captionZh": "放出当年的排练磁带，建舅与范师傅隔着二十年听见自己年轻时的笑声，相视大笑。",
       "keywords": [
         "rehearsal",
-        "jian",
-        "fan",
         "together",
         "排练磁带",
         "接话",
-        "建舅",
-        "范师傅"
+        "jian",
+        "tape",
+        "师傅隔着",
+        "hill route",
+        "younger"
       ],
       "speakers": [
         "Jian",
@@ -1033,7 +1030,11 @@
         "珍宝",
         "擦拭",
         "better slot",
-        "week"
+        "week",
+        "announcer looked",
+        "played",
+        "announcer",
+        "looked"
       ],
       "speakers": [
         "Fan"
@@ -1085,7 +1086,10 @@
         "authentic",
         "空拍",
         "接过",
-        "真实"
+        "真实",
+        "intended them",
+        "practising",
+        "rehearsing"
       ],
       "speakers": [
         "Mei"
@@ -1109,7 +1113,12 @@
         "shelter",
         "避雨",
         "歇脚",
-        "热水"
+        "热水",
+        "cupboard hung",
+        "colours",
+        "stage",
+        "order",
+        "running"
       ],
       "speakers": [],
       "moods": [
@@ -1120,7 +1129,7 @@
     {
       "id": "cet4_p043",
       "chapterIdx": 2,
-      "missionIdx": 2,
+      "missionIdx": 1,
       "beatHint": -1,
       "kind": "cg",
       "titleZh": "玻璃门映出的街灯人影",
@@ -1184,7 +1193,10 @@
         "welcome",
         "雨伞",
         "门边",
-        "暖灯"
+        "暖灯",
+        "running order",
+        "hung",
+        "cupboard"
       ],
       "speakers": [],
       "moods": [
@@ -1261,7 +1273,10 @@
         "面粉",
         "旋钮",
         "收音机",
-        "准时"
+        "准时",
+        "drivers",
+        "stool",
+        "counter"
       ],
       "speakers": [],
       "moods": [
@@ -1286,7 +1301,9 @@
         "deliver",
         "清早",
         "单车",
-        "送奶"
+        "送奶",
+        "baker",
+        "halfway"
       ],
       "speakers": [],
       "moods": [
@@ -1445,11 +1462,11 @@
         "needle",
         "song",
         "melody",
-        "fan",
         "唱针",
         "黑胶",
         "旋律",
-        "流淌"
+        "流淌",
+        "live"
       ],
       "speakers": [
         "Fan"
@@ -1737,13 +1754,13 @@
       "titleEn": "Glowing Radio Station Sign at Night",
       "captionZh": "走出广播站，二楼透出温柔橘光的窗户像黑夜里一座小小的灯塔。",
       "keywords": [
-        "station",
         "glow",
         "street",
         "广播站",
         "夜风",
         "灯塔",
-        "暖光"
+        "暖光",
+        "radio"
       ],
       "speakers": [],
       "moods": [
@@ -1813,7 +1830,6 @@
       "titleEn": "Master Fan's Restored Radio",
       "captionZh": "范师傅亲手修好一台温润木壳老收音机摆在广播站门厅，随时放给路过街坊听。",
       "keywords": [
-        "fan",
         "restore",
         "radio",
         "hall",
@@ -1821,7 +1837,6 @@
         "music",
         "修好",
         "老收音机",
-        "范师傅",
         "门厅"
       ],
       "speakers": [
@@ -1842,14 +1857,14 @@
       "titleEn": "Little Radio Charm in Jian's Bus",
       "captionZh": "建舅在驾驶座旁挂了一枚迷你话筒小挂件，每次发车前都笑得格外爽朗。",
       "keywords": [
-        "jian",
         "bus",
         "charm",
         "drive",
-        "建舅",
         "挂件",
         "发车",
-        "爽朗"
+        "爽朗",
+        "radio",
+        "jian"
       ],
       "speakers": [
         "Jian"
@@ -1949,12 +1964,9 @@
       "titleEn": "Afternoon Tea with Ruth and Rose",
       "captionZh": "露丝、连妹妹和罗丝奶奶聚在阳光露台听着电台回放，笑声融在清爽海风里。",
       "keywords": [
-        "ruth",
         "rose",
-        "lian",
         "tea",
         "terrace",
-        "露丝",
         "罗丝",
         "下午茶",
         "回放"
@@ -2117,7 +2129,10 @@
         "伴读",
         "unusual crop",
         "turnips",
-        "produced"
+        "produced",
+        "huan remembered",
+        "concentration",
+        "failed"
       ],
       "speakers": [
         "Lena"
@@ -2142,7 +2157,10 @@
         "耳机",
         "专注",
         "separate bench",
-        "cleaning"
+        "cleaning",
+        "mother listening",
+        "previously",
+        "cooked"
       ],
       "speakers": [
         "Lena"
@@ -2263,7 +2281,9 @@
       "keywords": [
         "blush",
         "浅笑",
-        "huan"
+        "huan",
+        "concentration failed",
+        "remembered"
       ],
       "speakers": [
         "Lena"
@@ -2423,7 +2443,10 @@
         "老歌",
         "rubber band",
         "cutting",
-        "newspaper"
+        "newspaper",
+        "almost laughed",
+        "laughed",
+        "almost"
       ],
       "speakers": [
         "Fan"
@@ -2530,7 +2553,10 @@
         "老歌",
         "vegetables round",
         "accepted",
-        "selection"
+        "selection",
+        "handsome suit",
+        "smiled",
+        "heading"
       ],
       "speakers": [
         "Rose"
@@ -2551,7 +2577,6 @@
       "captionZh": "走廊挂着旧话筒照片与彩色听众明信片，阳光透过窗格铺满温润木地板。",
       "keywords": [
         "hallway",
-        "station",
         "走廊",
         "电台",
         "阳光"
@@ -2577,7 +2602,12 @@
         "sunset",
         "海滨",
         "站台",
-        "editor disliked"
+        "pitch whenever",
+        "phenomenon",
+        "detect",
+        "pitch",
+        "whistle",
+        "whenever"
       ],
       "speakers": [],
       "moods": [
@@ -2600,7 +2630,10 @@
         "glow",
         "radio",
         "深夜",
-        "调音台"
+        "调音台",
+        "weekday club",
+        "devise",
+        "report"
       ],
       "speakers": [],
       "moods": [

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -61,6 +64,22 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+
+private fun Modifier.consumeClicks(): Modifier = pointerInput(Unit) {
+    detectTapGestures { }
+}
+
+internal fun resolveStoryLettersMood(lines: List<List<String?>>, lineIdx: Int): String? {
+    if (lines.isEmpty()) return null
+    val start = lineIdx.coerceIn(0, lines.lastIndex)
+    for (i in start downTo 0) {
+        val row = lines[i]
+        if (row.size >= 3) {
+            return row[2]
+        }
+    }
+    return null
+}
 
 private enum class StorySubMode(val label: String) {
     MAIN("主线剧情"),
@@ -431,9 +450,9 @@ fun StoryScreen(
     val milestoneCg = if (isAnimeStyle && planReady) animePlan.getOrNull(beatIdx) else null
     var lastDecodedPath by remember(packKey, packRev) { mutableStateOf("") }
     var lastDecodedSpritePath by remember(packKey, packRev) { mutableStateOf("") }
-    LaunchedEffect(isAnimeStyle, planReady, milestoneCg?.id, milestoneCg?.filePath, lastDecodedPath, path) {
+    LaunchedEffect(isAnimeStyle, planReady, milestoneCg?.id, milestoneCg?.filePath, lastDecodedPath, path, beat.isCommon) {
         if (isAnimeStyle && planReady && milestoneCg != null && lastDecodedPath == milestoneCg.filePath &&
-            StoryCgCatalog.canUnlockCgOnBeat(milestoneCg, path)
+            StoryCgCatalog.canUnlockCgOnBeat(milestoneCg, path, isCommon = beat.isCommon)
         ) {
             vm.unlockStoryCg(milestoneCg.id)
         }
@@ -469,7 +488,7 @@ fun StoryScreen(
             lastDecodedSpritePath = ""
         }
     }
-    LaunchedEffect(isAnimeStyle, packKey, planReady, allowSpriteLayer, spriteFile, lastDecodedSpritePath, path, castMode) {
+    LaunchedEffect(isAnimeStyle, packKey, planReady, allowSpriteLayer, spriteFile, lastDecodedSpritePath, path, castMode, beat.isCommon) {
         if (!isAnimeStyle || !planReady || !allowSpriteLayer || packKey != "cet6" || spriteFile == null || castMode != "auto") return@LaunchedEffect
         if (lastDecodedSpritePath != spriteFile) return@LaunchedEffect
         val targetId = when (spriteFile) {
@@ -478,7 +497,7 @@ fun StoryScreen(
             else -> null
         } ?: return@LaunchedEffect
         val entry = StoryCgCatalog.bundledCgs.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
-        if (StoryCgCatalog.canUnlockCgOnBeat(entry, path)) {
+        if (StoryCgCatalog.canUnlockCgOnBeat(entry, path, isCommon = beat.isCommon)) {
             vm.unlockStoryCg(entry.id)
         }
     }
@@ -649,6 +668,7 @@ fun StoryScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .consumeClicks()
                     .statusBarsPadding()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -657,20 +677,30 @@ fun StoryScreen(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color(0xAA100E18),
-                    modifier = Modifier.clickable {
-                        pauseAutoPlay(true)
-                        showMenu = true
-                    },
+                    modifier = Modifier
+                        .widthIn(min = 96.dp, max = 148.dp)
+                        .padding(end = 6.dp)
+                        .clickable {
+                            pauseAutoPlay(true)
+                            showMenu = true
+                        },
                 ) {
                     Text(
                         text = "第 ${path.size + 1} 章 · ${beatIdx + 1}/${beats.size.coerceAtLeast(1)}",
                         color = Color(0xFFF6F2EB),
                         style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
+                ) {
                     HudPill(if (isAnimeStyle) "二次元" else "漫画式", isAnimeStyle) {
                         val next = if (isAnimeStyle) StoryCgCatalog.ART_STYLE_CLASSIC else StoryCgCatalog.ART_STYLE_ANIME
                         vm.updateNativePrefs { it.copy(galArtStyle = next) }
@@ -699,9 +729,11 @@ fun StoryScreen(
                     color = Color(0xEB161420),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(horizontal = 16.dp, vertical = 64.dp)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 56.dp)
                         .fillMaxWidth()
-                        .clickable(enabled = false) {},
+                        .consumeClicks(),
                 ) {
                     Column(
                         modifier = Modifier
@@ -753,11 +785,20 @@ fun StoryScreen(
                                 color = Color(0xCCF6F2EB),
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { vm.rewindStory(book, emptyList()) }) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(onClick = {
+                                    pauseAutoPlay(true)
+                                    vm.rewindStory(book, emptyList())
+                                }) {
                                     Text("开启新路线")
                                 }
-                                OutlinedButton(onClick = { subModeName = StorySubMode.JOURNAL.name }) {
+                                OutlinedButton(onClick = {
+                                    pauseAutoPlay(true)
+                                    subModeName = StorySubMode.JOURNAL.name
+                                }) {
                                     Text("练本章词汇", color = Color.White)
                                 }
                             }
@@ -777,6 +818,7 @@ fun StoryScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -784,6 +826,7 @@ fun StoryScreen(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = Color(0xA6100E18),
+                            modifier = Modifier.consumeClicks(),
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text("第 ${path.size + 1} 章", color = Color(0xFFF2B4C3), style = MaterialTheme.typography.labelSmall)
@@ -801,7 +844,9 @@ fun StoryScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xDC12101A),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .consumeClicks(),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -836,7 +881,10 @@ fun StoryScreen(
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (ui.state.settings.sound) {
-                                        HudPill("朗读", false) { vm.speak(beat.en) }
+                                        HudPill("朗读", false) {
+                                            pauseAutoPlay(false)
+                                            vm.speak(beat.en)
+                                        }
                                     }
                                     HudPill(if (autoPlay) "停止" else "自动", autoPlay) {
                                         if (autoPlay) pauseAutoPlay(true) else autoPlay = true
@@ -882,11 +930,15 @@ fun StoryScreen(
                                 }
                             }
 
+                            val mainProseScroll = rememberScrollState()
+                            LaunchedEffect(beatIdx, readKey) {
+                                mainProseScroll.scrollTo(0)
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 210.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                    .verticalScroll(mainProseScroll),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
@@ -918,14 +970,28 @@ fun StoryScreen(
                                         pauseAutoPlay(true)
                                         beatIdx = (beatIdx - 1).coerceAtLeast(0)
                                     },
-                                ) { Text("上一句", color = Color(0xCCF6F2EB)) }
+                                ) {
+                                    Text(
+                                        text = "上一句",
+                                        color = if (beatIdx > 0) Color(0xCCF6F2EB) else Color(0x4DF6F2EB),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
 
-                                TextButton(onClick = {
-                                    pauseAutoPlay(true)
-                                    beatIdx = beats.lastIndex
-                                    showChoices = true
-                                }) {
-                                    Text(if (currentScene.choices.isNotEmpty()) "跳至抉择" else "查看结局", color = Color(0xFFF2B4C3))
+                                if (!isLastBeat) {
+                                    TextButton(onClick = {
+                                        pauseAutoPlay(true)
+                                        beatIdx = beats.lastIndex
+                                        showChoices = true
+                                    }) {
+                                        Text(
+                                            text = if (currentScene.choices.isNotEmpty()) "跳至抉择" else "查看结局",
+                                            color = Color(0xFFF2B4C3),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
 
                                 Button(
@@ -936,11 +1002,13 @@ fun StoryScreen(
                                     },
                                 ) {
                                     Text(
-                                        when {
+                                        text = when {
                                             !isLastBeat -> "下一句"
                                             currentScene.choices.isNotEmpty() -> "去抉择"
                                             else -> "查看结局"
                                         },
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -958,6 +1026,7 @@ fun StoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 520.dp)
+                    .navigationBarsPadding()
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1002,6 +1071,7 @@ fun StoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1079,7 +1149,11 @@ fun StoryScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     FilterChip(
                         selected = castMode == "auto",
                         onClick = {
@@ -1106,7 +1180,11 @@ fun StoryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("隐藏人物立绘（纯看场景与双语文本）", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = "隐藏人物立绘（纯看场景与双语文本）",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
                     Switch(
                         checked = hideSprite,
                         onCheckedChange = { v ->
@@ -1144,8 +1222,9 @@ fun StoryScreen(
                                 onClick = {
                                     showMenu = false
                                     showChoices = false
+                                    pauseAutoPlay(true)
                                     vm.rewindStory(book, fork)
-                                    beatIdx = 0
+                                    if (fork == path) beatIdx = 0
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             ) {
@@ -1159,8 +1238,9 @@ fun StoryScreen(
                     onClick = {
                         showMenu = false
                         showChoices = false
+                        pauseAutoPlay(true)
                         vm.rewindStory(book, emptyList())
-                        beatIdx = 0
+                        if (path.isEmpty()) beatIdx = 0
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("从第一章重读") }
@@ -1170,7 +1250,7 @@ fun StoryScreen(
 }
 
 /** 剧情任务中心 + 语境拼写任务簿：展示多维剧情目标进度与当前章节挖空练习。 */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun StoryJournalPane(
     vm: LenaViewModel,
@@ -1229,7 +1309,14 @@ private fun StoryJournalPane(
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            title = { Text("语境任务簿 · 拼写巩固", fontWeight = FontWeight.SemiBold) },
+            title = {
+                Text(
+                    text = "语境任务簿 · 拼写巩固",
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             actions = {
                 TextButton(onClick = onBack) { Text("返回剧情") }
             },
@@ -1239,6 +1326,8 @@ private fun StoryJournalPane(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1317,7 +1406,10 @@ private fun StoryJournalPane(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (checked == null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Button(
                                     enabled = input.isNotBlank(),
                                     onClick = {
@@ -1325,7 +1417,13 @@ private fun StoryJournalPane(
                                         vm.speak(word.w)
                                     },
                                 ) { Text("提交判分") }
-                                OutlinedButton(onClick = { vm.speak(word.w) }) { Text("听读音提示") }
+                                OutlinedButton(onClick = {
+                                    if (!ui.state.settings.sound) {
+                                        vm.showToast("已关闭朗读音效，可在设置开启")
+                                    } else {
+                                        vm.speak(word.w)
+                                    }
+                                }) { Text("听读音提示") }
                             }
                         } else {
                             Text(
@@ -1333,7 +1431,10 @@ private fun StoryJournalPane(
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (checked == true) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Button(onClick = { qSeed++ }) { Text("下一条任务") }
                                 OutlinedButton(onClick = { vm.openWordModal(word.w) }) { Text("看词卡") }
                             }
@@ -1352,8 +1453,8 @@ private data class QuadItem(
     val fromChapter: Boolean,
 )
 
-/** 番外篇：雨夜来信（进度持久化至 state.story，切 Tab/重启不丢前置选项）。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 番外篇：雨夜来信（进度与已收集结局持久化至 state.story，支持双画风与立即落盘）。 */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun StoryLettersPane(
     vm: LenaViewModel,
@@ -1371,25 +1472,52 @@ private fun StoryLettersPane(
         return
     }
 
-    val savedStoryObj = ui.state.story as? JsonObject
-    val savedScene = runCatching { savedStoryObj?.get("sceneId")?.jsonPrimitive?.content }.getOrNull()
-        ?.takeIf { letters.scenes.containsKey(it) } ?: letters.start
-    val savedLine = runCatching { savedStoryObj?.get("lineIdx")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
-    val savedVisited = runCatching {
-        (savedStoryObj?.get("visited") as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }?.toSet()
-    }.getOrNull().orEmpty().ifEmpty { setOf(letters.start) }
-
-    var sceneId by remember { mutableStateOf(savedScene) }
-    var lineIdx by remember(sceneId) {
-        val maxIdx = (letters.scenes[sceneId]?.lines?.lastIndex ?: 0).coerceAtLeast(0)
-        mutableIntStateOf(if (sceneId == savedScene) savedLine.coerceIn(0, maxIdx) else 0)
+    val isAnimeStyle = ui.nativePrefs.galArtStyle != StoryCgCatalog.ART_STYLE_CLASSIC
+    val initialSnapshot = remember {
+        val savedStoryObj = ui.state.story as? JsonObject
+        val savedScene = runCatching { savedStoryObj?.get("sceneId")?.jsonPrimitive?.content }.getOrNull()
+            ?.takeIf { letters.scenes.containsKey(it) } ?: letters.start
+        val maxIdx = (letters.scenes[savedScene]?.lines?.lastIndex ?: 0).coerceAtLeast(0)
+        val savedLine = (runCatching { savedStoryObj?.get("lineIdx")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0)
+            .coerceIn(0, maxIdx)
+        val savedVisited = runCatching {
+            (savedStoryObj?.get("visited") as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }?.toSet()
+        }.getOrNull().orEmpty().ifEmpty { setOf(letters.start) } + savedScene
+        val savedEndings = runCatching {
+            (savedStoryObj?.get("endings") as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }?.toSet()
+        }.getOrNull().orEmpty().filter { it in letters.endings }.toSet()
+        Triple(savedScene to savedLine, savedVisited, savedEndings)
     }
-    var visited by remember { mutableStateOf(savedVisited + sceneId) }
+
+    var sceneId by remember { mutableStateOf(initialSnapshot.first.first) }
+    var lineIdx by remember { mutableIntStateOf(initialSnapshot.first.second) }
+    var visited by remember { mutableStateOf(initialSnapshot.second) }
+    var endings by remember { mutableStateOf(initialSnapshot.third) }
     var glossaryTip by remember(sceneId, lineIdx) { mutableStateOf<Pair<String, List<String>>?>(null) }
 
-    LaunchedEffect(sceneId, lineIdx, visited) {
+    fun flushLettersProgress() {
+        vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                vm.stopTts()
+                vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            vm.stopTts()
+            vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+        }
+    }
+
+    LaunchedEffect(sceneId, lineIdx, visited, endings) {
         delay(250L)
-        vm.saveStoryLettersProgress(sceneId, lineIdx, visited)
+        vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
     }
 
     val scene = letters.scenes[sceneId] ?: letters.scenes[letters.start]
@@ -1402,21 +1530,70 @@ private fun StoryLettersPane(
         }
         return
     }
-    val line = scene.lines.getOrNull(lineIdx) ?: emptyList()
+    val safeLineIdx = lineIdx.coerceIn(0, (scene.lines.lastIndex).coerceAtLeast(0))
+    val line = scene.lines.getOrNull(safeLineIdx) ?: emptyList()
     val speaker = line.getOrNull(0).orEmpty().ifBlank { "旁白" }
     val rawText = line.getOrNull(1).orEmpty()
-    val mood = line.getOrNull(2)
-    val isLastLine = lineIdx >= scene.lines.lastIndex
+    val plainText = remember(rawText) { rawText.replace(Regex("\\[([A-Za-z]+)]"), "$1") }
+    val effectiveMood = remember(scene.lines, safeLineIdx) { resolveStoryLettersMood(scene.lines, safeLineIdx) }
+    val isLastLine = safeLineIdx >= scene.lines.lastIndex
+    val isEpilogueLater = scene.chapter == 4 && effectiveMood == null
+    val locationLabel = if (isEpilogueLater) "后来" else scene.location
+    val hasTerminalCard = isLastLine && (scene.choices.isNotEmpty() || scene.ending != null)
 
-    val bgFile = if (scene.backdrop == "day") "cafe-terrace.webp" else "salt-station-rain.webp"
-    val lenaExpr = when (mood) {
-        "smile" -> "smile"
-        else -> "neutral"
+    LaunchedEffect(sceneId, isLastLine, scene.ending) {
+        val endingId = scene.ending
+        if (isLastLine && endingId != null && endingId !in endings) {
+            val nextEndings = endings + endingId
+            endings = nextEndings
+            vm.saveStoryLettersProgress(sceneId, safeLineIdx, visited, nextEndings)
+        }
     }
-    val spriteFile = remember(mood, ui.sprites) {
-        if (mood == null) null
-        else ui.sprites.catalog.firstOrNull { it.char == "lena" && it.outfit == "jacket-pants" && it.expr == lenaExpr }?.file
-            ?: ui.sprites.catalog.firstOrNull { it.char == "lena" }?.file
+
+    val baseBgFile = if (isAnimeStyle) {
+        if (scene.backdrop == "day") "bg_letters_entry_day.webp" else "bg_letters_entry_night.webp"
+    } else {
+        if (scene.backdrop == "day") "day.webp" else "night.webp"
+    }
+    val bgFile = if (isAnimeStyle && isEpilogueLater) {
+        when (scene.ending ?: sceneId) {
+            "archive" -> "shopfront.webp"
+            "return" -> "bg_home_kitchen_warm.webp"
+            "exchange" -> "rainy-street.webp"
+            else -> baseBgFile
+        }
+    } else {
+        baseBgFile
+    }
+    val spriteFile = remember(effectiveMood, isAnimeStyle) {
+        if (effectiveMood == null) null
+        else if (isAnimeStyle) {
+            when (effectiveMood) {
+                "smile" -> "anime_sprites/lena_winter_smile.webp"
+                "down" -> "anime_sprites/lena_winter_sad.webp"
+                else -> "anime_sprites/lena_winter_neutral.webp"
+            }
+        } else {
+            when (effectiveMood) {
+                "smile" -> "lena-smile.webp"
+                "down" -> "lena-down.webp"
+                else -> "lena-calm.webp"
+            }
+        }
+    }
+
+    fun advanceLetters() {
+        vm.stopTts()
+        if (!isLastLine) {
+            lineIdx = (safeLineIdx + 1).coerceAtMost(scene.lines.lastIndex)
+        } else if (scene.next != null) {
+            val nextId = scene.next
+            visited = visited + nextId
+            sceneId = nextId
+            lineIdx = 0
+            glossaryTip = null
+            flushLettersProgress()
+        }
     }
 
     Box(
@@ -1424,18 +1601,14 @@ private fun StoryLettersPane(
             .fillMaxSize()
             .background(Color(0xFF0E0C14))
             .clickable {
-                if (!isLastLine) {
-                    lineIdx++
-                } else if (scene.next != null) {
-                    val nextId = scene.next
-                    visited = visited + nextId
-                    sceneId = nextId
+                if (!hasTerminalCard) {
+                    advanceLetters()
                 }
             },
     ) {
         AsyncImage(
             model = "file:///android_asset/art/story/$bgFile",
-            contentDescription = scene.location,
+            contentDescription = locationLabel,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -1453,8 +1626,8 @@ private fun StoryLettersPane(
                 alignment = Alignment.BottomCenter,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 160.dp)
-                    .fillMaxHeight(0.55f)
+                    .padding(bottom = if (isAnimeStyle) 144.dp else 160.dp)
+                    .fillMaxHeight(if (isAnimeStyle) 0.62f else 0.55f)
                     .fillMaxWidth(0.84f),
             )
         }
@@ -1463,97 +1636,244 @@ private fun StoryLettersPane(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .consumeClicks()
                 .statusBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(shape = RoundedCornerShape(999.dp), color = Color(0xAA100E18)) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xAA100E18),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = 6.dp),
+            ) {
                 val chTitle = letters.chapters.getOrElse(scene.chapter) { "番外" }
                 Text(
-                    text = "雨夜来信 · $chTitle · ${scene.location}",
+                    text = "雨夜来信 · $chTitle · $locationLabel",
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
-            HudPill("返回主线", false, onBack)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HudPill(if (isAnimeStyle) "二次元" else "漫画式", isAnimeStyle) {
+                    val next = if (isAnimeStyle) StoryCgCatalog.ART_STYLE_CLASSIC else StoryCgCatalog.ART_STYLE_ANIME
+                    vm.updateNativePrefs { it.copy(galArtStyle = next) }
+                    vm.showToast(if (next == StoryCgCatalog.ART_STYLE_ANIME) "已切换为：精致二次元模式" else "已切换为：经典漫画式模式")
+                }
+                HudPill("返回主线", false) {
+                    vm.stopTts()
+                    flushLettersProgress()
+                    onBack()
+                }
+            }
         }
 
+        val bottomScroll = rememberScrollState()
+        LaunchedEffect(sceneId, safeLineIdx) {
+            bottomScroll.scrollTo(0)
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(12.dp),
+                .statusBarsPadding()
+                .padding(top = 52.dp)
+                .navigationBarsPadding()
+                .verticalScroll(bottomScroll)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             glossaryTip?.let { (word, note) ->
-                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xEB221926)) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("$word · ${note.getOrElse(0) { "" }}", color = Color(0xFFFFD4DF), fontWeight = FontWeight.Bold)
-                            Text(
-                                "查看词卡",
-                                color = Color(0xFFF2B4C3),
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.clickable { vm.openWordModal(word) },
-                            )
-                        }
-                        if (note.size >= 2) {
-                            Text(note[1], color = Color(0xDDF6F2EB), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-
-            if (isLastLine && scene.choices.isNotEmpty()) {
-                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xEB161420), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        scene.choices.forEach { ch ->
-                            val unlocked = ch.requires.all { it in visited }
-                            Button(
-                                enabled = unlocked,
-                                onClick = {
-                                    visited = visited + ch.to
-                                    sceneId = ch.to
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(if (unlocked) ch.label else "${ch.label}（需前置坦诚选项）")
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xEB221926),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .consumeClicks(),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "$word · ${note.getOrElse(0) { "" }}",
+                                        color = Color(0xFFFFD4DF),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(end = 6.dp, top = 8.dp),
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        TextButton(
+                                            onClick = { vm.openWordModal(word, contextEn = plainText) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        ) {
+                                            Text("查看词卡", color = Color(0xFFF2B4C3), maxLines = 1, softWrap = false)
+                                        }
+                                        TextButton(
+                                            onClick = { glossaryTip = null },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                        ) {
+                                            Text("关闭", color = Color(0xBBF6F2EB), maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                }
+                                if (note.size >= 2) {
+                                    Text(note[1], color = Color(0xDDF6F2EB), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
-                }
-            } else if (isLastLine && scene.ending != null) {
-                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xEB161420), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "结局达成：${letters.endings[scene.ending] ?: scene.ending}",
-                            color = Color(0xFFFFD4DF),
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                visited = setOf(letters.start)
-                                sceneId = letters.start
-                                lineIdx = 0
-                            }) { Text("重读雨夜来信") }
-                            OutlinedButton(onClick = onBack) { Text("回主线", color = Color.White) }
+
+                    if (isLastLine && scene.choices.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xEB161420),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .consumeClicks(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                scene.choices.forEach { ch ->
+                                    val unlocked = ch.requires.all { it in visited }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (unlocked) Color(0xCC943A55) else Color(0x2EFFFFFF),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (unlocked) {
+                                                    vm.stopTts()
+                                                    visited = visited + ch.to
+                                                    sceneId = ch.to
+                                                    lineIdx = 0
+                                                    glossaryTip = null
+                                                    flushLettersProgress()
+                                                } else {
+                                                    vm.showToast("需先在前两章做出坦诚选择才可解锁")
+                                                }
+                                            },
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = ch.label,
+                                                color = if (unlocked) Color.White else Color(0xE0F6F2EB),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (unlocked) FontWeight.SemiBold else FontWeight.Medium,
+                                            )
+                                            if (!unlocked) {
+                                                Text(
+                                                    text = "未解锁 · 需先在前两章做出坦诚选择",
+                                                    color = Color(0xCCF2B4C3),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (isLastLine && scene.ending != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xEB161420),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .consumeClicks(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "结局达成：${letters.endings[scene.ending] ?: scene.ending}",
+                                    color = Color(0xFFFFD4DF),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "已读结局 ${endings.size} / ${letters.endings.size}",
+                                    color = Color(0xCCF6F2EB),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Button(onClick = {
+                                        vm.stopTts()
+                                        visited = setOf(letters.start)
+                                        sceneId = letters.start
+                                        lineIdx = 0
+                                        glossaryTip = null
+                                        flushLettersProgress()
+                                    }) { Text("重读雨夜来信") }
+                                    OutlinedButton(onClick = {
+                                        vm.stopTts()
+                                        flushLettersProgress()
+                                        onBack()
+                                    }) { Text("回主线", color = Color.White) }
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xDC12101A), modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xDC12101A),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .consumeClicks(),
+            ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Surface(shape = RoundedCornerShape(6.dp), color = Color(0x33FFFFFF)) {
-                            Text(speaker, color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                            Text(
+                                text = speaker,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
                         }
-                        Text("${lineIdx + 1}/${scene.lines.size}", color = Color(0xBBF6F2EB), style = MaterialTheme.typography.labelSmall)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (speaker == "信纸") {
+                                HudPill("朗读", false) {
+                                    if (!ui.state.settings.sound) {
+                                        vm.showToast("已关闭朗读音效，可在设置开启")
+                                    } else {
+                                        vm.speak(plainText)
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "${safeLineIdx + 1}/${scene.lines.size}",
+                                color = Color(0xBBF6F2EB),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
 
-                    val annotated = remember(rawText, letters.glossary) {
+                    val soundEnabled by rememberUpdatedState(ui.state.settings.sound)
+                    val annotated = remember(sceneId, safeLineIdx, rawText, letters.glossary) {
                         val re = Regex("\\[([A-Za-z]+)]")
                         buildAnnotatedString {
                             var cursor = 0
@@ -1574,8 +1894,14 @@ private fun StoryLettersPane(
                                             ),
                                         ),
                                         linkInteractionListener = {
-                                            if (note != null) glossaryTip = w to note
-                                            vm.speak(w)
+                                            if (note != null) {
+                                                if (glossaryTip?.first.equals(w, ignoreCase = true)) {
+                                                    glossaryTip = null
+                                                } else {
+                                                    glossaryTip = w to note
+                                                    if (soundEnabled) vm.speak(w)
+                                                }
+                                            }
                                         },
                                     ),
                                 ) {
@@ -1592,6 +1918,36 @@ private fun StoryLettersPane(
                         text = annotated,
                         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp, color = Color.White),
                     )
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TextButton(
+                            enabled = safeLineIdx > 0,
+                            onClick = {
+                                vm.stopTts()
+                                lineIdx = (safeLineIdx - 1).coerceAtLeast(0)
+                            },
+                        ) {
+                            Text(
+                                text = "上一句",
+                                color = if (safeLineIdx > 0) Color(0xCCF6F2EB) else Color(0x4DF6F2EB),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        if (!hasTerminalCard) {
+                            Button(onClick = { advanceLetters() }) {
+                                Text(
+                                    text = if (!isLastLine) "下一句" else "继续",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1609,6 +1965,8 @@ private fun HudPill(label: String, active: Boolean, onClick: () -> Unit) {
             text = label,
             color = Color.White,
             style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         )
     }
@@ -1632,6 +1990,7 @@ private fun StoryGalleryPane(
     val unlockedCount = remember(allCgs, unlocked) { allCgs.count { it.id in unlocked } }
     val packState = ui.storyPackStates[packKey] ?: StoryPackInstallState.NotInstalled
     var viewingCg by remember { mutableStateOf<StoryCgEntry?>(null) }
+    var confirmDeletePackKey by remember { mutableStateOf<String?>(null) }
     var filterKind by rememberSaveable(packKey) { mutableStateOf("all") }
     var showCustomUrl by rememberSaveable(packKey) { mutableStateOf(false) }
     var customUrl by rememberSaveable(packKey) { mutableStateOf(vm.storyArtPacks.packUrlForBook(packKey)) }
@@ -1651,11 +2010,18 @@ private fun StoryGalleryPane(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             title = {
                 Column {
-                    Text("${BOOK_LABELS[book] ?: book} · CG 画廊", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "${BOOK_LABELS[book] ?: book} · CG 画廊",
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = "已收录 $unlockedCount / ${allCgs.size} 张剧情 CG",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
@@ -1667,7 +2033,10 @@ private fun StoryGalleryPane(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .imePadding()
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1742,7 +2111,7 @@ private fun StoryGalleryPane(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick = { vm.downloadStoryPack(packKey, customUrl) }) { Text("重新下载更新") }
                                     OutlinedButton(onClick = onImportStoryPackZip) { Text("导入新 .zip") }
-                                    TextButton(onClick = { vm.deleteStoryPack(packKey) }) {
+                                    TextButton(onClick = { confirmDeletePackKey = packKey }) {
                                         Text("删除释放空间", color = MaterialTheme.colorScheme.error)
                                     }
                                 }
@@ -1897,12 +2266,14 @@ private fun StoryGalleryPane(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xF209080E))
+                    .systemBarsPadding()
                     .clickable { viewingCg = null },
             ) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1913,7 +2284,6 @@ private fun StoryGalleryPane(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
                             .heightIn(max = 580.dp)
                             .clip(RoundedCornerShape(12.dp)),
                     )
@@ -1930,5 +2300,26 @@ private fun StoryGalleryPane(
                 }
             }
         }
+    }
+
+    confirmDeletePackKey?.let { targetPackKey ->
+        AlertDialog(
+            onDismissRequest = { confirmDeletePackKey = null },
+            title = { Text("确认删除扩展图包？") },
+            text = {
+                Text("将删除「${BOOK_LABELS[targetPackKey] ?: targetPackKey}」已下载的本地高清图包以释放存储空间，不影响已解锁记录，后续随时可重新下载。")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeletePackKey = null
+                        vm.deleteStoryPack(targetPackKey)
+                    },
+                ) { Text("确认删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeletePackKey = null }) { Text("取消") }
+            },
+        )
     }
 }

@@ -1,7 +1,14 @@
 import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { GalBeat } from "../src/core/galgame";
-import { BUNDLED_WEB_CGS, inferWebContextualBackdrop, planWebChapterArt, resolveWebAnimeSprite } from "../src/core/story-art";
+import { semanticZhOf, type GalBeat } from "../src/core/galgame";
+import {
+  BUNDLED_WEB_CGS,
+  commonOpeningBackdrop,
+  inferWebContextualBackdrop,
+  planWebChapterArt,
+  resolveWebAnimeSprite,
+  stripNarrationQuotes,
+} from "../src/core/story-art";
 
 function makeBeat(partial: Partial<GalBeat> & Pick<GalBeat, "index" | "en" | "zh">): GalBeat {
   return {
@@ -105,6 +112,196 @@ describe("Web semantic story art & composable anime stage", () => {
       expect(existsSync(p), `missing anime standee: ${p}`).toBe(true);
       expect(statSync(p).size).toBeGreaterThan(4096);
     }
+  });
+
+  it("enforces quote stripping without breaking apostrophes and non-present tense shield", () => {
+    // 1) 剥离双引号/中文引号及含所有格/缩写撇号的单引号引语（Wen’s / Don't 不提前闭合，旁白撇号保留）
+    const stripped = stripNarrationQuotes(
+      "\"Tomorrow we'll visit the clinic and call a lawyer,\" she said near Wen's bicycle, though he didn't move.",
+      "“明天去诊所顺便找律师，”她在闻芦的自行车旁说道。",
+    );
+    expect(stripped.en).toContain("Wen's");
+    expect(stripped.en).toContain("didn't");
+    expect(stripped.en).not.toContain("clinic");
+    expect(stripped.zh).not.toContain("诊所");
+
+    expect(inferWebContextualBackdrop("‘Don't go to Wen’s train station.’ he muttered.", "‘别去闻芦的火车站。’他嘀咕道。", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("‘The students’ train station is closed.’", "‘学生们的火车站关门了。’", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("'Don’t enter the clinic.' she warned.", "“别进诊所。”她警告道。", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("\"We should go to the clinic tomorrow,\" she said.", "“明天去诊所吧，”她说。", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("\"Meet me at the cafe,\" he whispered.", "“去咖啡馆见，”他低声道。", "cet4")).toBeNull();
+
+    // 2) 回忆/计划时态盾：无条件禁止切背景，抵达动词不可击穿
+    expect(inferWebContextualBackdrop("Seven years ago, he entered the clinic.", "七年前，他走进了诊所。", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("Tomorrow he will enter the hospital.", "明天他将进入医院。", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("Tomorrow she planned to visit the archive library.", "明天她打算去档案馆图书馆。", "toefl")).toBeNull();
+
+    // 被动 "is used to" 与中文姓氏 "曾" 不被误伤
+    expect(inferWebContextualBackdrop("The basement is used to store spare crates in the warehouse.", "地下室用来在仓库里堆放备用箱。", "gk")?.file)
+      .toBe("storage-room.webp");
+    expect(inferWebContextualBackdrop("Old Zeng walked into the clinic.", "曾先生走进了诊所。", "cet6")?.file)
+      .toBe("clinic.webp");
+
+    // 3) 抵达锚点优先选紧跟在抵达动词后面的地点词
+    expect(inferWebContextualBackdrop("He entered the kitchen after leaving the train station.", "他离开火车站后走进了厨房。", "cet6")?.file)
+      .toBe("bg_home_kitchen_warm.webp");
+  });
+
+  it("applies 2-hit hysteresis, paragraph reset, and anti-ping-pong in VN scene state machine", () => {
+    const defaultBg = { file: "salt-upper-road.webp", description: "长街" };
+    const beats: GalBeat[] = [
+      // Beat 0: 单拍弱词 (cafe) -> 记录 pendingBg，不切
+      makeBeat({ index: 0, paragraphIndex: 0, en: "A quiet cafe glowed across the corner.", zh: "街角一家咖啡馆亮着灯。" }),
+      // Beat 1: 同段第 2 拍弱词 (cafe) -> 达成 2-Hit，切到 cafe
+      makeBeat({ index: 1, paragraphIndex: 0, en: "The cafe sign swung gently.", zh: "咖啡馆招牌轻轻摇晃。" }),
+      // Beat 2: 跨段单拍弱词 (bridge) -> 仅 1 Hit，不切
+      makeBeat({ index: 2, paragraphIndex: 1, en: "The bridge was visible in the haze.", zh: "薄雾里看得见那座大桥。" }),
+      // Beat 3: 再跨段 -> 跨段清空 pending，单拍弱词 (bridge) 仍不切
+      makeBeat({ index: 3, paragraphIndex: 2, en: "Lights blinked above the bridge.", zh: "大桥上方灯光闪烁。" }),
+      // Beat 4: 强切换（抵达锚点 + 地点词）切到 bridge（距 idx=1 为 3 拍，isNewPara=true 且 >=2）
+      makeBeat({ index: 4, paragraphIndex: 3, en: "She stepped onto the bridge in silence.", zh: "她沉默地踏上桥面。" }),
+      // Beat 5: 防乒乓：刚在 idx=4 从 cafe 切到 bridge，6 拍内同段连续 2 拍弱词 cafe 不得切回 prevBg
+      makeBeat({ index: 5, paragraphIndex: 4, en: "A cafe sign flickered far behind.", zh: "远处咖啡馆招牌闪烁。" }),
+      makeBeat({ index: 6, paragraphIndex: 4, en: "Another cafe awning flapped softly.", zh: "另一家咖啡馆遮阳棚轻摆。" }),
+      // Beat 7: 强切换（抵达锚点 + cafe）可打破防乒乓切回 cafe（isNewPara=true 且 7 - 4 = 3 >= 2）
+      makeBeat({ index: 7, paragraphIndex: 5, en: "She walked into the cafe to warm her hands.", zh: "她走进咖啡馆暖手。" }),
+    ];
+    const plan = planWebChapterArt("cet6", [0], beats, defaultBg);
+    expect(plan[0]?.backdrop.file).toBe("salt-upper-road.webp");
+    expect(plan[1]?.backdrop.file).toBe("cafe-terrace.webp");
+    expect(plan[2]?.backdrop.file).toBe("cafe-terrace.webp");
+    expect(plan[3]?.backdrop.file).toBe("cafe-terrace.webp");
+    expect(plan[4]?.backdrop.file).toBe("bridge.webp");
+    expect(plan[5]?.backdrop.file).toBe("bridge.webp");
+    expect(plan[6]?.backdrop.file).toBe("bridge.webp");
+    expect(plan[7]?.backdrop.file).toBe("cafe-terrace.webp");
+  });
+
+  it("isolates zhIsParagraph via semanticZhOf across backdrop, mood sprite, and CG pipelines", () => {
+    const paraZh = "罗医生在诊所留观室笑着递来一只干净的茶杯和氧气瓶。";
+    const beat = makeBeat({
+      index: 0,
+      paragraphIndex: 0,
+      en: "She waited quietly outside.",
+      zh: paraZh,
+      zhIsParagraph: true,
+      speaker: "dialogue",
+      speakerName: "Su",
+    });
+    expect(semanticZhOf(beat)).toBe("");
+
+    // 整段译文包含诊所/氧气/茶杯/笑，但英文无任何触发词 -> 背景、CG、立绘情绪均不被整段中文污染
+    const plan = planWebChapterArt("cet6", [0, 3], [beat], { file: "salt-upper-road.webp", description: "长街" });
+    expect(plan[0]?.backdrop.file).toBe("salt-upper-road.webp");
+    expect(plan[0]?.cg).toBeNull();
+    expect(resolveWebAnimeSprite("cet6", beat, false)).toBe("anime_sprites/elder_woman_serious.webp");
+  });
+
+  it("isolates isCommon branches, uses commonOpeningBackdrop, resets on transition, and downweights quote-only CG triggers", () => {
+    expect(commonOpeningBackdrop("cet6", 2)?.file).toBe("salt-upper-road.webp");
+    expect(commonOpeningBackdrop("cet4", 2)?.file).toBe("rainy-street.webp");
+    expect(commonOpeningBackdrop("ielts", 4)?.file).toBe("bg_cet6_harbor_mist.webp");
+
+    const beats: GalBeat[] = [
+      // Beat 0: Ch3 共通段起手，虽出现诊所支线词，必须硬隔离支线 CG 且使用共通起手图 HIGH_ROAD
+      makeBeat({
+        index: 0,
+        paragraphIndex: 0,
+        isCommon: true,
+        en: "Dr. Luo checked the oxygen cylinder and clean teacup in the clinic.",
+        zh: "罗医生核对诊所里的氧气瓶和干净茶杯。",
+        speaker: "dialogue",
+        speakerName: "Luo",
+      }),
+      // Beat 1: 跃迁至支线正文首拍（含弱词 cafe，但非强切换），不得覆盖支线首图 clinic.webp；且纯台词 1 词不触发 CG
+      makeBeat({
+        index: 1,
+        paragraphIndex: 1,
+        isCommon: false,
+        en: "A small cafe glowed down the lane. \"Check the clinic later,\" he murmured.",
+        zh: "巷尾一家小咖啡馆亮着灯。“待会儿看看诊所，”他低声道。",
+        speaker: "dialogue",
+        speakerName: "Luo",
+      }),
+      // Beat 2: 计划时态盾拦截首次事件 CG（Tomorrow we will visit the clinic）
+      makeBeat({
+        index: 2,
+        paragraphIndex: 2,
+        isCommon: false,
+        en: "Tomorrow we will visit the clinic ward to check Dr. Luo's oxygen cylinder and clean cup.",
+        zh: "明天我们将去诊所留观室核对罗医生的氧气瓶和干净茶杯。",
+        speaker: "narration",
+      }),
+      // Beat 3: 支线正文现时旁白真实命中 -> 正常触发诊所事件 CG
+      makeBeat({
+        index: 3,
+        paragraphIndex: 3,
+        isCommon: false,
+        en: "Dr. Luo handed her a clean cup beside the oxygen cylinder in the clinic ward.",
+        zh: "罗医生在诊所留观室的氧气瓶旁递来一只干净茶杯。",
+        speaker: "dialogue",
+        speakerName: "Luo",
+      }),
+    ];
+    const plan = planWebChapterArt("cet6", [0, 3], beats, { file: "clinic.webp", description: "医务室" });
+    expect(plan[0]?.cg).toBeNull(); // 共通段严禁触发支线 CG
+    expect(plan[1]?.backdrop.file).toBe("clinic.webp"); // 共通→支线跃迁弱词不得覆盖支线首图
+    expect(plan[1]?.cg).toBeNull(); // 仅引语内 1 词不首次触发 CG
+    expect(plan[2]?.cg).toBeNull(); // 回忆/计划时态禁止首次触发事件 CG
+    expect(plan[3]?.cg?.id).toBe("cg_cet6_07_clinic_cup");
+  });
+
+  it("clears pending weak backdrop when a strong candidate is rejected by dwell lock", () => {
+    const defaultBg = { file: "salt-upper-road.webp", description: "长街" };
+    const beats: GalBeat[] = [
+      // idx=0: 强切换切到 bridge（lastSwitch = 0）
+      makeBeat({ index: 0, paragraphIndex: 0, en: "She stepped onto the bridge.", zh: "她踏上桥面。" }),
+      // idx=1: 同段第 1 次弱词 cafe -> pendingBg=cafe, pendingHits=1
+      makeBeat({ index: 1, paragraphIndex: 0, en: "A quiet cafe stood nearby.", zh: "附近有家安静的咖啡馆。" }),
+      // idx=2: 同段强候选 kitchen，但 2 - 0 < 4 被驻留锁拒绝 -> 必须清空 pendingBg
+      makeBeat({ index: 2, paragraphIndex: 0, en: "He walked into the kitchen.", zh: "他走进厨房。" }),
+      // idx=3: 同段再出现 1 次弱词 cafe，若未清空则会变 2-Hit；即使到 idx=4 跨出 4 拍也仅是重新计第 1 次
+      makeBeat({ index: 3, paragraphIndex: 0, en: "A lantern hung outside the cafe.", zh: "咖啡馆外挂着灯笼。" }),
+      makeBeat({ index: 4, paragraphIndex: 0, en: "Music drifted past the door.", zh: "门外飘过乐声。" }),
+    ];
+    const plan = planWebChapterArt("cet6", [0], beats, defaultBg);
+    expect(plan[0]?.backdrop.file).toBe("bridge.webp");
+    expect(plan[2]?.backdrop.file).toBe("bridge.webp");
+    expect(plan[3]?.backdrop.file).toBe("bridge.webp");
+    expect(plan[4]?.backdrop.file).toBe("bridge.webp");
+  });
+
+  it("denoises ambiguous backdrop keywords and covers newly added high-frequency locations", () => {
+    // 歧义词去噪
+    expect(inferWebContextualBackdrop("The radio station aired an evening announcement.", "广播电台播报了晚间通知。", "cet4")).toBeNull();
+    expect(inferWebContextualBackdrop("Students mounted the display panel on the wall.", "学生们把展板挂到墙上。", "gk")).toBeNull();
+    expect(inferWebContextualBackdrop("A nurse and a doctor talked calmly outside.", "一位护士和一位医生在外面平静交谈。", "ielts")).toBeNull();
+    expect(inferWebContextualBackdrop("She held a warm mug of tea near the port railing.", "她端着热茶杯站在栏杆旁。", "cet6")).toBeNull();
+    expect(inferWebContextualBackdrop("The teacher reviewed the exam and sketched a note.", "老师批改完试卷并随手画了草图。", "zk")).toBeNull();
+    expect(inferWebContextualBackdrop("Hearing a noise, she stopped.", "听到响动，她停了下来。", "cet6")).toBeNull();
+    // council office 归入 MEETING；美术教室优先于教室
+    expect(inferWebContextualBackdrop("She waited outside the council office.", "她在议会办公室外等候。", "cet6")?.file)
+      .toBe("meeting-room.webp");
+    expect(inferWebContextualBackdrop("Sunlight warmed the quiet room.", "阳光照进安静的美术教室。", "zk")?.file)
+      .toBe("school-atelier.webp");
+
+    // 新增高频地点补齐
+    expect(inferWebContextualBackdrop("Steaming bowls sat on the kitchen breakfast table.", "热气腾腾的碗摆在厨房早餐桌上。", "cet6")?.file)
+      .toBe("bg_home_kitchen_warm.webp");
+    expect(inferWebContextualBackdrop("He greased the axle inside the repair shop garage.", "他在修车铺车库里给车轴上油。", "gk")?.file)
+      .toBe("storage-room.webp");
+    expect(inferWebContextualBackdrop("Commuters waited under the bus shelter at the bus stop.", "乘客们在公交站候车亭下等车。", "cet4")?.file)
+      .toBe("salt-upper-road.webp");
+    expect(inferWebContextualBackdrop("Steam rose from the corner laundromat beside the bookstore.", "街角洗衣店和书店旁升起水汽。", "cet4")?.file)
+      .toBe("shopfront.webp");
+    expect(inferWebContextualBackdrop("She checked the levels inside the listening booth.", "她在试听间里检查音量。", "cet4")?.file)
+      .toBe("microphone-room.webp");
+    expect(inferWebContextualBackdrop("Visitors gathered inside the exhibition hall.", "参观者聚集在展厅里。", "gk")?.file)
+      .toBe("meeting-room.webp");
+    expect(inferWebContextualBackdrop("Leaves drifted across the quiet courtyard.", "落叶飘过安静的庭院。", "zk")?.file)
+      .toBe("school-yard.webp");
+    expect(inferWebContextualBackdrop("Lanterns lit the town square courtyard.", "灯笼照亮了广场庭院。", "cet6")?.file)
+      .toBe("lake-park.webp");
   });
 
   it("enforces exact CSS selector block for ui-hidden climax card and standee bottom fade", async () => {
