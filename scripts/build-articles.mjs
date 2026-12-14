@@ -1,4 +1,4 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { BOOK_DIR, ARTICLE_MANIFEST, ARTICLE_EXTENSION_MANIFEST, readJson, sha256File } from "./lib/sources.mjs";
 
 const OUT = new URL("../public/data/", import.meta.url);
@@ -145,14 +145,28 @@ function keyWords(picked, found, limit) {
     .map((x) => x.word);
 }
 
+// Existing 20th-century works in the base catalog are also tagged "现代" alongside newly added modern books.
+const MODERN_LEGACY_GIDS = new Set([16, 45, 47, 62, 139, 140, 146, 204, 215, 219, 233, 289, 408, 451, 541, 558, 775, 780, 863, 1155, 1162, 1596, 1695, 2376, 5200, 25420, 64317]);
 const articles = [];
 const fail = [];
 let previousById = new Map();
-try {
-  const previous = JSON.parse(readFileSync(new URL("articles.json", OUT), "utf8"));
-  if (Array.isArray(previous)) previousById = new Map(previous.map((a) => [a.id, a]));
-} catch {
-  // First build: no previous output to preserve translations from.
+const shardsDir = new URL("articles/", OUT);
+if (existsSync(shardsDir)) {
+  for (const file of readdirSync(shardsDir).filter((f) => f.endsWith(".json")).sort()) {
+    const chunk = JSON.parse(readFileSync(new URL(file, shardsDir), "utf8"));
+    if (!Array.isArray(chunk)) throw new Error(`Invalid article shard: articles/${file}`);
+    for (const a of chunk) previousById.set(a.id, a);
+  }
+}
+const monolithicPath = new URL("articles.json", OUT);
+if (existsSync(monolithicPath)) {
+  const previous = JSON.parse(readFileSync(monolithicPath, "utf8"));
+  if (!Array.isArray(previous)) throw new Error("Invalid articles.json");
+  // 若 articles.json 存在（例如 translate-articles.mjs 刚写入的新译文），优先保留其更新的译文
+  for (const a of previous) {
+    if (a.paragraphsZh?.length && a.translation) previousById.set(a.id, a);
+    else if (!previousById.has(a.id)) previousById.set(a.id, a);
+  }
 }
 let book;
 for (const src of sources) {
@@ -219,6 +233,7 @@ for (const src of sources) {
     license: src.license,
     retrieved: src.retrieved,
     category: src.category,
+    era: src.era ?? (MODERN_LEGACY_GIDS.has(src.gid) ? "现代" : "经典"),
     level: src.level,
     wordCount,
     targetWords: found.size,

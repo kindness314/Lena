@@ -16,8 +16,28 @@ import { openWordModal } from "./word-modal";
 
 const ALL = "全部";
 const OWN = "我的导入";
+type EraFilter = "all" | "现代" | "经典";
+type LengthFilter = "all" | "short" | "medium" | "long";
+type StatusFilter = "all" | "unread" | "reading" | "done";
+type ShelfSortMode = "modern" | "fit" | "reading" | "level_asc" | "len_asc";
+
+const LEVEL_RANK: Record<string, number> = { 轻松: 0, 适中: 1, 挑战: 2 };
+const SORT_LABELS: Record<ShelfSortMode, string> = {
+  modern: "现代优先",
+  fit: "最适合我",
+  reading: "在读优先",
+  level_asc: "从易到难",
+  len_asc: "从短到长",
+};
+
 let activeFilter = ALL;
-let shelfSort: "default" | "fit" = "default";
+let activeEra: EraFilter = "all";
+let activeLevel = ALL;
+let activeLength: LengthFilter = "all";
+let activeStatus: StatusFilter = "all";
+let onlyTranslated = false;
+let shelfSort: ShelfSortMode = "modern";
+let filterDrawerOpen = false;
 let shelfPage = 1;
 let shelfQuery = "";
 const SHELF_PAGE = 30;
@@ -130,11 +150,6 @@ function fitScore(ctx: Ctx, article: Article | ArticleSummary): { unseen: number
     const st = Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined;
     if (!st || st.seen + st.wrong === 0) unseen++;
     else if (st.due <= now) due++;
-  }
-  // 非六级词书下 keyWords（预计算为六级词）交集可能很少，回退按文章难度与词数给推荐权重
-  if (unseen === 0 && due === 0 && activeBookId(ctx.state) !== DEFAULT_BOOK) {
-    const base = keys.length || Math.min(16, Math.max(4, Math.round((article.wordCount ?? 600) / 80)));
-    return { unseen: base, due: 0, score: base };
   }
   return { unseen, due, score: due * 3 + unseen };
 }
@@ -677,11 +692,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
             if (activeFilter === name) return;
             activeFilter = name;
             shelfPage = 1;
-            for (const other of tabButtons) {
-              const on = other === button;
-              other.classList.toggle("active", on);
-              other.setAttribute("aria-selected", String(on));
-            }
+            syncFilterControls();
             paint();
             window.scrollTo({ top: 0 });
           },
@@ -717,6 +728,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
   search.addEventListener("input", () => {
     shelfQuery = search.value;
     shelfPage = 1;
+    syncFilterControls();
     window.clearTimeout(searchTimer);
     searchTimer = window.setTimeout(() => { if (grid.isConnected) paint(); }, 150);
   });
@@ -746,48 +758,290 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
     );
   }
 
-  list.append(tabs);
+  const eraBar = h("div", { class: "shelf-tabs shelf-era-bar", attrs: { role: "group", "aria-label": "时代风格与多维筛选" } });
+  const modernCount = catalog.filter((a) => a.era === "现代").length;
+  const classicCount = catalog.length - modernCount;
 
-  const count = h("span", { class: "shelf-count" });
-  const sortBtn = h("button", {
-    class: shelfSort === "fit" ? "filter-chip active" : "filter-chip",
-    text: shelfSort === "fit" ? "最适合我（生词适配）" : "在读 → 未读 → 读完",
+  const filterDrawer = h("div", { class: "card shelf-filter-panel" });
+  filterDrawer.hidden = !filterDrawerOpen;
+
+  const activeFilterCount = (): number => {
+    let n = 0;
+    if (activeEra !== "all") n++;
+    if (activeFilter !== ALL) n++;
+    if (activeLevel !== ALL) n++;
+    if (activeLength !== "all") n++;
+    if (activeStatus !== "all") n++;
+    if (onlyTranslated) n++;
+    if (shelfSort !== "modern") n++;
+    return n;
+  };
+
+  const resetAllFilters = (): void => {
+    activeFilter = ALL;
+    activeEra = "all";
+    activeLevel = ALL;
+    activeLength = "all";
+    activeStatus = "all";
+    onlyTranslated = false;
+    shelfSort = "modern";
+    shelfQuery = "";
+    search.value = "";
+    shelfPage = 1;
+    syncFilterControls();
+    paint();
+  };
+
+  const eraDefs: Array<[EraFilter, string, number]> = [
+    ["all", "全部", all.length],
+    ["现代", "现代故事", modernCount],
+    ["经典", "经典名著", classicCount],
+  ];
+  const eraBtns = eraDefs.map(([key, label, cnt]) => {
+    const btn = h(
+      "button",
+      {
+        class: "filter-chip",
+        attrs: { type: "button", "aria-pressed": String(activeEra === key) },
+        on: {
+          click: () => {
+            activeEra = key;
+            shelfPage = 1;
+            syncFilterControls();
+            paint();
+          },
+        },
+      },
+      h("span", { text: label }),
+      h("small", { text: String(cnt) }),
+    );
+    eraBar.append(btn);
+    return { key, btn };
+  });
+
+  const drawerToggleBtn = h("button", {
+    class: "filter-chip",
+    attrs: { type: "button", "aria-expanded": String(filterDrawerOpen) },
+    on: {
+      click: () => {
+        filterDrawerOpen = !filterDrawerOpen;
+        filterDrawer.hidden = !filterDrawerOpen;
+        syncFilterControls();
+      },
+    },
+  });
+  const fitQuickBtn = h("button", {
+    class: "filter-chip",
+    text: "最适合我",
     attrs: { type: "button", "aria-pressed": String(shelfSort === "fit") },
     on: {
       click: () => {
-        shelfSort = shelfSort === "fit" ? "default" : "fit";
-        sortBtn.classList.toggle("active", shelfSort === "fit");
-        sortBtn.setAttribute("aria-pressed", String(shelfSort === "fit"));
-        sortBtn.textContent = shelfSort === "fit" ? "最适合我（生词适配）" : "在读 → 未读 → 读完";
+        shelfSort = shelfSort === "fit" ? "modern" : "fit";
         shelfPage = 1;
+        syncFilterControls();
         paint();
       },
     },
   });
+  eraBar.append(drawerToggleBtn, fitQuickBtn);
+
+  const makeRow = (label: string, items: Array<{ label: string; isActive: () => boolean; onClick: () => void }>) => {
+    const row = h("div", { class: "shelf-filter-group" });
+    row.append(h("span", { class: "muted tiny", text: label }));
+    const chips = h("div", { class: "shelf-filter-chips" });
+    const btns = items.map((it) => {
+      const b = h("button", {
+        class: "filter-chip",
+        text: it.label,
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            it.onClick();
+            shelfPage = 1;
+            syncFilterControls();
+            paint();
+          },
+        },
+      });
+      chips.append(b);
+      return { b, isActive: it.isActive };
+    });
+    row.append(chips);
+    filterDrawer.append(row);
+    return btns;
+  };
+
+  const drawerButtons = [
+    ...makeRow("难度与译文", [
+      ...[ALL, "轻松", "适中", "挑战"].map((lvl) => ({
+        label: lvl,
+        isActive: () => activeLevel === lvl,
+        onClick: () => { activeLevel = lvl; },
+      })),
+      {
+        label: "仅有中译",
+        isActive: () => onlyTranslated,
+        onClick: () => { onlyTranslated = !onlyTranslated; },
+      },
+    ]),
+    ...makeRow("篇幅", [
+      { label: "全部", isActive: () => activeLength === "all", onClick: () => { activeLength = "all"; } },
+      { label: "短篇 <550词", isActive: () => activeLength === "short", onClick: () => { activeLength = "short"; } },
+      { label: "中篇 550-750词", isActive: () => activeLength === "medium", onClick: () => { activeLength = "medium"; } },
+      { label: "长篇 >750词", isActive: () => activeLength === "long", onClick: () => { activeLength = "long"; } },
+    ]),
+    ...makeRow("阅读状态", [
+      { label: "全部", isActive: () => activeStatus === "all", onClick: () => { activeStatus = "all"; } },
+      { label: "未读", isActive: () => activeStatus === "unread", onClick: () => { activeStatus = "unread"; } },
+      { label: "在读", isActive: () => activeStatus === "reading", onClick: () => { activeStatus = "reading"; } },
+      { label: "已读完", isActive: () => activeStatus === "done", onClick: () => { activeStatus = "done"; } },
+    ]),
+    ...makeRow("排序", (Object.keys(SORT_LABELS) as ShelfSortMode[]).map((mode) => ({
+      label: SORT_LABELS[mode],
+      isActive: () => shelfSort === mode,
+      onClick: () => { shelfSort = mode; },
+    }))),
+  ];
+
+  list.append(eraBar, tabs, filterDrawer);
+
+  const count = h("span", { class: "shelf-count" });
+  const resetBtn = h("button", {
+    class: "plain tiny",
+    text: "重置筛选",
+    attrs: { type: "button" },
+    on: { click: resetAllFilters },
+  });
   const grid = h("div", { class: "shelf-grid" });
-  const empty = h("p", { class: "muted empty-note", text: "没有匹配的文章。", attrs: { role: "status" } });
+  const empty = h("p", { class: "muted empty-note", text: "没有符合当前筛选条件的文章，点击「重置筛选」即可查看全部。", attrs: { role: "status" } });
   const sentinel = h("div", { class: "shelf-sentinel", attrs: { "aria-hidden": "true" } });
   const more = h("button", { class: "chip quiet shelf-more", attrs: { type: "button" } });
-  list.append(h("div", { class: "shelf-section" }, count, sortBtn), grid, empty, sentinel, more);
+  list.append(h("div", { class: "shelf-section" }, count, resetBtn), grid, empty, sentinel, more);
+
+  function syncFilterControls(): void {
+    for (const { key, btn } of eraBtns) {
+      const on = activeEra === key;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    }
+    const n = activeFilterCount();
+    drawerToggleBtn.textContent = n > 0 ? (filterDrawerOpen ? `收起筛选 · ${n}` : `筛选与排序 · ${n}`) : (filterDrawerOpen ? "收起筛选" : "筛选与排序");
+    drawerToggleBtn.classList.toggle("active", filterDrawerOpen);
+    drawerToggleBtn.setAttribute("aria-expanded", String(filterDrawerOpen));
+    fitQuickBtn.classList.toggle("active", shelfSort === "fit");
+    fitQuickBtn.setAttribute("aria-pressed", String(shelfSort === "fit"));
+    for (const item of drawerButtons) {
+      const on = item.isActive();
+      item.b.classList.toggle("active", on);
+      item.b.setAttribute("aria-pressed", String(on));
+    }
+    // 随时代切换动态刷新分类计数，与当前可见结果一致
+    const eraPool = all.filter((a) => {
+      if (activeEra === "现代") return a.era === "现代";
+      if (activeEra === "经典") return a.era !== "现代" && !a.id.startsWith("own");
+      return true;
+    });
+    const catCounts = new Map<string, number>();
+    for (const a of eraPool) {
+      if (a.category) catCounts.set(a.category, (catCounts.get(a.category) ?? 0) + 1);
+    }
+    tabButtons.forEach((other, i) => {
+      const name = i === 0 ? ALL : (other.querySelector("span")?.textContent ?? "");
+      const on = activeFilter === name;
+      other.classList.toggle("active", on);
+      other.setAttribute("aria-selected", String(on));
+      const small = other.querySelector("small");
+      if (small) {
+        small.textContent = String(name === ALL ? eraPool.length : (catCounts.get(name) ?? 0));
+      }
+    });
+    resetBtn.hidden = n === 0 && !shelfQuery.trim();
+  }
+
+  function hasTrans(article: Article | ArticleSummary): boolean {
+    if ("hasTranslation" in article && typeof article.hasTranslation === "boolean") return article.hasTranslation;
+    return Boolean(article.paragraphsZh?.length);
+  }
+
+  let currentSorted: Array<Article | ArticleSummary> = [];
+  let renderedCount = 0;
+
+  function renderMoreSlice(): void {
+    const targetCount = Math.min(currentSorted.length, shelfPage * SHELF_PAGE);
+    if (targetCount > renderedCount) {
+      const frag = document.createDocumentFragment();
+      for (let i = renderedCount; i < targetCount; i++) {
+        const art = currentSorted[i]!;
+        frag.append(shelfBook(ctx, art, progress[art.id]));
+      }
+      grid.append(frag);
+      renderedCount = targetCount;
+    }
+    const left = currentSorted.length - renderedCount;
+    more.hidden = left <= 0;
+    more.textContent = `加载更多（已显示 ${renderedCount} / ${currentSorted.length}）`;
+  }
 
   function paint(): void {
-    const pool = all.filter((article) => (activeFilter === ALL || article.category === activeFilter) && matchesQuery(article, shelfQuery));
-    const sorted = shelfSort === "fit"
-      ? [...pool].sort((x, y) => fitScore(ctx, y).score - fitScore(ctx, x).score || shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]))
-      : [...pool].sort((x, y) => shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]));
-    const pages = Math.max(1, Math.ceil(sorted.length / SHELF_PAGE));
+    const pool = all.filter((article) => {
+      if (activeFilter !== ALL && article.category !== activeFilter) return false;
+      if (activeEra === "现代" && article.era !== "现代") return false;
+      if (activeEra === "经典" && (article.era === "现代" || article.id.startsWith("own"))) return false;
+      if (activeLevel !== ALL && article.level !== activeLevel) return false;
+      const wc = wordCount(article);
+      if (activeLength === "short" && wc >= 550) return false;
+      if (activeLength === "medium" && (wc < 550 || wc > 750)) return false;
+      if (activeLength === "long" && wc <= 750) return false;
+      if (onlyTranslated && !hasTrans(article)) return false;
+      if (activeStatus !== "all") {
+        const g = shelfGroup(progress[article.id]);
+        if (activeStatus === "unread" && g !== 1) return false;
+        if (activeStatus === "reading" && g !== 0) return false;
+        if (activeStatus === "done" && g !== 2) return false;
+      }
+      return matchesQuery(article, shelfQuery);
+    });
+
+    if (shelfSort === "fit") {
+      const scoreMap = new Map<string, number>();
+      for (const a of pool) scoreMap.set(a.id, fitScore(ctx, a).score);
+      currentSorted = [...pool].sort(
+        (x, y) =>
+          (scoreMap.get(y.id) ?? 0) - (scoreMap.get(x.id) ?? 0) ||
+          shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]) ||
+          (x.era === "现代" ? 0 : 1) - (y.era === "现代" ? 0 : 1),
+      );
+    } else if (shelfSort === "reading") {
+      currentSorted = [...pool].sort((x, y) => shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]));
+    } else if (shelfSort === "level_asc") {
+      currentSorted = [...pool].sort(
+        (x, y) =>
+          (LEVEL_RANK[x.level ?? ""] ?? 3) - (LEVEL_RANK[y.level ?? ""] ?? 3) ||
+          (x.era === "现代" ? 0 : 1) - (y.era === "现代" ? 0 : 1) ||
+          wordCount(x) - wordCount(y),
+      );
+    } else if (shelfSort === "len_asc") {
+      currentSorted = [...pool].sort(
+        (x, y) => wordCount(x) - wordCount(y) || (x.era === "现代" ? 0 : 1) - (y.era === "现代" ? 0 : 1),
+      );
+    } else {
+      currentSorted = [...pool].sort(
+        (x, y) =>
+          shelfGroup(progress[x.id]) - shelfGroup(progress[y.id]) ||
+          (x.era === "现代" ? 0 : 1) - (y.era === "现代" ? 0 : 1),
+      );
+    }
+
+    const pages = Math.max(1, Math.ceil(currentSorted.length / SHELF_PAGE));
     if (shelfPage > pages) shelfPage = pages;
-    const shown = sorted.slice(0, shelfPage * SHELF_PAGE);
-    grid.replaceChildren(...shown.map((article) => shelfBook(ctx, article, progress[article.id])));
-    grid.hidden = sorted.length === 0;
-    empty.hidden = sorted.length > 0;
+    grid.replaceChildren();
+    renderedCount = 0;
+    grid.hidden = currentSorted.length === 0;
+    empty.hidden = currentSorted.length > 0;
     const query = shelfQuery.trim();
-    count.textContent = query
-      ? `搜索「${query}」· ${sorted.length} 篇`
-      : `${activeFilter === ALL ? "全部" : activeFilter} · ${sorted.length} 篇`;
-    const left = sorted.length - shown.length;
-    more.hidden = left <= 0;
-    more.textContent = `加载更多（已显示 ${shown.length} / ${sorted.length}）`;
+    const labelHead = query ? `搜索「${query}」` : activeFilter === ALL ? "全部" : activeFilter;
+    count.textContent = `${labelHead} · 匹配 ${currentSorted.length} / ${all.length} 篇 · ${SORT_LABELS[shelfSort]}`;
+    renderMoreSlice();
   }
 
   const ac = new AbortController();
@@ -795,17 +1049,18 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
     if (more.hidden || ac.signal.aborted) return;
     if (sentinel.getBoundingClientRect().top > window.innerHeight + 400) return;
     shelfPage += 1;
-    paint();
+    renderMoreSlice();
   };
   window.addEventListener("scroll", maybeMore, { passive: true, signal: ac.signal });
   window.addEventListener("route:before", () => { window.clearTimeout(searchTimer); ac.abort(); }, { signal: ac.signal });
   more.addEventListener("click", () => {
     if (more.hidden || ac.signal.aborted) return;
     shelfPage += 1;
-    paint();
+    renderMoreSlice();
   });
 
   shelfPage = 1;
+  syncFilterControls();
   paint();
   return shell({
     title: "书架",
@@ -869,7 +1124,7 @@ function shelfBook(ctx: Ctx, article: Article | ArticleSummary, pct?: number): H
 function matchesQuery(article: Article | ArticleSummary, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return [article.title, article.author, article.category, article.level].some(
+  return [article.title, article.author, article.category, article.era, article.level].some(
     (value) => typeof value === "string" && value.toLowerCase().includes(needle),
   );
 }

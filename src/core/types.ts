@@ -67,6 +67,7 @@ export interface Article {
   translation?: ArticleTranslation;
   author?: string;
   category?: string;
+  era?: "现代" | "经典";
   level?: string;
   wordCount?: number;
   targetWords?: number;

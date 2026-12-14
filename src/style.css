@@ -393,6 +393,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .shelf-section .muted { font-size: 10.5px; font-weight: 400; }
 .shelf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 11px; }
 .shelf-tabs .filter-chip { min-height: 44px; }
+.shelf-filter-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.shelf-filter-group { display: flex; flex-direction: column; gap: 6px; }
+.shelf-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.shelf-filter-chips .filter-chip { min-height: 32px; padding: 4px 10px; font-size: 12px; }
 .shelf-book { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-decoration: none; color: inherit; }
 .shelf-book .book-cover { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 9px; }
 .shelf-book .book-cover span { font-size: clamp(20px, 6.4vw, 26px); }

@@ -463,4 +463,64 @@ describe("view interactions", () => {
     expect(view.querySelector<HTMLElement>(".gal-climax-overlay")?.hidden).toBe(false);
     expect(view.querySelectorAll(".gal-choice").length).toBeGreaterThan(0);
   });
+
+  it("filters and sorts bookshelf by era, level, length, translation, and resets cleanly", () => {
+    const ctx = createTestCtx("cet6");
+    const index = [
+      {
+        id: "mod-1",
+        title: "Little Fuzzy · Chapter I",
+        author: "H. Beam Piper",
+        source: "Project Gutenberg · H. Beam Piper",
+        url: "https://www.gutenberg.org/ebooks/18137",
+        license: "公有领域（美国）",
+        category: "科幻",
+        era: "现代" as const,
+        level: "轻松",
+        wordCount: 460,
+        targetWords: 12,
+        keyWords: ["harbor"],
+        catFile: "scifi",
+        hasTranslation: false,
+      },
+      {
+        id: "cls-1",
+        title: "Pride and Prejudice",
+        author: "Jane Austen",
+        source: "Project Gutenberg · Jane Austen",
+        url: "https://www.gutenberg.org/ebooks/1342",
+        license: "公有领域（美国）",
+        category: "文学",
+        era: "经典" as const,
+        level: "挑战",
+        wordCount: 840,
+        targetWords: 15,
+        keyWords: ["lantern"],
+        catFile: "literature",
+        hasTranslation: true,
+      },
+    ];
+    const view = renderRead(ctx, undefined, index);
+    document.body.append(view);
+
+    expect(view.querySelectorAll(".shelf-book")).toHaveLength(2);
+    // 默认现代优先：现代故事排在经典名著之前
+    expect(view.querySelector(".shelf-book .shelf-title")?.textContent).toBe("Little Fuzzy · Chapter I");
+
+    // 切换「现代故事」筛选
+    const modernBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-era-bar button")].find(b => b.textContent?.includes("现代故事"))!;
+    modernBtn.click();
+    expect(view.querySelectorAll(".shelf-book")).toHaveLength(1);
+
+    // 展开筛选面板并勾选「仅有中译」-> 0 匹配 -> 点击「重置筛选」恢复 2 篇
+    const drawerBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-era-bar button")].find(b => b.textContent?.includes("筛选与排序"))!;
+    drawerBtn.click();
+    const transBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-filter-panel button")].find(b => b.textContent === "仅有中译")!;
+    transBtn.click();
+    expect(view.querySelectorAll(".shelf-book")).toHaveLength(0);
+
+    const resetBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-section button")].find(b => b.textContent === "重置筛选")!;
+    resetBtn.click();
+    expect(view.querySelectorAll(".shelf-book")).toHaveLength(2);
+  });
 });

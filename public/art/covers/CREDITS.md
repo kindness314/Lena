@@ -1,8 +1,8 @@
 # 书架小说封面署名与来源
 
-本目录共收录 **86** 本公有领域经典英文原著的真实历史封面（统一缩放至最宽 300px 并转为 WebP；其余 2 本及用户自导入文章采用古典布面版式封面）：
+本目录共收录 **172** 本公有领域英文原著（含 1920s–1960s 现代小说与经典名著）的真实历史封面（统一缩放至最宽 300px 并转为 WebP；其余 3 本及用户自导入文章采用古典布面版式封面）：
 
-- **Project Gutenberg（73 本）**：取自对应公版书页 `https://www.gutenberg.org/cache/epub/{id}/pg{id}.cover.medium.jpg`，原书及封面均属美国公有领域（Public Domain）。
+- **Project Gutenberg（159 本）**：取自对应公版书页 `https://www.gutenberg.org/cache/epub/{id}/pg{id}.cover.medium.jpg`，原书及封面均属美国公有领域（Public Domain）。
 - **Wikimedia Commons（13 本）**：替换 Project Gutenberg 自动生成几何封面的历史首版/早期公版封面，均经 Wikimedia Commons API 核验为 `Public domain`：
 
 | Gutenberg ID | 书名 | Wikimedia Commons 文件 | 许可 |

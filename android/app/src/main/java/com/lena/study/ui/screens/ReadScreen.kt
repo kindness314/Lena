@@ -9,13 +9,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
@@ -24,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -41,8 +46,17 @@ import coil.compose.AsyncImage
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val GID_REGEX = Regex("ebooks/(\\d+)")
+
+private data class ShelfFilterState(
+    val key: Any? = null,
+    val items: List<ArticleSummary> = emptyList(),
+)
 
 private enum class ReadSubTab(val label: String) {
     BOOKS("小说书架"),
@@ -63,6 +77,17 @@ fun ReadScreen(
     var openedArticleSource by rememberSaveable { mutableStateOf("book") }
     var openedArticle by remember { mutableStateOf<Article?>(null) }
     var loadingArticle by remember { mutableStateOf(false) }
+
+    // 提升书架筛选与排序状态至 ReadScreen，打开文章返回或切换子标签均不丢失筛选条件
+    var shelfQuery by rememberSaveable { mutableStateOf("") }
+    var shelfEraName by rememberSaveable { mutableStateOf(ShelfEraFilter.ALL.name) }
+    var shelfCat by rememberSaveable { mutableStateOf("全部") }
+    var shelfLevel by rememberSaveable { mutableStateOf("全部") }
+    var shelfLengthName by rememberSaveable { mutableStateOf(ShelfLengthFilter.ALL.name) }
+    var shelfStatusName by rememberSaveable { mutableStateOf(ShelfReadStatusFilter.ALL.name) }
+    var shelfOnlyTranslated by rememberSaveable { mutableStateOf(false) }
+    var shelfSortName by rememberSaveable { mutableStateOf(ShelfSortMode.MODERN_FIRST.name) }
+    var shelfShowFilters by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // 切 Tab 或旋转屏幕后按 ID 自动恢复正在阅读的文章（不把整篇文章放进 Bundle）
@@ -163,6 +188,34 @@ fun ReadScreen(
         when (subTab) {
             ReadSubTab.BOOKS -> BookshelfPane(
                 ui = ui,
+                query = shelfQuery,
+                onQueryChange = { shelfQuery = it },
+                eraName = shelfEraName,
+                onEraChange = { shelfEraName = it },
+                selectedCat = shelfCat,
+                onCatChange = { shelfCat = it },
+                selectedLevel = shelfLevel,
+                onLevelChange = { shelfLevel = it },
+                lengthName = shelfLengthName,
+                onLengthChange = { shelfLengthName = it },
+                statusName = shelfStatusName,
+                onStatusChange = { shelfStatusName = it },
+                onlyTranslated = shelfOnlyTranslated,
+                onOnlyTranslatedChange = { shelfOnlyTranslated = it },
+                sortName = shelfSortName,
+                onSortChange = { shelfSortName = it },
+                showFilterPanel = shelfShowFilters,
+                onShowFilterPanelChange = { shelfShowFilters = it },
+                onResetFilters = {
+                    shelfQuery = ""
+                    shelfEraName = ShelfEraFilter.ALL.name
+                    shelfCat = "全部"
+                    shelfLevel = "全部"
+                    shelfLengthName = ShelfLengthFilter.ALL.name
+                    shelfStatusName = ShelfReadStatusFilter.ALL.name
+                    shelfOnlyTranslated = false
+                    shelfSortName = ShelfSortMode.MODERN_FIRST.name
+                },
                 onOpenId = { id, src -> openArticleById(id, src) },
             )
             ReadSubTab.FEED -> FeedListPane(
@@ -196,30 +249,104 @@ fun ReadScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BookshelfPane(
     ui: LenaUiState,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    eraName: String,
+    onEraChange: (String) -> Unit,
+    selectedCat: String,
+    onCatChange: (String) -> Unit,
+    selectedLevel: String,
+    onLevelChange: (String) -> Unit,
+    lengthName: String,
+    onLengthChange: (String) -> Unit,
+    statusName: String,
+    onStatusChange: (String) -> Unit,
+    onlyTranslated: Boolean,
+    onOnlyTranslatedChange: (Boolean) -> Unit,
+    sortName: String,
+    onSortChange: (String) -> Unit,
+    showFilterPanel: Boolean,
+    onShowFilterPanelChange: (Boolean) -> Unit,
+    onResetFilters: () -> Unit,
     onOpenId: (String, String) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var selectedCat by rememberSaveable { mutableStateOf("全部") }
-    var sortByFit by rememberSaveable { mutableStateOf(false) }
+    var debouncedQuery by remember { mutableStateOf(query) }
 
-    val categories = remember(ui.articlesIndex) {
-        listOf("全部") + ui.articlesIndex.map { it.category }.filter { it.isNotBlank() }.distinct()
+    LaunchedEffect(query) {
+        if (query.isEmpty()) {
+            debouncedQuery = ""
+        } else {
+            delay(140L)
+            debouncedQuery = query
+        }
     }
 
-    val filtered = remember(ui.articlesIndex, query, selectedCat, sortByFit, ui.targets, ui.state.words) {
-        val q = query.trim().lowercase()
-        val list = ui.articlesIndex.filter { item ->
-            (selectedCat == "全部" || item.category == selectedCat) &&
-                (q.isEmpty() || item.title.lowercase().contains(q) || item.author.lowercase().contains(q) || item.category.lowercase().contains(q))
+    val eraFilter = ShelfEraFilter.entries.firstOrNull { it.name == eraName } ?: ShelfEraFilter.ALL
+    val lengthFilter = ShelfLengthFilter.entries.firstOrNull { it.name == lengthName } ?: ShelfLengthFilter.ALL
+    val statusFilter = ShelfReadStatusFilter.entries.firstOrNull { it.name == statusName } ?: ShelfReadStatusFilter.ALL
+    val sortMode = ShelfSortMode.entries.firstOrNull { it.name == sortName } ?: ShelfSortMode.MODERN_FIRST
+
+    val criteria = remember(debouncedQuery, eraFilter, selectedCat, selectedLevel, lengthFilter, statusFilter, onlyTranslated, sortMode) {
+        ShelfFilterCriteria(
+            query = debouncedQuery,
+            era = eraFilter,
+            category = selectedCat,
+            level = selectedLevel,
+            length = lengthFilter,
+            status = statusFilter,
+            onlyTranslated = onlyTranslated,
+            sortMode = sortMode,
+        )
+    }
+
+    val eraCounts = remember(ui.articlesIndex) {
+        val modern = ui.articlesIndex.count { it.era == "现代" }
+        modern to (ui.articlesIndex.size - modern)
+    }
+
+    val categoriesWithCount = remember(ui.articlesIndex, eraFilter) {
+        val base = when (eraFilter) {
+            ShelfEraFilter.ALL -> ui.articlesIndex
+            ShelfEraFilter.MODERN -> ui.articlesIndex.filter { it.era == "现代" }
+            ShelfEraFilter.CLASSIC -> ui.articlesIndex.filter { it.era != "现代" }
         }
-        if (sortByFit) {
-            list.sortedByDescending { art ->
-                art.keyWords.count { w -> ui.targets.contains(w) && SrsEngine.stageOf(ui.state.words[w]) != WordStage.MASTERED }
-            }
-        } else list
+        val counts = LinkedHashMap<String, Int>()
+        for (a in base) {
+            if (a.category.isNotBlank()) counts[a.category] = (counts[a.category] ?: 0) + 1
+        }
+        listOf("全部" to base.size) + counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+
+    val filterKey = remember(ui.articlesIndex, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets, ui.state.words) {
+        listOf(ui.articlesIndex.size, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets.size, ui.state.words.size)
+    }
+    val filterState by produceState(
+        initialValue = ShelfFilterState(),
+        filterKey,
+    ) {
+        val res = withContext(Dispatchers.Default) {
+            ArticleShelfFilter.filterAndSort(
+                articles = ui.articlesIndex,
+                criteria = criteria,
+                positions = ui.nativePrefs.readerPositions,
+                reads = ui.state.reads,
+                targets = ui.targets,
+                wordsState = ui.state.words,
+            )
+        }
+        value = ShelfFilterState(key = filterKey, items = res)
+    }
+    val filterReady = filterState.key == filterKey
+    val filtered = filterState.items
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(criteria) {
+        if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
+            gridState.scrollToItem(0)
+        }
     }
 
     val lastReadId = ui.nativePrefs.readerLastId
@@ -271,88 +398,291 @@ private fun BookshelfPane(
 
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = onQueryChange,
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = { Text("搜全库 ${ui.articlesIndex.size} 篇书名 / 作者 / 分类") },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "清空搜索")
+                    }
+                }
+            },
+            placeholder = { Text("搜全库 ${ui.articlesIndex.size} 篇书名 / 作者 / 题材 / 现代") },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
 
+        // 第一排：时代风格切换 + 多维筛选面板开关 + 生词适配快捷排序
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item {
                 FilterChip(
-                    selected = sortByFit,
-                    onClick = { sortByFit = !sortByFit },
-                    label = { Text("最适合我") },
+                    selected = eraFilter == ShelfEraFilter.ALL,
+                    onClick = { onEraChange(ShelfEraFilter.ALL.name) },
+                    label = { Text("全部 (${ui.articlesIndex.size})") },
                 )
             }
-            items(categories) { cat ->
+            item {
                 FilterChip(
-                    selected = selectedCat == cat,
-                    onClick = { selectedCat = cat },
-                    label = { Text(cat) },
+                    selected = eraFilter == ShelfEraFilter.MODERN,
+                    onClick = { onEraChange(ShelfEraFilter.MODERN.name) },
+                    label = { Text("现代故事 (${eraCounts.first})") },
+                )
+            }
+            item {
+                FilterChip(
+                    selected = eraFilter == ShelfEraFilter.CLASSIC,
+                    onClick = { onEraChange(ShelfEraFilter.CLASSIC.name) },
+                    label = { Text("经典名著 (${eraCounts.second})") },
+                )
+            }
+            item {
+                val activeN = criteria.activeFilterCount
+                FilterChip(
+                    selected = showFilterPanel,
+                    onClick = { onShowFilterPanelChange(!showFilterPanel) },
+                    label = {
+                        val prefix = if (showFilterPanel) "收起筛选" else "筛选与排序"
+                        Text(if (activeN > 0) "$prefix · $activeN" else prefix)
+                    },
+                )
+            }
+            item {
+                FilterChip(
+                    selected = sortMode == ShelfSortMode.FIT,
+                    onClick = {
+                        onSortChange(if (sortMode == ShelfSortMode.FIT) ShelfSortMode.MODERN_FIRST.name else ShelfSortMode.FIT.name)
+                    },
+                    label = { Text("最适合我") },
                 )
             }
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 104.dp),
-            contentPadding = PaddingValues(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.weight(1f),
+        // 第二排：题材分类（带实时匹配篇数）
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(filtered, key = { it.id }) { item ->
-                val gid = Regex("ebooks/(\\d+)").find(item.url)?.groupValues?.getOrNull(1)
-                val hasCover = gid != null && gid in ui.coverGids
-                val rp = ui.nativePrefs.readerPositions[item.id]
-                val statusTag = when {
-                    rp?.completed == true -> " · 已读完"
-                    rp != null -> " · 阅读中"
-                    ui.state.reads.containsKey(item.id) -> " · 阅读中"
-                    else -> ""
-                }
+            items(categoriesWithCount, key = { it.first }) { (cat, cnt) ->
+                FilterChip(
+                    selected = selectedCat == cat,
+                    onClick = { onCatChange(cat) },
+                    label = { Text(if (cat == "全部") "全部题材" else "$cat $cnt") },
+                )
+            }
+        }
+
+        // 可折叠多维筛选与排序面板（限高可滚，确保小屏/横屏/大字体不挤压结果网格）
+        if (showFilterPanel) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 240.dp)
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+            ) {
                 Column(
-                    modifier = Modifier.clickable { onOpenId(item.id, "book") },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.72f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (hasCover) {
-                            AsyncImage(
-                                model = "file:///android_asset/art/covers/$gid.webp",
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
+                    Text("难度", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("全部", "轻松", "适中", "挑战").forEach { lvl ->
+                            FilterChip(
+                                selected = selectedLevel == lvl,
+                                onClick = { onLevelChange(lvl) },
+                                label = { Text(lvl, style = MaterialTheme.typography.labelSmall) },
                             )
-                        } else {
-                            Column(
-                                modifier = Modifier.padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(item.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(item.title, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                            }
+                        }
+                        FilterChip(
+                            selected = onlyTranslated,
+                            onClick = { onOnlyTranslatedChange(!onlyTranslated) },
+                            label = { Text("仅有中译", style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+
+                    Text("篇幅与阅读状态", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ShelfLengthFilter.entries.forEach { lf ->
+                            FilterChip(
+                                selected = lengthFilter == lf,
+                                onClick = { onLengthChange(lf.name) },
+                                label = { Text(lf.label, style = MaterialTheme.typography.labelSmall) },
+                            )
                         }
                     }
-                    Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                    Text(
-                        text = "${item.wordCount} 词$statusTag",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ShelfReadStatusFilter.entries.forEach { sf ->
+                            FilterChip(
+                                selected = statusFilter == sf,
+                                onClick = { onStatusChange(sf.name) },
+                                label = { Text(sf.label, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+
+                    Text("排序方式", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ShelfSortMode.entries.forEach { sm ->
+                            FilterChip(
+                                selected = sortMode == sm,
+                                onClick = { onSortChange(sm.name) },
+                                label = { Text(sm.label, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 结果统计与一键重置行
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (filterReady) "匹配 ${filtered.size} / ${ui.articlesIndex.size} 篇 · ${sortMode.label}" else "正在筛选 ${ui.articlesIndex.size} 篇书库…",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (criteria.hasAnyFilter) {
+                Text(
+                    text = "重置筛选",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onResetFilters() },
+                )
+            }
+        }
+
+        if (!filterReady && ui.articlesIndex.isNotEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(strokeWidth = 2.dp)
+            }
+        } else if (filtered.isEmpty() && ui.articlesIndex.isNotEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("没有符合当前筛选条件的作品", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("可放宽难度、篇幅或译文筛选条件再试。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilledTonalButton(onClick = onResetFilters) { Text("一键重置筛选") }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 104.dp),
+                contentPadding = PaddingValues(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    val gid = remember(item.url) { GID_REGEX.find(item.url)?.groupValues?.getOrNull(1) }
+                    val hasCover = gid != null && gid in ui.coverGids
+                    val rp = ui.nativePrefs.readerPositions[item.id]
+                    val statusTag = when {
+                        rp?.completed == true -> " · 已读完"
+                        rp != null || ui.state.reads.containsKey(item.id) -> " · 阅读中"
+                        else -> ""
+                    }
+                    Column(
+                        modifier = Modifier.clickable { onOpenId(item.id, "book") },
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.72f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (hasCover) {
+                                AsyncImage(
+                                    model = "file:///android_asset/art/covers/$gid.webp",
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(item.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(item.title, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            if (item.era == "现代") {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xCC7B2C42),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(5.dp),
+                                ) {
+                                    Text(
+                                        text = "现代",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            if (item.hasTranslation) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xB8181622),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(5.dp),
+                                ) {
+                                    Text(
+                                        text = "译",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        if (item.author.isNotBlank()) {
+                            Text(
+                                text = item.author,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "${item.wordCount}词 · ${item.level}$statusTag",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
