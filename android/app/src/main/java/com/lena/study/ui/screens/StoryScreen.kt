@@ -465,9 +465,10 @@ fun StoryScreen(
         if (!isAnimeStyle) {
             StageArt(path = beat.classicBackdropFile, isCg = false, label = beat.classicBackdropLabel, allowsOverlaySprite = true)
         } else if (activeCg != null) {
-            StageArt(path = activeCg.filePath, isCg = true, label = activeCg.titleZh, allowsOverlaySprite = activeCg.kind == "scene")
+            // 高潮全幅事件 CG 演出：强制隐藏透明立绘层，绝不叠人
+            StageArt(path = activeCg.filePath, isCg = true, label = activeCg.titleZh, allowsOverlaySprite = false)
         } else {
-            StageArt(path = beat.backdropFile, isCg = false, label = beat.backdropLabel, allowsOverlaySprite = true)
+            StageArt(path = GalgameEngine.animeBackdropFor(beat.backdropFile), isCg = false, label = beat.backdropLabel, allowsOverlaySprite = true)
         }
     }
     var visibleStage by remember(packKey, packRev) { mutableStateOf(stageArt) }
@@ -515,7 +516,7 @@ fun StoryScreen(
             val nextCg = if (isAnimeStyle && planReady) animePlan.getOrNull(idx) else null
             upcomingStage.add(
                 if (!isAnimeStyle) nextBeat.classicBackdropFile
-                else nextCg?.filePath ?: nextBeat.backdropFile,
+                else nextCg?.filePath ?: GalgameEngine.animeBackdropFor(nextBeat.backdropFile),
             )
             if (!hideSprite) {
                 val nextSprite = if (isAnimeStyle) {
@@ -663,7 +664,7 @@ fun StoryScreen(
         }
 
         if (!hideUi) {
-            // 3. 顶部悬浮 HUD
+            // 3. 顶部悬浮 HUD（左侧恒定宽度章节标签 + 中间可横滑工具胶囊 + 右侧常驻锁定「菜单」，绝不因拍数推进挤压变形）
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -671,27 +672,24 @@ fun StoryScreen(
                     .consumeClicks()
                     .statusBarsPadding()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color(0xAA100E18),
-                    modifier = Modifier
-                        .widthIn(min = 96.dp, max = 148.dp)
-                        .padding(end = 6.dp)
-                        .clickable {
-                            pauseAutoPlay(true)
-                            showMenu = true
-                        },
+                    modifier = Modifier.clickable {
+                        pauseAutoPlay(true)
+                        showMenu = true
+                    },
                 ) {
                     Text(
-                        text = "第 ${path.size + 1} 章 · ${beatIdx + 1}/${beats.size.coerceAtLeast(1)}",
+                        text = "第 ${path.size + 1} 章",
                         color = Color(0xFFF6F2EB),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                     )
                 }
 
@@ -700,6 +698,7 @@ fun StoryScreen(
                         .weight(1f)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HudPill(if (isAnimeStyle) "二次元" else "漫画式", isAnimeStyle) {
                         val next = if (isAnimeStyle) StoryCgCatalog.ART_STYLE_CLASSIC else StoryCgCatalog.ART_STYLE_ANIME
@@ -715,10 +714,11 @@ fun StoryScreen(
                         pauseAutoPlay(true)
                         hideUi = true
                     }
-                    HudPill("菜单", false) {
-                        pauseAutoPlay(true)
-                        showMenu = true
-                    }
+                }
+
+                HudPill("菜单", false) {
+                    pauseAutoPlay(true)
+                    showMenu = true
                 }
             }
 
@@ -1987,17 +1987,20 @@ private fun StoryGalleryPane(
 ) {
     val allCgs = remember(book, packManifest) { StoryCgCatalog.cgsForBook(book, packManifest) }
     val unlocked = ui.nativePrefs.unlockedCgs
-    val unlockedCount = remember(allCgs, unlocked) { allCgs.count { it.id in unlocked } }
     val packState = ui.storyPackStates[packKey] ?: StoryPackInstallState.NotInstalled
+    val isPackInstalled = packState is StoryPackInstallState.Installed
+    fun isEntryUnlocked(cg: StoryCgEntry): Boolean =
+        cg.id in unlocked || (isPackInstalled && !cg.isBundled && (cg.kind == "char" || cg.kind == "scene"))
+    val unlockedCount = remember(allCgs, unlocked, isPackInstalled) { allCgs.count { isEntryUnlocked(it) } }
     var viewingCg by remember { mutableStateOf<StoryCgEntry?>(null) }
     var confirmDeletePackKey by remember { mutableStateOf<String?>(null) }
     var filterKind by rememberSaveable(packKey) { mutableStateOf("all") }
     var showCustomUrl by rememberSaveable(packKey) { mutableStateOf(false) }
     var customUrl by rememberSaveable(packKey) { mutableStateOf(vm.storyArtPacks.packUrlForBook(packKey)) }
 
-    val filteredCgs = remember(allCgs, unlocked, filterKind) {
+    val filteredCgs = remember(allCgs, unlocked, isPackInstalled, filterKind) {
         when (filterKind) {
-            "unlocked" -> allCgs.filter { it.id in unlocked }
+            "unlocked" -> allCgs.filter { isEntryUnlocked(it) }
             "cg" -> allCgs.filter { it.kind == "cg" }
             "bg" -> allCgs.filter { it.kind == "bg" || it.kind == "scene" }
             "char" -> allCgs.filter { it.kind == "char" || it.kind == "sprite" }
@@ -2174,7 +2177,7 @@ private fun StoryGalleryPane(
                 }
             } else {
                 gridItems(filteredCgs, key = { it.id }) { cg ->
-                    val isUnlocked = cg.id in unlocked
+                    val isUnlocked = isEntryUnlocked(cg)
                     ElevatedCard(
                         modifier = Modifier
                             .fillMaxWidth()

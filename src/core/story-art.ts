@@ -28,7 +28,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     book: "cet6",
     chapterIdx: 0,
     missionIdx: -1,
-    beatHint: 0,
+    beatHint: -1,
     titleZh: "冻雨中的黄铜钥匙",
     file: "cg/cg_cet6_01_station_rain.webp",
     keywords: ["nanbu station", "brass key", "ticket", "freezing rain", "coat", "lining", "funeral", "platform", "南埠站", "车站", "黄铜钥匙", "车票", "冻雨", "大衣", "衬里"],
@@ -103,7 +103,7 @@ export const BUNDLED_WEB_CGS: readonly WebStoryCg[] = [
     book: "cet6",
     chapterIdx: 5,
     missionIdx: -1,
-    beatHint: 0,
+    beatHint: -1,
     titleZh: "盐线以北的破晓",
     file: "cg/cg_cet6_06_salt_dawn_ending.webp",
     keywords: ["dawn", "sea wall", "bay", "salt pond", "sunlight", "relocation", "new keys", "horizon", "破晓", "海堤", "海湾", "盐池", "霞光", "结局"],
@@ -135,14 +135,6 @@ export function stripNarrationQuotes(en: string, zh: string): { en: string; zh: 
   };
 }
 
-function extractQuotedByLang(en: string, zh: string): { en: string; zh: string } {
-  const enParts: string[] = [];
-  const zhParts: string[] = [];
-  for (const m of en.matchAll(STRIP_EN_QUOTES)) enParts.push(m[0]);
-  for (const m of zh.matchAll(STRIP_ZH_QUOTES)) zhParts.push(m[0]);
-  return { en: enParts.join(" "), zh: zhParts.join(" ") };
-}
-
 // ── 统一底图常量（与 Android GalgameEngine.kt 对齐）──
 const BG_DISPATCH_OFFICE: WebBackdrop = { file: "bg_cet6_dispatch_office.webp", description: "南埠站旧调度室" };
 const BG_HARBOR_MIST: WebBackdrop = { file: "bg_cet6_harbor_mist.webp", description: "晨雾渔港木桩与灯影" };
@@ -171,6 +163,43 @@ const BG_MEETING: WebBackdrop = { file: "meeting-room.webp", description: "会�
 const BG_HIGH_ROAD: WebBackdrop = { file: "salt-upper-road.webp", description: "阴天围墙长街" };
 const BG_SIDE_STREET: WebBackdrop = { file: "riverside-road.webp", description: "河畔住宅弯道" };
 const BG_RAIN_STREET: WebBackdrop = { file: "rainy-street.webp", description: "大雨街巷" };
+
+// ── 精致二次元模式专用：25 张经典底图 -> 纯无人物 2D 二次元底图映射（与 Android GalgameEngine.kt 100% 同步）──
+export const ANIME_BACKDROP_MAP: Readonly<Record<string, string>> = {
+  "moon-school.webp": "anime_bgs/moon-school.webp",
+  "school-hall.webp": "anime_bgs/school-hall.webp",
+  "school-yard.webp": "anime_bgs/school-yard.webp",
+  "school-classroom.webp": "anime_bgs/school-classroom.webp",
+  "school-atelier.webp": "anime_bgs/school-atelier.webp",
+  "auditorium.webp": "anime_bgs/auditorium.webp",
+  "storage-room.webp": "anime_bgs/storage-room.webp",
+  "archive-shelves.webp": "anime_bgs/archive-shelves.webp",
+  "meeting-room.webp": "anime_bgs/meeting-room.webp",
+  "microphone-room.webp": "anime_bgs/microphone-room.webp",
+  "clinic.webp": "anime_bgs/clinic.webp",
+  "station.webp": "anime_bgs/station.webp",
+  "salt-station-rain.webp": "anime_bgs/salt-station-rain.webp",
+  "salt-upper-road.webp": "anime_bgs/salt-upper-road.webp",
+  "riverside-road.webp": "anime_bgs/riverside-road.webp",
+  "shopping-street.webp": "anime_bgs/shopping-street.webp",
+  "shopfront.webp": "anime_bgs/shopfront.webp",
+  "cafe-terrace.webp": "anime_bgs/cafe-terrace.webp",
+  "rainy-street.webp": "anime_bgs/rainy-street.webp",
+  "bell-river.webp": "anime_bgs/bell-river.webp",
+  "bridge.webp": "anime_bgs/bridge.webp",
+  "lake-park.webp": "anime_bgs/lake-park.webp",
+  "ship-corridor.webp": "anime_bgs/ship-corridor.webp",
+  "ship-sunset.webp": "anime_bgs/ship-sunset.webp",
+  "salt-coast-dusk.webp": "anime_bgs/salt-coast-dusk.webp",
+};
+
+export function animeBackdropFor(file: string): string {
+  return Object.hasOwn(ANIME_BACKDROP_MAP, file) ? ANIME_BACKDROP_MAP[file]! : file;
+}
+
+export const MAX_CLIMAX_CGS_PER_CHAPTER = 2;
+export const CLIMAX_CG_MIN_GAP = 18;
+export const MAX_CLIMAX_CG_HOLD_BEATS = 3;
 
 // ── 全面去噪后的地点规则 + 补齐高频遗漏地点（双端 100% 同步）──
 const BG_DISPATCH_RE = /\b(?:dispatch desk|dispatch room|dispatch cabinet|tide paper|lead seal|rice porridge|00:43|00:40|clearance form)\b|调度室|调度台|潮纸|铅封|白粥|调度铁柜/gi;
@@ -533,17 +562,62 @@ function compileKw(kw: string): RegExp | string | null {
   return clean.length >= 2 ? clean : null;
 }
 
-function countHits(compiled: readonly (RegExp | string)[], textLower: string): number {
-  if (!textLower) return 0;
-  let n = 0;
-  for (const item of compiled) {
-    if (typeof item === "string") {
-      if (textLower.includes(item)) n++;
-    } else if (item.test(textLower)) {
-      n++;
+interface CompiledKeywords {
+  readonly ascii: readonly RegExp[];
+  readonly cjk: readonly string[];
+}
+
+function compileKeywordBuckets(keywords: readonly string[]): CompiledKeywords {
+  const ascii: RegExp[] = [];
+  const cjk: string[] = [];
+  const seen = new Set<string>();
+  for (const kw of keywords) {
+    const clean = kw.trim().toLowerCase();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    const compiled = compileKw(clean);
+    if (!compiled) continue;
+    if (typeof compiled === "string") cjk.push(compiled);
+    else ascii.push(compiled);
+  }
+  return { ascii, cjk };
+}
+
+function countNonOverlappingAscii(regexes: readonly RegExp[], textLower: string): number {
+  if (!textLower || !regexes.length) return 0;
+  const spans: Array<[number, number]> = [];
+  for (const rx of regexes) {
+    const m = rx.exec(textLower);
+    if (!m || m.index === undefined) continue;
+    const start = m.index;
+    const end = start + m[0].length;
+    if (!spans.some(([s, e]) => s < end && start < e)) {
+      spans.push([start, end]);
     }
   }
-  return n;
+  return spans.length;
+}
+
+function countNonOverlappingCjk(keywords: readonly string[], textLower: string): number {
+  if (!textLower || !keywords.length) return 0;
+  const spans: Array<[number, number]> = [];
+  for (const sub of keywords) {
+    const start = textLower.indexOf(sub);
+    if (start < 0) continue;
+    const end = start + sub.length;
+    if (!spans.some(([s, e]) => s < end && start < e)) {
+      spans.push([start, end]);
+    }
+  }
+  return spans.length;
+}
+
+function countMaxLanguageHits(compiled: CompiledKeywords, textLower: string): number {
+  if (!textLower) return 0;
+  return Math.max(
+    countNonOverlappingAscii(compiled.ascii, textLower),
+    countNonOverlappingCjk(compiled.cjk, textLower),
+  );
 }
 
 export interface PlannedWebBeatArt {
@@ -574,12 +648,12 @@ export function planWebChapterArt(
         .filter((cg) => cg.chapterIdx === chapterIdx && (cg.missionIdx === -1 || (chapterIdx >= 2 && cg.missionIdx === missionIdx)))
         .map((cg) => ({
           cg,
-          compiled: cg.keywords.map(compileKw).filter((x): x is RegExp | string => x !== null),
+          compiled: compileKeywordBuckets(cg.keywords),
           speakersLower: new Set((cg.speakers ?? []).map((s) => s.toLowerCase())),
         }))
     : [];
 
-  const beatZeroAllowsHint = chapterIdx === 0 || chapterIdx === 1 || chapterIdx === 3 || chapterIdx === 5;
+  const minClimaxBeat = beats.length >= 6 ? 2 : 1;
   const commonOpening = commonOpeningBackdrop(book, chapterIdx);
   const out: PlannedWebBeatArt[] = [];
 
@@ -591,21 +665,26 @@ export function planWebChapterArt(
   let pendingHits = 0;
   let prevIsCommon = false;
 
-  let currentCg: WebStoryCg | null = null;
+  const triggeredCgIds = new Set<string>();
+  let lastNewCgBeat = -999;
+  let currentCgItem: (typeof chapterCgs)[number] | null = null;
+  let currentHoldBeats = 0;
   let lastPara = -1;
   let seenParaLower = "";
 
   for (let i = 0; i < beats.length; i++) {
     const b = beats[i]!;
     const semZh = semanticZhOf(b);
-    const samePara = b.paragraphIndex === lastPara;
-    const isNewPara = !samePara;
     const exitedCommon = prevIsCommon && !b.isCommon;
+    const samePara = b.paragraphIndex === lastPara && !exitedCommon;
+    const isNewPara = !samePara;
 
     if (isNewPara || exitedCommon) {
       seenParaLower = "";
       pendingBg = null;
       pendingHits = 0;
+      currentCgItem = null;
+      currentHoldBeats = 0;
     }
 
     const detected = detectWebContextualBackdrop(b.en, semZh, book);
@@ -617,7 +696,8 @@ export function planWebChapterArt(
       lastSwitchPara = b.paragraphIndex;
       pendingBg = null;
       pendingHits = 0;
-      currentCg = null;
+      currentCgItem = null;
+      currentHoldBeats = 0;
     } else if (detected) {
       const candidate = detected.backdrop;
       if (candidate.file === currentBg.file) {
@@ -666,64 +746,58 @@ export function planWebChapterArt(
     const stripped = stripNarrationQuotes(b.en, semZh);
     const nonPresent = isNonPresentNarration(stripped.en, stripped.zh);
     const narrLower = `${stripped.en} ${stripped.zh}`.toLowerCase();
-    const quoted = extractQuotedByLang(b.en, semZh);
-    const quotedEnLower = quoted.en.toLowerCase();
-    const quotedZhLower = quoted.zh.toLowerCase();
     const bLower = `${b.en} ${semZh}`.toLowerCase();
     seenParaLower = seenParaLower ? `${seenParaLower} ${bLower}` : bLower;
     const spkLower = b.speakerName?.trim().toLowerCase() ?? "";
 
-    let bestCg: WebStoryCg | null = null;
-    let bestScore = -1;
-    let bestDirect = 0;
-
-    for (const item of chapterCgs) {
-      if (b.isCommon && item.cg.missionIdx !== -1) continue;
-      const narrHits = countHits(item.compiled, narrLower);
-      const fullHits = countHits(item.compiled, bLower);
-      // 按单语言独立统计引语内命中取 max，防止中英互译同一词在引语里被算作 2 次
-      const quoteOnlyHits = narrHits === 0
-        ? Math.max(countHits(item.compiled, quotedEnLower), countHits(item.compiled, quotedZhLower))
-        : Math.max(0, fullHits - narrHits);
-      const sh = samePara && !exitedCommon ? countHits(item.compiled, seenParaLower) : fullHits;
-      // 与 Android 对齐：Beat 0 锚定必须有旁白直接命中或属于两张指定开篇/结局锚定 CG
-      const isCanonicalB0 = i === 0 && (item.cg.id === "cg_cet6_01_station_rain" || item.cg.id === "cg_cet6_06_salt_dawn_ending");
-      const isB0 = i === 0 && beatZeroAllowsHint && item.cg.beatHint === 0 && item.cg.missionIdx === -1 &&
-        (narrHits > 0 || isCanonicalB0);
-      const continuing = samePara && !exitedCommon && currentCg !== null && currentCg.id === item.cg.id && sh > 0;
-
-      // 回忆/计划时态盾同样作用于首次触发事件 CG（普通 beatHint === 0 亦不可绕过）
-      if (!continuing && !isCanonicalB0 && nonPresent) continue;
-      // 引语降权门控：若旁白无命中且仅引语命中 < 2，且非同段延续/非 Beat 0 锚定，禁止首次触发事件 CG
-      if (narrHits === 0 && quoteOnlyHits < 2 && !continuing && !isB0) continue;
-
-      let sc = 16;
-      if (isB0) sc += 48;
-      if (narrHits > 0) sc += Math.min(60, 26 + (narrHits - 1) * 12);
-      if (quoteOnlyHits > 0) sc += Math.min(28, 12 + (quoteOnlyHits - 1) * 8);
-      if (sh > fullHits) sc += Math.min(20, 10 + (sh - fullHits - 1) * 5);
-      if (spkLower && item.speakersLower.has(spkLower)) sc += 10;
-      if (currentCg && currentCg.id === item.cg.id && samePara && !exitedCommon) sc += 16;
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestCg = item.cg;
-        bestDirect = narrHits + Math.floor(quoteOnlyHits / 2);
-      }
-    }
-
-    if (bestCg) {
-      if (currentCg && samePara && !exitedCommon && currentCg.id !== bestCg.id && bestDirect < 2) {
-        // 同段保持稳定，除非新 CG 句内直接命中 >= 2 个强词
+    let chosenItem: (typeof chapterCgs)[number] | null = null;
+    if (samePara && currentCgItem) {
+      if (!nonPresent && currentHoldBeats < MAX_CLIMAX_CG_HOLD_BEATS && countMaxLanguageHits(currentCgItem.compiled, seenParaLower) > 0) {
+        chosenItem = currentCgItem;
+        currentHoldBeats += 1;
       } else {
-        currentCg = bestCg;
+        currentCgItem = null;
+        currentHoldBeats = 0;
       }
-    } else if (!samePara || exitedCommon) {
-      currentCg = null;
+    } else if (
+      i >= minClimaxBeat &&
+      !nonPresent &&
+      triggeredCgIds.size < MAX_CLIMAX_CGS_PER_CHAPTER &&
+      (lastNewCgBeat < 0 || i - lastNewCgBeat >= CLIMAX_CG_MIN_GAP)
+    ) {
+      let bestItem: (typeof chapterCgs)[number] | null = null;
+      let bestScore = -1;
+      for (const item of chapterCgs) {
+        if (triggeredCgIds.has(item.cg.id)) continue;
+        if (b.isCommon && item.cg.missionIdx !== -1) continue;
+        // 单语言独立统计非重叠命中取 max，防止中英互译同一个词（如 ticket + 车票）翻倍误触高潮 CG
+        const narrHits = countMaxLanguageHits(item.compiled, narrLower);
+        const fullHits = countMaxLanguageHits(item.compiled, bLower);
+        const speakerOk = Boolean(spkLower && item.speakersLower.has(spkLower));
+        const strongClimax = narrHits >= 2 || (narrHits >= 1 && speakerOk && fullHits >= 2);
+        if (!strongClimax) continue;
+
+        let sc = item.cg.missionIdx !== -1 && item.cg.missionIdx === missionIdx ? 24 : 12;
+        sc += Math.min(64, narrHits * 16);
+        sc += Math.min(18, Math.max(0, fullHits - narrHits) * 6);
+        if (speakerOk) sc += 12;
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestItem = item;
+        }
+      }
+      if (bestItem) {
+        chosenItem = bestItem;
+        currentHoldBeats = 1;
+        triggeredCgIds.add(bestItem.cg.id);
+        lastNewCgBeat = i;
+      }
     }
 
+    currentCgItem = chosenItem;
     lastPara = b.paragraphIndex;
     prevIsCommon = b.isCommon;
-    out.push({ backdrop: currentBg, cg: currentCg });
+    out.push({ backdrop: currentBg, cg: chosenItem?.cg ?? null });
   }
   return out;
 }

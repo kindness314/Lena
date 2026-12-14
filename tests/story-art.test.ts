@@ -2,9 +2,14 @@ import { existsSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { semanticZhOf, type GalBeat } from "../src/core/galgame";
 import {
+  ANIME_BACKDROP_MAP,
+  animeBackdropFor,
   BUNDLED_WEB_CGS,
+  CLIMAX_CG_MIN_GAP,
   commonOpeningBackdrop,
   inferWebContextualBackdrop,
+  MAX_CLIMAX_CG_HOLD_BEATS,
+  MAX_CLIMAX_CGS_PER_CHAPTER,
   planWebChapterArt,
   resolveWebAnimeSprite,
   stripNarrationQuotes,
@@ -53,21 +58,66 @@ describe("Web semantic story art & composable anime stage", () => {
     expect(plan[3]?.cg?.id).toBe("cg_cet6_07_clinic_cup");
   });
 
-  it("isolates Event CGs strictly to their chapter and mission", () => {
+  it("cancels Beat-0 baked opening CG, isolates climax Event CGs by chapter/mission, and caps at 2 per chapter", () => {
     const beats: GalBeat[] = [
       makeBeat({ index: 0, paragraphIndex: 0, en: "Freezing rain found every loose seam in Nanbu Station.", zh: "冻雨钻进南埠站屋顶。" }),
       makeBeat({ index: 1, paragraphIndex: 1, en: "A solitary pigeon peered over the broken pane.", zh: "一只鸽子从破窗探头。" }),
-      makeBeat({ index: 2, paragraphIndex: 2, en: "Dr. Luo prepared an oxygen cylinder in the clinic ward.", zh: "罗医生在诊所留观室核对氧气瓶。", speaker: "dialogue", speakerName: "Luo" }),
-      makeBeat({ index: 3, paragraphIndex: 3, en: "Su unfolded the tide paper timed 00:43 beside the porridge bowl.", zh: "苏婶在白粥旁摊开 00:43 的潮纸。", speaker: "dialogue", speakerName: "Su" }),
+      makeBeat({ index: 2, paragraphIndex: 2, en: "Dr. Luo prepared an oxygen cylinder beside a clean cup in the clinic ward.", zh: "罗医生在诊所留观室核对氧气瓶和干净茶杯。", speaker: "dialogue", speakerName: "Luo" }),
+      makeBeat({ index: 3, paragraphIndex: 3, en: "Su broke the lead seal on the dispatch desk and unfolded the tide paper timed 00:43 beside the porridge bowl.", zh: "苏婶拆开调度台铅封，在白粥旁摊开 00:43 的潮纸。", speaker: "dialogue", speakerName: "Su" }),
     ];
     const planCh0 = planWebChapterArt("cet6", [], beats, { file: "salt-station-rain.webp", description: "南埠站" });
-    expect(planCh0[0]?.cg?.id).toBe("cg_cet6_01_station_rain");
+    expect(planCh0[0]?.cg).toBeNull(); // Beat 0 取消开篇旧整图，以纯无人物二次元底图开场
     expect(planCh0[1]?.cg).toBeNull(); // 无事件 CG 命中，回落至上下文场景+透明立绘
     expect(planCh0[2]?.cg).toBeNull(); // 第 1 章严禁串图第 3 章诊所 CG
-    expect(planCh0[3]?.cg?.id).toBe("cg_cet6_02_tide_paper");
+    expect(planCh0[3]?.cg?.id).toBe("cg_cet6_02_tide_paper"); // 高潮强命中触发全幅事件 CG
 
     const planCh2Clinic = planWebChapterArt("cet6", [0, 3], beats, { file: "clinic.webp", description: "医务室" });
+    expect(planCh2Clinic[0]?.cg).toBeNull();
     expect(planCh2Clinic[2]?.cg?.id).toBe("cg_cet6_07_clinic_cup");
+
+    // 确认每章高潮事件 CG 上限与防刷屏约束：
+    // 1) 单一中英对译词（ticket + 车票）不得因双语重复计数被误判为 2 次命中
+    const bilingualSingleClue: GalBeat[] = [
+      makeBeat({ index: 0, paragraphIndex: 0, en: "Quiet morning arrived.", zh: "安静的清晨到来。" }),
+      makeBeat({ index: 1, paragraphIndex: 1, en: "She checked the ticket carefully.", zh: "她仔细检查了车票。" }),
+      makeBeat({ index: 2, paragraphIndex: 2, en: "She folded the ticket away.", zh: "她收好了车票。" }),
+    ];
+    const singlePlan = planWebChapterArt("cet6", [], bilingualSingleClue, { file: "salt-station-rain.webp", description: "南埠站" });
+    expect(singlePlan[1]?.cg).toBeNull();
+    expect(singlePlan[2]?.cg).toBeNull();
+
+    // 2) 长段落持续拍数上限 MAX_CLIMAX_CG_HOLD_BEATS = 3，避免长期遮挡 Layer 2 立绘
+    const longClimaxPara: GalBeat[] = [
+      makeBeat({ index: 0, paragraphIndex: 0, en: "Outside the rain fell.", zh: "外面下着雨。" }),
+      makeBeat({ index: 1, paragraphIndex: 0, en: "She reached the counter.", zh: "她走到台前。" }),
+      makeBeat({ index: 2, paragraphIndex: 0, en: "Su broke the lead seal on the dispatch desk beside the tide paper.", zh: "苏婶拆开调度台铅封摊开潮纸。", speaker: "dialogue", speakerName: "Su" }),
+      makeBeat({ index: 3, paragraphIndex: 0, en: "Line two in the same paragraph.", zh: "同段第二句。" }),
+      makeBeat({ index: 4, paragraphIndex: 0, en: "Line three in the same paragraph.", zh: "同段第三句。" }),
+      makeBeat({ index: 5, paragraphIndex: 0, en: "Line four must return to pure anime backdrop.", zh: "同段第四句必须回归纯背景加立绘。" }),
+    ];
+    const holdPlan = planWebChapterArt("cet6", [], longClimaxPara, { file: "salt-station-rain.webp", description: "南埠站" });
+    expect(holdPlan[2]?.cg?.id).toBe("cg_cet6_02_tide_paper");
+    expect(holdPlan[3]?.cg?.id).toBe("cg_cet6_02_tide_paper");
+    expect(holdPlan[4]?.cg?.id).toBe("cg_cet6_02_tide_paper");
+    expect(holdPlan[5]?.cg).toBeNull();
+
+    // 3) 固定最小间隔 CLIMAX_CG_MIN_GAP = 18：相距 17 拍拦截，相距 18 拍放行
+    const gapBeats: GalBeat[] = Array.from({ length: 25 }, (_, i) =>
+      makeBeat({ index: i, paragraphIndex: i, en: `Neutral step ${i}.`, zh: `平静过场 ${i}。` }),
+    );
+    gapBeats[2] = makeBeat({ index: 2, paragraphIndex: 2, en: "Freezing rain soaked her coat lining and the brass key on Nanbu Station platform.", zh: "冻雨浸湿南埠站站台上她大衣衬里的黄铜钥匙。" });
+    gapBeats[19] = makeBeat({ index: 19, paragraphIndex: 19, en: "Su broke the lead seal on the dispatch desk and unfolded the tide paper.", zh: "苏婶拆开调度台铅封摊开潮纸。", speaker: "dialogue", speakerName: "Su" }); // 19 - 2 = 17 < 18 -> 拦截
+    gapBeats[20] = makeBeat({ index: 20, paragraphIndex: 20, en: "Su broke the lead seal on the dispatch desk and unfolded the tide paper.", zh: "苏婶拆开调度台铅封摊开潮纸。", speaker: "dialogue", speakerName: "Su" }); // 20 - 2 = 18 >= 18 -> 放行
+    const gapPlan = planWebChapterArt("cet6", [], gapBeats, { file: "salt-station-rain.webp", description: "南埠站" });
+    expect(gapPlan[2]?.cg?.id).toBe("cg_cet6_01_station_rain");
+    expect(gapPlan[19]?.cg).toBeNull();
+    expect(gapPlan[20]?.cg?.id).toBe("cg_cet6_02_tide_paper");
+
+    expect(MAX_CLIMAX_CGS_PER_CHAPTER).toBe(2);
+    expect(CLIMAX_CG_MIN_GAP).toBe(18);
+    expect(MAX_CLIMAX_CG_HOLD_BEATS).toBe(3);
+    expect(animeBackdropFor("salt-station-rain.webp")).toBe("anime_bgs/salt-station-rain.webp");
+    expect(animeBackdropFor("bg_cet6_dispatch_office.webp")).toBe("bg_cet6_dispatch_office.webp");
   });
 
   it("composes transparent anime standees over scenes and hides them on Event CGs or pure narration", () => {
@@ -83,11 +133,17 @@ describe("Web semantic story art & composable anime stage", () => {
       .toBe("anime_sprites/lena_school_smile.webp");
   });
 
-  it("verifies all bundled Event CGs and transparent anime standees exist on disk", () => {
+  it("verifies all bundled Event CGs, pure anime backdrops, and transparent anime standees exist on disk", () => {
     for (const cg of BUNDLED_WEB_CGS) {
       const p = `public/art/story/${cg.file}`;
       expect(existsSync(p), `missing CG: ${p}`).toBe(true);
       expect(statSync(p).size).toBeGreaterThan(4096);
+    }
+    for (const [classicFile, animeFile] of Object.entries(ANIME_BACKDROP_MAP)) {
+      expect(animeBackdropFor(classicFile)).toBe(animeFile);
+      const p = `public/art/story/${animeFile}`;
+      expect(existsSync(p), `missing pure anime backdrop: ${p}`).toBe(true);
+      expect(statSync(p).size).toBeGreaterThan(8192);
     }
     const sprites = [
       "lena_winter_neutral.webp",

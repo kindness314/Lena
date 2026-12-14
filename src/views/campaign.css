@@ -470,6 +470,7 @@
   color: #f6f2eb;
   font-size: 12px;
   font-weight: 560;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;

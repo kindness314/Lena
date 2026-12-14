@@ -91,6 +91,9 @@ class AssetDeserializationTest {
         for (bg in GalgameEngine.ALL_BACKDROPS) {
             val f = artFile("story/${bg.file}")
             assertTrue("Missing story backdrop asset: ${bg.file}", f.exists())
+            val animePath = GalgameEngine.animeBackdropFor(bg.file)
+            val af = artFile("story/$animePath")
+            assertTrue("Missing pure anime backdrop asset: $animePath", af.exists())
         }
         for (cg in StoryCgCatalog.bundledCgs) {
             val f = artFile("story/${cg.filePath}")

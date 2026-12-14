@@ -71,6 +71,41 @@ object GalgameEngine {
         SHIP, DECK, COAST, HARBOR_MIST, DISPATCH_OFFICE, HOME_KITCHEN,
     )
 
+    /**
+     * 精致二次元模式专用：25 张经典场景底图 -> 100% 纯无人物 2D 二次元背景映射。
+     * 3 张原生纯二次元底图（bg_cet6_dispatch_office / bg_cet6_harbor_mist / bg_home_kitchen_warm）保持原路径；
+     * 经典漫画式模式不走此映射，保持原版经典底图与漫画立绘完全独立。
+     */
+    val ANIME_BACKDROP_MAP: Map<String, String> = mapOf(
+        "moon-school.webp" to "anime_bgs/moon-school.webp",
+        "school-hall.webp" to "anime_bgs/school-hall.webp",
+        "school-yard.webp" to "anime_bgs/school-yard.webp",
+        "school-classroom.webp" to "anime_bgs/school-classroom.webp",
+        "school-atelier.webp" to "anime_bgs/school-atelier.webp",
+        "auditorium.webp" to "anime_bgs/auditorium.webp",
+        "storage-room.webp" to "anime_bgs/storage-room.webp",
+        "archive-shelves.webp" to "anime_bgs/archive-shelves.webp",
+        "meeting-room.webp" to "anime_bgs/meeting-room.webp",
+        "microphone-room.webp" to "anime_bgs/microphone-room.webp",
+        "clinic.webp" to "anime_bgs/clinic.webp",
+        "station.webp" to "anime_bgs/station.webp",
+        "salt-station-rain.webp" to "anime_bgs/salt-station-rain.webp",
+        "salt-upper-road.webp" to "anime_bgs/salt-upper-road.webp",
+        "riverside-road.webp" to "anime_bgs/riverside-road.webp",
+        "shopping-street.webp" to "anime_bgs/shopping-street.webp",
+        "shopfront.webp" to "anime_bgs/shopfront.webp",
+        "cafe-terrace.webp" to "anime_bgs/cafe-terrace.webp",
+        "rainy-street.webp" to "anime_bgs/rainy-street.webp",
+        "bell-river.webp" to "anime_bgs/bell-river.webp",
+        "bridge.webp" to "anime_bgs/bridge.webp",
+        "lake-park.webp" to "anime_bgs/lake-park.webp",
+        "ship-corridor.webp" to "anime_bgs/ship-corridor.webp",
+        "ship-sunset.webp" to "anime_bgs/ship-sunset.webp",
+        "salt-coast-dusk.webp" to "anime_bgs/salt-coast-dusk.webp",
+    )
+
+    fun animeBackdropFor(file: String): String = ANIME_BACKDROP_MAP[file] ?: file
+
     private val BOOK_LENA_OUTFITS = mapOf(
         "zk" to "school-uniform",
         "gk" to "jacket-school",

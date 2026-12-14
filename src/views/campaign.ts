@@ -37,6 +37,7 @@ import {
   type SpritePrefs,
 } from "../core/sprites";
 import {
+  animeBackdropFor,
   planWebChapterArt,
   resolveWebAnimeSprite,
   type GalArtStyle,
@@ -1250,7 +1251,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         bgImg.classList.add("is-cg");
         pendingBgGateSrc = null;
       } else if (backdrop) {
-        const nextBg = `${ART_BASE}${backdrop.file}`;
+        const resolvedFile = artStyle === "anime" ? animeBackdropFor(backdrop.file) : backdrop.file;
+        const nextBg = `${ART_BASE}${resolvedFile}`;
         targetBgSrc = nextBg;
         if (bgImg.getAttribute("src") !== nextBg) {
           bgImg.src = nextBg;

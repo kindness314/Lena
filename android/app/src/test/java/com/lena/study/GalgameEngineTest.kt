@@ -129,11 +129,16 @@ class GalgameEngineTest {
         )
         val ch1Plan = StoryCgCatalog.planAnimeArtForChapter("cet6", emptyList(), semanticBeats, null)
         assertEquals(4, ch1Plan.size)
-        assertEquals("cg_cet6_01_station_rain", ch1Plan[0]?.id)
+        assertNull("Beat 0 must open on pure anime backdrop, NOT baked opening CG", ch1Plan[0])
         assertEquals("cg_cet6_02_tide_paper", ch1Plan[1]?.id)
         assertFalse(ch1Plan.any { it?.id == "cg_cet6_07_clinic_cup" }) // 第 1 章严禁串图第 3 章诊所 CG
         assertFalse(ch1Plan.any { it?.id == "cg_cet6_05_cadastral_hearing" }) // 第 1 章严禁串图第 4 章听证会 CG
         assertFalse(ch1Plan.any { it?.kind == "sprite" }) // 透明立绘绝不顶替场景底图
+
+        // 25 张旧经典底图全部一对一映射至 anime_bgs/，原生二次元底图保持原路径
+        assertEquals("anime_bgs/salt-station-rain.webp", GalgameEngine.animeBackdropFor("salt-station-rain.webp"))
+        assertEquals("bg_cet6_dispatch_office.webp", GalgameEngine.animeBackdropFor("bg_cet6_dispatch_office.webp"))
+        assertEquals(25, GalgameEngine.ANIME_BACKDROP_MAP.size)
 
         val ch3ClinicBranchPlan = StoryCgCatalog.planAnimeArtForChapter("cet6", listOf(0, 3), semanticBeats, null)
         assertEquals("cg_cet6_07_clinic_cup", ch3ClinicBranchPlan[2]?.id)
@@ -199,67 +204,102 @@ class GalgameEngineTest {
         assertFalse(toeflBeats.first().backdropFile == "bg_cet6_harbor_mist.webp")
         assertEquals("neutral", toeflBeats.first().mood)
 
-        // 5) 全局场景（chapterIdx == -1, kind == "scene"）仅在精准关键词命中时触发，无关键词对照拍不得兜底轮换命中
-        val globalSceneManifest = StoryPackManifest(
+        // 5) 彻底屏蔽扩展包中的 kind="char"（带背景人物整图）与 kind="scene"（含人场景）进入舞台（放在 Beat>=2 且 >=2 单语言词以真实测试类型过滤），
+        //    单语言独立计数防中英重复（单一 ticket+车票 不触发）、固定最小间隔 18 拍（17 拦截 / 18 放行）、每章严格上限 2 张、单张最长持续 3 拍。
+        val packMixedManifest = StoryPackManifest(
             book = "ielts",
-            version = 4,
+            version = 5,
             cgs = listOf(
                 StoryCgManifestItem(
                     id = "ielts_global_estuary",
-                    chapterIdx = -1,
+                    chapterIdx = 0,
                     kind = "scene",
                     titleZh = "清晨河口全景",
                     filePath = "cg/ielts_global_estuary.webp",
-                    keywords = listOf("estuary", "河口"),
+                    keywords = listOf("estuary", "mist", "pier", "河口", "薄雾", "码头"),
                 ),
                 StoryCgManifestItem(
                     id = "char_wenlu_global",
-                    chapterIdx = -1,
+                    chapterIdx = 0,
                     kind = "char",
                     titleZh = "闻芦 · 提灯老渡工",
                     filePath = "cg/char_wenlu.webp",
-                    keywords = listOf("lantern", "ferryman", "提灯", "渡工"),
+                    keywords = listOf("lantern", "ferryman", "wharf", "提灯", "渡工", "渡口"),
                     speakers = listOf("Wen Lu"),
                     moods = listOf("sad"),
                 ),
+                StoryCgManifestItem(
+                    id = "ielts_climax_1",
+                    chapterIdx = 0,
+                    kind = "cg",
+                    titleZh = "高潮一",
+                    filePath = "cg/climax1.webp",
+                    keywords = listOf("harbor", "lighthouse", "灯塔", "港口"),
+                ),
+                StoryCgManifestItem(
+                    id = "ielts_climax_2",
+                    chapterIdx = 0,
+                    kind = "cg",
+                    titleZh = "高潮二",
+                    filePath = "cg/climax2.webp",
+                    keywords = listOf("bridge", "foghorn", "铁桥", "雾笛"),
+                ),
+                StoryCgManifestItem(
+                    id = "ielts_climax_3",
+                    chapterIdx = 0,
+                    kind = "cg",
+                    titleZh = "高潮三（超出上限不得触发）",
+                    filePath = "cg/climax3.webp",
+                    keywords = listOf("ledger", "blueprint", "账簿", "蓝图"),
+                ),
             ),
         )
-        val estuaryBeats = listOf(
-            GalBeat(0, "旁白", null, "Mist drifted across the wide estuary.", "雾气漫过开阔的河口。", "bell-river.webp", "河道", "neutral", paragraphIndex = 0),
-            GalBeat(1, "旁白", null, "She folded the blank envelope quietly.", "她安静地折好空白信封。", "bell-river.webp", "河道", "neutral", paragraphIndex = 1),
-            // 6) 全局角色特写严防错角：错误说话人即使同时匹配情绪（sad）与两个同语言关键词也绝不触发
-            GalBeat(2, "An Qing", "An Qing", "The ferryman lifted his lantern outside.", "老渡工在外面提起灯笼。", "bell-river.webp", "河道", "sad", paragraphIndex = 2),
-            // 匹配说话人 + 关键词 -> 正常触发
-            GalBeat(3, "Wen Lu", "Wen Lu", "Keep the lantern low.", "把提灯压低些。", "bell-river.webp", "河道", "neutral", paragraphIndex = 3),
-        )
-        val estuaryPlan = StoryCgCatalog.planAnimeArtForChapter("ielts", emptyList(), estuaryBeats, globalSceneManifest, packRev = 101)
-        assertEquals("ielts_global_estuary", estuaryPlan[0]?.id)
-        assertNull(estuaryPlan[1])
-        assertNull(estuaryPlan[2])
-        assertEquals("char_wenlu_global", estuaryPlan[3]?.id)
+        val mixedBeats = MutableList(46) { idx ->
+            GalBeat(idx, "旁白", null, "Quiet transition beat $idx.", "安静过场 $idx。", "bell-river.webp", "河道", "neutral", paragraphIndex = idx)
+        }
+        // Beat 2: 单一双语同义词（harbor + 港口）不得因双语相加触发高潮 CG
+        mixedBeats[2] = GalBeat(2, "旁白", null, "She looked toward the harbor.", "她望向港口。", "bell-river.webp", "河道", "neutral", paragraphIndex = 2)
+        // Beat 3 & 4 (已超过 minClimaxBeat=2 且满足 >=2 单语言词): scene 与 char 必须被类型过滤拦截
+        mixedBeats[3] = GalBeat(3, "旁白", null, "Mist drifted across the wide estuary beside the pier.", "薄雾漫过码头旁开阔的河口。", "bell-river.webp", "河道", "neutral", paragraphIndex = 3)
+        mixedBeats[4] = GalBeat(4, "Wen Lu", "Wen Lu", "The ferryman lifted his lantern along the wharf.", "老渡工在渡口提起提灯。", "bell-river.webp", "河道", "sad", paragraphIndex = 4)
+        // Beat 5..8 同段高潮一：触发后最多持续 3 拍（5, 6, 7），Beat 8 自动回归纯底图 + 立绘
+        mixedBeats[5] = GalBeat(5, "旁白", null, "The harbor lighthouse swept across the dark water.", "港口灯塔扫过幽暗水面。", "bell-river.webp", "河道", "neutral", paragraphIndex = 5)
+        mixedBeats[6] = GalBeat(6, "旁白", null, "Waves tapped the concrete step.", "浪花轻拍石阶。", "bell-river.webp", "河道", "neutral", paragraphIndex = 5)
+        mixedBeats[7] = GalBeat(7, "旁白", null, "The beam turned back toward the bay.", "光束转回海湾。", "bell-river.webp", "河道", "neutral", paragraphIndex = 5)
+        mixedBeats[8] = GalBeat(8, "旁白", null, "Silence returned along the quay.", "码头重归寂静。", "bell-river.webp", "河道", "neutral", paragraphIndex = 5)
+        // Beat 22 (22 - 5 = 17 < 18): 间隔不足 18 拍，拦截；Beat 23 (23 - 5 = 18 >= 18): 放行高潮二
+        mixedBeats[22] = GalBeat(22, "旁白", null, "The foghorn echoed beneath the iron bridge.", "雾笛在铁桥下回荡。", "bridge.webp", "铁桥", "neutral", paragraphIndex = 22)
+        mixedBeats[23] = GalBeat(23, "旁白", null, "The foghorn echoed beneath the iron bridge.", "雾笛在铁桥下回荡。", "bridge.webp", "铁桥", "neutral", paragraphIndex = 23)
+        // Beat 44 (44 - 23 = 21 >= 18): 间隔充足，但已达 MAX_CLIMAX_CGS_PER_CHAPTER = 2 上限，第 3 张必须拦截
+        mixedBeats[44] = GalBeat(44, "旁白", null, "She opened the ledger beside the blueprint.", "她在蓝图旁翻开账簿。", "archive-shelves.webp", "档案室", "think", paragraphIndex = 44)
+
+        val mixedPlan = StoryCgCatalog.planAnimeArtForChapter("ielts", emptyList(), mixedBeats, packMixedManifest, packRev = 101)
+        assertFalse("kind=scene must NOT enter live stage", mixedPlan.any { it?.kind == "scene" })
+        assertFalse("kind=char must NOT enter live stage", mixedPlan.any { it?.kind == "char" })
+        assertNull("Beat 0 must not trigger any CG", mixedPlan[0])
+        assertNull("Single bilingual clue (harbor+港口) must not trigger climax CG", mixedPlan[2])
+        assertNull("scene at Beat 3 must be filtered out", mixedPlan[3])
+        assertNull("char at Beat 4 must be filtered out", mixedPlan[4])
+        assertEquals("ielts_climax_1", mixedPlan[5]?.id)
+        assertEquals("ielts_climax_1", mixedPlan[6]?.id)
+        assertEquals("ielts_climax_1", mixedPlan[7]?.id)
+        assertNull("Climax CG must cap hold duration at MAX_CLIMAX_CG_HOLD_BEATS=3", mixedPlan[8])
+        assertNull("17-beat gap (<18) must be blocked", mixedPlan[22])
+        assertEquals("ielts_climax_2", mixedPlan[23]?.id)
+        assertNull("3rd climax CG must be capped at MAX_CLIMAX_CGS_PER_CHAPTER=2", mixedPlan[44])
+        assertEquals(StoryCgCatalog.MAX_CLIMAX_CGS_PER_CHAPTER, mixedPlan.filterNotNull().map { it.id }.distinct().size)
 
         // 可组合两层舞台（Layer 2 透明二次元立绘）：
-        // - 事件 CG 上不叠立绘；
+        // - 任意事件 CG 上强制隐藏立绘，绝不叠人；
         // - 纯环境旁白不硬塞立绘；
-        // - 场景底图 + 说话人按角色与情绪自由组合透明立绘
+        // - 纯场景底图（activeStageCg == null）+ 说话人按角色与情绪自由组合透明立绘
         val eventCg = baseCgs.first { it.id == "cg_cet6_01_station_rain" }
-        val sceneEntry = StoryCgEntry(
-            id = "scene_dispatch",
-            book = "cet6",
-            chapterIdx = 0,
-            kind = "scene",
-            titleZh = "旧调度室",
-            titleEn = "Dispatch Room",
-            captionZh = "",
-            filePath = "cg/scene_dispatch.webp",
-            unlockHint = "",
-        )
         val narrationBeat = semanticBeats[0]
         val suBeat = semanticBeats[1]
         val luoBeat = semanticBeats[2]
         assertNull(StoryCgCatalog.resolveAnimeSpritePath("cet6", suBeat, eventCg))
-        assertNull(StoryCgCatalog.resolveAnimeSpritePath("cet6", narrationBeat, sceneEntry))
-        assertEquals("anime_sprites/elder_woman_serious.webp", StoryCgCatalog.resolveAnimeSpritePath("cet6", suBeat, sceneEntry))
+        assertNull(StoryCgCatalog.resolveAnimeSpritePath("cet6", narrationBeat, null))
+        assertEquals("anime_sprites/elder_woman_serious.webp", StoryCgCatalog.resolveAnimeSpritePath("cet6", suBeat, null))
         assertEquals("anime_sprites/doctor_man_calm.webp", StoryCgCatalog.resolveAnimeSpritePath("cet6", luoBeat, null))
 
         // 永久解锁资格隔离：跨章或他线绝不误解锁

@@ -575,9 +575,11 @@ describe("view interactions", () => {
       opening: {
         title: ["Ch 1", "第 1 章"],
         text: [
-          // Beat 0: hits Event CG cg_cet6_01_station_rain
+          // Beat 0: opens on pure characterless anime backdrop (NO early baked Beat-0 CG!)
           ["The first freezing rain of December found every loose seam in Nanbu Station.", "十二月的第一场冻雨钻进南埠站屋顶。"],
-          // Beat 1 & Beat 2: same non-CG scene backdrop (no Event CG), Su dialogue so standee wants to appear
+          // Beat 1: hits climax Event CG cg_cet6_02_tide_paper
+          ["Su broke the lead seal on the dispatch desk and unfolded the tide paper beside the porridge bowl.", "苏婶拆开调度台铅封，在白粥旁摊开潮纸。"],
+          // Beat 2 & Beat 3: same non-CG scene backdrop (no Event CG), Su dialogue so standee wants to appear
           ["\"Sit down first,\" Su said quietly beside the quiet hallway.", "“先坐下，”苏婶在安静的门厅旁轻声说。"],
           ["\"Drink it warm,\" Su added softly.", "“趁热喝，”苏婶又轻声补充。"],
         ],
@@ -612,16 +614,22 @@ describe("view interactions", () => {
     Object.defineProperty(bgImg, "complete", { get: () => bgLoaded, configurable: true });
     Object.defineProperty(bgImg, "naturalWidth", { get: () => (bgLoaded ? 1280 : 0), configurable: true });
 
-    // Beat 0: Event CG -> 立绘隐藏
+    // Beat 0: 纯无人物二次元底图开场（绝不显示旧开篇整图），旁白无立绘
+    expect(bgImg.classList.contains("is-cg")).toBe(false);
+    expect(bgImg.getAttribute("src")).toContain("anime_bgs/salt-station-rain.webp");
+    expect(spriteImg.classList.contains("is-hidden")).toBe(true);
+
+    // Beat 0 -> Beat 1: 高潮事件 CG -> 立绘强制隐藏
+    nextBtn.click();
     expect(bgImg.classList.contains("is-cg")).toBe(true);
     expect(spriteImg.classList.contains("is-hidden")).toBe(true);
 
-    // Beat 0 -> Beat 1 (CG -> 普通背景 B，尚未加载)：立绘必须继续隐藏
+    // Beat 1 -> Beat 2 (CG -> 普通背景 B，尚未加载)：立绘必须继续隐藏
     nextBtn.click();
     expect(bgImg.classList.contains("is-cg")).toBe(false);
     expect(spriteImg.classList.contains("is-hidden")).toBe(true);
 
-    // Beat 1 -> Beat 2 (连续切拍仍使用未加载完成的同一背景 B)：立绘仍必须保持隐藏！
+    // Beat 2 -> Beat 3 (连续切拍仍使用未加载完成的同一背景 B)：立绘仍必须保持隐藏！
     nextBtn.click();
     expect(spriteImg.classList.contains("is-hidden")).toBe(true);
 
