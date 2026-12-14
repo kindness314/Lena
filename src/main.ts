@@ -163,7 +163,10 @@ function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?
   if (readView) {
     if (id === "import") return readView(ctx, "import");
     if (importedHit) return readView(ctx, id);
-    if (id) {
+    if (id?.startsWith("book:")) {
+      const idx = cachedArticleIndex();
+      if (idx) return readView(ctx, id, idx);
+    } else if (id) {
       const hit = cachedArticle(id) ?? ctx.articles.find(a => a.id === id);
       if (hit) {
         if (!ctx.articles.some(a => a.id === hit.id)) ctx.articles.push(hit);
@@ -178,6 +181,10 @@ function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?
   return showLazyView("书架", "read", async () => {
     const view = readView ?? (readView = (await import("./views/read")).renderRead);
     if (id === "import" || importedHit) return view(ctx, id);
+    if (id?.startsWith("book:")) {
+      const idx = cachedArticleIndex() ?? await loadArticleIndex();
+      return view(ctx, id, idx);
+    }
     if (id) {
       const loaded = await loadArticleById(id);
       if (loaded && !ctx.articles.some(a => a.id === loaded.id)) ctx.articles.push(loaded);

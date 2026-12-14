@@ -47,6 +47,7 @@ import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +57,7 @@ private val GID_REGEX = Regex("ebooks/(\\d+)")
 private data class ShelfFilterState(
     val key: Any? = null,
     val items: List<ArticleSummary> = emptyList(),
+    val books: List<BookShelfGroup> = emptyList(),
 )
 
 private enum class ReadSubTab(val label: String) {
@@ -75,10 +77,11 @@ fun ReadScreen(
     val subTab = ReadSubTab.entries.firstOrNull { it.name == subTabName } ?: ReadSubTab.BOOKS
     var openedArticleId by rememberSaveable { mutableStateOf<String?>(null) }
     var openedArticleSource by rememberSaveable { mutableStateOf("book") }
+    var openedBookKey by rememberSaveable { mutableStateOf<String?>(null) }
     var openedArticle by remember { mutableStateOf<Article?>(null) }
     var loadingArticle by remember { mutableStateOf(false) }
 
-    // 提升书架筛选与排序状态至 ReadScreen，打开文章返回或切换子标签均不丢失筛选条件
+    // 提升书架筛选与排序状态至 ReadScreen，打开书目/文章返回或切换子标签均不丢失筛选条件
     var shelfQuery by rememberSaveable { mutableStateOf("") }
     var shelfEraName by rememberSaveable { mutableStateOf(ShelfEraFilter.ALL.name) }
     var shelfCat by rememberSaveable { mutableStateOf("全部") }
@@ -87,8 +90,14 @@ fun ReadScreen(
     var shelfStatusName by rememberSaveable { mutableStateOf(ShelfReadStatusFilter.ALL.name) }
     var shelfOnlyTranslated by rememberSaveable { mutableStateOf(false) }
     var shelfSortName by rememberSaveable { mutableStateOf(ShelfSortMode.MODERN_FIRST.name) }
+    var shelfGroupByBook by rememberSaveable { mutableStateOf(true) }
     var shelfShowFilters by rememberSaveable { mutableStateOf(false) }
+    var openArticleJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+
+    val totalBookCount = remember(ui.articlesIndex) {
+        ui.articlesIndex.map { ArticleShelfFilter.bookKeyOf(it) }.distinct().size
+    }
 
     // 切 Tab 或旋转屏幕后按 ID 自动恢复正在阅读的文章（不把整篇文章放进 Bundle）
     LaunchedEffect(openedArticleId) {
@@ -109,9 +118,39 @@ fun ReadScreen(
         }
     }
 
-    BackHandler(enabled = openedArticleId != null) {
-        openedArticleId = null
-        openedArticle = null
+    fun cancelPendingOpen() {
+        openArticleJob?.cancel()
+        openArticleJob = null
+        loadingArticle = false
+    }
+
+    fun openArticleById(id: String, sourceHint: String) {
+        openArticleJob?.cancel()
+        openArticleJob = scope.launch {
+            loadingArticle = true
+            try {
+                val art = runCatching { vm.loadArticle(id) }.getOrNull()
+                if (art != null) {
+                    openedArticleSource = sourceHint
+                    openedArticle = art
+                    openedArticleId = art.id
+                } else {
+                    vm.showToast("无法打开该文章，可能已被移除或读取失败")
+                }
+            } finally {
+                loadingArticle = false
+            }
+        }
+    }
+
+    BackHandler(enabled = openedArticleId != null || openedBookKey != null || loadingArticle) {
+        cancelPendingOpen()
+        if (openedArticleId != null) {
+            openedArticleId = null
+            openedArticle = null
+        } else if (openedBookKey != null) {
+            openedBookKey = null
+        }
     }
 
     if (openedArticle != null) {
@@ -121,6 +160,7 @@ fun ReadScreen(
             vm = vm,
             ui = ui,
             onBack = {
+                cancelPendingOpen()
                 openedArticleId = null
                 openedArticle = null
             },
@@ -128,18 +168,31 @@ fun ReadScreen(
         return
     }
 
-    fun openArticleById(id: String, sourceHint: String) {
-        scope.launch {
-            loadingArticle = true
-            val art = runCatching { vm.loadArticle(id) }.getOrNull()
-            loadingArticle = false
-            if (art != null) {
-                openedArticleSource = sourceHint
-                openedArticle = art
-                openedArticleId = art.id
-            } else {
-                vm.showToast("无法打开该文章，可能已被移除或读取失败")
+    // 书内选分段目录页（进程重建恢复时若索引尚未就绪则等待加载，绝不误清 openedBookKey）
+    if (openedBookKey != null) {
+        if (ui.articlesIndex.isEmpty() && ui.readerError == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
+            return
+        }
+        val bookChapters = remember(ui.articlesIndex, openedBookKey) {
+            ui.articlesIndex.filter { ArticleShelfFilter.bookKeyOf(it) == openedBookKey }
+        }
+        if (bookChapters.isNotEmpty()) {
+            BookChaptersView(
+                chapters = bookChapters,
+                ui = ui,
+                loadingArticle = loadingArticle,
+                onOpenChapter = { id -> openArticleById(id, "book") },
+                onBack = {
+                    cancelPendingOpen()
+                    openedBookKey = null
+                },
+            )
+            return
+        } else {
+            openedBookKey = null
         }
     }
 
@@ -149,7 +202,7 @@ fun ReadScreen(
             title = {
                 Text(
                     text = when (subTab) {
-                        ReadSubTab.BOOKS -> "书架 · ${ui.articlesIndex.size} 篇"
+                        ReadSubTab.BOOKS -> if (totalBookCount > 0) "书架 · $totalBookCount 本（${ui.articlesIndex.size} 节）" else "书架"
                         ReadSubTab.FEED -> "英文资讯 · ${ui.feed.size} 篇"
                         ReadSubTab.IMPORTED -> "自导入文档 · ${ui.importedArticles.size} 篇"
                     },
@@ -188,6 +241,7 @@ fun ReadScreen(
         when (subTab) {
             ReadSubTab.BOOKS -> BookshelfPane(
                 ui = ui,
+                totalBookCount = totalBookCount,
                 query = shelfQuery,
                 onQueryChange = { shelfQuery = it },
                 eraName = shelfEraName,
@@ -204,6 +258,8 @@ fun ReadScreen(
                 onOnlyTranslatedChange = { shelfOnlyTranslated = it },
                 sortName = shelfSortName,
                 onSortChange = { shelfSortName = it },
+                groupByBook = shelfGroupByBook,
+                onGroupByBookChange = { shelfGroupByBook = it },
                 showFilterPanel = shelfShowFilters,
                 onShowFilterPanelChange = { shelfShowFilters = it },
                 onResetFilters = {
@@ -216,6 +272,7 @@ fun ReadScreen(
                     shelfOnlyTranslated = false
                     shelfSortName = ShelfSortMode.MODERN_FIRST.name
                 },
+                onOpenBook = { key -> openedBookKey = key },
                 onOpenId = { id, src -> openArticleById(id, src) },
             )
             ReadSubTab.FEED -> FeedListPane(
@@ -253,6 +310,7 @@ fun ReadScreen(
 @Composable
 private fun BookshelfPane(
     ui: LenaUiState,
+    totalBookCount: Int,
     query: String,
     onQueryChange: (String) -> Unit,
     eraName: String,
@@ -269,9 +327,12 @@ private fun BookshelfPane(
     onOnlyTranslatedChange: (Boolean) -> Unit,
     sortName: String,
     onSortChange: (String) -> Unit,
+    groupByBook: Boolean,
+    onGroupByBookChange: (Boolean) -> Unit,
     showFilterPanel: Boolean,
     onShowFilterPanelChange: (Boolean) -> Unit,
     onResetFilters: () -> Unit,
+    onOpenBook: (String) -> Unit,
     onOpenId: (String, String) -> Unit,
 ) {
     var debouncedQuery by remember { mutableStateOf(query) }
@@ -303,22 +364,38 @@ private fun BookshelfPane(
         )
     }
 
-    val eraCounts = remember(ui.articlesIndex) {
-        val modern = ui.articlesIndex.count { it.era == "现代" }
-        modern to (ui.articlesIndex.size - modern)
+    val eraCounts = remember(ui.articlesIndex, groupByBook) {
+        if (groupByBook) {
+            val modernBooks = ui.articlesIndex.filter { it.era == "现代" }.map { ArticleShelfFilter.bookKeyOf(it) }.distinct().size
+            modernBooks to (totalBookCount - modernBooks).coerceAtLeast(0)
+        } else {
+            val modern = ui.articlesIndex.count { it.era == "现代" }
+            modern to (ui.articlesIndex.size - modern)
+        }
     }
 
-    val categoriesWithCount = remember(ui.articlesIndex, eraFilter) {
+    val categoriesWithCount = remember(ui.articlesIndex, eraFilter, groupByBook) {
         val base = when (eraFilter) {
             ShelfEraFilter.ALL -> ui.articlesIndex
             ShelfEraFilter.MODERN -> ui.articlesIndex.filter { it.era == "现代" }
             ShelfEraFilter.CLASSIC -> ui.articlesIndex.filter { it.era != "现代" }
         }
-        val counts = LinkedHashMap<String, Int>()
-        for (a in base) {
-            if (a.category.isNotBlank()) counts[a.category] = (counts[a.category] ?: 0) + 1
+        if (groupByBook) {
+            val seenPerCat = LinkedHashMap<String, MutableSet<String>>()
+            val allKeys = HashSet<String>()
+            for (a in base) {
+                val bk = ArticleShelfFilter.bookKeyOf(a)
+                allKeys.add(bk)
+                if (a.category.isNotBlank()) seenPerCat.getOrPut(a.category) { HashSet() }.add(bk)
+            }
+            listOf("全部" to allKeys.size) + seenPerCat.entries.sortedByDescending { it.value.size }.map { it.key to it.value.size }
+        } else {
+            val counts = LinkedHashMap<String, Int>()
+            for (a in base) {
+                if (a.category.isNotBlank()) counts[a.category] = (counts[a.category] ?: 0) + 1
+            }
+            listOf("全部" to base.size) + counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
         }
-        listOf("全部" to base.size) + counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
     }
 
     val filterKey = remember(ui.articlesIndex, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets, ui.state.words) {
@@ -328,8 +405,8 @@ private fun BookshelfPane(
         initialValue = ShelfFilterState(),
         filterKey,
     ) {
-        val res = withContext(Dispatchers.Default) {
-            ArticleShelfFilter.filterAndSort(
+        val (items, books) = withContext(Dispatchers.Default) {
+            val filteredItems = ArticleShelfFilter.filterAndSort(
                 articles = ui.articlesIndex,
                 criteria = criteria,
                 positions = ui.nativePrefs.readerPositions,
@@ -337,13 +414,23 @@ private fun BookshelfPane(
                 targets = ui.targets,
                 wordsState = ui.state.words,
             )
+            val groupedBooks = ArticleShelfFilter.groupIntoBooks(
+                articles = ui.articlesIndex,
+                criteria = criteria,
+                positions = ui.nativePrefs.readerPositions,
+                reads = ui.state.reads,
+                targets = ui.targets,
+                wordsState = ui.state.words,
+            )
+            filteredItems to groupedBooks
         }
-        value = ShelfFilterState(key = filterKey, items = res)
+        value = ShelfFilterState(key = filterKey, items = items, books = books)
     }
     val filterReady = filterState.key == filterKey
     val filtered = filterState.items
+    val filteredBooks = filterState.books
     val gridState = rememberLazyGridState()
-    LaunchedEffect(criteria) {
+    LaunchedEffect(criteria, groupByBook) {
         if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
             gridState.scrollToItem(0)
         }
@@ -408,22 +495,30 @@ private fun BookshelfPane(
                     }
                 }
             },
-            placeholder = { Text("搜全库 ${ui.articlesIndex.size} 篇书名 / 作者 / 题材 / 现代") },
+            placeholder = { Text("搜中文/英文书名、作者、题材（共 $totalBookCount 本）") },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
 
-        // 第一排：时代风格切换 + 多维筛选面板开关 + 生词适配快捷排序
+        // 第一排：按书/按节切换 + 时代风格切换 + 多维筛选面板开关 + 生词适配快捷排序
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item {
                 FilterChip(
+                    selected = groupByBook,
+                    onClick = { onGroupByBookChange(!groupByBook) },
+                    label = { Text(if (groupByBook) "按书聚合" else "按节平铺") },
+                )
+            }
+            item {
+                val allCount = if (groupByBook) totalBookCount else ui.articlesIndex.size
+                FilterChip(
                     selected = eraFilter == ShelfEraFilter.ALL,
                     onClick = { onEraChange(ShelfEraFilter.ALL.name) },
-                    label = { Text("全部 (${ui.articlesIndex.size})") },
+                    label = { Text("全部 ($allCount)") },
                 )
             }
             item {
@@ -551,7 +646,11 @@ private fun BookshelfPane(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (filterReady) "匹配 ${filtered.size} / ${ui.articlesIndex.size} 篇 · ${sortMode.label}" else "正在筛选 ${ui.articlesIndex.size} 篇书库…",
+                text = when {
+                    !filterReady -> "正在筛选 $totalBookCount 本书库…"
+                    groupByBook -> "匹配 ${filteredBooks.size} / $totalBookCount 本（${filtered.size} 节）· ${sortMode.label}"
+                    else -> "匹配 ${filtered.size} / ${ui.articlesIndex.size} 节 · ${sortMode.label}"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -566,6 +665,7 @@ private fun BookshelfPane(
             }
         }
 
+        val currentEmpty = if (groupByBook) filteredBooks.isEmpty() else filtered.isEmpty()
         if (!filterReady && ui.articlesIndex.isNotEmpty()) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -573,7 +673,7 @@ private fun BookshelfPane(
             ) {
                 CircularProgressIndicator(strokeWidth = 2.dp)
             }
-        } else if (filtered.isEmpty() && ui.articlesIndex.isNotEmpty()) {
+        } else if (currentEmpty && ui.articlesIndex.isNotEmpty()) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                 contentAlignment = Alignment.Center,
@@ -585,6 +685,124 @@ private fun BookshelfPane(
                     Text("没有符合当前筛选条件的作品", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("可放宽难度、篇幅或译文筛选条件再试。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilledTonalButton(onClick = onResetFilters) { Text("一键重置筛选") }
+                }
+            }
+        } else if (groupByBook) {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 104.dp),
+                contentPadding = PaddingValues(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(filteredBooks, key = { it.bookKey }) { book ->
+                    val hasCover = book.gid != null && book.gid in ui.coverGids
+                    val progressTag = when {
+                        book.completedCount >= book.chapters.size -> "已读完"
+                        book.readingCount > 0 || book.completedCount > 0 -> "已读 ${book.completedCount}/${book.chapters.size} 节"
+                        else -> "${book.chapters.size} 节 · ${book.level}"
+                    }
+                    Column(
+                        modifier = Modifier.clickable { onOpenBook(book.bookKey) },
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.72f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (hasCover) {
+                                AsyncImage(
+                                    model = "file:///android_asset/art/covers/${book.gid}.webp",
+                                    contentDescription = book.displayTitleZh,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(book.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(book.displayTitleZh, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            if (book.era == "现代") {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xCC7B2C42),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(5.dp),
+                                ) {
+                                    Text(
+                                        text = "现代",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xB8181622),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(5.dp),
+                            ) {
+                                Text(
+                                    text = "${book.chapters.size}节",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                            if (book.translatedCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xB8181622),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(5.dp),
+                                ) {
+                                    Text(
+                                        text = "译",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = book.displayTitleZh,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (book.bookTitleZh.isNotBlank() && book.bookTitle.isNotBlank()) {
+                            Text(
+                                text = book.bookTitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = progressTag,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         } else {
@@ -605,9 +823,13 @@ private fun BookshelfPane(
                         rp != null || ui.state.reads.containsKey(item.id) -> " · 阅读中"
                         else -> ""
                     }
+                    val zhTitle = item.bookTitleZh.ifBlank { item.title }
+                    val segLabel = remember(item.id, item.title, item.bookTitle) {
+                        ArticleShelfFilter.chapterShortLabel(item, 0)
+                    }
                     Column(
                         modifier = Modifier.clickable { onOpenId(item.id, "book") },
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Box(
                             modifier = Modifier
@@ -620,7 +842,7 @@ private fun BookshelfPane(
                             if (hasCover) {
                                 AsyncImage(
                                     model = "file:///android_asset/art/covers/$gid.webp",
-                                    contentDescription = item.title,
+                                    contentDescription = zhTitle,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -631,7 +853,7 @@ private fun BookshelfPane(
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     Text(item.category.ifBlank { "经典" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(item.title, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                                    Text(zhTitle, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             if (item.era == "现代") {
@@ -667,21 +889,220 @@ private fun BookshelfPane(
                                 }
                             }
                         }
-                        Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                        if (item.author.isNotBlank()) {
-                            Text(
-                                text = item.author,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(zhTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text(segLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = "${item.wordCount}词 · ${item.level}$statusTag",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 书内选分段目录页：展示封面、中英双语书名、阅读进度及全部分段列表。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookChaptersView(
+    chapters: List<ArticleSummary>,
+    ui: LenaUiState,
+    loadingArticle: Boolean,
+    onOpenChapter: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val first = chapters.first()
+    val gid = remember(first.url) { GID_REGEX.find(first.url)?.groupValues?.getOrNull(1) }
+    val hasCover = gid != null && gid in ui.coverGids
+    val bookTitle = remember(first) { ArticleShelfFilter.bookTitleOf(first) }
+    val titleZh = first.bookTitleZh.ifBlank { bookTitle }
+    val totalWords = remember(chapters) { chapters.sumOf { it.wordCount } }
+    val readingCount = chapters.count {
+        ArticleShelfFilter.readStatusOf(it.id, ui.nativePrefs.readerPositions, ui.state.reads) == ShelfReadStatusFilter.READING
+    }
+    val completedCount = chapters.count {
+        ArticleShelfFilter.readStatusOf(it.id, ui.nativePrefs.readerPositions, ui.state.reads) == ShelfReadStatusFilter.COMPLETED
+    }
+    val nextIdx = remember(chapters, ui.nativePrefs.readerPositions, ui.state.reads) {
+        val readingIdx = chapters.indexOfFirst {
+            ArticleShelfFilter.readStatusOf(it.id, ui.nativePrefs.readerPositions, ui.state.reads) == ShelfReadStatusFilter.READING
+        }
+        if (readingIdx >= 0) readingIdx
+        else {
+            val unreadIdx = chapters.indexOfFirst {
+                ArticleShelfFilter.readStatusOf(it.id, ui.nativePrefs.readerPositions, ui.state.reads) == ShelfReadStatusFilter.UNREAD
+            }
+            if (unreadIdx >= 0) unreadIdx else 0
+        }
+    }
+    val nextChapter = chapters[nextIdx]
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回书架")
+                }
+            },
+            title = {
+                Text(
+                    text = titleZh,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+        )
+        if (loadingArticle) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "book_hero") {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                            Box(
+                                modifier = Modifier
+                                    .width(86.dp)
+                                    .aspectRatio(0.72f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (hasCover) {
+                                    AsyncImage(
+                                        model = "file:///android_asset/art/covers/$gid.webp",
+                                        contentDescription = titleZh,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Text(first.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(titleZh, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                if (first.bookTitleZh.isNotBlank() && bookTitle.isNotBlank()) {
+                                    Text(
+                                        text = bookTitle,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Serif),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (first.author.isNotBlank()) {
+                                    Text("作者：${first.author}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    text = "${first.era} · ${first.category} · 共 ${chapters.size} 节 · 约 $totalWords 词",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                if (chapters.isNotEmpty()) {
+                                    LinearProgressIndicator(
+                                        progress = { (completedCount.toFloat() / chapters.size.toFloat()).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    )
+                                    Text(
+                                        text = "已完成 $completedCount / ${chapters.size} 节",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { onOpenChapter(nextChapter.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val ctaLabel = when {
+                                completedCount >= chapters.size -> "从第 1 节重读"
+                                readingCount > 0 || completedCount > 0 -> "继续阅读 · 第 ${nextIdx + 1} 节"
+                                else -> "从第 1 节开始阅读"
+                            }
+                            Text(ctaLabel)
+                        }
+                    }
+                }
+            }
+
+            item(key = "section_header") {
+                Text(
+                    text = "选择分段 / 章节（共 ${chapters.size} 节）",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            itemsIndexed(chapters, key = { _, ch -> ch.id }) { idx, ch ->
+                val rp = ui.nativePrefs.readerPositions[ch.id]
+                val status = ArticleShelfFilter.readStatusOf(ch.id, ui.nativePrefs.readerPositions, ui.state.reads)
+                val statusText = when (status) {
+                    ShelfReadStatusFilter.COMPLETED -> "已读完"
+                    ShelfReadStatusFilter.READING -> if (rp != null) "读到第 ${rp.paraIndex + 1} 段" else "阅读中"
+                    else -> "未读"
+                }
+                val segLabel = remember(ch.id, ch.title, ch.bookTitle) {
+                    ArticleShelfFilter.chapterShortLabel(ch, idx)
+                }
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenChapter(ch.id) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "第 ${idx + 1} 节 · $segLabel",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = buildString {
+                                    append("${ch.wordCount} 词 · ${ch.level}")
+                                    if (ch.keyWords.isNotEmpty()) append(" · ${ch.keyWords.size} 重点词")
+                                    if (ch.hasTranslation) append(" · 含中译")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = when (status) {
+                                ShelfReadStatusFilter.COMPLETED -> MaterialTheme.colorScheme.secondaryContainer
+                                ShelfReadStatusFilter.READING -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when (status) {
+                                    ShelfReadStatusFilter.COMPLETED -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    ShelfReadStatusFilter.READING -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
             }

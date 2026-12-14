@@ -55,8 +55,62 @@ data class ShelfFilterCriteria(
         get() = query.isNotBlank() || activeFilterCount > 0
 }
 
+/** 同本聚合后的书目卡片数据（每本书包含 1..N 个按原书顺序排列的分段/章节）。 */
+data class BookShelfGroup(
+    val bookKey: String,
+    val gid: String?,
+    val bookTitle: String,
+    val bookTitleZh: String,
+    val author: String,
+    val category: String,
+    val era: String,
+    val level: String,
+    val chapters: List<ArticleSummary>,
+    val totalWords: Int,
+    val avgWords: Int,
+    val translatedCount: Int,
+    val readingCount: Int,
+    val completedCount: Int,
+    val nextChapterId: String,
+    val fitScore: Int,
+) {
+    val displayTitleZh: String
+        get() = bookTitleZh.ifBlank { bookTitle }
+
+    val statusBucket: Int
+        get() = when {
+            readingCount > 0 || (completedCount > 0 && completedCount < chapters.size) -> 0
+            completedCount >= chapters.size && chapters.isNotEmpty() -> 2
+            else -> 1
+        }
+}
+
 object ArticleShelfFilter {
     private val LEVEL_RANK = mapOf("轻松" to 0, "适中" to 1, "挑战" to 2)
+    private val GID_REGEX = Regex("ebooks/(\\d+)")
+    private val LEGACY_SEG_REGEX = Regex("\\s*·\\s*选段\\s*\\d+$")
+
+    fun bookKeyOf(item: ArticleSummary): String {
+        if (item.bookKey.isNotBlank()) return item.bookKey
+        val gid = GID_REGEX.find(item.url)?.groupValues?.getOrNull(1)
+        return if (gid != null) "pg$gid" else "id:${item.id}"
+    }
+
+    fun bookTitleOf(item: ArticleSummary): String {
+        if (item.bookTitle.isNotBlank()) return item.bookTitle
+        val split = item.title.split(" · ", limit = 2)
+        return split.firstOrNull()?.replace(LEGACY_SEG_REGEX, "")?.trim().orEmpty().ifBlank { item.title }
+    }
+
+    fun chapterShortLabel(item: ArticleSummary, indexInBook: Int): String {
+        val bt = bookTitleOf(item)
+        val raw = item.title.trim()
+        if (raw.startsWith(bt) && raw.length > bt.length) {
+            val rest = raw.substring(bt.length).trim().removePrefix("·").removePrefix("-").trim()
+            if (rest.isNotBlank()) return rest
+        }
+        return if (indexInBook == 0) "开篇选段" else "选段 ${indexInBook + 1}"
+    }
 
     fun readStatusOf(
         id: String,
@@ -69,6 +123,27 @@ object ArticleShelfFilter {
             rp != null || reads.containsKey(id) -> ShelfReadStatusFilter.READING
             else -> ShelfReadStatusFilter.UNREAD
         }
+    }
+
+    private fun articleFitScore(
+        art: ArticleSummary,
+        targets: Set<String>,
+        wordsState: Map<String, WordState>,
+        nowMs: Long,
+    ): Int {
+        var score = 0
+        for (w in art.keyWords) {
+            if (w !in targets) continue
+            val st = wordsState[w]
+            if (st == null || st.seen + st.wrong == 0) {
+                score += 1
+            } else if (st.due > 0L && st.due <= nowMs) {
+                score += 3
+            } else if (SrsEngine.stageOf(st) != WordStage.MASTERED) {
+                score += 1
+            }
+        }
+        return score
     }
 
     fun filterAndSort(
@@ -104,6 +179,8 @@ object ArticleShelfFilter {
             }
             if (q.isNotEmpty()) {
                 val hit = item.title.lowercase().contains(q) ||
+                    item.bookTitle.lowercase().contains(q) ||
+                    item.bookTitleZh.lowercase().contains(q) ||
                     item.author.lowercase().contains(q) ||
                     item.category.lowercase().contains(q) ||
                     item.era.lowercase().contains(q) ||
@@ -137,19 +214,7 @@ object ArticleShelfFilter {
             ShelfSortMode.FIT -> {
                 val scoreById = HashMap<String, Int>(matched.size * 2)
                 for (art in matched) {
-                    var score = 0
-                    for (w in art.keyWords) {
-                        if (w !in targets) continue
-                        val st = wordsState[w]
-                        if (st == null || st.seen + st.wrong == 0) {
-                            score += 1
-                        } else if (st.due > 0L && st.due <= nowMs) {
-                            score += 3
-                        } else if (SrsEngine.stageOf(st) != WordStage.MASTERED) {
-                            score += 1
-                        }
-                    }
-                    scoreById[art.id] = score
+                    scoreById[art.id] = articleFitScore(art, targets, wordsState, nowMs)
                 }
                 matched.sortedWith(
                     compareByDescending<ArticleSummary> { scoreById[it.id] ?: 0 }
@@ -157,6 +222,110 @@ object ArticleShelfFilter {
                         .thenBy { if (it.era == "现代") 0 else 1 },
                 )
             }
+        }
+    }
+
+    /**
+     * 按同本书聚合已筛选分段，保持书内章节自然顺序，并按当前排序方式排列书目卡片。
+     */
+    fun groupIntoBooks(
+        articles: List<ArticleSummary>,
+        criteria: ShelfFilterCriteria,
+        positions: Map<String, ReaderPos>,
+        reads: Map<String, Int>,
+        targets: Set<String>,
+        wordsState: Map<String, WordState>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<BookShelfGroup> {
+        // 先建立全书原始章节映射，保证单章筛选下书卡仍显示整本真实总节数与完成进度
+        val originalOrder = HashMap<String, Int>(articles.size * 2)
+        val fullBookChapters = HashMap<String, MutableList<ArticleSummary>>()
+        articles.forEachIndexed { idx, art ->
+            originalOrder[art.id] = idx
+            fullBookChapters.getOrPut(bookKeyOf(art)) { ArrayList() }.add(art)
+        }
+
+        val matched = filterAndSort(articles, criteria, positions, reads, targets, wordsState, nowMs)
+        if (matched.isEmpty()) return emptyList()
+
+        val matchedByBook = LinkedHashMap<String, MutableList<ArticleSummary>>()
+        for (art in matched) {
+            val key = bookKeyOf(art)
+            matchedByBook.getOrPut(key) { ArrayList() }.add(art)
+        }
+
+        val books = matchedByBook.map { (key, matchedList) ->
+            val allInBook = fullBookChapters[key] ?: matchedList
+            allInBook.sortBy { originalOrder[it.id] ?: Int.MAX_VALUE }
+            val first = allInBook.first()
+            val gid = GID_REGEX.find(first.url)?.groupValues?.getOrNull(1)
+            var totalWords = 0
+            var translatedCount = 0
+            var readingCount = 0
+            var completedCount = 0
+            var maxFit = 0
+            var firstReadingId: String? = null
+            var firstUnreadId: String? = null
+            val levelFreq = HashMap<String, Int>(4)
+
+            for (ch in allInBook) {
+                totalWords += ch.wordCount
+                if (ch.hasTranslation) translatedCount++
+                if (ch.level.isNotBlank()) levelFreq[ch.level] = (levelFreq[ch.level] ?: 0) + 1
+                when (readStatusOf(ch.id, positions, reads)) {
+                    ShelfReadStatusFilter.COMPLETED -> completedCount++
+                    ShelfReadStatusFilter.READING -> {
+                        readingCount++
+                        if (firstReadingId == null) firstReadingId = ch.id
+                    }
+                    else -> {
+                        if (firstUnreadId == null) firstUnreadId = ch.id
+                    }
+                }
+            }
+            for (ch in matchedList) {
+                val s = articleFitScore(ch, targets, wordsState, nowMs)
+                if (s > maxFit) maxFit = s
+            }
+            val dominantLevel = levelFreq.maxByOrNull { it.value }?.key ?: first.level
+            BookShelfGroup(
+                bookKey = key,
+                gid = gid,
+                bookTitle = bookTitleOf(first),
+                bookTitleZh = first.bookTitleZh,
+                author = first.author,
+                category = first.category,
+                era = first.era,
+                level = dominantLevel,
+                chapters = allInBook,
+                totalWords = totalWords,
+                avgWords = if (allInBook.isNotEmpty()) totalWords / allInBook.size else 0,
+                translatedCount = translatedCount,
+                readingCount = readingCount,
+                completedCount = completedCount,
+                nextChapterId = firstReadingId ?: firstUnreadId ?: first.id,
+                fitScore = maxFit,
+            )
+        }
+
+        return when (criteria.sortMode) {
+            ShelfSortMode.MODERN_FIRST -> books.sortedWith(
+                compareBy<BookShelfGroup>({ it.statusBucket }, { if (it.era == "现代") 0 else 1 }, { it.bookTitle }),
+            )
+            ShelfSortMode.READING_FIRST -> books.sortedWith(
+                compareBy<BookShelfGroup>({ it.statusBucket }, { if (it.era == "现代") 0 else 1 }),
+            )
+            ShelfSortMode.LEVEL_ASC -> books.sortedWith(
+                compareBy<BookShelfGroup>({ LEVEL_RANK[it.level] ?: 3 }, { if (it.era == "现代") 0 else 1 }, { it.avgWords }),
+            )
+            ShelfSortMode.LENGTH_ASC -> books.sortedWith(
+                compareBy<BookShelfGroup>({ it.avgWords }, { if (it.era == "现代") 0 else 1 }),
+            )
+            ShelfSortMode.FIT -> books.sortedWith(
+                compareByDescending<BookShelfGroup> { it.fitScore }
+                    .thenBy { it.statusBucket }
+                    .thenBy { if (it.era == "现代") 0 else 1 },
+            )
         }
     }
 

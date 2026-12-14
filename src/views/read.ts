@@ -37,6 +37,7 @@ let activeLength: LengthFilter = "all";
 let activeStatus: StatusFilter = "all";
 let onlyTranslated = false;
 let shelfSort: ShelfSortMode = "modern";
+let shelfGroupByBook = true;
 let filterDrawerOpen = false;
 let shelfPage = 1;
 let shelfQuery = "";
@@ -659,15 +660,140 @@ function importer(ctx: Ctx): HTMLElement {
   });
 }
 
+function bookKeyOf(article: Article | ArticleSummary): string {
+  if (article.bookKey) return article.bookKey;
+  if (article.id.startsWith("own")) return `own:${article.id}`;
+  const m = /ebooks\/(\d+)/.exec(article.url ?? "");
+  return m ? `pg${m[1]}` : `id:${article.id}`;
+}
+
+function bookTitleOf(article: Article | ArticleSummary): string {
+  if (article.bookTitle) return article.bookTitle;
+  return article.title.split(" · ")[0]!.replace(/\s*·\s*选段\s*\d+$/u, "").trim() || article.title;
+}
+
+function chapterShortLabel(article: Article | ArticleSummary, idx: number): string {
+  const bt = bookTitleOf(article);
+  const raw = article.title.trim();
+  if (raw.startsWith(bt) && raw.length > bt.length) {
+    const rest = raw.slice(bt.length).trim().replace(/^[·\-]\s*/, "").trim();
+    if (rest) return rest;
+  }
+  return idx === 0 ? "开篇选段" : `选段 ${idx + 1}`;
+}
+
+interface WebBookGroup {
+  bookKey: string;
+  bookTitle: string;
+  bookTitleZh: string;
+  author: string;
+  category: string;
+  era: string;
+  level: string;
+  chapters: Array<Article | ArticleSummary>;
+  totalWords: number;
+  avgWords: number;
+  translatedCount: number;
+  readingCount: number;
+  completedCount: number;
+  nextChapterId: string;
+  fitScore: number;
+  statusBucket: number;
+}
+
+function renderBookDirectory(ctx: Ctx, chapters: Array<Article | ArticleSummary>, progress: Record<string, number>): HTMLElement {
+  const first = chapters[0]!;
+  const bookTitle = bookTitleOf(first);
+  const titleZh = first.bookTitleZh || bookTitle;
+  const totalWords = chapters.reduce((n, ch) => n + wordCount(ch), 0);
+  const readingCount = chapters.filter((ch) => shelfGroup(progress[ch.id]) === 0).length;
+  const completedCount = chapters.filter((ch) => shelfGroup(progress[ch.id]) === 2).length;
+  let nextIdx = chapters.findIndex((ch) => shelfGroup(progress[ch.id]) === 0);
+  if (nextIdx < 0) nextIdx = chapters.findIndex((ch) => shelfGroup(progress[ch.id]) === 1);
+  if (nextIdx < 0) nextIdx = 0;
+  const nextCh = chapters[nextIdx]!;
+  const ctaText = completedCount >= chapters.length
+    ? "从第 1 节重读"
+    : readingCount > 0 || completedCount > 0
+      ? `继续阅读 · 第 ${nextIdx + 1} 节`
+      : "从第 1 节开始阅读";
+
+  const hero = h(
+    "div",
+    { class: "card book-dir-hero" },
+    h(
+      "div",
+      { class: "book-dir-top" },
+      bookCover(first),
+      h(
+        "div",
+        { class: "book-dir-info" },
+        h("h2", { class: "book-dir-zh", text: titleZh }),
+        first.bookTitleZh && bookTitle ? h("p", { class: "muted book-dir-en", text: bookTitle }) : null,
+        first.author ? h("p", { class: "muted tiny", text: `作者：${first.author}` }) : null,
+        h("p", { class: "muted tiny", text: `${first.era ?? "经典"} · ${first.category ?? ""} · 共 ${chapters.length} 节 · 约 ${totalWords} 词 · 已完成 ${completedCount}/${chapters.length}` }),
+      ),
+    ),
+    h("a", {
+      class: "chip book-dir-cta",
+      text: ctaText,
+      attrs: { href: `#/read/${nextCh.id}` },
+    }),
+  );
+
+  const chapterList = h(
+    "div",
+    { class: "stack book-dir-list" },
+    ...chapters.map((ch, idx) => {
+      const pct = progress[ch.id];
+      const grp = shelfGroup(pct);
+      const stateText = grp === 2 ? "已读完" : grp === 0 ? `${pct}%` : "未读";
+      const hasTr = ("hasTranslation" in ch && ch.hasTranslation) || Boolean(ch.paragraphsZh?.length);
+      return h(
+        "a",
+        { class: "card book-dir-item", attrs: { href: `#/read/${ch.id}` } },
+        h(
+          "div",
+          { class: "book-dir-item-body" },
+          h("strong", { text: `第 ${idx + 1} 节 · ${chapterShortLabel(ch, idx)}` }),
+          h("span", { class: "muted tiny", text: `${wordCount(ch)} 词 · ${ch.level ?? ""}${hasTr ? " · 含中译" : ""}` }),
+        ),
+        h("span", { class: `book-dir-status s-${grp}`, text: stateText }),
+      );
+    }),
+  );
+
+  return shell({
+    title: titleZh,
+    eyebrow: `本书目录 · ${chapters.length} 节`,
+    back: "#/read",
+    body: h("div", { class: "page stack" }, hero, chapterList),
+    tab: "read",
+    localHref: `#/read/book:${bookKeyOf(first)}`,
+    due: dueCount(ctx),
+  });
+}
+
 export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSummary[]): HTMLElement {
   if (param === "import") return importer(ctx);
   const imported = getImportedList();
   const catalog: Array<Article | ArticleSummary> = articleIndex?.length ? articleIndex : ctx.articles;
   const all: Array<Article | ArticleSummary> = imported.length ? [...imported, ...catalog] : catalog;
+  const progress = readProgress();
   let missingNotice: string | null = null;
-  if (param) {
+  if (param?.startsWith("book:")) {
+    const key = param.slice(5);
+    const chapters = all.filter((a) => bookKeyOf(a) === key);
+    if (chapters.length) return renderBookDirectory(ctx, chapters, progress);
+    missingNotice = `未找到该书目，已回到书架。`;
+  } else if (param) {
     const full = [...imported, ...ctx.articles].find((a) => a.id === param);
-    if (full) return reader(ctx, full);
+    if (full) {
+      const bk = bookKeyOf(full);
+      const siblings = !full.id.startsWith("own") ? all.filter((a) => bookKeyOf(a) === bk).length : 0;
+      const returnTo = siblings > 1 ? `#/read/book:${bk}` : "#/read";
+      return reader(ctx, full, "read", returnTo);
+    }
     missingNotice = `未找到编号为「${param}」的文章，已回到书架。`;
   }
 
@@ -709,7 +835,6 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
   // 分类按篇数从多到少，常用分类不用横滑才找得到
   for (const [name, count] of [...categories.entries()].sort((a, b) => b[1] - a[1])) addTab(name, count);
 
-  const progress = readProgress();
   const last = lastReadId();
   const resume = last ? all.find((article) => article.id === last) : null;
   const list = h("div", { class: "page shelf-page" });
@@ -717,7 +842,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
   const search = h("input", {
     attrs: {
       type: "search",
-      placeholder: "搜书名 / 作者 / 分类",
+      placeholder: "搜中文/英文书名、作者、题材",
       "aria-label": "搜索文章",
       enterkeyhint: "search",
       autocomplete: "off",
@@ -759,8 +884,25 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
   }
 
   const eraBar = h("div", { class: "shelf-tabs shelf-era-bar", attrs: { role: "group", "aria-label": "时代风格与多维筛选" } });
+  const totalBookCount = new Set(all.map(bookKeyOf)).size;
   const modernCount = catalog.filter((a) => a.era === "现代").length;
   const classicCount = catalog.length - modernCount;
+  const modernBookCount = new Set(catalog.filter((a) => a.era === "现代").map(bookKeyOf)).size;
+  const classicBookCount = new Set(catalog.filter((a) => a.era !== "现代").map(bookKeyOf)).size;
+
+  const groupToggleBtn = h("button", {
+    class: "filter-chip",
+    attrs: { type: "button", "aria-pressed": String(shelfGroupByBook) },
+    on: {
+      click: () => {
+        shelfGroupByBook = !shelfGroupByBook;
+        shelfPage = 1;
+        syncFilterControls();
+        paint();
+      },
+    },
+  });
+  eraBar.append(groupToggleBtn);
 
   const filterDrawer = h("div", { class: "card shelf-filter-panel" });
   filterDrawer.hidden = !filterDrawerOpen;
@@ -919,10 +1061,19 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
   list.append(h("div", { class: "shelf-section" }, count, resetBtn), grid, empty, sentinel, more);
 
   function syncFilterControls(): void {
+    groupToggleBtn.textContent = shelfGroupByBook ? "按书聚合" : "按节平铺";
+    groupToggleBtn.classList.toggle("active", shelfGroupByBook);
+    groupToggleBtn.setAttribute("aria-pressed", String(shelfGroupByBook));
     for (const { key, btn } of eraBtns) {
       const on = activeEra === key;
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-pressed", String(on));
+      const small = btn.querySelector("small");
+      if (small) {
+        if (key === "all") small.textContent = String(shelfGroupByBook ? totalBookCount : all.length);
+        else if (key === "现代") small.textContent = String(shelfGroupByBook ? modernBookCount : modernCount);
+        else small.textContent = String(shelfGroupByBook ? classicBookCount : classicCount);
+      }
     }
     const n = activeFilterCount();
     drawerToggleBtn.textContent = n > 0 ? (filterDrawerOpen ? `收起筛选 · ${n}` : `筛选与排序 · ${n}`) : (filterDrawerOpen ? "收起筛选" : "筛选与排序");
@@ -935,15 +1086,32 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
       item.b.classList.toggle("active", on);
       item.b.setAttribute("aria-pressed", String(on));
     }
-    // 随时代切换动态刷新分类计数，与当前可见结果一致
+    // 随时代与聚合模式动态刷新分类计数
     const eraPool = all.filter((a) => {
       if (activeEra === "现代") return a.era === "现代";
       if (activeEra === "经典") return a.era !== "现代" && !a.id.startsWith("own");
       return true;
     });
     const catCounts = new Map<string, number>();
-    for (const a of eraPool) {
-      if (a.category) catCounts.set(a.category, (catCounts.get(a.category) ?? 0) + 1);
+    if (shelfGroupByBook) {
+      const catBooks = new Map<string, Set<string>>();
+      const allBooks = new Set<string>();
+      for (const a of eraPool) {
+        const bk = bookKeyOf(a);
+        allBooks.add(bk);
+        if (a.category) {
+          let set = catBooks.get(a.category);
+          if (!set) { set = new Set(); catBooks.set(a.category, set); }
+          set.add(bk);
+        }
+      }
+      catCounts.set(ALL, allBooks.size);
+      for (const [k, s] of catBooks) catCounts.set(k, s.size);
+    } else {
+      catCounts.set(ALL, eraPool.length);
+      for (const a of eraPool) {
+        if (a.category) catCounts.set(a.category, (catCounts.get(a.category) ?? 0) + 1);
+      }
     }
     tabButtons.forEach((other, i) => {
       const name = i === 0 ? ALL : (other.querySelector("span")?.textContent ?? "");
@@ -952,7 +1120,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
       other.setAttribute("aria-selected", String(on));
       const small = other.querySelector("small");
       if (small) {
-        small.textContent = String(name === ALL ? eraPool.length : (catCounts.get(name) ?? 0));
+        small.textContent = String(catCounts.get(name) ?? 0);
       }
     });
     resetBtn.hidden = n === 0 && !shelfQuery.trim();
@@ -963,23 +1131,112 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
     return Boolean(article.paragraphsZh?.length);
   }
 
+  const originalIndex = new Map<string, number>();
+  all.forEach((a, i) => originalIndex.set(a.id, i));
+
   let currentSorted: Array<Article | ArticleSummary> = [];
+  let currentBooks: WebBookGroup[] = [];
   let renderedCount = 0;
 
   function renderMoreSlice(): void {
-    const targetCount = Math.min(currentSorted.length, shelfPage * SHELF_PAGE);
+    const totalLen = shelfGroupByBook ? currentBooks.length : currentSorted.length;
+    const targetCount = Math.min(totalLen, shelfPage * SHELF_PAGE);
     if (targetCount > renderedCount) {
       const frag = document.createDocumentFragment();
-      for (let i = renderedCount; i < targetCount; i++) {
-        const art = currentSorted[i]!;
-        frag.append(shelfBook(ctx, art, progress[art.id]));
+      if (shelfGroupByBook) {
+        for (let i = renderedCount; i < targetCount; i++) {
+          frag.append(shelfBookGroupCard(currentBooks[i]!));
+        }
+      } else {
+        for (let i = renderedCount; i < targetCount; i++) {
+          const art = currentSorted[i]!;
+          frag.append(shelfBook(ctx, art, progress[art.id]));
+        }
       }
       grid.append(frag);
       renderedCount = targetCount;
     }
-    const left = currentSorted.length - renderedCount;
+    const left = totalLen - renderedCount;
     more.hidden = left <= 0;
-    more.textContent = `加载更多（已显示 ${renderedCount} / ${currentSorted.length}）`;
+    more.textContent = `加载更多（已显示 ${renderedCount} / ${totalLen}）`;
+  }
+
+  const fullBookMap = new Map<string, Array<Article | ArticleSummary>>();
+  for (const a of all) {
+    const bk = bookKeyOf(a);
+    let arr = fullBookMap.get(bk);
+    if (!arr) { arr = []; fullBookMap.set(bk, arr); }
+    arr.push(a);
+  }
+
+  function buildBookGroups(pool: Array<Article | ArticleSummary>): WebBookGroup[] {
+    const map = new Map<string, Array<Article | ArticleSummary>>();
+    for (const art of pool) {
+      const k = bookKeyOf(art);
+      let arr = map.get(k);
+      if (!arr) { arr = []; map.set(k, arr); }
+      arr.push(art);
+    }
+    const groups: WebBookGroup[] = [];
+    for (const [key, matchedList] of map) {
+      const list = [...(fullBookMap.get(key) ?? matchedList)];
+      list.sort((a, b) => (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0));
+      const first = list[0]!;
+      let totalWords = 0;
+      let translatedCount = 0;
+      let readingCount = 0;
+      let completedCount = 0;
+      let maxFit = 0;
+      let firstReading: string | undefined;
+      let firstUnread: string | undefined;
+      for (const ch of list) {
+        totalWords += wordCount(ch);
+        if (hasTrans(ch)) translatedCount++;
+        const grp = shelfGroup(progress[ch.id]);
+        if (grp === 2) completedCount++;
+        else if (grp === 0) { readingCount++; firstReading ??= ch.id; }
+        else { firstUnread ??= ch.id; }
+      }
+      for (const ch of matchedList) {
+        const sc = fitScore(ctx, ch).score;
+        if (sc > maxFit) maxFit = sc;
+      }
+      const statusBucket = readingCount > 0 || (completedCount > 0 && completedCount < list.length)
+        ? 0
+        : completedCount >= list.length
+          ? 2
+          : 1;
+      groups.push({
+        bookKey: key,
+        bookTitle: bookTitleOf(first),
+        bookTitleZh: first.bookTitleZh || bookTitleOf(first),
+        author: first.author ?? "",
+        category: first.category ?? "",
+        era: first.era ?? "经典",
+        level: first.level ?? "",
+        chapters: list,
+        totalWords,
+        avgWords: Math.round(totalWords / Math.max(1, list.length)),
+        translatedCount,
+        readingCount,
+        completedCount,
+        nextChapterId: firstReading ?? firstUnread ?? first.id,
+        fitScore: maxFit,
+        statusBucket,
+      });
+    }
+    if (shelfSort === "fit") {
+      groups.sort((a, b) => b.fitScore - a.fitScore || a.statusBucket - b.statusBucket || (a.era === "现代" ? 0 : 1) - (b.era === "现代" ? 0 : 1));
+    } else if (shelfSort === "reading") {
+      groups.sort((a, b) => a.statusBucket - b.statusBucket || (a.era === "现代" ? 0 : 1) - (b.era === "现代" ? 0 : 1));
+    } else if (shelfSort === "level_asc") {
+      groups.sort((a, b) => (LEVEL_RANK[a.level] ?? 3) - (LEVEL_RANK[b.level] ?? 3) || (a.era === "现代" ? 0 : 1) - (b.era === "现代" ? 0 : 1) || a.avgWords - b.avgWords);
+    } else if (shelfSort === "len_asc") {
+      groups.sort((a, b) => a.avgWords - b.avgWords || (a.era === "现代" ? 0 : 1) - (b.era === "现代" ? 0 : 1));
+    } else {
+      groups.sort((a, b) => a.statusBucket - b.statusBucket || (a.era === "现代" ? 0 : 1) - (b.era === "现代" ? 0 : 1) || a.bookTitle.localeCompare(b.bookTitle));
+    }
+    return groups;
   }
 
   function paint(): void {
@@ -1031,16 +1288,20 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
           (x.era === "现代" ? 0 : 1) - (y.era === "现代" ? 0 : 1),
       );
     }
+    currentBooks = shelfGroupByBook ? buildBookGroups(pool) : [];
 
-    const pages = Math.max(1, Math.ceil(currentSorted.length / SHELF_PAGE));
+    const totalLen = shelfGroupByBook ? currentBooks.length : currentSorted.length;
+    const pages = Math.max(1, Math.ceil(totalLen / SHELF_PAGE));
     if (shelfPage > pages) shelfPage = pages;
     grid.replaceChildren();
     renderedCount = 0;
-    grid.hidden = currentSorted.length === 0;
-    empty.hidden = currentSorted.length > 0;
+    grid.hidden = totalLen === 0;
+    empty.hidden = totalLen > 0;
     const query = shelfQuery.trim();
     const labelHead = query ? `搜索「${query}」` : activeFilter === ALL ? "全部" : activeFilter;
-    count.textContent = `${labelHead} · 匹配 ${currentSorted.length} / ${all.length} 篇 · ${SORT_LABELS[shelfSort]}`;
+    count.textContent = shelfGroupByBook
+      ? `${labelHead} · ${currentBooks.length} / ${totalBookCount} 本（${pool.length} 节）· ${SORT_LABELS[shelfSort]}`
+      : `${labelHead} · ${currentSorted.length} / ${all.length} 节 · ${SORT_LABELS[shelfSort]}`;
     renderMoreSlice();
   }
 
@@ -1091,7 +1352,8 @@ function bookCover(article: Article | ArticleSummary): HTMLElement {
     on: {
       error: () => {
         box.classList.remove("has-image");
-        box.replaceChildren(...makeFallback());
+        img.remove();
+        box.prepend(...makeFallback());
       },
     },
   });
@@ -1104,19 +1366,46 @@ function shelfGroup(pct?: number): number {
   return pct >= 97 ? 2 : 0;
 }
 
+function shelfBookGroupCard(group: WebBookGroup): HTMLElement {
+  const first = group.chapters[0]!;
+  const isSingleOwn = group.chapters.length === 1 && first.id.startsWith("own");
+  const href = isSingleOwn ? `#/read/${first.id}` : `#/read/book:${group.bookKey}`;
+  const cover = bookCover(first);
+  if (group.era === "现代") cover.append(h("em", { class: "book-badge era", text: "现代" }));
+  cover.append(h("em", { class: "book-badge count", text: `${group.chapters.length}节` }));
+  const progressText = group.completedCount >= group.chapters.length
+    ? "已读完"
+    : group.readingCount > 0 || group.completedCount > 0
+      ? `已读 ${group.completedCount}/${group.chapters.length} 节`
+      : `${group.chapters.length} 节 · ${group.level}`;
+  return h(
+    "a",
+    {
+      class: "shelf-book",
+      attrs: { href, "aria-label": `${group.bookTitleZh}（${group.bookTitle}），共 ${group.chapters.length} 节` },
+    },
+    cover,
+    h("h3", { class: "shelf-title", text: group.bookTitleZh }),
+    group.bookTitleZh !== group.bookTitle ? h("p", { class: "shelf-subtitle", text: group.bookTitle }) : null,
+    h("p", { class: "shelf-meta", text: progressText }),
+  );
+}
+
 function shelfBook(ctx: Ctx, article: Article | ArticleSummary, pct?: number): HTMLElement {
   const group = shelfGroup(pct);
   const state = group === 2 ? "读完" : group === 0 ? `${pct}%` : "未读";
   const fit = fitScore(ctx, article);
   const fitTag = fit.due > 0 ? ` · ${fit.due} 到期` : fit.unseen > 0 ? ` · ${fit.unseen} 生词` : "";
+  const titleZh = article.bookTitleZh || article.title;
   return h(
     "a",
     {
       class: "shelf-book",
-      attrs: { href: `#/read/${article.id}`, "aria-label": `阅读 ${article.title}，${wordCount(article)} 词，${state}` },
+      attrs: { href: `#/read/${article.id}`, "aria-label": `阅读 ${titleZh}，${wordCount(article)} 词，${state}` },
     },
     bookCover(article),
-    h("h3", { class: "shelf-title", text: article.title }),
+    h("h3", { class: "shelf-title", text: titleZh }),
+    article.bookTitleZh ? h("p", { class: "shelf-subtitle", text: chapterShortLabel(article, 0) }) : null,
     h("p", { class: "shelf-meta", text: `${wordCount(article)} 词 · ${state}${fitTag}` }),
   );
 }
@@ -1124,7 +1413,7 @@ function shelfBook(ctx: Ctx, article: Article | ArticleSummary, pct?: number): H
 function matchesQuery(article: Article | ArticleSummary, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return [article.title, article.author, article.category, article.era, article.level].some(
+  return [article.title, article.bookTitle, article.bookTitleZh, article.author, article.category, article.era, article.level].some(
     (value) => typeof value === "string" && value.toLowerCase().includes(needle),
   );
 }

@@ -147,6 +147,11 @@ function keyWords(picked, found, limit) {
 
 // Existing 20th-century works in the base catalog are also tagged "现代" alongside newly added modern books.
 const MODERN_LEGACY_GIDS = new Set([16, 45, 47, 62, 139, 140, 146, 204, 215, 219, 233, 289, 408, 451, 541, 558, 775, 780, 863, 1155, 1162, 1596, 1695, 2376, 5200, 25420, 64317]);
+const BOOK_TITLES_ZH_PATH = new URL("./sources/book-titles-zh.json", import.meta.url);
+if (!existsSync(BOOK_TITLES_ZH_PATH)) {
+  throw new Error("Missing required Chinese book title mapping: scripts/sources/book-titles-zh.json");
+}
+const bookTitlesZh = JSON.parse(readFileSync(BOOK_TITLES_ZH_PATH, "utf8"));
 const articles = [];
 const fail = [];
 let previousById = new Map();
@@ -223,9 +228,16 @@ for (const src of sources) {
     previous.paragraphs.every((p, i) => p === picked[i])
       ? { paragraphsZh: previous.paragraphsZh, translation: previous.translation }
       : {};
+  const bookKey = `pg${src.gid}`;
+  const bookTitle = (src.bookTitle ?? src.title.replace(/\s*·\s*选段\s*\d+$/u, "")).trim();
+  const bookTitleZh = typeof bookTitlesZh[String(src.gid)] === "string" ? bookTitlesZh[String(src.gid)].trim() : "";
+  if (!bookTitleZh) fail.push(`${title}: missing Chinese title for pg${src.gid} in scripts/sources/book-titles-zh.json`);
   articles.push({
     id,
     title,
+    bookKey,
+    bookTitle,
+    ...(bookTitleZh ? { bookTitleZh } : {}),
     ...(src.chapter ? { chapter: src.chapter } : {}),
     author: src.author,
     source: `Project Gutenberg · ${src.author}`,

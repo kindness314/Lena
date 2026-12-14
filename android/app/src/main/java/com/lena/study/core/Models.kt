@@ -191,6 +191,9 @@ data class WorkspaceBackup(
 data class ArticleSummary(
     val id: String,
     val title: String,
+    val bookKey: String = "",
+    val bookTitle: String = "",
+    val bookTitleZh: String = "",
     val author: String = "",
     val source: String = "",
     val url: String = "",
@@ -209,6 +212,9 @@ data class ArticleSummary(
 data class Article(
     val id: String,
     val title: String,
+    val bookKey: String = "",
+    val bookTitle: String = "",
+    val bookTitleZh: String = "",
     val author: String = "",
     val source: String = "",
     val url: String = "",

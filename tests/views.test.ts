@@ -464,12 +464,15 @@ describe("view interactions", () => {
     expect(view.querySelectorAll(".gal-choice").length).toBeGreaterThan(0);
   });
 
-  it("filters and sorts bookshelf by era, level, length, translation, and resets cleanly", () => {
+  it("filters and sorts bookshelf by era, level, length, translation, groups by book, and opens chapter directory", () => {
     const ctx = createTestCtx("cet6");
     const index = [
       {
         id: "mod-1",
         title: "Little Fuzzy · Chapter I",
+        bookKey: "pg18137",
+        bookTitle: "Little Fuzzy",
+        bookTitleZh: "毛茸茸的小家伙",
         author: "H. Beam Piper",
         source: "Project Gutenberg · H. Beam Piper",
         url: "https://www.gutenberg.org/ebooks/18137",
@@ -484,8 +487,30 @@ describe("view interactions", () => {
         hasTranslation: false,
       },
       {
+        id: "mod-2",
+        title: "Little Fuzzy · Chapter II",
+        bookKey: "pg18137",
+        bookTitle: "Little Fuzzy",
+        bookTitleZh: "毛茸茸的小家伙",
+        author: "H. Beam Piper",
+        source: "Project Gutenberg · H. Beam Piper",
+        url: "https://www.gutenberg.org/ebooks/18137",
+        license: "公有领域（美国）",
+        category: "科幻",
+        era: "现代" as const,
+        level: "轻松",
+        wordCount: 510,
+        targetWords: 12,
+        keyWords: ["harbor"],
+        catFile: "scifi",
+        hasTranslation: false,
+      },
+      {
         id: "cls-1",
         title: "Pride and Prejudice",
+        bookKey: "pg1342",
+        bookTitle: "Pride and Prejudice",
+        bookTitleZh: "傲慢与偏见",
         author: "Jane Austen",
         source: "Project Gutenberg · Jane Austen",
         url: "https://www.gutenberg.org/ebooks/1342",
@@ -503,16 +528,17 @@ describe("view interactions", () => {
     const view = renderRead(ctx, undefined, index);
     document.body.append(view);
 
+    // 默认按书聚合：3 个分段聚合为 2 本书，且现代故事优先并展示中文书名
     expect(view.querySelectorAll(".shelf-book")).toHaveLength(2);
-    // 默认现代优先：现代故事排在经典名著之前
-    expect(view.querySelector(".shelf-book .shelf-title")?.textContent).toBe("Little Fuzzy · Chapter I");
+    expect(view.querySelector(".shelf-book .shelf-title")?.textContent).toBe("毛茸茸的小家伙");
+    expect(view.querySelector(".shelf-book .shelf-subtitle")?.textContent).toBe("Little Fuzzy");
 
-    // 切换「现代故事」筛选
+    // 切换「现代故事」筛选 -> 1 本书
     const modernBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-era-bar button")].find(b => b.textContent?.includes("现代故事"))!;
     modernBtn.click();
     expect(view.querySelectorAll(".shelf-book")).toHaveLength(1);
 
-    // 展开筛选面板并勾选「仅有中译」-> 0 匹配 -> 点击「重置筛选」恢复 2 篇
+    // 展开筛选面板并勾选「仅有中译」-> 0 匹配 -> 点击「重置筛选」恢复 2 本
     const drawerBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-era-bar button")].find(b => b.textContent?.includes("筛选与排序"))!;
     drawerBtn.click();
     const transBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-filter-panel button")].find(b => b.textContent === "仅有中译")!;
@@ -522,5 +548,10 @@ describe("view interactions", () => {
     const resetBtn = [...view.querySelectorAll<HTMLButtonElement>(".shelf-section button")].find(b => b.textContent === "重置筛选")!;
     resetBtn.click();
     expect(view.querySelectorAll(".shelf-book")).toHaveLength(2);
+
+    // 打开本书目录（选分段视图）：展示该书全部 2 节及中文书名
+    const dirView = renderRead(ctx, "book:pg18137", index);
+    expect(dirView.textContent).toContain("毛茸茸的小家伙");
+    expect(dirView.querySelectorAll(".book-dir-item")).toHaveLength(2);
   });
 });

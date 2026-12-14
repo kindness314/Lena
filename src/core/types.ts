@@ -59,6 +59,9 @@ export interface ArticleTranslation {
 export interface Article {
   id: string;
   title: string;
+  bookKey?: string;
+  bookTitle?: string;
+  bookTitleZh?: string;
   source: string;
   url: string;
   license: string;
