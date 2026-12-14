@@ -474,9 +474,8 @@ const CAST_ANIME_ROLE: Readonly<Record<SpriteCharId, string>> = {
 
 /**
  * Web 端可组合二次元立绘（Layer 2）：
- * - 事件 CG 演出时返回 null，避免叠人；
- * - 纯环境旁白（无明确说话人）返回 null，让场景氛围自然呼吸；
- * - 其余对话或角色出场按词书 + 角色原型 + 情绪组合对应透明二次元立绘（情绪仅读 semanticZh）。
+ * - 高潮全幅事件 CG 演出时返回 null，绝不叠人；
+ * - 明确登场角色按原型切换对应透明立绘，主角视角旁白默认由 Lena 伴读立绘出场（情绪仅读 semanticZh）。
  */
 export function resolveWebAnimeSprite(
   book: BookId,
@@ -490,12 +489,8 @@ export function resolveWebAnimeSprite(
     role = CAST_ANIME_ROLE[cast] ?? "lena";
   } else if (beat.speakerName && Object.hasOwn(SPEAKER_ANIME_ROLE, beat.speakerName)) {
     role = SPEAKER_ANIME_ROLE[beat.speakerName]!;
-  } else if (beat.speakerName) {
-    role = "lena";
-  } else if (beat.speaker === "dialogue") {
-    role = "lena";
   } else {
-    return null;
+    role = "lena";
   }
 
   const mood = inferSpriteMood(beat.en, semanticZhOf(beat));

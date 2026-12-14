@@ -120,13 +120,13 @@ describe("Web semantic story art & composable anime stage", () => {
     expect(animeBackdropFor("bg_cet6_dispatch_office.webp")).toBe("bg_cet6_dispatch_office.webp");
   });
 
-  it("composes transparent anime standees over scenes and hides them on Event CGs or pure narration", () => {
+  it("composes transparent anime standees over scenes (Lena on narration) and hides them on Event CGs", () => {
     const narration = makeBeat({ index: 0, en: "Rain fell steadily over the empty platform.", zh: "雨落在空荡的站台上。", speaker: "narration" });
     const suLine = makeBeat({ index: 1, en: "\"Feed you first,\" Su smiled warmly.", zh: "“先让你吃饱，”苏婶温和笑道。", speaker: "dialogue", speakerName: "Su" });
     const wenLuLine = makeBeat({ index: 2, en: "\"Hold the rope,\" Wen Lu said.", zh: "“拉住缆绳，”闻芦说。", speaker: "dialogue", speakerName: "Wen Lu" });
 
     expect(resolveWebAnimeSprite("cet6", suLine, true)).toBeNull();
-    expect(resolveWebAnimeSprite("cet6", narration, false)).toBeNull();
+    expect(resolveWebAnimeSprite("cet6", narration, false)).toBe("anime_sprites/lena_winter_sad.webp");
     expect(resolveWebAnimeSprite("cet6", suLine, false)).toBe("anime_sprites/elder_woman_warm.webp");
     expect(resolveWebAnimeSprite("cet6", wenLuLine, false)).toBe("anime_sprites/senior_man_steady.webp");
     expect(resolveWebAnimeSprite("zk", makeBeat({ index: 3, en: "\"I remember,\" Ning said.", zh: "“我记得，”宁说。", speaker: "dialogue", speakerName: "Ning" }), false))

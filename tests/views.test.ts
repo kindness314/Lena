@@ -614,10 +614,11 @@ describe("view interactions", () => {
     Object.defineProperty(bgImg, "complete", { get: () => bgLoaded, configurable: true });
     Object.defineProperty(bgImg, "naturalWidth", { get: () => (bgLoaded ? 1280 : 0), configurable: true });
 
-    // Beat 0: 纯无人物二次元底图开场（绝不显示旧开篇整图），旁白无立绘
+    // Beat 0: 纯无人物二次元底图开场（绝不显示旧开篇整图），主角 Lena 透明立绘伴读出场
     expect(bgImg.classList.contains("is-cg")).toBe(false);
     expect(bgImg.getAttribute("src")).toContain("anime_bgs/salt-station-rain.webp");
-    expect(spriteImg.classList.contains("is-hidden")).toBe(true);
+    expect(spriteImg.classList.contains("is-hidden")).toBe(false);
+    expect(spriteImg.getAttribute("src")).toContain("anime_sprites/lena_winter_sad.webp");
 
     // Beat 0 -> Beat 1: 高潮事件 CG -> 立绘强制隐藏
     nextBtn.click();

@@ -291,14 +291,14 @@ class GalgameEngineTest {
 
         // 可组合两层舞台（Layer 2 透明二次元立绘）：
         // - 任意事件 CG 上强制隐藏立绘，绝不叠人；
-        // - 纯环境旁白不硬塞立绘；
-        // - 纯场景底图（activeStageCg == null）+ 说话人按角色与情绪自由组合透明立绘
+        // - 主角视角旁白由 Lena 透明立绘随词书与情绪伴读；
+        // - 明确登场角色自动切换对应角色透明立绘
         val eventCg = baseCgs.first { it.id == "cg_cet6_01_station_rain" }
         val narrationBeat = semanticBeats[0]
         val suBeat = semanticBeats[1]
         val luoBeat = semanticBeats[2]
         assertNull(StoryCgCatalog.resolveAnimeSpritePath("cet6", suBeat, eventCg))
-        assertNull(StoryCgCatalog.resolveAnimeSpritePath("cet6", narrationBeat, null))
+        assertEquals("anime_sprites/lena_winter_sad.webp", StoryCgCatalog.resolveAnimeSpritePath("cet6", narrationBeat, null))
         assertEquals("anime_sprites/elder_woman_serious.webp", StoryCgCatalog.resolveAnimeSpritePath("cet6", suBeat, null))
         assertEquals("anime_sprites/doctor_man_calm.webp", StoryCgCatalog.resolveAnimeSpritePath("cet6", luoBeat, null))
 

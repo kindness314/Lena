@@ -306,9 +306,9 @@ object StoryCgCatalog {
 
     /**
      * 可组合二次元立绘层（Layer 2）：
-     * - 仅当底图（Layer 1）是纯场景（`activeCg == null || activeCg.kind == "scene"`）时才叠加透明立绘；
-     * - 当底图是完整事件 CG（`kind == "cg"`）或自带场景的角色特写（`kind == "char"`）时返回 null，绝不叠人；
-     * - 自动模式下纯环境旁白（无明确说话人/登场角色）返回 null，让场景氛围自然呼吸，避免生硬贴人。
+     * - 仅当底图（Layer 1）是纯无人物二次元场景（`activeStageCg == null`）时才叠加透明立绘；
+     * - 当底图是高潮全幅事件 CG（`activeStageCg != null`）时返回 null，绝不叠人；
+     * - 自动模式下：明确登场角色切换为对应透明立绘，主角视角旁白默认由 Lena 伴读立绘出场（随词书换装、随情绪切表情）。
      */
     fun resolveAnimeSpritePath(
         book: String,
@@ -322,11 +322,7 @@ object StoryCgCatalog {
             CAST_MODE_ANIME_ROLE[castMode] ?: "lena"
         } else {
             val spk = beat.speakerName?.trim()
-            when {
-                !spk.isNullOrEmpty() -> SPEAKER_ANIME_ROLE[spk] ?: "lena"
-                beat.speaker == "对话" -> "lena"
-                else -> return null // 纯环境旁白不硬塞立绘
-            }
+            if (!spk.isNullOrEmpty()) SPEAKER_ANIME_ROLE[spk] ?: "lena" else "lena"
         }
 
         val mood = beat.mood.trim().lowercase()
