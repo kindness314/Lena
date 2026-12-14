@@ -689,7 +689,7 @@ fun StoryScreen(
                     spriteRelPath = spriteFile,
                     speechMouthLevel = speechMouthLevel,
                     weatherKind = storyWeatherKind,
-                    beatKey = "${chapter.id}:$beatIdx",
+                    beatKey = "$book:${path.joinToString("-")}:$beatIdx",
                     beatText = beat.en,
                 )
             }
