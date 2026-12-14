@@ -21,6 +21,7 @@ data class GalBeat(
     val backdropFile: String,
     val backdropLabel: String,
     val mood: String,
+    val paragraphIndex: Int = 0,
 )
 
 object GalgameEngine {
@@ -130,6 +131,7 @@ object GalgameEngine {
         "Two", "Three", "He", "She", "They", "We", "You", "It", "Her", "His", "Our", "My",
         "Your", "Its", "Both", "Each", "All", "Some", "Most", "Many", "Few", "Still", "Only",
         "An", "A", "In", "On", "At", "To", "Of", "As", "By", "No", "So", "If", "Or",
+        "Who", "What", "Which", "Where", "Why", "How",
     )
 
     private val BLUSH_RE = Regex("\\b(?:blush\\w*|shy\\w*|embarrass\\w*|awkward\\w*|flush\\w*|warmth)\\b|脸红|羞|不好意思", RegexOption.IGNORE_CASE)
@@ -254,20 +256,22 @@ object GalgameEngine {
         }
     }
 
-    private val BG_STATION_RE = Regex("\\b(?:nanbu station|railway|train|platform|ticket|dispatch)\\b|南埠站|车站|站台|铁轨|列车")
+    private val BG_DISPATCH_RE = Regex("\\b(?:dispatch|landline|tide paper|lead seal|porridge|dispatch cabinet|clearance form|ticket window)\\b|调度室|调度台|陆线|潮纸|铅封|白粥|调度铁柜|售票窗")
+    private val BG_HARBOR_MIST_RE = Regex("\\b(?:harbor|harbour|piling|ferry|wharf|pier|gangplank|stern|salt scale|sea fog|harbor mist)\\b|渡口|码头|护桩|渡船|船尾|海雾|渔港")
+    private val BG_STATION_RE = Regex("\\b(?:nanbu station|railway|train|platform|ticket|waiting room|station)\\b|南埠站|车站|站台|铁轨|列车|候车厅")
     private val BG_RAIN_WET_RE = Regex("\\b(?:rain|storm|freezing|wet|umbrella|drip)\\b|雨|冻雨|暴雨")
     private val BG_HEARING_RE = Regex("\\b(?:hearing|council|microphone|broadcast|recording|studio|testif|panel)\\b|听证|议会|话筒|广播|录音室")
-    private val BG_CLINIC_RE = Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage)\\b|医务室|诊所|医院|病房")
-    private val BG_ARCHIVE_RE = Regex("\\b(?:archive|library|shelf|shelves|register|ledger|cabinet|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册")
+    private val BG_CLINIC_RE = Regex("\\b(?:clinic|hospital|ward|doctor|nurse|medicine|bandage|oxygen)\\b|医务室|诊所|医院|病房|氧气")
+    private val BG_ARCHIVE_RE = Regex("\\b(?:archive|library|shelf|shelves|register|ledger|catalog|reading room)\\b|档案|图书馆|书架|阅览室|登记簿|账册")
     private val BG_CLASSROOM_RE = Regex("\\b(?:classroom|blackboard|chalkboard|textbook|homework|exam|teacher)\\b|教室|黑板|课桌|讲台")
     private val BG_ATELIER_RE = Regex("\\b(?:atelier|art room|canvas|easel|paint|sketch)\\b|美术教室|画室|画架")
     private val BG_STAGE_RE = Regex("\\b(?:auditorium|stage|curtain|rehearsal|spotlight|theater|theatre)\\b|礼堂|舞台|排练|剧场")
     private val BG_YARD_RE = Regex("\\b(?:playground|schoolyard|campus|school gate|bell)\\b|操场|校门|校园")
     private val BG_CORRIDOR_RE = Regex("\\b(?:corridor|hallway|locker)\\b|走廊|楼道")
-    private val BG_STORAGE_RE = Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory)\\b|库房|仓库|器材室|储藏室")
-    private val BG_SHIP_RE = Regex("\\b(?:cabin|ferry|cargo|deck|harbor|harbour|wharf|pier|port|vessel|sailor|ship)\\b|船舱|码头|港口|轮渡|船舷")
+    private val BG_STORAGE_RE = Regex("\\b(?:storage|warehouse|basement|crate|supply room|equipment|inventory|gatehouse|sluice)\\b|库房|仓库|器材室|储藏室|闸房|水闸")
+    private val BG_SHIP_RE = Regex("\\b(?:cabin|cargo|deck|port|vessel|sailor|ship)\\b|船舱|港口|船舷")
     private val BG_SHIP_IN_RE = Regex("\\b(?:corridor|cabin|inside|door|hall)\\b|船舱|走道")
-    private val BG_COAST_RE = Regex("\\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\\b|盐田|海岸|海堤|潮汐|沙滩|落日")
+    private val BG_COAST_RE = Regex("\\b(?:salt pond|coast|shore|sea wall|tide|beach|marsh|estuary|dusk|sunset)\\b|盐田|盐池|海岸|海堤|潮汐|沙滩|落日")
     private val BG_BRIDGE_RE = Regex("\\b(?:bridge|overpass|railing)\\b|大桥|桥面|栏杆")
     private val BG_RIVER_RE = Regex("\\b(?:river|stream|canal|waterway|creek)\\b|河道|溪流|运河|河边")
     private val BG_BANK_RE = Regex("\\b(?:lake|pond|boardwalk|park|bank)\\b|湖边|栈道|公园|堤岸")
@@ -275,13 +279,15 @@ object GalgameEngine {
     private val BG_SHOP_RE = Regex("\\b(?:shop|store|market|stall|counter|merchant|textile)\\b|小店|铺子|集市|商铺|商店")
     private val BG_SHOP_STREET_RE = Regex("\\b(?:street|alley|lane|arcade)\\b|商业街|街道")
     private val BG_MEETING_RE = Regex("\\b(?:meeting|office|committee|sofa|conference|councillor|mayor|lawyer)\\b|会议室|办公室|委员会|律师")
-    private val BG_RAIN_STREET_RE = Regex("\\b(?:rain|storm|downpour|puddle|umbrella)\\b|大雨|暴雨|雨巷|雨夜")
+    private val BG_RAIN_STREET_RE = Regex("\\b(?:downpour|puddle|umbrella|rainy street)\\b|大雨|暴雨|雨巷|雨夜")
 
-    /** 根据当前句子真实提到的地点/意象匹配最贴合的场景图，大幅提升图文关联度（预编译正则，零重复开销）。 */
+    /** 根据当前句子/段落真实提到的地点/意象匹配最贴合的场景图，大幅提升图文关联度（预编译正则，零重复开销）。 */
     private fun inferContextualBackdrop(en: String, zh: String): BackdropInfo? {
         val text = "$en $zh".lowercase()
         return when {
+            BG_DISPATCH_RE.containsMatchIn(text) -> DISPATCH_OFFICE
             BG_STATION_RE.containsMatchIn(text) -> if (BG_RAIN_WET_RE.containsMatchIn(text)) RAINY_STATION else STATION
+            BG_HARBOR_MIST_RE.containsMatchIn(text) -> HARBOR_MIST
             BG_HEARING_RE.containsMatchIn(text) -> MICROPHONES
             BG_CLINIC_RE.containsMatchIn(text) -> CLINIC
             BG_ARCHIVE_RE.containsMatchIn(text) -> SHELVES
@@ -574,19 +580,14 @@ object GalgameEngine {
         var lastSwitchBeat = -99
         var lastPIdx = -1
 
-        fun addBeat(en: String, zh: String, pIdx: Int) {
+        fun addBeat(en: String, zh: String, pIdx: Int, paraBg: BackdropInfo?) {
             val isNewParagraph = pIdx != lastPIdx
             lastPIdx = pIdx
-            val matchedBg = inferContextualBackdrop(en, zh)
+            val sentBg = inferContextualBackdrop(en, zh)
+            val matchedBg = sentBg ?: if (isNewParagraph) paraBg else null
             if (matchedBg != null && matchedBg != currentBg) {
                 if (beats.isEmpty() || isNewParagraph || beats.size - lastSwitchBeat >= 2) {
                     currentBg = matchedBg
-                    lastSwitchBeat = beats.size
-                }
-            } else if (matchedBg == null && isNewParagraph && pIdx > 0 && pIdx % 5 == 0 && beats.size - lastSwitchBeat >= 3) {
-                val nextBg = safeBgs[(pIdx / 5) % safeBgs.size]
-                if (nextBg != currentBg) {
-                    currentBg = nextBg
                     lastSwitchBeat = beats.size
                 }
             }
@@ -607,13 +608,15 @@ object GalgameEngine {
                     backdropFile = currentBg.file,
                     backdropLabel = currentBg.label,
                     mood = inferMood(en, zh),
+                    paragraphIndex = pIdx,
                 ),
             )
         }
 
         scene.text.forEachIndexed { pIdx, (en, zh) ->
+            val paraBg = inferContextualBackdrop(en, zh)
             for ((beatEn, beatZh) in splitPassageToBeats(en, zh)) {
-                addBeat(beatEn, beatZh, pIdx)
+                addBeat(beatEn, beatZh, pIdx, paraBg)
             }
         }
         return beats
@@ -631,6 +634,9 @@ object GalgameEngine {
         pinnedOutfit: String = "auto",
     ): String? {
         if (catalog.isEmpty()) return null
+        if (castMode == "auto" && beat.speaker == "旁白" && beat.speakerName == null && beat.index == 0) {
+            return null
+        }
         val byId = catalog.associateBy { it.id }
         val charId = if (castMode != "auto") {
             castMode

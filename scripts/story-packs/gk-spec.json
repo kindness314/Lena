@@ -1,7 +1,7 @@
 {
   "book": "gk",
   "bookLabel": "高考",
-  "version": 2,
+  "version": 4,
   "items": [
     {
       "id": "gk_p001",
@@ -14,7 +14,6 @@
       "captionZh": "旧纺织厂展厅工作台上，大幅样稿印着醒目的大字标题，芸芸敏锐发现了措辞破绽。",
       "keywords": [
         "large type",
-        "word",
         "panel",
         "proof",
         "exhibition",
@@ -38,7 +37,7 @@
       "id": "gk_p002",
       "chapterIdx": 0,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "下班铃响后的老纺织厂",
       "titleEn": "After the Last Bell",
@@ -48,8 +47,6 @@
         "mill",
         "factory",
         "brick",
-        "quiet",
-        "evening",
         "下班铃",
         "纺织厂",
         "厂房",
@@ -73,16 +70,13 @@
       "captionZh": "展厅开幕前夕，芸芸捧着旧账页复印件认真请求任老师留出核实与改稿的时间。",
       "keywords": [
         "revise",
-        "time",
         "teacher",
         "ren",
         "panel",
-        "check",
         "exhibit",
         "修改",
         "展板",
-        "任老师",
-        "时间"
+        "任老师"
       ],
       "speakers": [
         "Yun",
@@ -109,7 +103,6 @@
         "bell",
         "attendance",
         "worker",
-        "morning",
         "铁门",
         "打卡钟",
         "考勤",
@@ -164,7 +157,6 @@
         "workbench",
         "pencil",
         "date",
-        "check",
         "draft",
         "工作台",
         "样稿",
@@ -190,15 +182,14 @@
       "captionZh": "透过明亮厂房格子窗望出去，红砖烟囱与远处河湾大桥在晴空下静静伫立。",
       "keywords": [
         "chimney",
-        "window",
-        "sky",
         "brick",
         "river",
         "view",
         "烟囱",
         "红砖",
         "窗外",
-        "河湾"
+        "河湾",
+        "against"
       ],
       "speakers": [],
       "moods": [
@@ -218,11 +209,8 @@
       "keywords": [
         "photograph",
         "photo",
-        "woman",
-        "women",
         "worker",
         "history",
-        "old",
         "照片",
         "女工",
         "合影",
@@ -248,9 +236,7 @@
         "mother",
         "father",
         "badge",
-        "family",
         "memory",
-        "work",
         "母亲",
         "父亲",
         "工牌",
@@ -278,7 +264,6 @@
         "mill",
         "tree",
         "autumn",
-        "walk",
         "厂区",
         "红砖路",
         "院子",
@@ -306,11 +291,9 @@
         "hall",
         "frame",
         "display",
-        "wall",
         "展厅",
         "展览",
-        "展架",
-        "墙"
+        "展架"
       ],
       "speakers": [],
       "moods": [
@@ -331,10 +314,7 @@
       "keywords": [
         "account",
         "ledger",
-        "room",
         "cabinet",
-        "file",
-        "record",
         "财务",
         "账册",
         "档案室",
@@ -359,9 +339,7 @@
         "street",
         "river",
         "shop",
-        "evening",
         "town",
-        "walk",
         "老街",
         "河畔",
         "小店",
@@ -389,9 +367,7 @@
         "bank",
         "river",
         "mist",
-        "morning",
         "人行桥",
-        "桥",
         "对岸",
         "晨雾"
       ],
@@ -414,7 +390,6 @@
       "keywords": [
         "club",
         "school",
-        "room",
         "map",
         "study",
         "student",
@@ -440,12 +415,8 @@
       "titleEn": "Four Leads Before Six",
       "captionZh": "距离印刷厂六点截稿只剩一下午，芸芸在白板前梳理账目、考勤、口述与旧桥四条线。",
       "keywords": [
-        "before six",
-        "six",
         "deadline",
-        "four",
         "leads",
-        "check",
         "print",
         "六点",
         "截稿",
@@ -465,7 +436,7 @@
       "id": "gk_p017",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "整理采访卡片与录音笔",
       "titleEn": "Preparing Interview Cards",
@@ -475,12 +446,10 @@
         "interview",
         "notebook",
         "bag",
-        "go",
         "split",
         "采访卡",
         "准备",
-        "分头",
-        "出发"
+        "分头"
       ],
       "speakers": [
         "Yun",
@@ -506,8 +475,6 @@
         "print",
         "shop",
         "proof",
-        "wait",
-        "six",
         "柜台",
         "印刷",
         "样稿",
@@ -534,10 +501,8 @@
       "keywords": [
         "box",
         "archive",
-        "year",
         "bundle",
         "dust",
-        "find",
         "铁盒",
         "年份",
         "考勤",
@@ -565,8 +530,6 @@
         "step",
         "fang",
         "cup",
-        "warm",
-        "茶",
         "后门",
         "台阶",
         "方姨"
@@ -590,14 +553,11 @@
       "captionZh": "把老照片翻到背面，浅浅铅笔字写着拍摄年份与对岸人行桥的名字。",
       "keywords": [
         "pencil",
-        "back",
-        "name",
         "date",
         "photo",
         "clue",
         "铅笔",
         "背面",
-        "名字",
         "日期"
       ],
       "speakers": [
@@ -621,12 +581,10 @@
         "jun",
         "camera",
         "photo",
-        "record",
         "lens",
         "capture",
         "小俊",
         "相机",
-        "拍",
         "留档"
       ],
       "speakers": [
@@ -677,13 +635,8 @@
       "titleEn": "Light Drizzle on Brick Sill",
       "captionZh": "午后一阵清凉阵雨掠过厂区窗台，洗亮了旧砖墙与路边秋叶。",
       "keywords": [
-        "rain",
         "sill",
         "brick",
-        "cool",
-        "afternoon",
-        "window",
-        "雨",
         "窗台",
         "红砖",
         "午后"
@@ -705,11 +658,8 @@
       "titleEn": "Old Mill Neighbors at Corner Tea Shop",
       "captionZh": "街角茶馆里两位退休老工人正比划着当年走旧桥上班的近路。",
       "keywords": [
-        "neighbor",
         "tea",
-        "old",
         "remember",
-        "talk",
         "worker",
         "街坊",
         "茶馆",
@@ -735,7 +685,6 @@
         "map",
         "street",
         "compare",
-        "two",
         "route",
         "era",
         "地图",
@@ -759,12 +708,6 @@
       "titleEn": "Heading Out to Verify",
       "captionZh": "微风扬起衣角，年轻的策展小组踏着青石路分头走向账房、河桥与老街。",
       "keywords": [
-        "walk",
-        "go",
-        "group",
-        "afternoon",
-        "start",
-        "出发",
         "分头",
         "青石路"
       ],
@@ -779,7 +722,7 @@
       "id": "gk_p028",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "账页底下那笔款项",
       "titleEn": "A Sum at the Bottom of the Ledger",
@@ -811,7 +754,7 @@
       "id": "gk_p029",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "第二张考勤表的边界",
       "titleEn": "The Second Attendance Sheet",
@@ -880,12 +823,11 @@
         "dated",
         "provenance",
         "citation",
-        "note",
         "ren",
         "出处",
         "日期",
         "核查",
-        "交"
+        "sheet"
       ],
       "speakers": [
         "Yun"
@@ -906,14 +848,10 @@
       "titleEn": "A Name Written in Pencil",
       "captionZh": "账册边缘不起眼的空白处，有人用极细的铅笔添上了一位临时工的名字。",
       "keywords": [
-        "name",
         "pencil",
         "margin",
-        "small",
         "worker",
-        "record",
         "铅笔",
-        "名字",
         "页边",
         "临时工"
       ],
@@ -938,7 +876,6 @@
         "ink",
         "desk",
         "accounting",
-        "old",
         "sunlight",
         "算盘",
         "账房",
@@ -954,7 +891,7 @@
       "id": "gk_p034",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "后门台阶上的一杯热茶",
       "titleEn": "Tea on the Back Step",
@@ -963,7 +900,6 @@
         "fang",
         "tea",
         "back step",
-        "talk",
         "story",
         "night shift",
         "方姨",
@@ -984,7 +920,7 @@
       "id": "gk_p035",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "尊重隐私的采访卡片",
       "titleEn": "Interview Cards with Consent",
@@ -993,7 +929,6 @@
         "private",
         "consent",
         "card",
-        "keep",
         "public",
         "respect",
         "隐私",
@@ -1052,10 +987,6 @@
       "keywords": [
         "backyard",
         "sheet",
-        "wind",
-        "sun",
-        "quiet",
-        "home",
         "后院",
         "微风",
         "阳光"
@@ -1077,12 +1008,10 @@
       "titleEn": "Reviewing the Oral History Notes",
       "captionZh": "把整理好的口述句子逐行念给方姨听，征得她点头后才轻轻打上勾。",
       "keywords": [
-        "read",
         "confirm",
         "agree",
         "oral",
         "interview",
-        "check",
         "念给",
         "确认",
         "同意",
@@ -1113,7 +1042,6 @@
         "invite",
         "opening",
         "doorway",
-        "warm",
         "道别",
         "挥手",
         "开张",
@@ -1131,7 +1059,7 @@
       "id": "gk_p040",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "走上对岸的旧人行桥",
       "titleEn": "Crossing the Old Footbridge",
@@ -1142,7 +1070,6 @@
         "bridge",
         "cross",
         "river",
-        "walk",
         "对岸",
         "人行桥",
         "过桥",
@@ -1161,7 +1088,7 @@
       "id": "gk_p041",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "对照旧图辨认两条上班路",
       "titleEn": "Comparing Two Historic Routes",
@@ -1198,7 +1125,6 @@
       "titleEn": "Weathered Bridge Pier Plaque",
       "captionZh": "桥头石墩镶着风化铜牌，清晰标出旧人行桥落成的准确年代。",
       "keywords": [
-        "year",
         "date",
         "plaque",
         "stone",
@@ -1207,7 +1133,8 @@
         "年代",
         "铭牌",
         "石墩",
-        "落成"
+        "落成",
+        "bridge"
       ],
       "speakers": [],
       "moods": [
@@ -1257,7 +1184,6 @@
         "return",
         "mill",
         "evidence",
-        "bring back",
         "地图",
         "带回",
         "年代",
@@ -1284,7 +1210,6 @@
         "sunset",
         "gold",
         "river",
-        "water",
         "shine",
         "view",
         "夕阳",
@@ -1303,7 +1228,7 @@
       "id": "gk_p046",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "柜台上的新版样稿",
       "titleEn": "Proofs on the Print Counter",
@@ -1332,7 +1257,7 @@
       "id": "gk_p047",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "工作台上的排版定稿",
       "titleEn": "Final Proof on the Workbench",
@@ -1343,7 +1268,6 @@
         "caption",
         "layout",
         "final",
-        "check",
         "工作台",
         "定稿",
         "说明",
@@ -1402,7 +1326,6 @@
         "order",
         "label",
         "sort",
-        "乔",
         "时间轴",
         "标签",
         "顺序"
@@ -1428,10 +1351,8 @@
       "keywords": [
         "hang",
         "panel",
-        "wall",
         "straight",
         "frame",
-        "ready",
         "挂上",
         "展板",
         "对齐",
@@ -1457,11 +1378,8 @@
       "captionZh": "试着合上展厅总闸，柔和的暖白射灯依次洒在每一帧真实的历史影像上。",
       "keywords": [
         "spotlight",
-        "light",
         "gallery",
         "glow",
-        "warm",
-        "open",
         "射灯",
         "展厅",
         "亮起",
@@ -1478,16 +1396,14 @@
       "id": "gk_p052",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "站在两人之间的参观者",
       "titleEn": "Visitors Between Them",
       "captionZh": "预展上午，首批街坊参观者站在新展板前热烈讨论，目光落在新补上的出处小字上。",
       "keywords": [
         "visitor",
-        "between",
         "guest",
-        "read",
         "exhibition",
         "crowd",
         "参观者",
@@ -1506,22 +1422,18 @@
       "id": "gk_p053",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "这个问题该问谁",
       "titleEn": "Who Gets Asked",
       "captionZh": "面对记者的提问，你侧身把话筒礼貌让给亲历过老厂岁月的方姨与退休工人。",
       "keywords": [
-        "who",
-        "ask",
         "question",
         "microphone",
         "reporter",
         "answer",
         "该问谁",
-        "问题",
-        "记者",
-        "回答"
+        "记者"
       ],
       "speakers": [
         "Fang",
@@ -1544,11 +1456,8 @@
       "captionZh": "展厅入口门边贴心摆着一把带靠背的木椅，供走累了的老工人们随时歇脚。",
       "keywords": [
         "chair",
-        "door",
         "rest",
         "elder",
-        "sit",
-        "kind",
         "椅子",
         "门边",
         "歇脚",
@@ -1572,9 +1481,6 @@
       "keywords": [
         "recognize",
         "photo",
-        "woman",
-        "point",
-        "smile",
         "memory",
         "认出",
         "合影",
@@ -1599,10 +1505,6 @@
       "captionZh": "展厅出口木桌上的厚留言簿渐渐写满，有人补上了当年车间班组的全名。",
       "keywords": [
         "guestbook",
-        "write",
-        "sign",
-        "note",
-        "name",
         "visitor",
         "留言簿",
         "写下",
@@ -1628,7 +1530,6 @@
         "ren",
         "citation",
         "source",
-        "check",
         "approve",
         "nod",
         "任老师",
@@ -1656,15 +1557,12 @@
       "captionZh": "展厅窗边长凳上，高中生们认真听退休师傅讲述旧人行桥修通那天的热闹。",
       "keywords": [
         "share",
-        "listen",
         "story",
         "generation",
         "bench",
-        "talk",
         "分享",
         "讲述",
-        "围坐",
-        "听"
+        "围坐"
       ],
       "speakers": [],
       "moods": [
@@ -1684,13 +1582,9 @@
       "keywords": [
         "map",
         "enlarged",
-        "wall",
-        "point",
-        "home",
         "street",
         "旧街道图",
         "地图",
-        "指",
         "旧址"
       ],
       "speakers": [],
@@ -1704,7 +1598,7 @@
       "id": "gk_p060",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "正式开馆前的最后核对",
       "titleEn": "Final Check Before Public Opening",
@@ -1713,7 +1607,6 @@
         "decision",
         "choice",
         "archive",
-        "open",
         "future",
         "public",
         "决定",
@@ -1734,22 +1627,18 @@
       "id": "gk_p061",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "清晨阳光照进高大厂窗",
       "titleEn": "Morning Sun Through Mill Windows",
       "captionZh": "周六正式开放的清晨，清透朝阳斜斜洒进高大格子窗，整个展厅明亮生辉。",
       "keywords": [
         "saturday",
-        "morning",
-        "sun",
-        "open",
-        "bright",
-        "window",
         "周六",
-        "清晨",
         "阳光",
-        "开馆"
+        "开馆",
+        "mill",
+        "windows"
       ],
       "speakers": [],
       "moods": [
@@ -1771,7 +1660,6 @@
         "envelope",
         "protect",
         "careful",
-        "thank",
         "归还",
         "工资袋",
         "保护",
@@ -1801,7 +1689,6 @@
         "photo",
         "modern",
         "past",
-        "smile",
         "摄影",
         "近照",
         "合影",
@@ -1830,7 +1717,6 @@
         "leaf",
         "banner",
         "brick",
-        "day",
         "秋风",
         "银杏",
         "布幔",
@@ -1856,12 +1742,9 @@
         "card",
         "proud",
         "trust",
-        "smile",
-        "read",
         "方姨",
         "采访卡",
-        "信任",
-        "欣慰"
+        "信任"
       ],
       "speakers": [
         "Fang",
@@ -1882,11 +1765,9 @@
       "titleEn": "Clear Note on Attendance Limits",
       "captionZh": "展柜旁清晰写明考勤表所涵盖的起止时间，不夸大也不遗漏任何一处事实。",
       "keywords": [
-        "note",
         "honest",
         "fact",
         "limit",
-        "clear",
         "truth",
         "说明",
         "事实",
@@ -1912,8 +1793,6 @@
       "keywords": [
         "sunset",
         "bridge",
-        "walk",
-        "evening",
         "done",
         "tired",
         "夕阳",
@@ -1939,10 +1818,6 @@
       "keywords": [
         "saturday",
         "community",
-        "family",
-        "children",
-        "full",
-        "end",
         "热闹",
         "社区",
         "三代",
@@ -1967,9 +1842,7 @@
         "archive",
         "community",
         "shelf",
-        "open",
         "access",
-        "record",
         "档案架",
         "查阅",
         "常驻",
@@ -1994,7 +1867,6 @@
         "booklet",
         "print",
         "correct",
-        "clean",
         "edition",
         "guide",
         "小册子",
@@ -2023,7 +1895,6 @@
         "tea",
         "fang",
         "together",
-        "smile",
         "台阶",
         "合影",
         "方姨",
@@ -2048,16 +1919,13 @@
       "titleEn": "Historic Signpost by the Footbridge",
       "captionZh": "旧人行桥桥头新立起雅致的青铜历史标牌，记录两岸工人几十年的通勤故事。",
       "keywords": [
-        "sign",
         "bridge",
         "history",
         "bank",
-        "new",
         "commute",
         "路牌",
         "桥头",
-        "人行桥",
-        "记录"
+        "人行桥"
       ],
       "speakers": [],
       "moods": [
@@ -2110,8 +1978,7 @@
         "finish",
         "笔记本",
         "银杏叶",
-        "纪念",
-        "记录"
+        "纪念"
       ],
       "speakers": [
         "Yun"
@@ -2136,11 +2003,9 @@
         "photo",
         "gift",
         "memory",
-        "keep",
         "相册",
         "小俊",
-        "珍藏",
-        "送"
+        "珍藏"
       ],
       "speakers": [
         "Jun"
@@ -2162,10 +2027,8 @@
       "keywords": [
         "tea",
         "celebrate",
-        "dusk",
         "river",
         "friends",
-        "warm",
         "茶馆",
         "庆功",
         "热茶",
@@ -2193,14 +2056,11 @@
       "keywords": [
         "tower",
         "mill",
-        "sky",
-        "new",
-        "life",
-        "peace",
         "钟楼",
         "厂房",
         "秋阳",
-        "新生"
+        "新生",
+        "clock"
       ],
       "speakers": [],
       "moods": [
@@ -2218,7 +2078,6 @@
       "titleEn": "Next Research Outline on Desk",
       "captionZh": "新的调研笔记本已翻开第一页，实事求是的习惯会一直陪你走向更远处。",
       "keywords": [
-        "next",
         "research",
         "outline",
         "future",
@@ -2248,14 +2107,10 @@
       "titleEn": "Autumn Mill Courtyard Finale",
       "captionZh": "金黄银杏树下，Lena 与芸芸、方姨、小俊、乔同学、任老师并肩笑着留下秋日合影。",
       "keywords": [
-        "everyone",
         "together",
-        "all",
         "autumn",
         "mill",
-        "smile",
         "合影",
-        "大家",
         "一起",
         "红砖"
       ],
@@ -2282,12 +2137,6 @@
       "titleEn": "Lena · Autumn Jacket Smile",
       "captionZh": "身着橄榄短夹克与格纹裙的 Lena 手捧档案夹微微含笑，陪你逐条核查出处。",
       "keywords": [
-        "lena",
-        "smile",
-        "happy",
-        "glad",
-        "ready",
-        "微笑",
         "开心",
         "伴读"
       ],
@@ -2309,13 +2158,9 @@
       "titleEn": "Lena · Comparing Archival Ledgers",
       "captionZh": "银框眼镜透出冷静光泽，Lena 翻开旧账册认真核对每一行数据与词汇。",
       "keywords": [
-        "lena",
-        "think",
-        "check",
         "ledger",
         "compare",
         "study",
-        "核对",
         "思考",
         "比对"
       ],
@@ -2337,13 +2182,9 @@
       "titleEn": "Lena · Spotting a Discrepancy",
       "captionZh": "指尖停在样稿的争议年份上，Lena 轻轻挑眉发现了关键的时间差。",
       "keywords": [
-        "lena",
-        "surprise",
         "spot",
-        "find",
         "clue",
         "date",
-        "发现",
         "破绽",
         "时间差"
       ],
@@ -2365,7 +2206,6 @@
       "titleEn": "Lena · Standing Up for Accuracy",
       "captionZh": "面对草率定稿的催促，Lena 语气平和却态度坚定地要求核清来源。",
       "keywords": [
-        "lena",
         "firm",
         "serious",
         "truth",
@@ -2394,12 +2234,8 @@
       "titleEn": "Lena · Quiet Reflection on Bridge",
       "captionZh": "站在旧人行桥栏杆旁任秋风拂动酒红围巾，Lena 静静望向对岸红砖厂房。",
       "keywords": [
-        "lena",
         "bridge",
         "river",
-        "wind",
-        "quiet",
-        "thought",
         "人行桥",
         "秋风",
         "沉思"
@@ -2423,12 +2259,7 @@
       "titleEn": "Lena · Listening Over Warm Tea",
       "captionZh": "双手捧起温暖瓷杯，Lena 专注而柔和地倾听老工人讲起工厂的旧日清晨。",
       "keywords": [
-        "lena",
         "tea",
-        "listen",
-        "warm",
-        "gentle",
-        "倾听",
         "热茶",
         "温柔"
       ],
@@ -2451,14 +2282,10 @@
       "titleEn": "Lena · Gallery Soft Smile",
       "captionZh": "柔和射灯落在展厅墙面，Lena 微微泛红着脸颊欣慰地望向满场参观者。",
       "keywords": [
-        "lena",
         "blush",
         "gallery",
         "proud",
-        "thank",
-        "展厅",
-        "欣慰",
-        "微笑"
+        "展厅"
       ],
       "speakers": [
         "Lena"
@@ -2482,7 +2309,6 @@
         "yun",
         "curator",
         "lead",
-        "check",
         "exhibition",
         "芸芸",
         "策展",
@@ -2508,13 +2334,8 @@
       "captionZh": "看到修正后的展板赢得老工人认可，芸芸舒展眉头露出清朗笑容。",
       "keywords": [
         "yun",
-        "smile",
-        "relief",
-        "happy",
         "done",
-        "芸芸",
-        "笑",
-        "欣慰"
+        "芸芸"
       ],
       "speakers": [
         "Yun"
@@ -2537,7 +2358,6 @@
         "yun",
         "evidence",
         "detail",
-        "ask",
         "firm",
         "芸芸",
         "追问",
@@ -2593,8 +2413,6 @@
       "keywords": [
         "fang",
         "memory",
-        "quiet",
-        "sad",
         "private",
         "方姨",
         "回忆",
@@ -2622,7 +2440,6 @@
         "camera",
         "photo",
         "shoot",
-        "friend",
         "小俊",
         "相机",
         "摄影"
@@ -2651,7 +2468,6 @@
         "timeline",
         "careful",
         "archive",
-        "乔",
         "整理",
         "档案"
       ],
@@ -2678,7 +2494,6 @@
         "teacher",
         "guide",
         "source",
-        "check",
         "任老师",
         "老师",
         "严谨"
@@ -2702,12 +2517,10 @@
       "titleEn": "Master Sun · Print Shop Owner",
       "captionZh": "穿藏青工作服的印刷师傅手艺精湛，默许年轻人赶在六点前送来最准的定稿。",
       "keywords": [
-        "sun",
         "print",
         "shop",
         "master",
         "counter",
-        "孙",
         "印刷",
         "师傅"
       ],
@@ -2730,12 +2543,10 @@
       "titleEn": "Morning Mist Over Brick Mill",
       "captionZh": "清爽秋晨，淡淡水雾漫过旧厂红砖屋顶与铁艺窗棂，光影通透。",
       "keywords": [
-        "morning",
         "mist",
         "brick",
         "mill",
         "dawn",
-        "清晨",
         "薄雾",
         "红砖"
       ],
@@ -2755,13 +2566,10 @@
       "titleEn": "Quiet Lit Footbridge at Night",
       "captionZh": "夜色降临，旧人行桥亮起一串暖黄灯珠，倒映在平静的河湾水面。",
       "keywords": [
-        "night",
         "bridge",
         "lamp",
         "river",
         "reflection",
-        "夜晚",
-        "桥",
         "灯影"
       ],
       "speakers": [],
@@ -2810,7 +2618,6 @@
         "steps",
         "leaf",
         "autumn",
-        "wind",
         "courtyard",
         "台阶",
         "落叶",
@@ -2833,11 +2640,9 @@
       "titleEn": "Clear Autumn River Panorama",
       "captionZh": "清澈高远的秋空下，老厂区、旧人行桥与居民楼在阳光里连成温暖画卷。",
       "keywords": [
-        "sky",
         "river",
         "town",
         "view",
-        "clear",
         "autumn",
         "晴空",
         "河岸",

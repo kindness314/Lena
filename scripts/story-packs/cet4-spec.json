@@ -1,7 +1,7 @@
 {
   "book": "cet4",
   "bookLabel": "四级",
-  "version": 2,
+  "version": 4,
   "items": [
     {
       "id": "cet4_p001",
@@ -19,7 +19,6 @@
         "envelope",
         "mail",
         "stamp",
-        "second line",
         "退回",
         "寄件人",
         "信封",
@@ -38,21 +37,17 @@
       "id": "cet4_p002",
       "chapterIdx": 0,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "和梅姨一起拆开退信",
       "titleEn": "Opening the Returned Letter with Mei",
       "captionZh": "在演播室暖灯下，梅姨用拆信刀轻轻划开封口，取出二十年前首播夜的手写纸条。",
       "keywords": [
         "mei",
-        "open",
         "letter",
-        "note",
         "broadcast",
-        "first night",
         "梅姨",
         "拆开",
-        "信",
         "首播"
       ],
       "speakers": [
@@ -75,11 +70,9 @@
       "captionZh": "隔音玻璃外暮色渐浓，调音台推子与暖红色提示灯静静守候每晚八点的社区电波。",
       "keywords": [
         "studio",
-        "on air",
         "radio",
         "microphone",
         "broadcast",
-        "eight",
         "演播室",
         "广播",
         "话筒",
@@ -102,7 +95,6 @@
       "titleEn": "Vintage Vinyls and Cassettes",
       "captionZh": "靠墙高架码满贴着彩条的磁带盒与黑胶唱片，记录着全镇几十年的雨夜歌单。",
       "keywords": [
-        "record",
         "vinyl",
         "tape",
         "cassette",
@@ -111,8 +103,7 @@
         "music",
         "唱片",
         "磁带",
-        "黑胶",
-        "歌"
+        "黑胶"
       ],
       "speakers": [],
       "moods": [
@@ -133,13 +124,11 @@
       "keywords": [
         "bus",
         "terminus",
-        "stop",
         "station",
         "driver",
         "depot",
         "公交",
         "终点站",
-        "车",
         "车站"
       ],
       "speakers": [],
@@ -162,9 +151,6 @@
         "radio",
         "listener",
         "weather",
-        "rain",
-        "window",
-        "home",
         "收音机",
         "听众",
         "天气预报",
@@ -192,7 +178,6 @@
         "message",
         "board",
         "song",
-        "write",
         "明信片",
         "听众",
         "留言",
@@ -217,14 +202,10 @@
         "bread",
         "bakery",
         "oven",
-        "morning",
-        "warm",
         "steam",
-        "before",
         "面包",
         "头炉",
-        "烘烤",
-        "清晨"
+        "烘烤"
       ],
       "speakers": [],
       "moods": [
@@ -272,14 +253,9 @@
       "keywords": [
         "street",
         "shop",
-        "morning",
-        "walk",
         "town",
-        "quiet",
         "商业街",
-        "步道",
-        "清晨",
-        "街"
+        "步道"
       ],
       "speakers": [],
       "moods": [
@@ -299,10 +275,8 @@
       "keywords": [
         "chair",
         "two doors",
-        "door",
         "hall",
         "entrance",
-        "wait",
         "两道门",
         "椅子",
         "门厅",
@@ -325,12 +299,9 @@
       "titleEn": "Bus Shelter at Six AM",
       "captionZh": "薄雾微凉的街角候车亭亮起暖黄灯箱，早班乘客捧着热豆浆静静候车。",
       "keywords": [
-        "stop",
         "shelter",
-        "wait",
         "passenger",
         "bus",
-        "morning",
         "候车亭",
         "等车",
         "乘客",
@@ -355,7 +326,6 @@
       "keywords": [
         "edit",
         "tape",
-        "clean",
         "clip",
         "sound",
         "studio",
@@ -382,10 +352,7 @@
       "keywords": [
         "tower",
         "signal",
-        "air",
-        "night",
         "town",
-        "sky",
         "电波",
         "广播塔",
         "信号",
@@ -411,7 +378,6 @@
         "cafe",
         "coffee",
         "terrace",
-        "talk",
         "table",
         "street",
         "咖啡馆",
@@ -436,15 +402,12 @@
       "captionZh": "距离晚间特别节目只剩八点前的一段清早，梅姨在地图上标出四个必访地点。",
       "keywords": [
         "four stops",
-        "eight",
-        "plan",
         "route",
         "visit",
-        "morning",
         "八点前",
         "四个去处",
-        "路线",
-        "节目"
+        "节目",
+        "地点"
       ],
       "speakers": [
         "Mei"
@@ -459,7 +422,7 @@
       "id": "cet4_p017",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "揣上便携录音机出门",
       "titleEn": "Packing the Portable Recorder",
@@ -468,13 +431,8 @@
         "recorder",
         "microphone",
         "battery",
-        "go",
-        "out",
-        "ready",
         "录音机",
-        "话筒",
-        "出门",
-        "出发"
+        "话筒"
       ],
       "speakers": [
         "Mei",
@@ -555,9 +513,7 @@
       "captionZh": "早起买报的大爷阿姨正聊起昨晚的天气预报和那首让人怀念的老歌。",
       "keywords": [
         "listener",
-        "morning",
         "news",
-        "talk",
         "song",
         "street",
         "听众",
@@ -584,9 +540,6 @@
         "rehearsal",
         "tape",
         "drawer",
-        "old",
-        "find",
-        "first night",
         "排练磁带",
         "磁带",
         "翻出",
@@ -613,12 +566,9 @@
         "bus",
         "timetable",
         "route",
-        "stop",
         "map",
-        "line",
         "公交",
         "时刻表",
-        "站",
         "线路"
       ],
       "speakers": [],
@@ -639,7 +589,6 @@
       "keywords": [
         "ruth",
         "message",
-        "note",
         "sort",
         "song",
         "request",
@@ -670,13 +619,9 @@
         "lian",
         "bread",
         "breakfast",
-        "warm",
         "bag",
-        "kind",
-        "连",
         "面包",
-        "早餐",
-        "热"
+        "早餐"
       ],
       "speakers": [
         "Lian"
@@ -697,15 +642,12 @@
       "captionZh": "澄澈朝阳掠过对面屋檐，把社区小广播站的玻璃窗镀上一层明朗金边。",
       "keywords": [
         "sunlight",
-        "morning",
-        "window",
         "station",
-        "clear",
-        "sky",
         "晨光",
         "窗外",
         "广播站",
-        "明朗"
+        "明朗",
+        "广播站的"
       ],
       "speakers": [],
       "moods": [
@@ -724,15 +666,13 @@
       "captionZh": "戴上复古监听耳机试听旧磁带，轻轻的底噪后传来熟悉温暖的报时铃。",
       "keywords": [
         "headphone",
-        "listen",
         "crackle",
         "bell",
         "tape",
         "sound",
         "耳机",
         "试听",
-        "铃响",
-        "声音"
+        "铃响"
       ],
       "speakers": [],
       "moods": [
@@ -751,15 +691,11 @@
       "titleEn": "Walking Toward the Bus Depot",
       "captionZh": "清早微风拂过街树，手握采访本与录音机，第一站直奔城东公交终点站。",
       "keywords": [
-        "walk",
         "depot",
-        "morning",
-        "go",
         "interview",
-        "start",
         "终点站",
-        "出发",
-        "早风"
+        "早风",
+        "toward"
       ],
       "speakers": [],
       "moods": [
@@ -772,7 +708,7 @@
       "id": "cet4_p028",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "一排三辆晨雾公交车",
       "titleEn": "Three Buses in a Row",
@@ -783,7 +719,6 @@
         "jian",
         "bus",
         "depot",
-        "morning",
         "一排三辆车",
         "三辆车",
         "建舅",
@@ -802,7 +737,7 @@
       "id": "cet4_p029",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "驾驶位上的那一夜讲述",
       "titleEn": "Uncle Jian at the Driver's Seat",
@@ -812,9 +747,7 @@
         "seat",
         "wheel",
         "jian",
-        "tell",
         "story",
-        "night",
         "驾驶位",
         "方向盘",
         "讲述",
@@ -841,9 +774,7 @@
       "keywords": [
         "bell",
         "announce",
-        "record",
         "passenger",
-        "stop",
         "sound",
         "报站",
         "铃响",
@@ -868,16 +799,13 @@
       "titleEn": "Waiting for His Bell",
       "captionZh": "车门关闭前，建舅总会在后视镜多看一眼跑来的乘客，等站稳才轻轻按下发车铃。",
       "keywords": [
-        "wait",
         "bell",
         "mirror",
-        "kind",
         "passenger",
-        "start",
         "等他打铃",
         "打铃",
         "后视镜",
-        "等"
+        "waiting"
       ],
       "speakers": [
         "Jian"
@@ -897,7 +825,6 @@
       "titleEn": "Sunlit Bus Handrails and Window",
       "captionZh": "温暖晨光穿过车窗照亮不锈钢扶手与整洁蓝座椅，城市在一帧帧窗景中苏醒。",
       "keywords": [
-        "window",
         "handrail",
         "bus",
         "sunlight",
@@ -905,8 +832,7 @@
         "ride",
         "车厢",
         "扶手",
-        "车窗",
-        "清晨"
+        "车窗"
       ],
       "speakers": [],
       "moods": [
@@ -926,15 +852,11 @@
       "captionZh": "建舅从休息室铁柜取出一块老线路铁牌，上面留着当年夜班末站的熟悉站点。",
       "keywords": [
         "route",
-        "sign",
-        "old",
-        "last stop",
         "memory",
-        "keep",
         "线路牌",
         "末站",
-        "旧",
-        "回忆"
+        "回忆",
+        "jian"
       ],
       "speakers": [
         "Jian"
@@ -949,7 +871,7 @@
       "id": "cet4_p034",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "天气预报后面的那首歌",
       "titleEn": "The Song Behind the Weather",
@@ -960,7 +882,6 @@
         "fan",
         "repair",
         "tape",
-        "play",
         "天气预报",
         "后面的歌",
         "范师傅",
@@ -979,16 +900,14 @@
       "id": "cet4_p035",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "清理路况与首播黑胶",
       "titleEn": "Cleaning the Traffic & First Vinyl",
       "captionZh": "示波器绿线跳动间，范师傅细心滤去杂音，把路况通知与第一张唱片拼接清透。",
       "keywords": [
-        "clean",
         "traffic",
         "vinyl",
-        "record",
         "clip",
         "wave",
         "清理",
@@ -1018,8 +937,6 @@
         "original",
         "mic",
         "channel",
-        "talk",
-        "keep",
         "live",
         "原录音",
         "话筒",
@@ -1049,8 +966,6 @@
         "rehearsal",
         "jian",
         "fan",
-        "laugh",
-        "friend",
         "together",
         "排练磁带",
         "接话",
@@ -1079,13 +994,11 @@
         "tube",
         "amp",
         "glow",
-        "warm",
         "sound",
         "music",
         "电子管",
         "功放",
-        "微光",
-        "暖"
+        "微光"
       ],
       "speakers": [],
       "moods": [
@@ -1107,9 +1020,6 @@
         "brush",
         "dust",
         "vinyl",
-        "care",
-        "gentle",
-        "record",
         "拂净",
         "黑胶",
         "珍宝",
@@ -1127,7 +1037,7 @@
       "id": "cet4_p040",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "两道门之间的那把木椅",
       "titleEn": "The Chair Between Two Doors",
@@ -1136,12 +1046,10 @@
         "chair",
         "two doors",
         "creak",
-        "real",
         "sound",
         "hall",
         "两道门",
         "椅子",
-        "响",
         "门厅"
       ],
       "speakers": [],
@@ -1155,21 +1063,18 @@
       "id": "cet4_p041",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "在空拍处接上真实的呼吸",
       "titleEn": "A Voice Across the Gap",
       "captionZh": "不刻意剪掉嘉宾拉椅落座的轻响，让听众隔着电波也能感受到眼前真切的人情味。",
       "keywords": [
         "gap",
-        "real",
-        "voice",
         "sound",
         "chair",
         "authentic",
         "空拍",
         "接过",
-        "声音",
         "真实"
       ],
       "speakers": [
@@ -1191,16 +1096,10 @@
       "titleEn": "Neighbor Sheltering in the Vestibule",
       "captionZh": "外面飘起细雨，一位提菜篮的老奶奶坐在两道门间的木椅上歇脚，捧着热开水微笑。",
       "keywords": [
-        "rain",
         "shelter",
-        "sit",
-        "water",
-        "neighbor",
-        "warm",
         "避雨",
         "歇脚",
-        "热水",
-        "坐"
+        "热水"
       ],
       "speakers": [],
       "moods": [
@@ -1219,8 +1118,6 @@
       "captionZh": "傍晚街灯亮起，玻璃门映出匆匆路过又微笑向广播站招手的熟悉街坊。",
       "keywords": [
         "glass",
-        "door",
-        "evening",
         "wave",
         "street",
         "lamp",
@@ -1249,12 +1146,10 @@
         "mrs",
         "notebook",
         "song",
-        "list",
         "memory",
         "罗丝",
         "笔记本",
-        "歌单",
-        "记"
+        "歌单"
       ],
       "speakers": [
         "Rose"
@@ -1276,10 +1171,7 @@
       "captionZh": "广播站门口木伞架里插着几把湿漉漉的透明雨伞，滴落的水珠闪着柔和灯光。",
       "keywords": [
         "umbrella",
-        "rain",
-        "door",
         "welcome",
-        "home",
         "雨伞",
         "门边",
         "暖灯"
@@ -1294,7 +1186,7 @@
       "id": "cet4_p046",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "头炉面包出炉前的清晨",
       "titleEn": "Before the First Bread Is Ready",
@@ -1305,7 +1197,6 @@
         "bakery",
         "dough",
         "oven",
-        "early",
         "头炉面包",
         "面包",
         "出炉",
@@ -1321,7 +1212,7 @@
       "id": "cet4_p047",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "刚出炉的焦香吐司与热茶",
       "titleEn": "Freshly Baked Loaves and Tea",
@@ -1329,13 +1220,10 @@
       "keywords": [
         "toast",
         "fresh",
-        "warm",
         "oven",
         "share",
-        "morning",
         "焦香",
         "出炉",
-        "切",
         "热情"
       ],
       "speakers": [],
@@ -1382,16 +1270,13 @@
       "titleEn": "Early Milk Delivery Cyclist",
       "captionZh": "第一批清晨听众骑着载满玻璃奶瓶的单车驶过安静街角，车把挂着迷你收音机。",
       "keywords": [
-        "early",
         "bicycle",
-        "morning",
         "street",
         "dawn",
         "deliver",
         "清早",
         "单车",
-        "送奶",
-        "清晨"
+        "送奶"
       ],
       "speakers": [],
       "moods": [
@@ -1413,7 +1298,6 @@
         "bag",
         "bakery",
         "waiting",
-        "say",
         "wish",
         "口信",
         "纸袋",
@@ -1438,14 +1322,13 @@
       "keywords": [
         "wake",
         "town",
-        "morning",
-        "warm",
-        "light",
         "street",
         "醒来",
         "晨风",
         "街店",
-        "温暖"
+        "shop",
+        "lights",
+        "条街"
       ],
       "speakers": [],
       "moods": [
@@ -1457,7 +1340,7 @@
       "id": "cet4_p052",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "那两分钟的静默与重逢",
       "titleEn": "Two Minutes and a Lifetime",
@@ -1466,7 +1349,6 @@
         "two minutes",
         "lifetime",
         "live",
-        "on air",
         "broadcast",
         "studio",
         "那两分钟",
@@ -1489,21 +1371,17 @@
       "id": "cet4_p053",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "接过空拍的温暖人声",
       "titleEn": "A Voice Across the Gap",
       "captionZh": "旧磁带播完留下两秒轻柔空拍，建舅沉稳开口接过当年的话头，全城电波顿时沸腾。",
       "keywords": [
-        "across",
         "gap",
-        "voice",
-        "speak",
         "tape",
         "live",
         "空拍",
         "接过",
-        "声音",
         "电波"
       ],
       "speakers": [
@@ -1529,8 +1407,6 @@
         "control room",
         "ben",
         "phone",
-        "call",
-        "happy",
         "导播间",
         "热线",
         "竖拇指",
@@ -1559,7 +1435,6 @@
         "needle",
         "song",
         "melody",
-        "play",
         "fan",
         "唱针",
         "黑胶",
@@ -1586,8 +1461,6 @@
       "keywords": [
         "night bus",
         "passenger",
-        "listen",
-        "smile",
         "ride",
         "broadcast",
         "夜班车",
@@ -1614,13 +1487,10 @@
         "town",
         "windows",
         "listeners",
-        "night",
-        "warm",
-        "home",
         "家家户户",
         "窗灯",
         "听众",
-        "夜晚"
+        "broadcast"
       ],
       "speakers": [],
       "moods": [
@@ -1639,9 +1509,7 @@
       "captionZh": "控制台一排听众热线灯次第亮起，街坊们纷纷打进电话补上那年没来得及说出的谢谢。",
       "keywords": [
         "phone",
-        "call",
         "ring",
-        "thank",
         "messages",
         "waiting",
         "热线",
@@ -1668,13 +1536,10 @@
       "keywords": [
         "real chair",
         "chair",
-        "laugh",
-        "warm",
         "natural",
         "studio",
         "椅子",
         "真的会响",
-        "笑",
         "客厅"
       ],
       "speakers": [
@@ -1690,7 +1555,7 @@
       "id": "cet4_p060",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "节目尾声前的六分钟抉择",
       "titleEn": "Choosing How to Fill the Final Six Minutes",
@@ -1719,14 +1584,12 @@
       "id": "cet4_p061",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "电波里的最后一站报站",
       "titleEn": "The Last Stop on Air",
       "captionZh": "节目最后两分钟，建舅用最熟悉温和的语调念出当年夜班末站站名，为全城道晚安。",
       "keywords": [
-        "last stop",
-        "on air",
         "goodnight",
         "announce",
         "final",
@@ -1755,15 +1618,11 @@
       "titleEn": "Filling In the Second Line",
       "captionZh": "直播结束前，梅姨在退信空白的第二行工整写下今晚每一位接线与赴约听众的名字。",
       "keywords": [
-        "second line",
-        "write",
-        "name",
         "letter",
         "complete",
         "pen",
         "第二行",
         "写下",
-        "名字",
         "补上"
       ],
       "speakers": [
@@ -1785,15 +1644,14 @@
       "captionZh": "节目刚一落幕，街角面包师傅提着热乎乎的宵夜吐司推门而入，满屋飘香。",
       "keywords": [
         "bread",
-        "night",
         "deliver",
         "share",
-        "warm",
         "bakery",
         "宵夜",
         "热面包",
         "飘香",
-        "推门"
+        "推门",
+        "studio"
       ],
       "speakers": [],
       "moods": [
@@ -1811,16 +1669,12 @@
       "titleEn": "Exhaling After Going Off Air",
       "captionZh": "演播室提示灯温柔熄灭，大家摘下耳机相视一笑，耳边还回荡着听众的祝福。",
       "keywords": [
-        "off air",
         "finish",
-        "relief",
         "headphones",
-        "smile",
         "done",
         "熄灭",
         "摘下耳机",
-        "舒气",
-        "结束"
+        "舒气"
       ],
       "speakers": [
         "Mei",
@@ -1846,7 +1700,6 @@
         "together",
         "shelf",
         "memory",
-        "keep",
         "磁带",
         "并排",
         "归档",
@@ -1871,11 +1724,8 @@
       "captionZh": "走出广播站，二楼透出温柔橘光的窗户像黑夜里一座小小的灯塔。",
       "keywords": [
         "station",
-        "night",
-        "window",
         "glow",
         "street",
-        "quiet",
         "广播站",
         "夜风",
         "灯塔",
@@ -1899,11 +1749,8 @@
       "captionZh": "建舅开着末班车轻轻鸣了一声友善的短笛，暖黄车窗滑过静谧的滨海夜路。",
       "keywords": [
         "bus",
-        "night",
         "road",
-        "home",
         "coast",
-        "light",
         "末班车",
         "驶过",
         "夜路",
@@ -1919,15 +1766,13 @@
       "id": "cet4_p068",
       "chapterIdx": 5,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "每周六如约响起的新专栏",
       "titleEn": "Weekly Saturday Listener Hour",
       "captionZh": "从这个周六起，社区电台多了一档《第二行留给你》专栏，专播街坊们迟到的问候。",
       "keywords": [
         "saturday",
-        "new",
-        "show",
         "column",
         "weekly",
         "listeners",
@@ -1987,8 +1832,6 @@
         "bus",
         "charm",
         "drive",
-        "happy",
-        "morning",
         "建舅",
         "挂件",
         "发车",
@@ -2015,7 +1858,6 @@
         "bakery",
         "box",
         "song",
-        "morning",
         "bread",
         "neighbors",
         "面包房",
@@ -2044,7 +1886,6 @@
         "tea",
         "welcome",
         "doors",
-        "kind",
         "木椅",
         "小桌",
         "暖茶",
@@ -2068,7 +1909,6 @@
       "keywords": [
         "ben",
         "host",
-        "afternoon",
         "grow",
         "confident",
         "radio",
@@ -2100,7 +1940,6 @@
         "lian",
         "tea",
         "terrace",
-        "laugh",
         "露丝",
         "罗丝",
         "下午茶",
@@ -2127,11 +1966,8 @@
       "captionZh": "广播站走廊整面墙挂满成功送达的听众回信，每一张都写着圆满的回音。",
       "keywords": [
         "postcard",
-        "wall",
         "reply",
         "deliver",
-        "full",
-        "warm",
         "明信片",
         "回信",
         "送达",
@@ -2155,10 +1991,7 @@
       "keywords": [
         "bus",
         "coast",
-        "sky",
         "blue",
-        "morning",
-        "clear",
         "公交",
         "海岸",
         "蓝天",
@@ -2181,14 +2014,11 @@
       "captionZh": "修理铺橱窗正中摆出记录小城声音的纪念磁带盒，引来放学路过的学生驻足。",
       "keywords": [
         "tape",
-        "window",
         "shop",
         "town",
-        "voice",
         "music",
         "合辑",
         "橱窗",
-        "声音",
         "纪念"
       ],
       "speakers": [],
@@ -2210,9 +2040,7 @@
         "script",
         "notebook",
         "memory",
-        "keep",
         "study",
-        "word",
         "台本",
         "笔记本",
         "纪念",
@@ -2236,14 +2064,10 @@
       "titleEn": "Community Radio Cast Finale",
       "captionZh": "晴朗午后广播站门前，Lena 与梅姨、建舅、范师傅、小本、露丝、连妹妹笑着合影。",
       "keywords": [
-        "everyone",
         "together",
-        "all",
         "cast",
-        "smile",
         "finale",
         "合影",
-        "大家",
         "一起",
         "广播站"
       ],
@@ -2271,12 +2095,7 @@
       "titleEn": "Lena · Warm Studio Smile",
       "captionZh": "站在柔暖话筒灯旁的 Lena 露出清澈笑意，陪你在电波故事里掌握每一个四级词汇。",
       "keywords": [
-        "lena",
-        "smile",
-        "happy",
-        "glad",
         "radio",
-        "微笑",
         "开心",
         "伴读"
       ],
@@ -2298,11 +2117,7 @@
       "titleEn": "Lena · Focused Listening",
       "captionZh": "戴着监听耳机的 Lena 微微侧首，认真分辨旧磁带里每一个细微词句与停顿。",
       "keywords": [
-        "lena",
-        "listen",
         "headphone",
-        "think",
-        "check",
         "审听",
         "耳机",
         "专注"
@@ -2325,12 +2140,8 @@
       "titleEn": "Lena · Surprised Discovery",
       "captionZh": "翻开退回信封看见熟悉落款的那一刻，Lena 眼里闪过清亮惊喜的光。",
       "keywords": [
-        "lena",
-        "surprise",
         "clue",
         "letter",
-        "find",
-        "发现",
         "惊喜",
         "线索"
       ],
@@ -2352,14 +2163,9 @@
       "titleEn": "Lena · Writing Broadcast Notes",
       "captionZh": "在台灯下提笔顺稿，Lena 细心保留住每位普通街坊最真挚的原话。",
       "keywords": [
-        "lena",
-        "write",
         "draft",
-        "note",
         "pen",
-        "写",
-        "顺稿",
-        "记录"
+        "顺稿"
       ],
       "speakers": [
         "Lena"
@@ -2379,12 +2185,8 @@
       "titleEn": "Lena · Morning Street Walk",
       "captionZh": "清早抱着录音机走过老街，微风吹起酒红围巾，眼里盛着明朗的晨光。",
       "keywords": [
-        "lena",
-        "morning",
         "street",
-        "walk",
         "breeze",
-        "清晨",
         "老街",
         "采风"
       ],
@@ -2407,15 +2209,8 @@
       "titleEn": "Lena · Quiet Rain Reflection",
       "captionZh": "望着雨夜窗外闪烁的街灯，Lena 神情柔软安静，体味电波里二十年的牵挂。",
       "keywords": [
-        "lena",
-        "rain",
-        "night",
-        "quiet",
-        "sad",
         "memory",
-        "雨",
-        "感怀",
-        "安静"
+        "感怀"
       ],
       "speakers": [
         "Lena"
@@ -2435,13 +2230,7 @@
       "titleEn": "Lena · Blushing Relief Smile",
       "captionZh": "听到听众热线此起彼伏的感谢，Lena 泛起淡淡红晕露出温柔松快的笑容。",
       "keywords": [
-        "lena",
         "blush",
-        "thank",
-        "relief",
-        "warm",
-        "感谢",
-        "欣慰",
         "浅笑"
       ],
       "speakers": [
@@ -2466,8 +2255,6 @@
         "mei",
         "host",
         "radio",
-        "voice",
-        "warm",
         "梅姨",
         "主播",
         "电台"
@@ -2492,13 +2279,10 @@
       "captionZh": "面对紧迫的八点直播倒计时，梅姨沉稳推敲每一段录音的衔接节奏。",
       "keywords": [
         "mei",
-        "plan",
         "schedule",
-        "think",
         "program",
         "梅姨",
-        "编排",
-        "核对"
+        "编排"
       ],
       "speakers": [
         "Mei"
@@ -2522,7 +2306,6 @@
         "driver",
         "bus",
         "uncle",
-        "kind",
         "建舅",
         "司机",
         "公交"
@@ -2548,8 +2331,6 @@
       "keywords": [
         "jian",
         "remember",
-        "night",
-        "rain",
         "story",
         "建舅",
         "回忆",
@@ -2603,13 +2384,10 @@
       "captionZh": "听见清理后的首播旋律完好重现，平时寡言的范师傅露出了孩童般的爽朗笑容。",
       "keywords": [
         "fan",
-        "smile",
         "song",
         "music",
-        "happy",
         "范师傅",
-        "老歌",
-        "笑"
+        "老歌"
       ],
       "speakers": [
         "Fan"
@@ -2631,8 +2409,6 @@
       "keywords": [
         "ben",
         "intern",
-        "young",
-        "help",
         "mic",
         "小本",
         "实习生",
@@ -2660,7 +2436,6 @@
         "archive",
         "letter",
         "careful",
-        "kind",
         "露丝",
         "来信",
         "资料"
@@ -2685,11 +2460,9 @@
       "captionZh": "爱笑的连妹妹熟悉街角面包房与每条公交站，总带来热腾腾的干劲与好消息。",
       "keywords": [
         "lian",
-        "friend",
         "cheerful",
         "bakery",
         "street",
-        "连",
         "热心",
         "街坊"
       ],
@@ -2740,9 +2513,6 @@
       "keywords": [
         "hallway",
         "station",
-        "sun",
-        "afternoon",
-        "warm",
         "走廊",
         "电台",
         "阳光"
@@ -2763,12 +2533,9 @@
       "titleEn": "Dusk Coastal Bus Stop",
       "captionZh": "粉橘色晚霞落满海滨站台，下班归家的人们伴着耳机里轻柔的晚间电波候车。",
       "keywords": [
-        "dusk",
         "coast",
         "bus stop",
-        "evening",
         "sunset",
-        "黄昏",
         "海滨",
         "站台"
       ],
@@ -2789,14 +2556,11 @@
       "titleEn": "Quiet Console Lights at Night",
       "captionZh": "夜深人静，调音台上柔和的琥珀与翠绿指示灯静静呼吸，守护整座安眠的小城。",
       "keywords": [
-        "night",
         "console",
-        "quiet",
         "glow",
         "radio",
         "深夜",
-        "调音台",
-        "安静"
+        "调音台"
       ],
       "speakers": [],
       "moods": [
@@ -2814,12 +2578,7 @@
       "titleEn": "Clear Blue Sky After Rain",
       "captionZh": "雨霁初晴，微风吹散云层，广播站屋顶与海滨大道在通透晴空下闪闪发亮。",
       "keywords": [
-        "clear",
-        "sky",
-        "rain",
-        "morning",
         "town",
-        "sun",
         "雨过天晴",
         "晴空",
         "小镇"

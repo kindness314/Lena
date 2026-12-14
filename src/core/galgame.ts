@@ -46,6 +46,7 @@ const SPEAKER_STOP = new Set([
   "Then", "Nobody", "Someone", "Somebody", "Everyone", "Everybody", "Another", "One",
   "Two", "Three", "He", "She", "They", "We", "You", "It", "Her", "His", "Our", "My",
   "Your", "Its", "Both", "Each", "All", "Some", "Most", "Many", "Few", "Still", "Only",
+  "Who", "What", "Which", "Where", "Why", "How",
 ]);
 
 function splitEnglish(text: string): string[] {

@@ -36,6 +36,11 @@ import {
   type SpriteCharId,
   type SpritePrefs,
 } from "../core/sprites";
+import {
+  planWebChapterArt,
+  resolveWebAnimeSprite,
+  type GalArtStyle,
+} from "../core/story-art";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueWord } from "../core/session";
@@ -50,9 +55,26 @@ import "./campaign.css";
 const ART_BASE = `${import.meta.env.BASE_URL}art/story/`;
 const SPRITE_PREF_KEY = "lena.gal.sprite";
 const SPRITE_WARDROBE_KEY = "lena.gal.wardrobe";
+const ART_STYLE_KEY = "lena.gal.artStyle";
 const TOTAL_ENDINGS = 12;
 const TOTAL_ROUTES = 24;
 const LOG_WINDOW = 60;
+
+function readArtStylePref(): GalArtStyle {
+  try {
+    return localStorage.getItem(ART_STYLE_KEY) === "classic" ? "classic" : "anime";
+  } catch {
+    return "anime";
+  }
+}
+
+function writeArtStylePref(style: GalArtStyle): void {
+  try {
+    localStorage.setItem(ART_STYLE_KEY, style);
+  } catch {
+    /* ignore */
+  }
+}
 
 function readSpritePref(): boolean {
   try {
@@ -196,6 +218,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   let snapshot = readBookCampaign();
   let onlyUnmastered = true;
   let showSprite = readSpritePref();
+  let artStyle: GalArtStyle = readArtStylePref();
   let wardrobe = readWardrobePrefs();
   let autoPlay = false;
   let autoTimer: number | undefined;
@@ -271,6 +294,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     const art = chapterArt(book, path);
     const backdrops = [...(art.cover ? [art.cover] : []), ...art.scenes];
     const script = buildGalScript(story, path, backdrops.length);
+    const defaultBg = backdrops[0] ?? { file: "salt-station-rain.webp", description: "剧情场景" };
+    const artPlan = planWebChapterArt(book, path, script.beats, defaultBg);
     const readKey = `gal:${book}:${path.join(".")}`;
     const savedBeat = ctx.state.reads[readKey] ?? 0;
     let beatIdx = Math.min(Math.max(0, savedBeat), Math.max(0, script.beats.length - 1));
@@ -287,8 +312,9 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       }
     };
 
-    // 背景与立绘
+    // 背景（含竖幅 CG 柔焦底衬）与可组合立绘层
     const progressFill = h("i", { class: "gal-progress-fill" });
+    const bgAmbientImg = h("img", { class: "gal-bg-ambient", attrs: { alt: "", decoding: "async", hidden: "" } });
     const bgImg = h("img", { class: "gal-bg", attrs: { alt: "", decoding: "async" } });
     const spriteImg = h("img", { class: "gal-sprite", attrs: { alt: "", decoding: "async" } });
 
@@ -297,6 +323,21 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       class: "gal-hud-pill",
       attrs: { type: "button", "aria-label": "打开章节、词书与回档菜单" },
       on: { click: (e) => { e.stopPropagation(); stopAuto(); openMenu(); } },
+    });
+    const styleBtn = h("button", {
+      class: "gal-hud-btn",
+      text: artStyle === "anime" ? "二次元" : "漫画式",
+      attrs: { type: "button", "aria-pressed": String(artStyle === "anime"), "aria-label": "切换精致二次元与经典漫画式画风" },
+      on: {
+        click: (e) => {
+          e.stopPropagation();
+          artStyle = artStyle === "anime" ? "classic" : "anime";
+          writeArtStylePref(artStyle);
+          styleBtn.textContent = artStyle === "anime" ? "二次元" : "漫画式";
+          styleBtn.setAttribute("aria-pressed", String(artStyle === "anime"));
+          paintBeat(false);
+        },
+      },
     });
     const translateBtn = h("button", {
       class: "gal-hud-btn",
@@ -356,7 +397,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       "header",
       { class: "gal-topbar" },
       chapterPill,
-      h("div", { class: "gal-topbar-actions" }, translateBtn, vocabBtn, lookupBtn, logBtn, hideUiBtn),
+      h("div", { class: "gal-topbar-actions" }, styleBtn, translateBtn, vocabBtn, lookupBtn, logBtn, hideUiBtn),
     );
 
     // 章节标题浮印（第 0 拍轻展示，推进后自动隐去，不遮挡视野）
@@ -604,6 +645,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       "div",
       { class: "gal-canvas" },
       h("div", { class: "gal-progress", attrs: { "aria-hidden": "true" } }, progressFill),
+      bgAmbientImg,
       bgImg,
       h("div", { class: "gal-scrim", attrs: { "aria-hidden": "true" } }),
       spriteImg,
@@ -982,11 +1024,40 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
     function syncSprite(): void {
       const beat = script.beats[beatIdx];
-      if (!showSprite || !beat || (!beat.expression && !wardrobe.pinnedId && wardrobe.cast === "auto")) {
+      const planned = artPlan[beatIdx];
+      if (!showSprite || !beat) {
         spriteImg.classList.add("is-hidden");
         return;
       }
-      const backdrop = backdrops[beat.artSlot] ?? backdrops[0];
+      if (artStyle === "anime") {
+        // 精致二次元模式：事件 CG 演出时瞬间隐藏立绘（零 240ms 叠人）；纯场景时叠加可组合透明二次元立绘
+        const hasEventCg = Boolean(planned?.cg);
+        const animeFile = resolveWebAnimeSprite(book, beat, hasEventCg, wardrobe.cast);
+        if (!animeFile) {
+          spriteImg.classList.toggle("is-instant-hide", hasEventCg);
+          spriteImg.classList.add("is-hidden");
+          return;
+        }
+        const nextSprite = `${ART_BASE}${animeFile}`;
+        if (spriteImg.getAttribute("src") !== nextSprite) {
+          spriteImg.src = nextSprite;
+          spriteImg.dataset.char = "anime";
+        }
+        spriteImg.classList.remove("is-instant-hide");
+        spriteImg.classList.add("is-anime");
+        spriteImg.classList.remove("is-hidden");
+        return;
+      }
+      spriteImg.classList.remove("is-anime", "is-instant-hide");
+      // 经典漫画式模式：纯环境开篇旁白（无明确说话人）不硬塞捧书立绘
+      if (
+        (!beat.expression && !wardrobe.pinnedId && wardrobe.cast === "auto") ||
+        (wardrobe.cast === "auto" && !wardrobe.pinnedId && beat.speaker === "narration" && !beat.speakerName && beatIdx === 0)
+      ) {
+        spriteImg.classList.add("is-hidden");
+        return;
+      }
+      const backdrop = planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0];
       const entry = resolveBeatSprite({
         book,
         backdropFile: backdrop?.file,
@@ -1036,13 +1107,28 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       const pct = script.beats.length > 1 ? Math.round((beatIdx / (script.beats.length - 1)) * 100) : 100;
       progressFill.style.width = `${pct}%`;
 
-      const backdrop = backdrops[beat.artSlot] ?? backdrops[0];
-      if (backdrop) {
+      const planned = artPlan[beatIdx];
+      const activeCg = artStyle === "anime" ? (planned?.cg ?? null) : null;
+      const backdrop = planned?.backdrop ?? backdrops[beat.artSlot] ?? backdrops[0];
+      if (activeCg) {
+        const nextCg = `${ART_BASE}${activeCg.file}`;
+        if (bgImg.getAttribute("src") !== nextCg) {
+          bgImg.src = nextCg;
+          bgImg.alt = activeCg.titleZh;
+        }
+        if (bgAmbientImg.getAttribute("src") !== nextCg) {
+          bgAmbientImg.src = nextCg;
+        }
+        bgAmbientImg.hidden = false;
+        bgImg.classList.add("is-cg");
+      } else if (backdrop) {
         const nextBg = `${ART_BASE}${backdrop.file}`;
         if (bgImg.getAttribute("src") !== nextBg) {
           bgImg.src = nextBg;
           bgImg.alt = backdrop.description;
         }
+        bgAmbientImg.hidden = true;
+        bgImg.classList.remove("is-cg");
       }
       syncSprite();
 

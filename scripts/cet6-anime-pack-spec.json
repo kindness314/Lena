@@ -1,115 +1,2804 @@
 {
   "book": "cet6",
-  "version": 2,
+  "version": 4,
   "items": [
-    {"id": "cet6_p001_pigeon_scale", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "破窗鸽影与旧磅秤", "titleEn": "A Solitary Pigeon on the Scale", "captionZh": "落单的鸽子从破窗探头，冰冷的水滴正顺着旧磅秤敲进接水盒。", "keywords": ["pigeon", "broken pane", "scale", "luggage", "drip", "tub", "knuckle", "鸽子", "破窗", "磅秤", "漏水"], "moods": ["sad", "neutral"]},
-    {"id": "cet6_p002_stove_pudding", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "炭炉边的南瓜布丁", "titleEn": "Charcoal Stove and Pumpkin Pudding", "captionZh": "极寒的清晨，母亲穿着旧橄榄色袍子垫着亚麻布揭开蒸锅盖。", "keywords": ["stove", "charcoal", "pumpkin", "pudding", "robe", "linen", "lid", "sleeve", "breakfast", "炭火", "灶边", "南瓜", "布丁", "袍子"], "speakers": ["母亲"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p003_wardrobe_screw", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "掌心里的铜螺丝", "titleEn": "A Screw in the Palm", "captionZh": "衣橱把手脱落的清晨，母亲用两根手指拢起你的掌心，像护着一枚花芽。", "keywords": ["wardrobe", "knob", "cupboard", "shirt", "velvet", "screw", "palm", "coat", "workman", "衣橱", "把手", "螺丝", "掌心", "衬衫"], "speakers": ["母亲"], "moods": ["neutral", "sad"]},
-    {"id": "cet6_p004_station_photo", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "站柱旁的证件照", "titleEn": "Portrait Against the Station Pillar", "captionZh": "在南埠站柱旁坐直拍下的入学照，玻璃上悄悄映出了母亲的身影。", "keywords": ["portrait", "photograph", "pillar", "collar", "lint", "reflection", "glass", "application", "college", "dean", "照片", "柱子", "玻璃", "申请表", "大学"], "speakers": ["母亲", "Lena"], "moods": ["smile", "blush"]},
-    {"id": "cet6_p005_essay_needle", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "候车凳上的初稿与针线", "titleEn": "Draft Prose and Sewing Needle", "captionZh": "候车长凳上念起《沿海商业展望》，母亲挑净针眼里的沙粒认真发问。", "keywords": ["essay", "prose", "draft", "needle", "commercial", "monthly", "industrialize", "harbor master", "amend", "文章", "初稿", "针眼", "改稿", "月刊"], "speakers": ["母亲", "Lena"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p006_salt_balcony", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "海风结盐的阳台", "titleEn": "Salt Crust on the Balcony", "captionZh": "海风吹过一夜，阳台栏杆结起白花花的盐壳，远处是灰蒙蒙的滩地。", "keywords": ["balcony", "marsh", "crust", "spray", "reclaim", "fertile", "cereal", "salt", "coast", "阳台", "盐壳", "滩地", "海风", "农田"], "moods": ["sad", "think"]},
-    {"id": "cet6_p007_harbor_pamphlet", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "旧测绘册与裁去的手指", "titleEn": "The Colonial Survey Pamphlet", "captionZh": "候车厅翻出的旧港口测绘册边缘，被裁去的角落里藏着递撬杠的手。", "keywords": ["pamphlet", "survey", "wharf", "sailor", "charter", "lever", "margin", "negative", "editor", "evidence", "小册子", "测绘", "水手", "撬杠", "底片", "历史证据"], "moods": ["think", "surprise"]},
-    {"id": "cet6_p008_receipt_porridge", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "褪色撤诉回执与粥碗", "titleEn": "Faded Receipt Beside the Bowl", "captionZh": "钥匙柄缠线解开，那道拖得很长的日期横线，连着七年前为工钱签下的撤诉。", "keywords": ["receipt", "withdrawal", "complaint", "payroll", "loan", "lawyer", "spoon", "thread", "porridge", "回执", "撤诉", "律师", "工资", "勺子"], "speakers": ["Su"], "moods": ["sad", "think"]},
-    {"id": "cet6_p009_station_waiting_room", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "暮雨中的南埠候车厅", "titleEn": "Nanbu Station Waiting Room", "captionZh": "空旷的候车厅里，售票窗上方的线路牌如今只亮着最后一个地名。", "keywords": ["waiting room", "ticket window", "destination", "board", "bench", "railroad", "roof", "rain", "候车厅", "售票窗", "线路", "铁皮屋顶", "站台"], "moods": ["sad", "neutral"]},
-    {"id": "cet6_p010_dispatch_interior", "chapterIdx": 0, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "旧调度室与盐水线", "titleEn": "The Old Dispatch Room", "captionZh": "铁柜锁孔、陆线电话与墙上那道浸过窗台的盐水黑印，静静守着秘密。", "keywords": ["dispatch", "landline", "telephone", "cabinet", "stripe", "wall", "sill", "seal", "carbon copy", "调度", "铁柜", "电话", "窗台", "潮位", "复写件"], "speakers": ["Su"], "moods": ["think", "neutral"]},
-
-    {"id": "cet6_p011_quiet_market", "chapterIdx": 1, "missionIdx": -1, "beatHint": 0, "kind": "cg", "titleZh": "变风后的寂静早市", "titleEn": "Quiet Morning Market", "captionZh": "早市收起叫卖，堤外风向骤转，气象站将风暴潮警报提前到了黄昏。", "keywords": ["market", "wind", "weather station", "surge", "warning", "dusk", "quiet", "morning", "早市", "风向", "气象站", "风暴潮", "警报", "黄昏"], "moods": ["sad", "neutral"]},
-    {"id": "cet6_p012_handcart_benches", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "推上高坡的候车长凳", "titleEn": "Benches Uphill on a Handcart", "captionZh": "苏婶推起木板手推车，把候车厅长凳一趟趟挪往高处避潮。", "keywords": ["handcart", "benches", "uphill", "evacuation", "move", "cart", "push", "手推车", "长凳", "坡上", "撤离", "搬运"], "speakers": ["Su"], "moods": ["neutral", "angry"]},
-    {"id": "cet6_p013_reading_times", "chapterIdx": 1, "missionIdx": -1, "beatHint": 4, "kind": "cg", "titleZh": "调度台前的四双眼睛", "titleEn": "Reading the Two Times Aloud", "captionZh": "站在调度台旁，你将 00:43 与 00:40 两个时间接连念给四位同行者。", "keywords": ["four people", "succession", "aloud", "two times", "signed", "wen lu", "cen", "an qing", "luo", "四个人", "念", "两个时间", "闻芦", "阿岑", "安晴", "罗医生"], "moods": ["think", "surprise"]},
-    {"id": "cet6_p014_sleeve_guards", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "塞进包里的旧袖套", "titleEn": "Mother's Old Ink Sleeve Guards", "captionZh": "临出门时，苏婶把母亲防墨水的旧袖套塞进包里：先把活着的人点一遍。", "keywords": ["sleeve guards", "ink", "cuffs", "bag", "doorway", "living", "count", "袖套", "墨水", "袖口", "活着的人", "出门"], "speakers": ["Su"], "moods": ["sad", "smile"]},
-    {"id": "cet6_p015_seawall_storm", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "压境乌云下的海堤", "titleEn": "Storm Clouds Over the Sea Wall", "captionZh": "铅灰色云团压低海面，冬日暗浪正一排排扑向高大的青石海堤。", "keywords": ["sea wall", "storm", "wave", "tide", "surge", "cloud", "wind", "channel", "silt", "海堤", "风暴", "海浪", "涨潮", "航道"], "moods": ["sad", "angry"]},
-    {"id": "cet6_p016_upriver_checkpoint", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "上游关卡与挡水板", "titleEn": "Upriver Checkpoint Barriers", "captionZh": "上游检查站前叠放着临时挡水板，只等议事会的调度方案放行。", "keywords": ["checkpoint", "upriver", "barrier", "operating plan", "pass", "bridge", "road", "route", "关卡", "上游", "挡水板", "调度方案", "道路"], "moods": ["neutral", "think"]},
-    {"id": "cet6_p017_hillside_road", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "细雨中的坡道街巷", "titleEn": "Rainy Hillside Town Street", "captionZh": "湿漉漉的砖石坡道沿着海湾蜿蜒，路灯下停着随时出发的转运厢车。", "keywords": ["road", "street", "hill", "lane", "route", "van", "truck", "rain", "neighborhood", "街巷", "坡道", "路灯", "路线", "雨"], "moods": ["neutral", "sad"]},
-    {"id": "cet6_p018_char_auntie_su", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "人物特写 · 调度员苏婶", "titleEn": "Character · Auntie Su", "captionZh": "守了半辈子南埠站的退休调度员，沉稳干练，总先把热饭递到你手里。", "keywords": ["auntie su", "dispatcher", "thermos", "retired", "telephone", "苏婶", "调度员", "保温杯"], "speakers": ["Su"], "moods": ["neutral", "smile", "sad"]},
-    {"id": "cet6_p019_char_volunteers", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "群像 · 雨中防潮志愿者", "titleEn": "Town Evacuation Volunteers", "captionZh": "穿雨衣的志愿者们在薄雾中清点物资与名册，奔赴镇上各处低地。", "keywords": ["volunteer", "aide", "crew", "supply", "crate", "evacuate", "team", "assist", "志愿者", "物资", "协助", "人手"], "moods": ["neutral", "smile"]},
-    {"id": "cet6_p020_char_driver", "chapterIdx": 1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "人物 · 路线司机", "titleEn": "Coastal Route Driver", "captionZh": "常年跑海岸线的司机探出车窗核对绕行路线，确保每一趟转运不误点。", "keywords": ["driver", "cab", "bus", "van", "route", "transport", "transfer", "vehicle", "司机", "车辆", "转运", "绕行"], "moods": ["neutral", "think"]},
-
-    {"id": "cet6_p021_piling_red_lamp", "chapterIdx": 2, "missionIdx": 0, "beatHint": 2, "kind": "cg", "titleZh": "第三根护桩的红灯", "titleEn": "Red Lamp on the Third Piling", "captionZh": "下游第三根木护桩悬起红灯，二十六级石阶最下两级已没入暗潮。", "keywords": ["piling", "red lamp", "twenty-six", "steps", "downstream", "water", "submerged", "护桩", "红灯", "二十六级", "台阶", "石阶"], "speakers": ["Wen Lu"], "moods": ["sad", "neutral"]},
-    {"id": "cet6_p022_biscuit_tin", "chapterIdx": 2, "missionIdx": 0, "beatHint": 5, "kind": "cg", "titleZh": "跳板尽头的旧饼干盒", "titleEn": "The Biscuit Tin on the Gangplank", "captionZh": "秦师傅从进水的屋里抢出装满租约的饼干盒，盒盖上留着七年前的粉笔印。", "keywords": ["biscuit tin", "rental", "chalk mark", "gangplank", "stretcher", "qin", "wife", "flooded", "饼干盒", "租约", "粉笔印", "跳板", "担架", "秦师傅"], "speakers": ["Qin", "Wen Lu"], "moods": ["sad", "think"]},
-    {"id": "cet6_p023_ferry_blankets", "chapterIdx": 2, "missionIdx": 0, "beatHint": -1, "kind": "cg", "titleZh": "船舷边的潮被与制氧机", "titleEn": "Damp Blankets on the Ferry Deck", "captionZh": "渡船甲板载着潮被子、借来的制氧机和旧盐秤，在昏黄船灯下稳稳离岸。", "keywords": ["blanket", "oxygen concentrator", "gunwale", "stern", "deck", "sandbag", "invoice", "cargo", "潮被", "制氧机", "船舷", "沙袋", "船班"], "speakers": ["Wen Lu"], "moods": ["neutral", "sad"]},
-    {"id": "cet6_p024_telephone_cable", "chapterIdx": 2, "missionIdx": 0, "beatHint": -1, "kind": "cg", "titleZh": "托离水面的电话线", "titleEn": "Lifting the Cable Clear of Water", "captionZh": "两声汽笛响起时，秦师傅冲入雨夜，替母亲把垂落的电话线托离水面。", "keywords": ["cable", "siren", "button", "corroborate", "old ticket", "boat ledger", "floodwater", "电话线", "汽笛", "扣子", "船票", "船账"], "speakers": ["Qin"], "moods": ["surprise", "angry"]},
-    {"id": "cet6_p025_foggy_pier", "chapterIdx": 2, "missionIdx": 0, "beatHint": -1, "kind": "scene", "titleZh": "夜雾中的木栈渡口", "titleEn": "Foggy Timber Ferry Pier", "captionZh": "海雾笼罩旧木码头，缆绳轻晃，河湾对岸的灯火在潮气中隐约闪烁。", "keywords": ["pier", "landing", "wharf", "dock", "ferry", "fog", "mist", "crossing", "boat", "渡口", "码头", "夜雾", "木栈", "渡运"], "moods": ["sad", "neutral"]},
-
-    {"id": "cet6_p026_sickbed_log", "chapterIdx": 2, "missionIdx": 1, "beatHint": 2, "kind": "cg", "titleZh": "病榻前轻敲两下的日志", "titleEn": "Reading the Duty Log Beside Liang", "captionZh": "阿岑每晚替中风的师父读一页值班日志，床板轻敲两下便要再读一遍。", "keywords": ["apprentice", "stroke", "duty log", "bed", "knock", "bolts", "liang song", "evening", "徒弟", "中风", "日志", "床板", "梁松", "螺栓"], "speakers": ["Cen", "Liang Song"], "moods": ["sad", "smile"]},
-    {"id": "cet6_p027_mud_trench", "chapterIdx": 2, "missionIdx": 1, "beatHint": 5, "kind": "cg", "titleZh": "错位外墙与积泥线槽", "titleEn": "Mud in the Cable Trenches", "captionZh": "闸房外墙微微错位，手电光扫过积满泥浆的地下线槽与潮湿检查单。", "keywords": ["trench", "mud", "shifted", "inspection", "above ground", "wall", "cable", "flashlight", "线槽", "泥浆", "外墙", "检查单", "手电"], "speakers": ["Cen"], "moods": ["think", "surprise"]},
-    {"id": "cet6_p028_machine_strip", "chapterIdx": 2, "missionIdx": 1, "beatHint": -1, "kind": "cg", "titleZh": "晕开墨迹的机器纸带", "titleEn": "Machine Print Around the Rivet", "captionZh": "备用控制柜抽出的纸带上，墨迹沿铆钉晕开，第一条开闸指令依然清晰。", "keywords": ["spare cabinet", "machine print", "rivet", "ink", "authorise", "interval", "supervisor", "pressure", "备用柜", "机器记录", "铆钉", "指令", "开闸", "主管"], "speakers": ["Cen"], "moods": ["surprise", "think"]},
-    {"id": "cet6_p029_doorstep_notebook", "chapterIdx": 2, "missionIdx": 1, "beatHint": -1, "kind": "cg", "titleZh": "大衣怀里的工作本", "titleEn": "Sheltering the Notebook on the Doorstep", "captionZh": "雨滴滑过袖口，阿岑先护住怀里的师父工作本，才腾手抹去雨水。", "keywords": ["doorstep", "gauge", "storeroom", "replacement", "transcript", "archivist", "raindrop", "门槛", "量表", "库房", "工作本", "笔录", "档案员"], "speakers": ["Cen"], "moods": ["sad", "think"]},
-    {"id": "cet6_p030_sluice_interior", "chapterIdx": 2, "missionIdx": 1, "beatHint": -1, "kind": "scene", "titleZh": "旧水闸机房内部", "titleEn": "Inside the Tidal Sluice Gatehouse", "captionZh": "青铜阀门、机械压力表与沉重钢杆排列在闸房内，记录着每次起落。", "keywords": ["sluice", "gatehouse", "valve", "lever", "control", "gate", "mechanism", "chronology", "水闸", "闸房", "阀门", "控制箱", "时序"], "moods": ["neutral", "think"]},
-
-    {"id": "cet6_p031_school_shelter", "chapterIdx": 2, "missionIdx": 2, "beatHint": 2, "kind": "cg", "titleZh": "腾给街坊的避潮教室", "titleEn": "Classroom Turned Storm Shelter", "captionZh": "课桌推到墙边，教室里铺开折叠床与干毯，暖黄廊灯照着避潮的邻里。", "keywords": ["shelter", "classroom", "blanket", "family", "evacuee", "resident", "children", "避潮", "安置点", "教室", "街坊", "邻里"], "speakers": ["An Qing"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p032_school_register", "chapterIdx": 2, "missionIdx": 2, "beatHint": 5, "kind": "cg", "titleZh": "借读班的泛黄名册", "titleEn": "Checking the Provisional Register", "captionZh": "安晴翻开手写借读名册，一栏栏核对当年未交居住证明的孩子们。", "keywords": ["register", "provisional", "roll call", "residence", "admitted", "pupil", "student", "surname", "名册", "借读", "点名", "居住证明", "孩子", "姓"], "speakers": ["An Qing"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p033_height_marks", "chapterIdx": 2, "missionIdx": 2, "beatHint": -1, "kind": "cg", "titleZh": "廊墙上的童年身高线", "titleEn": "Pencil Height Marks in the Hallway", "captionZh": "雨声敲着长窗，走廊白墙上密密麻麻的铅笔刻度留住了孩子们的名字。", "keywords": ["height", "pencil", "corridor", "wall", "childhood", "chalk", "window", "school", "身高", "铅笔", "走廊", "童年", "记号"], "speakers": ["An Qing"], "moods": ["smile", "sad"]},
-    {"id": "cet6_p034_address_map", "chapterIdx": 2, "missionIdx": 2, "beatHint": -1, "kind": "cg", "titleZh": "街坊自标门牌图", "titleEn": "Marking Addresses on the Map", "captionZh": "几位愿意露面的成年人围在课桌前，郑重在纸地图上点出自家门牌。", "keywords": ["address", "mark", "annotation", "public map", "registrar", "occupied", "area", "household", "住址", "门牌", "标注", "地图", "地籍员", "范围图"], "speakers": ["An Qing"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p035_school_courtyard", "chapterIdx": 2, "missionIdx": 2, "beatHint": -1, "kind": "scene", "titleZh": "细雨中的老小学校园", "titleEn": "Rainy Primary School Courtyard", "captionZh": "老教学楼廊檐下排着单车，黑板粉笔味与湿润的操场空气交织在一起。", "keywords": ["school", "courtyard", "campus", "blackboard", "desk", "primary", "teacher", "小学", "操场", "校园", "黑板", "课桌"], "moods": ["neutral", "sad"]},
-
-    {"id": "cet6_p036_oxygen_cylinders", "chapterIdx": 2, "missionIdx": 3, "beatHint": 2, "kind": "cg", "titleZh": "逐一编号的氧气瓶", "titleEn": "Numbered Oxygen Cylinders", "captionZh": "罗医生仔细核对靠墙排开的绿色氧气瓶编号，每一张标签都系得牢靠。", "keywords": ["oxygen", "cylinder", "number", "tag", "equipment", "clinic", "prepare", "氧气", "氧气瓶", "编号", "标签"], "speakers": ["Luo"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p037_patient_transfer", "chapterIdx": 2, "missionIdx": 3, "beatHint": 5, "kind": "cg", "titleZh": "暖廊里的留观转运", "titleEn": "Transferring Patients Under Observation", "captionZh": "护士与志愿者推着担架稳步穿过医务室长廊，把留观病人送往高处病房。", "keywords": ["transfer", "patient", "observation", "nurse", "stretcher", "ward", "receipt", "move", "转运", "留观", "病人", "护士", "担架", "移交"], "speakers": ["Luo"], "moods": ["neutral", "sad"]},
-    {"id": "cet6_p038_clean_teacup", "chapterIdx": 2, "missionIdx": 3, "beatHint": -1, "kind": "cg", "titleZh": "热茶与最早入诊时刻", "titleEn": "Warm Teacup and Admission Log", "captionZh": "一只洁净白瓷茶杯与入诊登记簿并排摆在灯下，见证七年前的深夜施救。", "keywords": ["cup", "teacup", "admission", "timeline", "authorise", "physician", "reviewer", "anonymous", "茶杯", "就诊", "入诊", "时序", "医师", "匿名"], "speakers": ["Luo"], "moods": ["smile", "think"]},
-    {"id": "cet6_p039_clinic_ward", "chapterIdx": 2, "missionIdx": 3, "beatHint": -1, "kind": "scene", "titleZh": "海边诊所留观室", "titleEn": "Seaside Community Clinic Ward", "captionZh": "素白隔帘与药柜整洁明亮，窗外雨珠滑落，室内透着令人安心的暖意。", "keywords": ["clinic", "ward", "curtain", "medicine", "hospital", "doctor", "care", "诊所", "医务室", "病房", "药柜", "隔帘"], "moods": ["neutral", "smile"]},
-    {"id": "cet6_p040_cleaner_courtyard", "chapterIdx": 2, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "清扫淤泥的雨后院落", "titleEn": "Clearing Silt from the Courtyard", "captionZh": "管理员与清洁工穿着雨靴清理院落积水与淤泥，为避潮居民留出干爽通道。", "keywords": ["cleaner", "caretaker", "recruit", "silt", "broom", "sweep", "boots", "yard", "清洁", "管理员", "淤泥", "扫把", "院落"], "moods": ["neutral"]},
-
-    {"id": "cet6_p041_wenlu_duty_card", "chapterIdx": 3, "missionIdx": -1, "beatHint": 2, "kind": "cg", "titleZh": "搁在长桌上的值班证", "titleEn": "Wen Lu's Duty Card on the Table", "captionZh": "闻芦站在空椅旁不肯落座，把旧值班证与折成窄条的收据稳稳搁上长桌。", "keywords": ["duty card", "sandbag", "chair", "standing", "crease", "account", "wages", "值班证", "沙袋", "椅子", "收款凭证", "工钱"], "speakers": ["Wen Lu"], "moods": ["angry", "neutral"]},
-    {"id": "cet6_p042_qin_door_nine", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "亲手补写的九号门牌", "titleEn": "Correcting Door Number Nine", "captionZh": "秦师傅从船账系绳抽出铅笔，在签名渡单上亲手改回自家九号门牌。", "keywords": ["number nine", "door number", "pencil", "string", "manifest", "correct", "signatory", "九号", "门牌", "铅笔", "渡单", "签名"], "speakers": ["Qin"], "moods": ["angry", "think"]},
-    {"id": "cet6_p043_sealed_envelope", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "双人签封的见证信封", "titleEn": "Double-Signing the Sealed Envelope", "captionZh": "会计与苏婶依次在空白封口落下签名，把乘客名单妥善封存递向议事桌。", "keywords": ["envelope", "seal", "accountant", "flap", "verify", "verification", "attest", "信封", "封存", "会计", "核验", "公证"], "speakers": ["Su"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p044_clerk_pen", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "关门前拔开的钢笔帽", "titleEn": "Uncapping the Pen for the Minutes", "captionZh": "记录员拔开专记表决结果的钢笔帽，赶在议事厅木门合拢前收下最后证词。", "keywords": ["clerk", "pen", "minutes", "doors", "close", "exchange", "numbered copy", "记录员", "笔帽", "会议记录", "关门", "副本"], "moods": ["surprise", "think"]},
-    {"id": "cet6_p045_port_spokesman", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "压低声音的港务代表", "titleEn": "The Port Representative at the Mic", "captionZh": "追问办公室与经办人姓名后，港务代表在话筒前缓缓压低了声调。", "keywords": ["representative", "spokesman", "port", "office", "microphone", "lower voice", "deputy", "company", "港务代表", "发言人", "办公室", "话筒", "质询"], "moods": ["angry", "think"]},
-    {"id": "cet6_p046_hearing_gallery", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "座无虚席的旁听席", "titleEn": "Crowded Public Hearing Gallery", "captionZh": "海湾街坊、观察员与实习生挤满旁听席，静静注视着地籍图与每一句答复。", "keywords": ["observer", "intern", "widow", "audience", "hall", "witness", "crowd", "public", "旁听", "观察员", "实习生", "会场", "见证人"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p047_council_chamber", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "木墙拱窗的议事厅", "titleEn": "Municipal Council Chamber", "captionZh": "厚重橡木长桌与铜质台灯排布整齐，听证会的每一段记录都在此落定。", "keywords": ["council", "chamber", "hearing", "committee", "meeting", "table", "inquiry", "议事会", "听证会", "长桌", "委员会", "调查"], "moods": ["neutral", "think"]},
-    {"id": "cet6_p048_warehouse_alley", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "仓房背后的隐蔽窄巷", "titleEn": "Narrow Alley Behind the Warehouse", "captionZh": "被高大港务仓房正门遮挡的低地窄巷，曾住着名册里漏掉的七十三户人家。", "keywords": ["warehouse", "alley", "low ground", "seventy-three", "temporary", "accommodation", "hidden", "仓房", "窄巷", "低地", "七十三户", "临时住户"], "moods": ["sad", "think"]},
-    {"id": "cet6_p049_port_docks_dusk", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "暮色中的港务货运码头", "titleEn": "Port Authority Docks at Dusk", "captionZh": "高耸吊车与湿润柏油反照着暮光，货运轮班表牵动着无数家庭的生计。", "keywords": ["docks", "freight", "unload", "crane", "port authority", "concession", "shipping", "码头", "货运", "卸货", "港务公司", "航运"], "moods": ["sad", "neutral"]},
-    {"id": "cet6_p050_mechanic_workshop", "chapterIdx": 3, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "水岸机修工坊", "titleEn": "Waterfront Mechanic's Workshop", "captionZh": "挂满扳手与水闸图纸的岸边维修间，技师们连夜检修临时挡水设备。", "keywords": ["mechanic", "workshop", "wrench", "repair", "blueprint", "tool", "machine", "机修", "技师", "维修", "图纸", "工具"], "moods": ["neutral", "think"]},
-
-    {"id": "cet6_p051_last_train_rain", "chapterIdx": 4, "missionIdx": -1, "beatHint": 0, "kind": "cg", "titleZh": "雨夜进站的末班车", "titleEn": "The Last Train in Rain", "captionZh": "暖黄色车厢灯光切开暮雨，议事会必须在末班车离站前敲定最终表决。", "keywords": ["last train", "train", "departure", "platform", "decision", "vote", "storm", "末班车", "列车", "发车", "表决", "站台"], "moods": ["sad", "think"]},
-    {"id": "cet6_p052_union_rota_board", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "工会公告栏前的父子", "titleEn": "Checking the Union Rota Board", "captionZh": "父子俩并肩站在轮班公告栏前，用铅笔填下的班次如今有了工会联络员见证。", "keywords": ["union", "steward", "rota", "shift", "son", "board", "hours", "工会", "轮班", "公告栏", "儿子", "工时"], "speakers": ["Qin"], "moods": ["neutral", "smile"]},
-    {"id": "cet6_p053_ticket_in_glove", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "塞进毛线手套的理赔号", "titleEn": "Claim Reference in a Winter Glove", "captionZh": "会计在旧船票背面写下索赔编号，她小心地将票塞进手套，再替丈夫多要一个。", "keywords": ["claim", "reference", "glove", "fare", "compensation", "counter", "desk", "索赔", "理赔", "编号", "手套", "渡费", "赔付"], "moods": ["neutral", "smile"]},
-    {"id": "cet6_p054_station_bell_clock", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "站台铜钟与最后倒计时", "titleEn": "Platform Bell and Ticking Clock", "captionZh": "冷蓝色暮光里，站台大钟指针逼近整点，每一次滴答都催促着抉择。", "keywords": ["clock", "bell", "hour", "minute", "deadline", "expire", "term", "钟", "铃", "到期", "期限", "时刻"], "moods": ["surprise", "think"]},
-    {"id": "cet6_p055_three_resolutions", "chapterIdx": 4, "missionIdx": -1, "beatHint": 4, "kind": "cg", "titleZh": "台灯下的三份方案", "titleEn": "Three Resolutions Under the Lamp", "captionZh": "河湾共管、限期监督承包、搬迁补助——三份决定南埠未来的方案摊在灯下。", "keywords": ["resolution", "proposal", "shared", "community", "oversight", "relocation", "funds", "方案", "提案", "共管", "监督", "搬迁", "抉择"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p056_station_porter", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "雾色大厅里的行李车", "titleEn": "Station Porter Across the Concourse", "captionZh": "搬运工推着行李车穿过空阔的车站大厅，脚步声在拱顶下轻轻回荡。", "keywords": ["porter", "trolley", "luggage", "concourse", "hall", "baggage", "traveler", "搬运工", "行李", "大厅", "旅客"], "moods": ["neutral", "sad"]},
-    {"id": "cet6_p057_lawyer_office", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "律所案卷与磨砂玻璃门", "titleEn": "Solicitor's Office and Legal Ledgers", "captionZh": "成排装订整齐的案卷与印章安静摆在书架上，替居民守住白纸黑字的凭据。", "keywords": ["solicitor", "lawyer", "legal", "contract", "claim", "document", "stamp", "律师", "案卷", "合同", "凭据", "公章"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p058_twilight_lighthouse", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "风暴暮色中的灯塔海湾", "titleEn": "Lighthouse Beam Over Stormy Bay", "captionZh": "暮色降临，防波堤尽头的灯塔光束划过翻涌的海面，指引最后一班归航。", "keywords": ["lighthouse", "twilight", "stormy", "bay", "beam", "wave", "coast", "night", "灯塔", "暮色", "海湾", "光束", "夜"], "moods": ["sad", "neutral"]},
-    {"id": "cet6_p059_night_noodle_stall", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "雨夜码头边的暖灯面摊", "titleEn": "Harbor Noodle Stall in Drizzle", "captionZh": "细雨中街角小面摊亮着暖金色灯光，热腾腾的汤气驱散海风寒意。", "keywords": ["noodle", "bowl", "shop", "stall", "dinner", "warm", "evening", "eat", "面", "吃面", "小店", "面摊", "热汤"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p060_archives_room", "chapterIdx": 4, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "高架木柜的城市档案馆", "titleEn": "Municipal Archives Reading Room", "captionZh": "整面墙的卡片抽屉与编目档案在斜阳微尘中排开，每一户姓名都被郑重归档。", "keywords": ["archive", "drawer", "card", "shelf", "catalog", "file", "record", "paper", "档案", "抽屉", "书架", "编目", "记录"], "moods": ["think", "neutral"]},
-
-    {"id": "cet6_p061_two_rings_landing", "chapterIdx": 5, "missionIdx": 0, "beatHint": 1, "kind": "cg", "titleZh": "渡口清脆的两次铃", "titleEn": "Two Rings at the Morning Landing", "captionZh": "试航重启的清晨，两次清脆铃声响过平静海湾，两岸居民迎来了自己的排班。", "keywords": ["two rings", "trial crossing", "passenger rota", "sunday", "landing", "nominate", "两次铃", "试航", "排班", "渡口"], "moods": ["smile"]},
-    {"id": "cet6_p062_vegetable_basket", "chapterIdx": 5, "missionIdx": 0, "beatHint": -1, "kind": "cg", "titleZh": "渡口边的一篮鲜青菜", "titleEn": "Basket of Greens at the Dock", "captionZh": "错过集市的周日后，名单上的妇人提着满满一篮鲜青菜来渡口替他摆开。", "keywords": ["basket", "greens", "vegetable", "sunday", "market", "neighbor", "woman", "青菜", "菜篮", "集市", "妇人"], "moods": ["smile"]},
-    {"id": "cet6_p063_wheelchair_ramp", "chapterIdx": 5, "missionIdx": 0, "beatHint": -1, "kind": "cg", "titleZh": "量身定高的渡口新扶手", "titleEn": "Testing the New Pier Ramp and Rail", "captionZh": "监督员与居民一起试验新坡板，临时扶手的高度由坐轮椅的秦嫂亲手定下。", "keywords": ["ramp", "rail", "wheelchair", "mobility", "monitor", "inspection sheet", "stick", "坡板", "扶手", "轮椅", "监督员", "助行"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p064_relocation_courtyard", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "新小区院里的互换纸箱", "titleEn": "Exchanging Boxes at the New Estate", "captionZh": "搬进坡顶新小区后，旧日同船的邻里推着手推车把送错楼栋的纸箱一一换回。", "keywords": ["estate", "relocation", "boxes", "flat", "building", "new keys", "move", "caretaker", "小区", "搬家", "箱子", "新钥匙", "楼栋"], "moods": ["smile"]},
-    {"id": "cet6_p065_sewing_curtains", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "窗边改短的新窗帘", "titleEn": "Shortening Curtains by the Window", "captionZh": "阳光落满窗台，缝纫机轻快作响，邻里顺手替秦嫂把新家的亚麻窗帘改短。", "keywords": ["sewing machine", "curtain", "linen", "sunlit", "shorten", "window", "home", "缝纫机", "窗帘", "新家"], "moods": ["smile"]},
-    {"id": "cet6_p066_wenlu_noodles_form", "chapterIdx": 5, "missionIdx": 0, "beatHint": -1, "kind": "cg", "titleZh": "一碗面旁的逐字念表", "titleEn": "Reading the Form Over Noodles", "captionZh": "下了班的闻芦约邻居吃面，逐字把解封表念给她听，还多带了一份干净副本。", "keywords": ["noodles", "extra copy", "release slip", "paid shift", "read aloud", "clean", "吃面", "解封单", "副本", "念"], "speakers": ["Wen Lu"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p067_two_brass_keys", "chapterIdx": 5, "missionIdx": 1, "beatHint": 1, "kind": "cg", "titleZh": "晨光里并排的两把钥匙", "titleEn": "A Key for Two People", "captionZh": "两把擦得发亮的黄铜钥匙并排躺在闸房木桌上，象征河湾共管的崭新约定。", "keywords": ["two people", "brass key", "shared", "gatehouse", "key", "pair", "desk", "两把钥匙", "两个人", "钥匙", "共管"], "moods": ["smile"]},
-    {"id": "cet6_p068_clock_comes_down", "chapterIdx": 5, "missionIdx": 1, "beatHint": -1, "kind": "cg", "titleZh": "退下来的旧挂钟", "titleEn": "The Clock Comes Down", "captionZh": "金色晨光倾泻在红砖墙上，走慢三分钟的旧表终于完成使命被轻轻摘下。", "keywords": ["clock", "comes down", "wall", "term", "end of the term", "retire", "old", "挂钟", "退下来", "复议", "钟"], "moods": ["smile", "sad"]},
-    {"id": "cet6_p069_new_column_names", "chapterIdx": 5, "missionIdx": 2, "beatHint": 1, "kind": "cg", "titleZh": "名册旁添出的新一栏", "titleEn": "A New Column by the Names", "captionZh": "钢笔新墨工整落下，被遗漏七年的七十三户门牌正式补进了新一栏登记表。", "keywords": ["new column", "names", "restore", "register", "ink", "list", "entry", "新一栏", "补回", "名单", "姓名"], "moods": ["smile", "think"]},
-    {"id": "cet6_p070_address_stamp", "chapterIdx": 5, "missionIdx": 2, "beatHint": -1, "kind": "cg", "titleZh": "公章背后的正式地址", "titleEn": "The Address Behind the Stamp", "captionZh": "鲜红木印稳稳盖在核验街巷证明上，每一个家庭从此有了堂堂正正的门牌。", "keywords": ["stamp", "seal", "address", "certificate", "verified", "official", "公章", "印章", "地址", "证明"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p071_shortcut_lane", "chapterIdx": 5, "missionIdx": 2, "beatHint": -1, "kind": "cg", "titleZh": "不再绕远的海湾晴路", "titleEn": "The Turn They No Longer Take", "captionZh": "清晨阳光洒在重新打通的海岸捷径上，路边野花轻摇，背书包的孩子结伴上学。", "keywords": ["turn", "no longer", "shortcut", "path", "children", "walk", "school", "morning", "不用绕的路", "绕路", "上学", "小路"], "moods": ["smile"]},
-    {"id": "cet6_p072_hilltop_lamp", "chapterIdx": 5, "missionIdx": 3, "beatHint": 1, "kind": "cg", "titleZh": "坡顶长明的暖灯", "titleEn": "The Light at the Top of the Hill", "captionZh": "暮色温和笼罩海湾，高坡新诊所门廊的暖灯亮起，照亮整条归家的路。", "keywords": ["top of the hill", "hilltop", "light", "lantern", "porch", "clinic", "safe", "坡顶", "一盏灯", "高坡", "门廊"], "moods": ["smile"]},
-    {"id": "cet6_p073_different_drawer", "chapterIdx": 5, "missionIdx": 3, "beatHint": -1, "kind": "cg", "titleZh": "另开新抽屉的档案钥匙", "titleEn": "A Key to a Different Drawer", "captionZh": "晨光照进整洁的档案柜，崭新抽屉拉开，里面按户收着独立核验的安心凭证。", "keywords": ["different drawer", "drawer", "key", "cabinet", "independent", "file", "抽屉", "另开", "独立", "档案柜"], "moods": ["smile", "think"]},
-    {"id": "cet6_p074_everyone_on_list", "chapterIdx": 5, "missionIdx": 3, "beatHint": -1, "kind": "cg", "titleZh": "候诊的人都平安到了", "titleEn": "Everyone on the List Arrived", "captionZh": "阳光透进宽敞候诊室，熟悉的老街坊们端着热茶寒暄，名单上无一人缺席。", "keywords": ["everyone on the list", "waiting", "arrived", "healthy", "tea", "clinic", "smile", "候诊", "都到了", "平安", "名单"], "speakers": ["Luo"], "moods": ["smile"]},
-    {"id": "cet6_p075_sunlit_salt_marsh", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "晴光下的盐滩木栈道", "titleEn": "Sunlit Salt Marsh Boardwalk", "captionZh": "风暴潮远去，洁白海鸟掠过镜面般的盐池与木栈道，空气清冽而温柔。", "keywords": ["salt pond", "marsh", "boardwalk", "seabird", "sunlit", "calm", "coast", "盐池", "栈道", "海鸟", "平静", "晴朗"], "moods": ["smile"]},
-    {"id": "cet6_p076_research_library", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "阳光充盈的社区阅览室", "titleEn": "Community Archive & Reading Room", "captionZh": "研究员与居民围坐长桌翻阅公开地图与笔记，历史与未来在这里对上账目。", "keywords": ["researcher", "analyst", "library", "study", "compare", "map", "reading", "研究员", "分析", "阅览室", "图书馆", "公开"], "moods": ["think", "smile"]},
-    {"id": "cet6_p077_sunny_market_reopen", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "重新热闹的海边早市", "titleEn": "Reopened Sunny Coastal Market", "captionZh": "雨过天晴，彩条遮阳棚重新支起，果蔬木箱与街坊寒暄唤醒了整条海湾老街。", "keywords": ["market", "reopen", "fruit", "awning", "chatter", "sunny", "street", "早市", "热闹", "集市", "晴天"], "moods": ["smile"]},
-    {"id": "cet6_p078_golden_harbor", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "金粉色霞光的海滨步道", "titleEn": "Golden Hour Harbor Promenade", "captionZh": "粉金云霞倒映在玻璃般平静的海面，海堤步道迎来漫长寒冬后最暖的一天。", "keywords": ["golden", "sunset", "promenade", "horizon", "bay", "ocean", "reflection", "霞光", "海滨", "步道", "海面", "金色"], "moods": ["smile"]},
-    {"id": "cet6_p079_morning_train_window", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "晨光流淌的车窗风景", "titleEn": "Morning Sunlight from the Train", "captionZh": "靠窗座位洒满朝阳，窗外掠过闪亮的海岸田野，下一程再无遗憾牵绊。", "keywords": ["train", "window", "journey", "departure", "morning", "field", "seat", "车窗", "旅程", "出发", "朝阳"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p080_framed_memory_desk", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "scene", "titleZh": "书桌上的相框与铜钥匙", "titleEn": "Framed Photo and Brass Key", "captionZh": "洗好的旧合影、叠齐的橄榄色大衣、黄铜钥匙与一束鲜花静静安放在晴朗窗前。", "keywords": ["memory", "photograph", "flower", "coat", "key", "mother", "desk", "peace", "相框", "合影", "鲜花", "母亲", "怀念"], "speakers": ["母亲"], "moods": ["smile", "sad"]},
-
-    {"id": "cet6_p081_char_lena_reading", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 窗边细读笔记", "titleEn": "Lena · Reading by the Rainy Window", "captionZh": "细框银镜映着窗外微光，Lena 专注地翻阅皮面笔记，逐字核对时间与词汇。", "keywords": ["read", "notebook", "page", "line", "study", "check", "note", "record", "翻看", "笔记", "核对", "阅读"], "speakers": ["Lena"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p082_char_lena_debate", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 严肃据理力争", "titleEn": "Lena · Firm Debate", "captionZh": "面对模糊托词，Lena 身体微微前倾，指尖点在划线的关键证词上冷静追问。", "keywords": ["argue", "rebut", "contradiction", "paradox", "protest", "refuse", "demand", "question", "反驳", "追问", "质询", "矛盾", "抗议"], "speakers": ["Lena"], "moods": ["angry", "think"]},
-    {"id": "cet6_p083_char_lena_mug", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 暖灯捧杯倾听", "titleEn": "Lena · Listening with a Warm Mug", "captionZh": "双手捧着温热陶瓷杯，Lena 柔和地望向你，安静倾听那些埋藏七年的心事。", "keywords": ["warm", "listen", "tea", "coffee", "comfort", "gentle", "quiet", "talk", "倾听", "温暖", "茶", "安静", "陪伴"], "speakers": ["Lena"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p084_char_lena_discovery", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 发现关键线索", "titleEn": "Lena · Crucial Discovery", "captionZh": "纸页翻过的一瞬，Lena 微微睁大双眸——两条相隔三分钟的记录终于对上了。", "keywords": ["discover", "find", "suddenly", "realize", "clue", "match", "notice", "surprise", "发现", "线索", "对上", "突然", "愣"], "speakers": ["Lena"], "moods": ["surprise"]},
-    {"id": "cet6_p085_char_lena_rain_eaves", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 檐下观雨沉思", "titleEn": "Lena · Watching Rain Under Eaves", "captionZh": "冬风吹起酒红围巾一角，Lena 站在站台屋檐下望向雨幕，神情沉静而坚定。", "keywords": ["rain", "cold", "winter", "worry", "wait", "storm", "silent", "freezing", "雨", "冷", "等待", "担心", "沉默"], "speakers": ["Lena"], "moods": ["sad"]},
-    {"id": "cet6_p086_char_lena_dawn_breeze", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 晨风舒怀微笑", "titleEn": "Lena · Smiling in Morning Breeze", "captionZh": "晨风拂动深蓝短发，Lena 站在海堤栏杆旁舒展眉眼，露出一抹清澈的笑意。", "keywords": ["relief", "hope", "morning", "breeze", "glad", "thank", "clear", "future", "欣慰", "希望", "清晨", "海风", "微笑"], "speakers": ["Lena"], "moods": ["smile"]},
-    {"id": "cet6_p087_char_lena_writing", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 灯下工整批注", "titleEn": "Lena · Annotating Under Desk Lamp", "captionZh": "台灯投下柔和暖晕，Lena 握着钢笔在页边空白处写下清晰的核查批注。", "keywords": ["write", "pen", "draft", "letter", "form", "copy", "margin", "sign", "写", "钢笔", "批注", "签字", "表单"], "speakers": ["Lena"], "moods": ["think"]},
-    {"id": "cet6_p088_char_lena_walking", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "Lena · 雨街疾行寻证", "titleEn": "Lena · Striding Down Wet Street", "captionZh": "抱着帆布资料夹快步穿行在雨后的海岸街巷，酒红围巾划出利落的弧线。", "keywords": ["walk", "hurry", "folder", "street", "go", "visit", "follow", "crew", "走", "赶路", "资料夹", "出发", "同行"], "speakers": ["Lena"], "moods": ["neutral"]},
-    {"id": "cet6_p089_char_wenlu_pier", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "闻芦 · 提灯老渡工", "titleEn": "Wen Lu · Veteran Ferryman", "captionZh": "身披深蓝油布防风衣的闻芦手提缆绳风灯立于渡口，历经风浪的眼神沉稳厚道。", "keywords": ["wen lu", "ferryman", "lantern", "pier", "crossing", "boat", "闻芦", "老渡工", "渡船"], "speakers": ["Wen Lu"], "moods": ["neutral", "sad"]},
-    {"id": "cet6_p090_char_wenlu_testimony", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "闻芦 · 坦荡作证", "titleEn": "Wen Lu · Steadfast Testimony", "captionZh": "换上整洁毛呢短大衣的闻芦手握旧船账，在会场中挺直背脊说出全部真相。", "keywords": ["wen lu", "ledger", "testify", "attest", "truth", "sandbag", "闻芦", "船账", "作证", "真相"], "speakers": ["Wen Lu"], "moods": ["angry", "neutral"]},
-    {"id": "cet6_p091_char_cen_focused", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "阿岑 · 专注的闸房技师", "titleEn": "Cen · Focused Gatehouse Technician", "captionZh": "戴针织帽、穿工装服的年轻女技师阿岑手握电筒与压力表，眼神明亮而敏锐。", "keywords": ["cen", "technician", "apprentice", "gauge", "gatehouse", "record", "阿岑", "技师", "闸房"], "speakers": ["Cen"], "moods": ["think", "neutral"]},
-    {"id": "cet6_p092_char_cen_resolute", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "阿岑 · 守护师父本子", "titleEn": "Cen · Guarding the Notebook", "captionZh": "细雨中把师父的工作本紧抱在胸前，阿岑眼底闪烁着不肯退让的倔强与温柔。", "keywords": ["cen", "liang", "notebook", "signature", "master", "protect", "阿岑", "师父", "梁松", "本子"], "speakers": ["Cen"], "moods": ["sad", "angry"]},
-    {"id": "cet6_p093_char_anqing_warm", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "安晴 · 温柔的小学教师", "titleEn": "An Qing · Warm Schoolteacher", "captionZh": "米色针织开衫配细边眼镜的安晴手抱木质夹板立在走廊窗边，亲和又可靠。", "keywords": ["an qing", "teacher", "classmate", "school", "children", "register", "安晴", "老师", "同桌", "学校"], "speakers": ["An Qing"], "moods": ["smile", "neutral"]},
-    {"id": "cet6_p094_char_anqing_map", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "安晴 · 细核街巷地图", "titleEn": "An Qing · Checking the Map", "captionZh": "在安静的教室里手持铅笔细细比对社区地图，安晴记挂着每一户孩子的去向。", "keywords": ["an qing", "map", "address", "district", "family", "protect", "安晴", "地图", "住址", "街巷"], "speakers": ["An Qing"], "moods": ["think", "sad"]},
-    {"id": "cet6_p095_char_luo_steady", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "罗医生 · 沉稳医者", "titleEn": "Dr. Luo · Composed Physician", "captionZh": "白大褂整洁利落的罗医生端着热茶与病历夹，语气温和却总能一语道破要害。", "keywords": ["luo", "doctor", "physician", "clinic", "cup", "patient", "罗医生", "医生", "诊所"], "speakers": ["Luo"], "moods": ["neutral", "smile"]},
-    {"id": "cet6_p096_char_luo_care", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "罗医生 · 深夜核查病历", "titleEn": "Dr. Luo · Checking Admission Charts", "captionZh": "病房暖灯下，罗医生轻扶听诊器逐项核对留观病人的入诊时间与转运单。", "keywords": ["luo", "chart", "admission", "observation", "transfer", "nurse", "罗医生", "病历", "留观", "转运"], "speakers": ["Luo"], "moods": ["think", "sad"]},
-    {"id": "cet6_p097_char_mother_memory", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "母亲 · 晴窗下的微笑", "titleEn": "Mother · Gentle Memory by Window", "captionZh": "阳光穿过厨房纱帘，穿着橄榄绿开衫的母亲微微含笑，留下最沉静坚韧的背影。", "keywords": ["mother", "mom", "remember", "funeral", "handwriting", "dash", "母亲", "妈妈", "字迹", "回忆"], "speakers": ["母亲", "妈妈"], "moods": ["smile", "sad"]},
-    {"id": "cet6_p098_char_researcher", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "群像 · 青年档案研究员", "titleEn": "Young Archive Researcher", "captionZh": "穿风衣系围巾的年轻研究员在阅览长桌前铺开测绘蓝图，协助核查独立时序。", "keywords": ["researcher", "analyst", "archivist", "independent", "verify", "data", "研究员", "分析", "档案员", "独立核查"], "moods": ["think"]},
-    {"id": "cet6_p099_char_lawyer", "chapterIdx": -1, "missionIdx": -1, "beatHint": -1, "kind": "char", "titleZh": "群像 · 公益法律顾问", "titleEn": "Public Interest Legal Counsel", "captionZh": "身着深色西装的法律顾问手提皮质公文包走上议事厅台阶，为居民守护程序公义。", "keywords": ["lawyer", "solicitor", "official", "attorney", "claim", "council", "contract", "律师", "官员", "法律", "条款"], "moods": ["neutral", "angry"]},
-    {"id": "cet6_p100_ensemble_dawn", "chapterIdx": 5, "missionIdx": -1, "beatHint": -1, "kind": "cg", "titleZh": "盐线以北 · 破晓合影", "titleEn": "North of the Salt Line · Dawn Ensemble", "captionZh": "破晓晴光铺满海堤，Lena 与苏婶、闻芦、阿岑、安晴、罗医生并肩望向平静海湾。", "keywords": ["together", "everyone", "dawn", "sea wall", "end", "all", "new", "community", "一起", "大家", "破晓", "合影", "共同"], "moods": ["smile"]}
+    {
+      "id": "cet6_p001_pigeon_scale",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "破窗鸽影与旧磅秤",
+      "titleEn": "A Solitary Pigeon on the Scale",
+      "captionZh": "落单的鸽子从破窗探头，冰冷的水滴正顺着旧磅秤敲进接水盒。",
+      "keywords": [
+        "pigeon",
+        "broken pane",
+        "scale",
+        "luggage",
+        "drip",
+        "tub",
+        "knuckle",
+        "鸽子",
+        "破窗",
+        "磅秤",
+        "漏水"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p002_stove_pudding",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "炭炉边的南瓜布丁",
+      "titleEn": "Charcoal Stove and Pumpkin Pudding",
+      "captionZh": "极寒的清晨，母亲穿着旧橄榄色袍子垫着亚麻布揭开蒸锅盖。",
+      "keywords": [
+        "stove",
+        "charcoal",
+        "pumpkin",
+        "pudding",
+        "robe",
+        "linen",
+        "lid",
+        "sleeve",
+        "breakfast",
+        "炭火",
+        "灶边",
+        "南瓜",
+        "布丁",
+        "袍子"
+      ],
+      "speakers": [
+        "母亲"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p003_wardrobe_screw",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "掌心里的铜螺丝",
+      "titleEn": "A Screw in the Palm",
+      "captionZh": "衣橱把手脱落的清晨，母亲用两根手指拢起你的掌心，像护着一枚花芽。",
+      "keywords": [
+        "wardrobe",
+        "knob",
+        "cupboard",
+        "shirt",
+        "velvet",
+        "screw",
+        "palm",
+        "workman",
+        "衣橱",
+        "把手",
+        "螺丝",
+        "掌心",
+        "衬衫"
+      ],
+      "speakers": [
+        "母亲"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p004_station_photo",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "站柱旁的证件照",
+      "titleEn": "Portrait Against the Station Pillar",
+      "captionZh": "在南埠站柱旁坐直拍下的入学照，玻璃上悄悄映出了母亲的身影。",
+      "keywords": [
+        "portrait",
+        "photograph",
+        "pillar",
+        "collar",
+        "lint",
+        "reflection",
+        "glass",
+        "application",
+        "college",
+        "dean",
+        "照片",
+        "柱子",
+        "玻璃",
+        "申请表",
+        "大学"
+      ],
+      "speakers": [
+        "母亲",
+        "Lena"
+      ],
+      "moods": [
+        "smile",
+        "blush"
+      ]
+    },
+    {
+      "id": "cet6_p005_essay_needle",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "候车凳上的初稿与针线",
+      "titleEn": "Draft Prose and Sewing Needle",
+      "captionZh": "候车长凳上念起《沿海商业展望》，母亲挑净针眼里的沙粒认真发问。",
+      "keywords": [
+        "essay",
+        "prose",
+        "draft",
+        "needle",
+        "commercial",
+        "monthly",
+        "industrialize",
+        "harbor master",
+        "amend",
+        "文章",
+        "初稿",
+        "针眼",
+        "改稿",
+        "月刊"
+      ],
+      "speakers": [
+        "母亲",
+        "Lena"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p006_salt_balcony",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "海风结盐的阳台",
+      "titleEn": "Salt Crust on the Balcony",
+      "captionZh": "海风吹过一夜，阳台栏杆结起白花花的盐壳，远处是灰蒙蒙的滩地。",
+      "keywords": [
+        "balcony",
+        "marsh",
+        "crust",
+        "spray",
+        "reclaim",
+        "fertile",
+        "cereal",
+        "salt",
+        "coast",
+        "阳台",
+        "盐壳",
+        "滩地",
+        "海风",
+        "农田"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p007_harbor_pamphlet",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "旧测绘册与裁去的手指",
+      "titleEn": "The Colonial Survey Pamphlet",
+      "captionZh": "候车厅翻出的旧港口测绘册边缘，被裁去的角落里藏着递撬杠的手。",
+      "keywords": [
+        "pamphlet",
+        "survey",
+        "wharf",
+        "sailor",
+        "charter",
+        "lever",
+        "margin",
+        "negative",
+        "editor",
+        "evidence",
+        "小册子",
+        "测绘",
+        "水手",
+        "撬杠",
+        "底片",
+        "历史证据"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ]
+    },
+    {
+      "id": "cet6_p008_receipt_porridge",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "褪色撤诉回执与粥碗",
+      "titleEn": "Faded Receipt Beside the Bowl",
+      "captionZh": "钥匙柄缠线解开，那道拖得很长的日期横线，连着七年前为工钱签下的撤诉。",
+      "keywords": [
+        "receipt",
+        "withdrawal",
+        "complaint",
+        "payroll",
+        "loan",
+        "lawyer",
+        "spoon",
+        "thread",
+        "porridge",
+        "回执",
+        "撤诉",
+        "律师",
+        "工资",
+        "勺子"
+      ],
+      "speakers": [
+        "Su"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p009_station_waiting_room",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "暮雨中的南埠候车厅",
+      "titleEn": "Nanbu Station Waiting Room",
+      "captionZh": "空旷的候车厅里，售票窗上方的线路牌如今只亮着最后一个地名。",
+      "keywords": [
+        "waiting room",
+        "ticket window",
+        "destination",
+        "board",
+        "bench",
+        "railroad",
+        "roof",
+        "候车厅",
+        "售票窗",
+        "线路",
+        "铁皮屋顶",
+        "站台"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p010_dispatch_interior",
+      "chapterIdx": 0,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "旧调度室与盐水线",
+      "titleEn": "The Old Dispatch Room",
+      "captionZh": "铁柜锁孔、陆线电话与墙上那道浸过窗台的盐水黑印，静静守着秘密。",
+      "keywords": [
+        "dispatch",
+        "landline",
+        "telephone",
+        "cabinet",
+        "stripe",
+        "sill",
+        "seal",
+        "carbon copy",
+        "调度",
+        "铁柜",
+        "电话",
+        "窗台",
+        "潮位",
+        "复写件"
+      ],
+      "speakers": [
+        "Su"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p011_quiet_market",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": 0,
+      "kind": "cg",
+      "titleZh": "变风后的寂静早市",
+      "titleEn": "Quiet Morning Market",
+      "captionZh": "早市收起叫卖，堤外风向骤转，气象站将风暴潮警报提前到了黄昏。",
+      "keywords": [
+        "market",
+        "weather station",
+        "surge",
+        "warning",
+        "早市",
+        "风向",
+        "气象站",
+        "风暴潮",
+        "警报"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p012_handcart_benches",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "推上高坡的候车长凳",
+      "titleEn": "Benches Uphill on a Handcart",
+      "captionZh": "苏婶推起木板手推车，把候车厅长凳一趟趟挪往高处避潮。",
+      "keywords": [
+        "handcart",
+        "benches",
+        "uphill",
+        "evacuation",
+        "cart",
+        "手推车",
+        "长凳",
+        "坡上",
+        "撤离",
+        "搬运"
+      ],
+      "speakers": [
+        "Su"
+      ],
+      "moods": [
+        "neutral",
+        "angry"
+      ]
+    },
+    {
+      "id": "cet6_p013_reading_times",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "调度台前的四双眼睛",
+      "titleEn": "Reading the Two Times Aloud",
+      "captionZh": "站在调度台旁，你将 00:43 与 00:40 两个时间接连念给四位同行者。",
+      "keywords": [
+        "succession",
+        "aloud",
+        "two times",
+        "wen lu",
+        "cen",
+        "an qing",
+        "luo",
+        "闻芦",
+        "阿岑",
+        "安晴",
+        "罗医生"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ]
+    },
+    {
+      "id": "cet6_p014_sleeve_guards",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "塞进包里的旧袖套",
+      "titleEn": "Mother's Old Ink Sleeve Guards",
+      "captionZh": "临出门时，苏婶把母亲防墨水的旧袖套塞进包里：先把活着的人点一遍。",
+      "keywords": [
+        "sleeve guards",
+        "ink",
+        "cuffs",
+        "bag",
+        "doorway",
+        "living",
+        "count",
+        "袖套",
+        "墨水",
+        "袖口",
+        "活着的人"
+      ],
+      "speakers": [
+        "Su"
+      ],
+      "moods": [
+        "sad",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p015_seawall_storm",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "压境乌云下的海堤",
+      "titleEn": "Storm Clouds Over the Sea Wall",
+      "captionZh": "铅灰色云团压低海面，冬日暗浪正一排排扑向高大的青石海堤。",
+      "keywords": [
+        "sea wall",
+        "storm",
+        "wave",
+        "tide",
+        "surge",
+        "cloud",
+        "channel",
+        "silt",
+        "海堤",
+        "风暴",
+        "海浪",
+        "涨潮",
+        "航道"
+      ],
+      "moods": [
+        "sad",
+        "angry"
+      ]
+    },
+    {
+      "id": "cet6_p016_upriver_checkpoint",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "上游关卡与挡水板",
+      "titleEn": "Upriver Checkpoint Barriers",
+      "captionZh": "上游检查站前叠放着临时挡水板，只等议事会的调度方案放行。",
+      "keywords": [
+        "checkpoint",
+        "upriver",
+        "barrier",
+        "operating plan",
+        "bridge",
+        "road",
+        "route",
+        "关卡",
+        "上游",
+        "挡水板",
+        "调度方案"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p017_hillside_road",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "细雨中的坡道街巷",
+      "titleEn": "Rainy Hillside Town Street",
+      "captionZh": "湿漉漉的砖石坡道沿着海湾蜿蜒，路灯下停着随时出发的转运厢车。",
+      "keywords": [
+        "road",
+        "street",
+        "hill",
+        "lane",
+        "route",
+        "van",
+        "truck",
+        "neighborhood",
+        "街巷",
+        "坡道",
+        "路灯"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p018_char_auntie_su",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "人物特写 · 调度员苏婶",
+      "titleEn": "Character · Auntie Su",
+      "captionZh": "守了半辈子南埠站的退休调度员，沉稳干练，总先把热饭递到你手里。",
+      "keywords": [
+        "auntie su",
+        "dispatcher",
+        "thermos",
+        "retired",
+        "telephone",
+        "苏婶",
+        "调度员",
+        "保温杯"
+      ],
+      "speakers": [
+        "Su"
+      ],
+      "moods": [
+        "neutral",
+        "smile",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p019_char_volunteers",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "群像 · 雨中防潮志愿者",
+      "titleEn": "Town Evacuation Volunteers",
+      "captionZh": "穿雨衣的志愿者们在薄雾中清点物资与名册，奔赴镇上各处低地。",
+      "keywords": [
+        "volunteer",
+        "aide",
+        "crew",
+        "supply",
+        "crate",
+        "evacuate",
+        "志愿者",
+        "物资"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p020_char_driver",
+      "chapterIdx": 1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "人物 · 路线司机",
+      "titleEn": "Coastal Route Driver",
+      "captionZh": "常年跑海岸线的司机探出车窗核对绕行路线，确保每一趟转运不误点。",
+      "keywords": [
+        "driver",
+        "cab",
+        "bus",
+        "van",
+        "route",
+        "transport",
+        "transfer",
+        "vehicle",
+        "司机",
+        "车辆",
+        "转运",
+        "绕行"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p021_piling_red_lamp",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "第三根护桩的红灯",
+      "titleEn": "Red Lamp on the Third Piling",
+      "captionZh": "下游第三根木护桩悬起红灯，二十六级石阶最下两级已没入暗潮。",
+      "keywords": [
+        "piling",
+        "red lamp",
+        "twenty-six",
+        "steps",
+        "downstream",
+        "submerged",
+        "护桩",
+        "红灯",
+        "二十六级",
+        "台阶",
+        "石阶"
+      ],
+      "speakers": [
+        "Wen Lu"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p022_biscuit_tin",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "跳板尽头的旧饼干盒",
+      "titleEn": "The Biscuit Tin on the Gangplank",
+      "captionZh": "秦师傅从进水的屋里抢出装满租约的饼干盒，盒盖上留着七年前的粉笔印。",
+      "keywords": [
+        "biscuit tin",
+        "rental",
+        "chalk mark",
+        "gangplank",
+        "stretcher",
+        "qin",
+        "wife",
+        "flooded",
+        "饼干盒",
+        "租约",
+        "粉笔印",
+        "跳板",
+        "担架",
+        "秦师傅"
+      ],
+      "speakers": [
+        "Qin",
+        "Wen Lu"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p023_ferry_blankets",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "船舷边的潮被与制氧机",
+      "titleEn": "Damp Blankets on the Ferry Deck",
+      "captionZh": "渡船甲板载着潮被子、借来的制氧机和旧盐秤，在昏黄船灯下稳稳离岸。",
+      "keywords": [
+        "blanket",
+        "oxygen concentrator",
+        "gunwale",
+        "stern",
+        "deck",
+        "sandbag",
+        "invoice",
+        "cargo",
+        "潮被",
+        "制氧机",
+        "船舷",
+        "沙袋",
+        "船班"
+      ],
+      "speakers": [
+        "Wen Lu"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p024_telephone_cable",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "托离水面的电话线",
+      "titleEn": "Lifting the Cable Clear of Water",
+      "captionZh": "两声汽笛响起时，秦师傅冲入雨夜，替母亲把垂落的电话线托离水面。",
+      "keywords": [
+        "cable",
+        "siren",
+        "button",
+        "corroborate",
+        "old ticket",
+        "boat ledger",
+        "floodwater",
+        "电话线",
+        "汽笛",
+        "扣子",
+        "船票",
+        "船账"
+      ],
+      "speakers": [
+        "Qin"
+      ],
+      "moods": [
+        "surprise",
+        "angry"
+      ]
+    },
+    {
+      "id": "cet6_p025_foggy_pier",
+      "chapterIdx": 2,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "夜雾中的木栈渡口",
+      "titleEn": "Foggy Timber Ferry Pier",
+      "captionZh": "海雾笼罩旧木码头，缆绳轻晃，河湾对岸的灯火在潮气中隐约闪烁。",
+      "keywords": [
+        "pier",
+        "landing",
+        "wharf",
+        "dock",
+        "ferry",
+        "fog",
+        "mist",
+        "crossing",
+        "boat",
+        "渡口",
+        "码头",
+        "夜雾",
+        "木栈",
+        "渡运"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p026_sickbed_log",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "病榻前轻敲两下的日志",
+      "titleEn": "Reading the Duty Log Beside Liang",
+      "captionZh": "阿岑每晚替中风的师父读一页值班日志，床板轻敲两下便要再读一遍。",
+      "keywords": [
+        "apprentice",
+        "stroke",
+        "duty log",
+        "bed",
+        "knock",
+        "bolts",
+        "liang song",
+        "徒弟",
+        "中风",
+        "日志",
+        "床板",
+        "梁松",
+        "螺栓"
+      ],
+      "speakers": [
+        "Cen",
+        "Liang Song"
+      ],
+      "moods": [
+        "sad",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p027_mud_trench",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "错位外墙与积泥线槽",
+      "titleEn": "Mud in the Cable Trenches",
+      "captionZh": "闸房外墙微微错位，手电光扫过积满泥浆的地下线槽与潮湿检查单。",
+      "keywords": [
+        "trench",
+        "mud",
+        "shifted",
+        "inspection",
+        "above ground",
+        "cable",
+        "flashlight",
+        "线槽",
+        "泥浆",
+        "外墙",
+        "检查单",
+        "手电"
+      ],
+      "speakers": [
+        "Cen"
+      ],
+      "moods": [
+        "think",
+        "surprise"
+      ]
+    },
+    {
+      "id": "cet6_p028_machine_strip",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晕开墨迹的机器纸带",
+      "titleEn": "Machine Print Around the Rivet",
+      "captionZh": "备用控制柜抽出的纸带上，墨迹沿铆钉晕开，第一条开闸指令依然清晰。",
+      "keywords": [
+        "spare cabinet",
+        "machine print",
+        "rivet",
+        "ink",
+        "authorise",
+        "interval",
+        "supervisor",
+        "pressure",
+        "备用柜",
+        "机器记录",
+        "铆钉",
+        "指令",
+        "开闸",
+        "主管"
+      ],
+      "speakers": [
+        "Cen"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p029_doorstep_notebook",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "大衣怀里的工作本",
+      "titleEn": "Sheltering the Notebook on the Doorstep",
+      "captionZh": "雨滴滑过袖口，阿岑先护住怀里的师父工作本，才腾手抹去雨水。",
+      "keywords": [
+        "doorstep",
+        "gauge",
+        "storeroom",
+        "replacement",
+        "transcript",
+        "archivist",
+        "raindrop",
+        "门槛",
+        "量表",
+        "库房",
+        "工作本",
+        "笔录",
+        "档案员"
+      ],
+      "speakers": [
+        "Cen"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p030_sluice_interior",
+      "chapterIdx": 2,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "旧水闸机房内部",
+      "titleEn": "Inside the Tidal Sluice Gatehouse",
+      "captionZh": "青铜阀门、机械压力表与沉重钢杆排列在闸房内，记录着每次起落。",
+      "keywords": [
+        "sluice",
+        "gatehouse",
+        "valve",
+        "lever",
+        "control",
+        "gate",
+        "mechanism",
+        "chronology",
+        "水闸",
+        "闸房",
+        "阀门",
+        "控制箱",
+        "时序"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p031_school_shelter",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "腾给街坊的避潮教室",
+      "titleEn": "Classroom Turned Storm Shelter",
+      "captionZh": "课桌推到墙边，教室里铺开折叠床与干毯，暖黄廊灯照着避潮的邻里。",
+      "keywords": [
+        "shelter",
+        "classroom",
+        "blanket",
+        "evacuee",
+        "resident",
+        "避潮",
+        "安置点",
+        "教室",
+        "街坊",
+        "邻里"
+      ],
+      "speakers": [
+        "An Qing"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p032_school_register",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "借读班的泛黄名册",
+      "titleEn": "Checking the Provisional Register",
+      "captionZh": "安晴翻开手写借读名册，一栏栏核对当年未交居住证明的孩子们。",
+      "keywords": [
+        "register",
+        "provisional",
+        "roll call",
+        "residence",
+        "admitted",
+        "pupil",
+        "student",
+        "surname",
+        "名册",
+        "借读",
+        "点名",
+        "居住证明"
+      ],
+      "speakers": [
+        "An Qing"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p033_height_marks",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "廊墙上的童年身高线",
+      "titleEn": "Pencil Height Marks in the Hallway",
+      "captionZh": "雨声敲着长窗，走廊白墙上密密麻麻的铅笔刻度留住了孩子们的名字。",
+      "keywords": [
+        "height",
+        "pencil",
+        "corridor",
+        "childhood",
+        "chalk",
+        "school",
+        "身高",
+        "铅笔",
+        "走廊",
+        "童年",
+        "记号"
+      ],
+      "speakers": [
+        "An Qing"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p034_address_map",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "街坊自标门牌图",
+      "titleEn": "Marking Addresses on the Map",
+      "captionZh": "几位愿意露面的成年人围在课桌前，郑重在纸地图上点出自家门牌。",
+      "keywords": [
+        "address",
+        "annotation",
+        "public map",
+        "registrar",
+        "occupied",
+        "household",
+        "住址",
+        "门牌",
+        "标注",
+        "地图",
+        "地籍员",
+        "范围图"
+      ],
+      "speakers": [
+        "An Qing"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p035_school_courtyard",
+      "chapterIdx": 2,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "细雨中的老小学校园",
+      "titleEn": "Rainy Primary School Courtyard",
+      "captionZh": "老教学楼廊檐下排着单车，黑板粉笔味与湿润的操场空气交织在一起。",
+      "keywords": [
+        "school",
+        "courtyard",
+        "campus",
+        "blackboard",
+        "desk",
+        "primary",
+        "teacher",
+        "小学",
+        "操场",
+        "校园",
+        "黑板",
+        "课桌"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p036_oxygen_cylinders",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "逐一编号的氧气瓶",
+      "titleEn": "Numbered Oxygen Cylinders",
+      "captionZh": "罗医生仔细核对靠墙排开的绿色氧气瓶编号，每一张标签都系得牢靠。",
+      "keywords": [
+        "oxygen",
+        "cylinder",
+        "number",
+        "tag",
+        "equipment",
+        "clinic",
+        "prepare",
+        "氧气",
+        "氧气瓶",
+        "编号",
+        "标签"
+      ],
+      "speakers": [
+        "Luo"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p037_patient_transfer",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "暖廊里的留观转运",
+      "titleEn": "Transferring Patients Under Observation",
+      "captionZh": "护士与志愿者推着担架稳步穿过医务室长廊，把留观病人送往高处病房。",
+      "keywords": [
+        "transfer",
+        "patient",
+        "observation",
+        "nurse",
+        "stretcher",
+        "ward",
+        "receipt",
+        "转运",
+        "留观",
+        "病人",
+        "护士",
+        "担架",
+        "移交"
+      ],
+      "speakers": [
+        "Luo"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p038_clean_teacup",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "热茶与最早入诊时刻",
+      "titleEn": "Warm Teacup and Admission Log",
+      "captionZh": "一只洁净白瓷茶杯与入诊登记簿并排摆在灯下，见证七年前的深夜施救。",
+      "keywords": [
+        "cup",
+        "teacup",
+        "admission",
+        "timeline",
+        "authorise",
+        "physician",
+        "reviewer",
+        "anonymous",
+        "茶杯",
+        "就诊",
+        "入诊",
+        "时序",
+        "医师",
+        "匿名"
+      ],
+      "speakers": [
+        "Luo"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p039_clinic_ward",
+      "chapterIdx": 2,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "海边诊所留观室",
+      "titleEn": "Seaside Community Clinic Ward",
+      "captionZh": "素白隔帘与药柜整洁明亮，窗外雨珠滑落，室内透着令人安心的暖意。",
+      "keywords": [
+        "clinic",
+        "ward",
+        "curtain",
+        "medicine",
+        "hospital",
+        "doctor",
+        "诊所",
+        "医务室",
+        "病房",
+        "药柜",
+        "隔帘"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p040_cleaner_courtyard",
+      "chapterIdx": 2,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "清扫淤泥的雨后院落",
+      "titleEn": "Clearing Silt from the Courtyard",
+      "captionZh": "管理员与清洁工穿着雨靴清理院落积水与淤泥，为避潮居民留出干爽通道。",
+      "keywords": [
+        "cleaner",
+        "caretaker",
+        "recruit",
+        "silt",
+        "broom",
+        "sweep",
+        "boots",
+        "yard",
+        "清洁",
+        "管理员",
+        "淤泥",
+        "扫把",
+        "院落"
+      ],
+      "moods": [
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p041_wenlu_duty_card",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "搁在长桌上的值班证",
+      "titleEn": "Wen Lu's Duty Card on the Table",
+      "captionZh": "闻芦站在空椅旁不肯落座，把旧值班证与折成窄条的收据稳稳搁上长桌。",
+      "keywords": [
+        "duty card",
+        "sandbag",
+        "chair",
+        "crease",
+        "account",
+        "wages",
+        "值班证",
+        "沙袋",
+        "椅子",
+        "收款凭证",
+        "工钱"
+      ],
+      "speakers": [
+        "Wen Lu"
+      ],
+      "moods": [
+        "angry",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p042_qin_door_nine",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "亲手补写的九号门牌",
+      "titleEn": "Correcting Door Number Nine",
+      "captionZh": "秦师傅从船账系绳抽出铅笔，在签名渡单上亲手改回自家九号门牌。",
+      "keywords": [
+        "number nine",
+        "door number",
+        "pencil",
+        "string",
+        "manifest",
+        "correct",
+        "signatory",
+        "九号",
+        "门牌",
+        "铅笔",
+        "渡单",
+        "签名"
+      ],
+      "speakers": [
+        "Qin"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p043_sealed_envelope",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "双人签封的见证信封",
+      "titleEn": "Double-Signing the Sealed Envelope",
+      "captionZh": "会计与苏婶依次在空白封口落下签名，把乘客名单妥善封存递向议事桌。",
+      "keywords": [
+        "envelope",
+        "seal",
+        "accountant",
+        "flap",
+        "verify",
+        "verification",
+        "attest",
+        "信封",
+        "封存",
+        "会计",
+        "核验",
+        "公证"
+      ],
+      "speakers": [
+        "Su"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p044_clerk_pen",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "关门前拔开的钢笔帽",
+      "titleEn": "Uncapping the Pen for the Minutes",
+      "captionZh": "记录员拔开专记表决结果的钢笔帽，赶在议事厅木门合拢前收下最后证词。",
+      "keywords": [
+        "clerk",
+        "pen",
+        "minutes",
+        "doors",
+        "exchange",
+        "numbered copy",
+        "记录员",
+        "笔帽",
+        "会议记录"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p045_port_spokesman",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "压低声音的港务代表",
+      "titleEn": "The Port Representative at the Mic",
+      "captionZh": "追问办公室与经办人姓名后，港务代表在话筒前缓缓压低了声调。",
+      "keywords": [
+        "representative",
+        "spokesman",
+        "port",
+        "office",
+        "microphone",
+        "lower voice",
+        "deputy",
+        "company",
+        "港务代表",
+        "发言人",
+        "办公室",
+        "话筒",
+        "质询"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p046_hearing_gallery",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "座无虚席的旁听席",
+      "titleEn": "Crowded Public Hearing Gallery",
+      "captionZh": "海湾街坊、观察员与实习生挤满旁听席，静静注视着地籍图与每一句答复。",
+      "keywords": [
+        "observer",
+        "intern",
+        "widow",
+        "audience",
+        "hall",
+        "witness",
+        "crowd",
+        "public",
+        "旁听",
+        "观察员",
+        "实习生",
+        "会场",
+        "见证人"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p047_council_chamber",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "木墙拱窗的议事厅",
+      "titleEn": "Municipal Council Chamber",
+      "captionZh": "厚重橡木长桌与铜质台灯排布整齐，听证会的每一段记录都在此落定。",
+      "keywords": [
+        "council",
+        "chamber",
+        "hearing",
+        "committee",
+        "meeting",
+        "table",
+        "inquiry",
+        "议事会",
+        "听证会",
+        "长桌",
+        "委员会",
+        "调查"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p048_warehouse_alley",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "仓房背后的隐蔽窄巷",
+      "titleEn": "Narrow Alley Behind the Warehouse",
+      "captionZh": "被高大港务仓房正门遮挡的低地窄巷，曾住着名册里漏掉的七十三户人家。",
+      "keywords": [
+        "warehouse",
+        "alley",
+        "low ground",
+        "seventy-three",
+        "temporary",
+        "accommodation",
+        "hidden",
+        "仓房",
+        "窄巷",
+        "低地",
+        "七十三户",
+        "临时住户"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p049_port_docks_dusk",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "暮色中的港务货运码头",
+      "titleEn": "Port Authority Docks at Dusk",
+      "captionZh": "高耸吊车与湿润柏油反照着暮光，货运轮班表牵动着无数家庭的生计。",
+      "keywords": [
+        "docks",
+        "freight",
+        "unload",
+        "crane",
+        "port authority",
+        "concession",
+        "shipping",
+        "码头",
+        "货运",
+        "卸货",
+        "港务公司",
+        "航运"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p050_mechanic_workshop",
+      "chapterIdx": 3,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "水岸机修工坊",
+      "titleEn": "Waterfront Mechanic's Workshop",
+      "captionZh": "挂满扳手与水闸图纸的岸边维修间，技师们连夜检修临时挡水设备。",
+      "keywords": [
+        "mechanic",
+        "workshop",
+        "wrench",
+        "repair",
+        "blueprint",
+        "tool",
+        "machine",
+        "机修",
+        "技师",
+        "维修",
+        "图纸",
+        "工具"
+      ],
+      "moods": [
+        "neutral",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p051_last_train_rain",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "雨夜进站的末班车",
+      "titleEn": "The Last Train in Rain",
+      "captionZh": "暖黄色车厢灯光切开暮雨，议事会必须在末班车离站前敲定最终表决。",
+      "keywords": [
+        "last train",
+        "train",
+        "departure",
+        "platform",
+        "decision",
+        "vote",
+        "storm",
+        "末班车",
+        "列车",
+        "发车",
+        "表决",
+        "站台"
+      ],
+      "moods": [
+        "sad",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p052_union_rota_board",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "工会公告栏前的父子",
+      "titleEn": "Checking the Union Rota Board",
+      "captionZh": "父子俩并肩站在轮班公告栏前，用铅笔填下的班次如今有了工会联络员见证。",
+      "keywords": [
+        "union",
+        "steward",
+        "rota",
+        "shift",
+        "son",
+        "board",
+        "hours",
+        "工会",
+        "轮班",
+        "公告栏",
+        "儿子",
+        "工时"
+      ],
+      "speakers": [
+        "Qin"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p053_ticket_in_glove",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "塞进毛线手套的理赔号",
+      "titleEn": "Claim Reference in a Winter Glove",
+      "captionZh": "会计在旧船票背面写下索赔编号，她小心地将票塞进手套，再替丈夫多要一个。",
+      "keywords": [
+        "claim",
+        "reference",
+        "glove",
+        "fare",
+        "compensation",
+        "counter",
+        "desk",
+        "索赔",
+        "理赔",
+        "编号",
+        "手套",
+        "渡费",
+        "赔付"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p054_station_bell_clock",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "站台铜钟与最后倒计时",
+      "titleEn": "Platform Bell and Ticking Clock",
+      "captionZh": "冷蓝色暮光里，站台大钟指针逼近整点，每一次滴答都催促着抉择。",
+      "keywords": [
+        "clock",
+        "bell",
+        "deadline",
+        "expire",
+        "term",
+        "到期"
+      ],
+      "moods": [
+        "surprise",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p055_three_resolutions",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "台灯下的三份方案",
+      "titleEn": "Three Resolutions Under the Lamp",
+      "captionZh": "河湾共管、限期监督承包、搬迁补助——三份决定南埠未来的方案摊在灯下。",
+      "keywords": [
+        "resolution",
+        "proposal",
+        "shared",
+        "community",
+        "oversight",
+        "relocation",
+        "funds",
+        "方案",
+        "提案",
+        "共管",
+        "监督",
+        "搬迁",
+        "抉择"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p056_station_porter",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "雾色大厅里的行李车",
+      "titleEn": "Station Porter Across the Concourse",
+      "captionZh": "搬运工推着行李车穿过空阔的车站大厅，脚步声在拱顶下轻轻回荡。",
+      "keywords": [
+        "porter",
+        "trolley",
+        "luggage",
+        "concourse",
+        "hall",
+        "baggage",
+        "traveler",
+        "搬运工",
+        "行李",
+        "大厅",
+        "旅客"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p057_lawyer_office",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "律所案卷与磨砂玻璃门",
+      "titleEn": "Solicitor's Office and Legal Ledgers",
+      "captionZh": "成排装订整齐的案卷与印章安静摆在书架上，替居民守住白纸黑字的凭据。",
+      "keywords": [
+        "solicitor",
+        "lawyer",
+        "legal",
+        "contract",
+        "claim",
+        "document",
+        "stamp",
+        "律师",
+        "案卷",
+        "合同",
+        "凭据",
+        "公章"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p058_twilight_lighthouse",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "风暴暮色中的灯塔海湾",
+      "titleEn": "Lighthouse Beam Over Stormy Bay",
+      "captionZh": "暮色降临，防波堤尽头的灯塔光束划过翻涌的海面，指引最后一班归航。",
+      "keywords": [
+        "lighthouse",
+        "twilight",
+        "stormy",
+        "bay",
+        "beam",
+        "wave",
+        "coast",
+        "灯塔",
+        "暮色",
+        "海湾",
+        "光束"
+      ],
+      "moods": [
+        "sad",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p059_night_noodle_stall",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "雨夜码头边的暖灯面摊",
+      "titleEn": "Harbor Noodle Stall in Drizzle",
+      "captionZh": "细雨中街角小面摊亮着暖金色灯光，热腾腾的汤气驱散海风寒意。",
+      "keywords": [
+        "noodle",
+        "bowl",
+        "shop",
+        "stall",
+        "dinner",
+        "eat",
+        "吃面",
+        "小店",
+        "面摊",
+        "热汤"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p060_archives_room",
+      "chapterIdx": 4,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "高架木柜的城市档案馆",
+      "titleEn": "Municipal Archives Reading Room",
+      "captionZh": "整面墙的卡片抽屉与编目档案在斜阳微尘中排开，每一户姓名都被郑重归档。",
+      "keywords": [
+        "archive",
+        "drawer",
+        "card",
+        "shelf",
+        "catalog",
+        "档案",
+        "抽屉",
+        "书架",
+        "编目"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p061_two_rings_landing",
+      "chapterIdx": 5,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "渡口清脆的两次铃",
+      "titleEn": "Two Rings at the Morning Landing",
+      "captionZh": "试航重启的清晨，两次清脆铃声响过平静海湾，两岸居民迎来了自己的排班。",
+      "keywords": [
+        "two rings",
+        "trial crossing",
+        "passenger rota",
+        "sunday",
+        "landing",
+        "nominate",
+        "两次铃",
+        "试航",
+        "排班",
+        "渡口"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p062_vegetable_basket",
+      "chapterIdx": 5,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "渡口边的一篮鲜青菜",
+      "titleEn": "Basket of Greens at the Dock",
+      "captionZh": "错过集市的周日后，名单上的妇人提着满满一篮鲜青菜来渡口替他摆开。",
+      "keywords": [
+        "basket",
+        "greens",
+        "vegetable",
+        "sunday",
+        "market",
+        "青菜",
+        "菜篮",
+        "集市"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p063_wheelchair_ramp",
+      "chapterIdx": 5,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "量身定高的渡口新扶手",
+      "titleEn": "Testing the New Pier Ramp and Rail",
+      "captionZh": "监督员与居民一起试验新坡板，临时扶手的高度由坐轮椅的秦嫂亲手定下。",
+      "keywords": [
+        "ramp",
+        "rail",
+        "wheelchair",
+        "mobility",
+        "monitor",
+        "inspection sheet",
+        "stick",
+        "坡板",
+        "扶手",
+        "轮椅",
+        "监督员",
+        "助行"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p064_relocation_courtyard",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "新小区院里的互换纸箱",
+      "titleEn": "Exchanging Boxes at the New Estate",
+      "captionZh": "搬进坡顶新小区后，旧日同船的邻里推着手推车把送错楼栋的纸箱一一换回。",
+      "keywords": [
+        "estate",
+        "relocation",
+        "boxes",
+        "flat",
+        "building",
+        "new keys",
+        "caretaker",
+        "小区",
+        "搬家",
+        "箱子",
+        "新钥匙",
+        "楼栋"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p065_sewing_curtains",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "窗边改短的新窗帘",
+      "titleEn": "Shortening Curtains by the Window",
+      "captionZh": "阳光落满窗台，缝纫机轻快作响，邻里顺手替秦嫂把新家的亚麻窗帘改短。",
+      "keywords": [
+        "sewing machine",
+        "curtain",
+        "linen",
+        "sunlit",
+        "shorten",
+        "缝纫机",
+        "窗帘",
+        "新家"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p066_wenlu_noodles_form",
+      "chapterIdx": 5,
+      "missionIdx": 0,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "一碗面旁的逐字念表",
+      "titleEn": "Reading the Form Over Noodles",
+      "captionZh": "下了班的闻芦约邻居吃面，逐字把解封表念给她听，还多带了一份干净副本。",
+      "keywords": [
+        "noodles",
+        "extra copy",
+        "release slip",
+        "paid shift",
+        "read aloud",
+        "吃面",
+        "解封单",
+        "reading",
+        "她听"
+      ],
+      "speakers": [
+        "Wen Lu"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p067_two_brass_keys",
+      "chapterIdx": 5,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "晨光里并排的两把钥匙",
+      "titleEn": "A Key for Two People",
+      "captionZh": "两把擦得发亮的黄铜钥匙并排躺在闸房木桌上，象征河湾共管的崭新约定。",
+      "keywords": [
+        "brass key",
+        "shared",
+        "gatehouse",
+        "key",
+        "pair",
+        "desk",
+        "两把钥匙",
+        "两个人",
+        "钥匙",
+        "共管"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p068_clock_comes_down",
+      "chapterIdx": 5,
+      "missionIdx": 1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "退下来的旧挂钟",
+      "titleEn": "The Clock Comes Down",
+      "captionZh": "金色晨光倾泻在红砖墙上，走慢三分钟的旧表终于完成使命被轻轻摘下。",
+      "keywords": [
+        "clock",
+        "comes down",
+        "term",
+        "end of the term",
+        "retire",
+        "挂钟",
+        "退下来",
+        "复议"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p069_new_column_names",
+      "chapterIdx": 5,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "名册旁添出的新一栏",
+      "titleEn": "A New Column by the Names",
+      "captionZh": "钢笔新墨工整落下，被遗漏七年的七十三户门牌正式补进了新一栏登记表。",
+      "keywords": [
+        "new column",
+        "restore",
+        "register",
+        "ink",
+        "entry",
+        "新一栏",
+        "补回"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p070_address_stamp",
+      "chapterIdx": 5,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "公章背后的正式地址",
+      "titleEn": "The Address Behind the Stamp",
+      "captionZh": "鲜红木印稳稳盖在核验街巷证明上，每一个家庭从此有了堂堂正正的门牌。",
+      "keywords": [
+        "stamp",
+        "seal",
+        "address",
+        "certificate",
+        "verified",
+        "official",
+        "公章",
+        "印章",
+        "地址",
+        "证明"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p071_shortcut_lane",
+      "chapterIdx": 5,
+      "missionIdx": 2,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "不再绕远的海湾晴路",
+      "titleEn": "The Turn They No Longer Take",
+      "captionZh": "清晨阳光洒在重新打通的海岸捷径上，路边野花轻摇，背书包的孩子结伴上学。",
+      "keywords": [
+        "no longer",
+        "shortcut",
+        "path",
+        "school",
+        "不用绕的路",
+        "绕路",
+        "上学",
+        "小路"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p072_hilltop_lamp",
+      "chapterIdx": 5,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "坡顶长明的暖灯",
+      "titleEn": "The Light at the Top of the Hill",
+      "captionZh": "暮色温和笼罩海湾，高坡新诊所门廊的暖灯亮起，照亮整条归家的路。",
+      "keywords": [
+        "top of the hill",
+        "hilltop",
+        "lantern",
+        "porch",
+        "clinic",
+        "坡顶",
+        "一盏灯",
+        "高坡",
+        "门廊",
+        "hill"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p073_different_drawer",
+      "chapterIdx": 5,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "另开新抽屉的档案钥匙",
+      "titleEn": "A Key to a Different Drawer",
+      "captionZh": "晨光照进整洁的档案柜，崭新抽屉拉开，里面按户收着独立核验的安心凭证。",
+      "keywords": [
+        "different drawer",
+        "drawer",
+        "key",
+        "cabinet",
+        "independent",
+        "抽屉",
+        "另开",
+        "独立",
+        "档案柜"
+      ],
+      "moods": [
+        "smile",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p074_everyone_on_list",
+      "chapterIdx": 5,
+      "missionIdx": 3,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "候诊的人都平安到了",
+      "titleEn": "Everyone on the List Arrived",
+      "captionZh": "阳光透进宽敞候诊室，熟悉的老街坊们端着热茶寒暄，名单上无一人缺席。",
+      "keywords": [
+        "waiting",
+        "arrived",
+        "healthy",
+        "tea",
+        "clinic",
+        "候诊",
+        "都到了"
+      ],
+      "speakers": [
+        "Luo"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p075_sunlit_salt_marsh",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "晴光下的盐滩木栈道",
+      "titleEn": "Sunlit Salt Marsh Boardwalk",
+      "captionZh": "风暴潮远去，洁白海鸟掠过镜面般的盐池与木栈道，空气清冽而温柔。",
+      "keywords": [
+        "salt pond",
+        "marsh",
+        "boardwalk",
+        "seabird",
+        "sunlit",
+        "coast",
+        "盐池",
+        "栈道",
+        "海鸟",
+        "salt"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p076_research_library",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "阳光充盈的社区阅览室",
+      "titleEn": "Community Archive & Reading Room",
+      "captionZh": "研究员与居民围坐长桌翻阅公开地图与笔记，历史与未来在这里对上账目。",
+      "keywords": [
+        "researcher",
+        "analyst",
+        "library",
+        "study",
+        "compare",
+        "map",
+        "reading",
+        "研究员",
+        "分析",
+        "阅览室",
+        "图书馆",
+        "公开"
+      ],
+      "moods": [
+        "think",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p077_sunny_market_reopen",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "重新热闹的海边早市",
+      "titleEn": "Reopened Sunny Coastal Market",
+      "captionZh": "雨过天晴，彩条遮阳棚重新支起，果蔬木箱与街坊寒暄唤醒了整条海湾老街。",
+      "keywords": [
+        "market",
+        "reopen",
+        "fruit",
+        "awning",
+        "chatter",
+        "sunny",
+        "street",
+        "早市",
+        "热闹",
+        "集市"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p078_golden_harbor",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "金粉色霞光的海滨步道",
+      "titleEn": "Golden Hour Harbor Promenade",
+      "captionZh": "粉金云霞倒映在玻璃般平静的海面，海堤步道迎来漫长寒冬后最暖的一天。",
+      "keywords": [
+        "golden",
+        "sunset",
+        "promenade",
+        "horizon",
+        "bay",
+        "ocean",
+        "reflection",
+        "霞光",
+        "海滨",
+        "步道",
+        "海面",
+        "金色"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p079_morning_train_window",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "晨光流淌的车窗风景",
+      "titleEn": "Morning Sunlight from the Train",
+      "captionZh": "靠窗座位洒满朝阳，窗外掠过闪亮的海岸田野，下一程再无遗憾牵绊。",
+      "keywords": [
+        "train",
+        "journey",
+        "departure",
+        "field",
+        "seat",
+        "车窗",
+        "旅程",
+        "朝阳"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p080_framed_memory_desk",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "scene",
+      "titleZh": "书桌上的相框与铜钥匙",
+      "titleEn": "Framed Photo and Brass Key",
+      "captionZh": "洗好的旧合影、叠齐的橄榄色大衣、黄铜钥匙与一束鲜花静静安放在晴朗窗前。",
+      "keywords": [
+        "memory",
+        "photograph",
+        "flower",
+        "coat",
+        "key",
+        "mother",
+        "desk",
+        "相框",
+        "合影",
+        "鲜花",
+        "母亲",
+        "怀念"
+      ],
+      "speakers": [
+        "母亲"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p081_char_lena_reading",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 窗边细读笔记",
+      "titleEn": "Lena · Reading by the Rainy Window",
+      "captionZh": "细框银镜映着窗外微光，Lena 专注地翻阅皮面笔记，逐字核对时间与词汇。",
+      "keywords": [
+        "notebook",
+        "study",
+        "笔记"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p082_char_lena_debate",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 严肃据理力争",
+      "titleEn": "Lena · Firm Debate",
+      "captionZh": "面对模糊托词，Lena 身体微微前倾，指尖点在划线的关键证词上冷静追问。",
+      "keywords": [
+        "argue",
+        "rebut",
+        "contradiction",
+        "paradox",
+        "protest",
+        "refuse",
+        "demand",
+        "question",
+        "反驳",
+        "追问",
+        "质询",
+        "矛盾",
+        "抗议"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "angry",
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p083_char_lena_mug",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 暖灯捧杯倾听",
+      "titleEn": "Lena · Listening with a Warm Mug",
+      "captionZh": "双手捧着温热陶瓷杯，Lena 柔和地望向你，安静倾听那些埋藏七年的心事。",
+      "keywords": [
+        "tea",
+        "coffee"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p084_char_lena_discovery",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 发现关键线索",
+      "titleEn": "Lena · Crucial Discovery",
+      "captionZh": "纸页翻过的一瞬，Lena 微微睁大双眸——两条相隔三分钟的记录终于对上了。",
+      "keywords": [
+        "discover",
+        "realize",
+        "clue",
+        "match",
+        "线索",
+        "对上"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "surprise"
+      ]
+    },
+    {
+      "id": "cet6_p085_char_lena_rain_eaves",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 檐下观雨沉思",
+      "titleEn": "Lena · Watching Rain Under Eaves",
+      "captionZh": "冬风吹起酒红围巾一角，Lena 站在站台屋檐下望向雨幕，神情沉静而坚定。",
+      "keywords": [
+        "winter",
+        "storm",
+        "freezing"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p086_char_lena_dawn_breeze",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 晨风舒怀微笑",
+      "titleEn": "Lena · Smiling in Morning Breeze",
+      "captionZh": "晨风拂动深蓝短发，Lena 站在海堤栏杆旁舒展眉眼，露出一抹清澈的笑意。",
+      "keywords": [
+        "breeze",
+        "future",
+        "海风"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p087_char_lena_writing",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 灯下工整批注",
+      "titleEn": "Lena · Annotating Under Desk Lamp",
+      "captionZh": "台灯投下柔和暖晕，Lena 握着钢笔在页边空白处写下清晰的核查批注。",
+      "keywords": [
+        "pen",
+        "draft",
+        "letter",
+        "margin",
+        "钢笔",
+        "批注",
+        "签字",
+        "表单"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p088_char_lena_walking",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "Lena · 雨街疾行寻证",
+      "titleEn": "Lena · Striding Down Wet Street",
+      "captionZh": "抱着帆布资料夹快步穿行在雨后的海岸街巷，酒红围巾划出利落的弧线。",
+      "keywords": [
+        "hurry",
+        "folder",
+        "street",
+        "visit",
+        "crew",
+        "赶路",
+        "资料夹",
+        "同行"
+      ],
+      "speakers": [
+        "Lena"
+      ],
+      "moods": [
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p089_char_wenlu_pier",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "闻芦 · 提灯老渡工",
+      "titleEn": "Wen Lu · Veteran Ferryman",
+      "captionZh": "身披深蓝油布防风衣的闻芦手提缆绳风灯立于渡口，历经风浪的眼神沉稳厚道。",
+      "keywords": [
+        "wen lu",
+        "ferryman",
+        "lantern",
+        "pier",
+        "crossing",
+        "boat",
+        "闻芦",
+        "老渡工",
+        "渡船"
+      ],
+      "speakers": [
+        "Wen Lu"
+      ],
+      "moods": [
+        "neutral",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p090_char_wenlu_testimony",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "闻芦 · 坦荡作证",
+      "titleEn": "Wen Lu · Steadfast Testimony",
+      "captionZh": "换上整洁毛呢短大衣的闻芦手握旧船账，在会场中挺直背脊说出全部真相。",
+      "keywords": [
+        "wen lu",
+        "ledger",
+        "testify",
+        "attest",
+        "truth",
+        "sandbag",
+        "闻芦",
+        "船账",
+        "作证",
+        "真相"
+      ],
+      "speakers": [
+        "Wen Lu"
+      ],
+      "moods": [
+        "angry",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p091_char_cen_focused",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "阿岑 · 专注的闸房技师",
+      "titleEn": "Cen · Focused Gatehouse Technician",
+      "captionZh": "戴针织帽、穿工装服的年轻女技师阿岑手握电筒与压力表，眼神明亮而敏锐。",
+      "keywords": [
+        "cen",
+        "technician",
+        "apprentice",
+        "gauge",
+        "gatehouse",
+        "阿岑",
+        "技师",
+        "闸房"
+      ],
+      "speakers": [
+        "Cen"
+      ],
+      "moods": [
+        "think",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p092_char_cen_resolute",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "阿岑 · 守护师父本子",
+      "titleEn": "Cen · Guarding the Notebook",
+      "captionZh": "细雨中把师父的工作本紧抱在胸前，阿岑眼底闪烁着不肯退让的倔强与温柔。",
+      "keywords": [
+        "cen",
+        "liang",
+        "notebook",
+        "signature",
+        "master",
+        "protect",
+        "阿岑",
+        "师父",
+        "梁松",
+        "本子"
+      ],
+      "speakers": [
+        "Cen"
+      ],
+      "moods": [
+        "sad",
+        "angry"
+      ]
+    },
+    {
+      "id": "cet6_p093_char_anqing_warm",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "安晴 · 温柔的小学教师",
+      "titleEn": "An Qing · Warm Schoolteacher",
+      "captionZh": "米色针织开衫配细边眼镜的安晴手抱木质夹板立在走廊窗边，亲和又可靠。",
+      "keywords": [
+        "an qing",
+        "teacher",
+        "classmate",
+        "school",
+        "register",
+        "安晴",
+        "老师",
+        "同桌",
+        "学校"
+      ],
+      "speakers": [
+        "An Qing"
+      ],
+      "moods": [
+        "smile",
+        "neutral"
+      ]
+    },
+    {
+      "id": "cet6_p094_char_anqing_map",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "安晴 · 细核街巷地图",
+      "titleEn": "An Qing · Checking the Map",
+      "captionZh": "在安静的教室里手持铅笔细细比对社区地图，安晴记挂着每一户孩子的去向。",
+      "keywords": [
+        "an qing",
+        "map",
+        "address",
+        "district",
+        "protect",
+        "安晴",
+        "地图",
+        "住址",
+        "街巷"
+      ],
+      "speakers": [
+        "An Qing"
+      ],
+      "moods": [
+        "think",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p095_char_luo_steady",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "罗医生 · 沉稳医者",
+      "titleEn": "Dr. Luo · Composed Physician",
+      "captionZh": "白大褂整洁利落的罗医生端着热茶与病历夹，语气温和却总能一语道破要害。",
+      "keywords": [
+        "luo",
+        "doctor",
+        "physician",
+        "clinic",
+        "cup",
+        "patient",
+        "罗医生",
+        "医生",
+        "诊所"
+      ],
+      "speakers": [
+        "Luo"
+      ],
+      "moods": [
+        "neutral",
+        "smile"
+      ]
+    },
+    {
+      "id": "cet6_p096_char_luo_care",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "罗医生 · 深夜核查病历",
+      "titleEn": "Dr. Luo · Checking Admission Charts",
+      "captionZh": "病房暖灯下，罗医生轻扶听诊器逐项核对留观病人的入诊时间与转运单。",
+      "keywords": [
+        "luo",
+        "chart",
+        "admission",
+        "observation",
+        "transfer",
+        "nurse",
+        "罗医生",
+        "病历",
+        "留观",
+        "转运"
+      ],
+      "speakers": [
+        "Luo"
+      ],
+      "moods": [
+        "think",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p097_char_mother_memory",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "母亲 · 晴窗下的微笑",
+      "titleEn": "Mother · Gentle Memory by Window",
+      "captionZh": "阳光穿过厨房纱帘，穿着橄榄绿开衫的母亲微微含笑，留下最沉静坚韧的背影。",
+      "keywords": [
+        "mother",
+        "mom",
+        "remember",
+        "funeral",
+        "handwriting",
+        "dash",
+        "母亲",
+        "妈妈",
+        "字迹",
+        "回忆"
+      ],
+      "speakers": [
+        "母亲",
+        "妈妈"
+      ],
+      "moods": [
+        "smile",
+        "sad"
+      ]
+    },
+    {
+      "id": "cet6_p098_char_researcher",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "群像 · 青年档案研究员",
+      "titleEn": "Young Archive Researcher",
+      "captionZh": "穿风衣系围巾的年轻研究员在阅览长桌前铺开测绘蓝图，协助核查独立时序。",
+      "keywords": [
+        "researcher",
+        "analyst",
+        "archivist",
+        "independent",
+        "verify",
+        "data",
+        "研究员",
+        "分析",
+        "档案员",
+        "独立核查"
+      ],
+      "moods": [
+        "think"
+      ]
+    },
+    {
+      "id": "cet6_p099_char_lawyer",
+      "chapterIdx": -1,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "char",
+      "titleZh": "群像 · 公益法律顾问",
+      "titleEn": "Public Interest Legal Counsel",
+      "captionZh": "身着深色西装的法律顾问手提皮质公文包走上议事厅台阶，为居民守护程序公义。",
+      "keywords": [
+        "lawyer",
+        "solicitor",
+        "official",
+        "attorney",
+        "claim",
+        "council",
+        "contract",
+        "律师",
+        "官员",
+        "法律",
+        "条款"
+      ],
+      "moods": [
+        "neutral",
+        "angry"
+      ]
+    },
+    {
+      "id": "cet6_p100_ensemble_dawn",
+      "chapterIdx": 5,
+      "missionIdx": -1,
+      "beatHint": -1,
+      "kind": "cg",
+      "titleZh": "盐线以北 · 破晓合影",
+      "titleEn": "North of the Salt Line · Dawn Ensemble",
+      "captionZh": "破晓晴光铺满海堤，Lena 与苏婶、闻芦、阿岑、安晴、罗医生并肩望向平静海湾。",
+      "keywords": [
+        "together",
+        "dawn",
+        "sea wall",
+        "community",
+        "一起",
+        "破晓",
+        "合影",
+        "共同"
+      ],
+      "moods": [
+        "smile"
+      ]
+    }
   ]
 }

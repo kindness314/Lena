@@ -418,8 +418,8 @@ fun StoryScreen(
         }
     }
     // 两套画风彻底独立：
-    // - 精致二次元模式（anime）：全程只展示 9:16 二次元 CG/场景/角色图语义驱动体系，绝不混入原版漫画式小人立绘；
-    // - 经典漫画式模式（classic）：全程只展示原版场景底图 + 143 套漫画立绘，绝不插入二次元 CG。
+    // - 精致二次元模式（anime）：Layer 1 语义驱动场景底图 / 9:16 剧情事件 CG + Layer 2 透明二次元立绘动态组合（事件 CG 演出时自动隐去立绘）；
+    // - 经典漫画式模式（classic）：全程只展示原版场景底图 + 143 套漫画立绘，绝不插入二次元 CG 或二次元立绘。
     val activeCg = if (isAnimeStyle) milestoneCg else null
     val stageArt = remember(activeCg, beat.backdropFile, beat.backdropLabel) {
         if (activeCg != null) {
@@ -428,9 +428,24 @@ fun StoryScreen(
             StageArt(path = beat.backdropFile, isCg = false, label = beat.backdropLabel)
         }
     }
-    val spriteFile = remember(book, beat, ui.sprites, castMode, pinnedOutfit, hideSprite, isAnimeStyle) {
-        if (isAnimeStyle || hideSprite) null
+    val spriteFile = remember(book, beat, activeCg, ui.sprites, castMode, pinnedOutfit, hideSprite, isAnimeStyle) {
+        if (hideSprite) null
+        else if (isAnimeStyle) StoryCgCatalog.resolveAnimeSpritePath(book, beat, activeCg, castMode)
         else GalgameEngine.resolveSpritePath(book, beat, ui.sprites.catalog, castMode, pinnedOutfit)
+    }
+
+    // 透明二次元立绘随对应词书及章节出场时统一校验资格后解锁画廊典藏
+    LaunchedEffect(isAnimeStyle, packKey, spriteFile, path, castMode) {
+        if (!isAnimeStyle || packKey != "cet6" || spriteFile == null || castMode != "auto") return@LaunchedEffect
+        val targetId = when (spriteFile) {
+            "anime_sprites/lena_winter_neutral.webp" -> "char_lena_winter_coat"
+            "anime_sprites/lena_winter_smile.webp" -> "char_lena_umbrella_smile"
+            else -> null
+        } ?: return@LaunchedEffect
+        val entry = StoryCgCatalog.bundledCgs.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
+        if (StoryCgCatalog.canUnlockCgOnBeat(entry, path)) {
+            vm.unlockStoryCg(entry.id)
+        }
     }
 
     // 预加载后续 3 句的场景/CG/立绘到 Coil 内存缓存，保证切图 0ms 即时淡入不黑闪
@@ -444,10 +459,13 @@ fun StoryScreen(
             val nextBeat = beats[idx]
             val nextCg = if (isAnimeStyle) animePlan.getOrNull(idx) else null
             upcomingPaths.add(nextCg?.filePath ?: nextBeat.backdropFile)
-            if (!isAnimeStyle && !hideSprite) {
-                GalgameEngine.resolveSpritePath(book, nextBeat, ui.sprites.catalog, castMode, pinnedOutfit)?.let {
-                    upcomingPaths.add(it)
+            if (!hideSprite) {
+                val nextSprite = if (isAnimeStyle) {
+                    StoryCgCatalog.resolveAnimeSpritePath(book, nextBeat, nextCg, castMode)
+                } else {
+                    GalgameEngine.resolveSpritePath(book, nextBeat, ui.sprites.catalog, castMode, pinnedOutfit)
                 }
+                if (nextSprite != null) upcomingPaths.add(nextSprite)
             }
         }
         for (rel in upcomingPaths) {
@@ -529,33 +547,38 @@ fun StoryScreen(
                 ),
         )
 
-        // 2. 人物立绘（Crossfade 置于判空外层，进出场同样丝滑淡入淡出）
-        Crossfade(
-            targetState = spriteFile,
-            animationSpec = tween(durationMillis = 240),
-            label = "gal_sprite",
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = if (hideUi) 0.dp else 148.dp)
-                .fillMaxHeight(if (hideUi) 0.78f else 0.56f)
-                .fillMaxWidth(0.86f),
-        ) { currentSprite ->
-            if (currentSprite != null) {
-                val spriteCtx = LocalContext.current
-                val spriteReq = remember(packKey, packRev, currentSprite) {
-                    ImageRequest.Builder(spriteCtx)
-                        .data(vm.resolveStoryArtModel(packKey, currentSprite))
-                        .memoryCacheKey("story:$packKey:r$packRev:$currentSprite")
-                        .crossfade(false)
-                        .build()
+        // 2. 人物立绘（仅在非事件 CG 场景下挂载，避免切入事件 CG 或切画风的 240ms 瞬间出现双人叠加）
+        val allowSpriteLayer = !isAnimeStyle || activeCg == null || activeCg.kind == "scene"
+        if (allowSpriteLayer) {
+            key(isAnimeStyle) {
+                Crossfade(
+                    targetState = spriteFile,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "gal_sprite",
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 132.dp else 148.dp)
+                        .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.64f else 0.56f)
+                        .fillMaxWidth(0.88f),
+                ) { currentSprite ->
+                    if (currentSprite != null) {
+                        val spriteCtx = LocalContext.current
+                        val spriteReq = remember(packKey, packRev, currentSprite) {
+                            ImageRequest.Builder(spriteCtx)
+                                .data(vm.resolveStoryArtModel(packKey, currentSprite))
+                                .memoryCacheKey("story:$packKey:r$packRev:$currentSprite")
+                                .crossfade(false)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = spriteReq,
+                            contentDescription = beat.speaker,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.BottomCenter,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
-                AsyncImage(
-                    model = spriteReq,
-                    contentDescription = beat.speaker,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomCenter,
-                    modifier = Modifier.fillMaxSize(),
-                )
             }
         }
 
@@ -945,10 +968,9 @@ fun StoryScreen(
                 }
                 Text(
                     text = if (isAnimeStyle) {
-                        if (activeCg != null) "当前为精致二次元模式：全程采用 9:16 二次元 CG 与角色特典轮播，不混入原版漫画立绘。"
-                        else "当前词书暂未安装二次元扩展图包，现以纯净场景底图展示；可在「CG画廊与图包」下载或切至「经典漫画式」。"
+                        "当前为精致二次元模式：采用「场景底图 + 透明二次元人物立绘」分层组合，角色可随不同场景自然出场；遇关键剧情自动切入全幅事件 CG，绝不混入原版漫画立绘。"
                     } else {
-                        "当前为经典漫画式模式：完整保留原版 25 套场景底图与 143 种漫画角色立绘换装，不插入二次元 CG。"
+                        "当前为经典漫画式模式：完整保留原版场景底图与 143 种漫画角色立绘换装，不插入二次元 CG。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -991,32 +1013,36 @@ fun StoryScreen(
                     )
                 }
 
-                if (!isAnimeStyle) {
-                    Text("角色出场与立绘（经典漫画式专属）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = castMode == "auto",
-                            onClick = { vm.updateNativePrefs { it.copy(galCastMode = "auto") } },
-                            label = { Text("群像自动切换") },
-                        )
-                        FilterChip(
-                            selected = castMode == "lena",
-                            onClick = { vm.updateNativePrefs { it.copy(galCastMode = "lena") } },
-                            label = { Text("始终由 Lena 伴读") },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("隐藏人物立绘（纯看场景与双语文本）", style = MaterialTheme.typography.bodyMedium)
-                        Switch(
-                            checked = hideSprite,
-                            onCheckedChange = { v -> vm.updateNativePrefs { it.copy(galHideSprite = v) } },
-                        )
-                    }
+                Text(
+                    text = if (isAnimeStyle) "角色出场与立绘（透明二次元立绘层）" else "角色出场与立绘（经典漫画式专属）",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = castMode == "auto",
+                        onClick = { vm.updateNativePrefs { it.copy(galCastMode = "auto") } },
+                        label = { Text("群像自动切换") },
+                    )
+                    FilterChip(
+                        selected = castMode == "lena",
+                        onClick = { vm.updateNativePrefs { it.copy(galCastMode = "lena") } },
+                        label = { Text("始终由 Lena 伴读") },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("隐藏人物立绘（纯看场景与双语文本）", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = hideSprite,
+                        onCheckedChange = { v -> vm.updateNativePrefs { it.copy(galHideSprite = v) } },
+                    )
+                }
 
+                if (!isAnimeStyle) {
                     Text("Lena 衣橱换装（全 ${ui.sprites.lenaOutfits.size} 套）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
@@ -1539,7 +1565,7 @@ private fun StoryGalleryPane(
             "unlocked" -> allCgs.filter { it.id in unlocked }
             "cg" -> allCgs.filter { it.kind == "cg" }
             "bg" -> allCgs.filter { it.kind == "bg" || it.kind == "scene" }
-            "char" -> allCgs.filter { it.kind == "char" }
+            "char" -> allCgs.filter { it.kind == "char" || it.kind == "sprite" }
             else -> allCgs
         }
     }
@@ -1717,7 +1743,13 @@ private fun StoryGalleryPane(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(3f / 4f)
-                                    .background(Color(0xFF181520)),
+                                    .background(
+                                        if (cg.kind == "sprite") {
+                                            Brush.verticalGradient(listOf(Color(0xFF282238), Color(0xFF14111D)))
+                                        } else {
+                                            Brush.verticalGradient(listOf(Color(0xFF181520), Color(0xFF181520)))
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (isUnlocked) {
@@ -1732,14 +1764,14 @@ private fun StoryGalleryPane(
                                     AsyncImage(
                                         model = thumbReq,
                                         contentDescription = cg.titleZh,
-                                        contentScale = ContentScale.Crop,
-                                        alignment = Alignment.TopCenter,
-                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = if (cg.kind == "sprite") ContentScale.Fit else ContentScale.Crop,
+                                        alignment = if (cg.kind == "sprite") Alignment.BottomCenter else Alignment.TopCenter,
+                                        modifier = Modifier.fillMaxSize().padding(top = if (cg.kind == "sprite") 8.dp else 0.dp),
                                     )
                                 } else {
                                     val lockLabel = when {
                                         cg.chapterIdx >= 0 -> "第 ${cg.chapterIdx + 1} 章待解锁"
-                                        cg.kind == "char" -> "角色特典待解锁"
+                                        cg.kind == "char" || cg.kind == "sprite" -> "角色特典待解锁"
                                         else -> "场景特典待解锁"
                                     }
                                     Text(

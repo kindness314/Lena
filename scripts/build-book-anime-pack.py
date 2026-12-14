@@ -61,7 +61,7 @@ def main() -> int:
         return 1
 
     out_root.mkdir(parents=True, exist_ok=True)
-    manifest = {"book": book, "version": 2, "cgs": manifest_items}
+    manifest = {"book": book, "version": spec.get("version", 4), "cgs": manifest_items}
     manifest_path = out_root / "cg_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 

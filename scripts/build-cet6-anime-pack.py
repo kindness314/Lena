@@ -122,7 +122,7 @@ def main() -> int:
 
     manifest = {
         "book": "cet6",
-        "version": 2,
+        "version": spec.get("version", 4),
         "cgs": manifest_items,
     }
     manifest_path = OUT_ROOT / "cg_manifest.json"

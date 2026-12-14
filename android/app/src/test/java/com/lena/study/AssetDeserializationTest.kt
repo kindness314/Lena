@@ -92,6 +92,10 @@ class AssetDeserializationTest {
             val f = artFile("story/${bg.file}")
             assertTrue("Missing story backdrop asset: ${bg.file}", f.exists())
         }
+        for (cg in StoryCgCatalog.bundledCgs) {
+            val f = artFile("story/${cg.filePath}")
+            assertTrue("Missing bundled CG/standee asset: ${cg.filePath}", f.exists())
+        }
 
         for (book in BOOK_IDS) {
             val chatEx = json.decodeFromString<ChatExamplesFile>(assetFile("chat-examples/$book.json").readText())

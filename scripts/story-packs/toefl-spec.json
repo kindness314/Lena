@@ -1,7 +1,7 @@
 {
   "book": "toefl",
   "bookLabel": "托福",
-  "version": 2,
+  "version": 4,
   "items": [
     {
       "id": "toefl_p001",
@@ -13,15 +13,12 @@
       "titleEn": "The Last Minute on the Reel",
       "captionZh": "大学音频档案馆柔和灯光下，复古开盘机缓缓转动，最后那一分钟的沉默藏着关键故事。",
       "keywords": [
-        "last minute",
         "reel",
         "tape",
         "silence",
         "archive",
-        "play",
         "盘带",
         "最后一分钟",
-        "沉默",
         "开盘机"
       ],
       "speakers": [
@@ -37,20 +34,17 @@
       "id": "toefl_p002",
       "chapterIdx": 0,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "请保留这段沉默",
       "titleEn": "Please Leave the Silence In",
       "captionZh": "波形屏上一段长达七秒的平静直线并非失误，而是受访者在说出真相前屏住的那口气。",
       "keywords": [
-        "leave",
         "silence",
         "breath",
-        "closed",
         "pause",
         "waveform",
         "保留",
-        "沉默",
         "那口气",
         "停顿"
       ],
@@ -75,8 +69,6 @@
       "captionZh": "在试听室里戴上双副监听耳机，把未删节的最后一分钟完整放给策展人梅尔细听。",
       "keywords": [
         "mel",
-        "play",
-        "listen",
         "final minute",
         "curator",
         "headphones",
@@ -107,7 +99,6 @@
       "keywords": [
         "press play",
         "allowed",
-        "who",
         "access",
         "permission",
         "consent",
@@ -196,7 +187,6 @@
       "captionZh": "对照两版文字稿才发现，删去两秒吸气声竟彻底改变了那句“关了”背后的犹豫与无奈。",
       "keywords": [
         "breath",
-        "closed",
         "edit",
         "meaning",
         "transcript",
@@ -228,14 +218,11 @@
       "keywords": [
         "library",
         "supper",
-        "evening",
         "lamp",
-        "read",
         "study",
         "晚饭后",
         "图书馆",
-        "台灯",
-        "安静"
+        "台灯"
       ],
       "speakers": [],
       "moods": [
@@ -285,7 +272,6 @@
         "quad",
         "university",
         "student",
-        "walk",
         "tree",
         "校园",
         "大学",
@@ -313,8 +299,6 @@
         "supervised",
         "listening",
         "appointment",
-        "quiet",
-        "room",
         "试听间",
         "预约",
         "受监督",
@@ -338,8 +322,6 @@
       "captionZh": "极简洁白的大学美术展厅内，柔和聚光灯投向一面为声音作品留白的静谧展墙。",
       "keywords": [
         "gallery",
-        "night window",
-        "wall",
         "space",
         "exhibition",
         "art",
@@ -367,10 +349,8 @@
       "keywords": [
         "square",
         "bell",
-        "dusk",
         "campus",
         "sound",
-        "wind",
         "广场",
         "钟声",
         "暮色",
@@ -396,9 +376,7 @@
         "radio",
         "recording",
         "campus",
-        "old",
         "mic",
-        "room",
         "录音间",
         "话筒",
         "采集"
@@ -420,11 +398,8 @@
       "captionZh": "午后人少的食堂靠窗长桌干净明亮，咖啡香气伴着窗外新绿树影令人心安。",
       "keywords": [
         "cafeteria",
-        "window",
         "coffee",
         "table",
-        "afternoon",
-        "quiet",
         "食堂",
         "窗边",
         "午后"
@@ -440,14 +415,13 @@
       "id": "toefl_p016",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "留下来守着盘带的人",
       "titleEn": "Who Stayed Behind",
       "captionZh": "闭馆钟响后，特蕾莎、琼、伊莱与妮娅仍留在试听室灯光下，分头追溯四段声音来源。",
       "keywords": [
         "stayed behind",
-        "who",
         "teresa",
         "june",
         "eli",
@@ -455,7 +429,6 @@
         "archive",
         "留了下来",
         "特蕾莎",
-        "琼",
         "伊莱",
         "妮娅"
       ],
@@ -474,16 +447,13 @@
       "id": "toefl_p017",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "写着两个名字的调阅申请",
       "titleEn": "The Request in Two Names",
       "captionZh": "调阅受限原始盘带的申请表上工整签下两个名字，既是对档案负责也是对受访者负责。",
       "keywords": [
         "request",
-        "two names",
-        "sign",
-        "form",
         "access",
         "trust",
         "两个名字",
@@ -511,10 +481,7 @@
       "titleEn": "Until I Call",
       "captionZh": "临走前受访者轻声说“等我打电话确认后再公开”，话筒旁的便签牢牢记着这个承诺。",
       "keywords": [
-        "until i call",
-        "call",
         "phone",
-        "wait",
         "promise",
         "consent",
         "等我打电话",
@@ -547,7 +514,6 @@
         "vault",
         "custody",
         "decide",
-        "safe",
         "钥匙",
         "交到哪里",
         "保管",
@@ -571,12 +537,9 @@
       "titleEn": "Comparing Two Transcript Versions",
       "captionZh": "把初剪文字稿与完整逐字稿摊在长桌上，一字一句核对被省略的停顿与语气词。",
       "keywords": [
-        "two",
         "transcript",
         "compare",
         "annotate",
-        "note",
-        "word",
         "两版",
         "文字稿",
         "加注",
@@ -692,12 +655,9 @@
       "keywords": [
         "camila",
         "letter",
-        "family",
-        "think",
         "decide",
         "public",
         "卡米拉",
-        "信",
         "公开",
         "思索"
       ],
@@ -721,11 +681,9 @@
       "captionZh": "退休教员米里亚姆戴着耳机静静听完那段熟悉的食堂访谈，眼神泛起温柔怀念。",
       "keywords": [
         "miriam",
-        "listen",
         "raw",
         "interview",
         "memory",
-        "gentle",
         "米里亚姆",
         "访谈",
         "原始",
@@ -782,13 +740,9 @@
       "keywords": [
         "arcade",
         "gallery",
-        "walk",
         "autumn",
-        "carry",
-        "go",
         "拱廊",
-        "展厅",
-        "走"
+        "展厅"
       ],
       "speakers": [],
       "moods": [
@@ -801,7 +755,7 @@
       "id": "toefl_p028",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "对照文字稿重听食堂访谈",
       "titleEn": "Listening with the Cafeteria Transcript",
@@ -810,7 +764,6 @@
         "cafeteria",
         "transcript",
         "interview",
-        "listen",
         "compare",
         "食堂",
         "访谈",
@@ -830,7 +783,7 @@
       "id": "toefl_p029",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "为预约受监督试听拨款",
       "titleEn": "Funding Supervised Listening Access",
@@ -870,7 +823,6 @@
         "footnote",
         "annotate",
         "honest",
-        "note",
         "transcript",
         "explain",
         "加注",
@@ -898,9 +850,7 @@
       "keywords": [
         "scope",
         "consent",
-        "sign",
         "trust",
-        "safe",
         "privacy",
         "授权",
         "放心",
@@ -927,9 +877,7 @@
       "keywords": [
         "corner",
         "cafeteria",
-        "same",
         "table",
-        "sun",
         "memory",
         "食堂",
         "旧木桌",
@@ -954,10 +902,8 @@
       "captionZh": "一副音频分线器连起两副监听耳机，档案员与策展人同步听完了沉默里的全部份量。",
       "keywords": [
         "splitter",
-        "two",
         "headphones",
         "share",
-        "listen",
         "together",
         "分线器",
         "共同",
@@ -978,7 +924,7 @@
       "id": "toefl_p034",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "标出语义变化的剪辑日志",
       "titleEn": "Marking Semantic Shifts in Edit Log",
@@ -988,7 +934,6 @@
         "change",
         "edit log",
         "eli",
-        "mark",
         "shift",
         "语义变化",
         "剪辑记录",
@@ -1008,14 +953,13 @@
       "id": "toefl_p035",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "伊莱署名说明剪辑失误",
       "titleEn": "Eli Signing the Editorial Erratum",
       "captionZh": "没有推诿也未隐瞒，伊莱郑重在勘误说明上签下自己的名字，承认当年剪辑过急。",
       "keywords": [
         "eli",
-        "sign",
         "mistake",
         "erratum",
         "honest",
@@ -1101,10 +1045,8 @@
       "titleEn": "Late-Night Coffee at Editing Console",
       "captionZh": "深夜微凉，伊莱和琼在蓝白屏幕微光前并肩复核最后一段原始音轨，咖啡还冒着热气。",
       "keywords": [
-        "night",
         "coffee",
         "screen",
-        "check",
         "eli",
         "june",
         "深夜",
@@ -1134,8 +1076,6 @@
       "keywords": [
         "restore",
         "breath",
-        "full",
-        "warm",
         "playback",
         "human",
         "还原",
@@ -1155,7 +1095,7 @@
       "id": "toefl_p040",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "辨认实地录音里的钟声",
       "titleEn": "Identifying the Bell in Field Tape",
@@ -1185,7 +1125,7 @@
       "id": "toefl_p041",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "拿钟声与来源明确录音比对",
       "titleEn": "Comparing Verified Bell Recordings",
@@ -1222,12 +1162,9 @@
       "titleEn": "Preserving Both Possible Locations",
       "captionZh": "声学比对指向南广场与旧图书馆两处回音相近的地点，你们诚实保留两者不妄下定论。",
       "keywords": [
-        "two",
         "locations",
         "possible",
-        "both",
         "honest",
-        "record",
         "两个",
         "地点",
         "保留",
@@ -1256,9 +1193,7 @@
         "reaches",
         "square",
         "bell",
-        "evening",
         "campus",
-        "声音",
         "到达广场",
         "广场",
         "钟声"
@@ -1311,7 +1246,6 @@
         "library",
         "echo",
         "test",
-        "wait",
         "bell",
         "石阶",
         "回声",
@@ -1332,7 +1266,7 @@
       "id": "toefl_p046",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "给七秒沉默留出一面墙",
       "titleEn": "Seven Seconds of Wall Space",
@@ -1340,7 +1274,6 @@
       "keywords": [
         "seven seconds",
         "wall space",
-        "wall",
         "gallery",
         "silence",
         "mel",
@@ -1362,7 +1295,7 @@
       "id": "toefl_p047",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "展厅里的一声真切发问",
       "titleEn": "A Question in the Gallery",
@@ -1373,7 +1306,6 @@
         "visitor",
         "student",
         "headphones",
-        "ask",
         "展厅里",
         "一问",
         "发问",
@@ -1399,12 +1331,7 @@
         "installation",
         "sound",
         "bench",
-        "light",
-        "listen",
-        "calm",
         "装置",
-        "声音",
-        "倾听",
         "慢下来"
       ],
       "speakers": [],
@@ -1424,7 +1351,6 @@
       "titleEn": "Night Window Exhibition Poster",
       "captionZh": "美术系印出深蓝暮色窗影主题的《夜窗》展览画册封面，克制典雅不喧宾夺主。",
       "keywords": [
-        "night window",
         "poster",
         "catalog",
         "blue",
@@ -1457,7 +1383,6 @@
         "label",
         "reference",
         "archive",
-        "full",
         "visitor",
         "展签",
         "索引",
@@ -1481,15 +1406,16 @@
       "captionZh": "布展结束的傍晚，你独自坐在展厅长凳上戴起耳机，从头至尾听完了整盘带子。",
       "keywords": [
         "whole reel",
-        "through",
         "bench",
-        "quiet",
-        "evening",
-        "listen",
         "整盘带子",
         "从头听",
         "长凳",
-        "安静"
+        "listening",
+        "whole",
+        "reel",
+        "耳机",
+        "从头至尾",
+        "盘带子"
       ],
       "speakers": [],
       "moods": [
@@ -1502,7 +1428,7 @@
       "id": "toefl_p052",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "档案评审委员会的公开讨论",
       "titleEn": "Archive Review Panel Hearing",
@@ -1532,7 +1458,7 @@
       "id": "toefl_p053",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "特蕾莎阐述档案伦理底线",
       "titleEn": "Teresa on Archival Ethics",
@@ -1546,7 +1472,6 @@
         "preserve",
         "特蕾莎",
         "伦理",
-        "沉默",
         "语境"
       ],
       "speakers": [
@@ -1569,15 +1494,12 @@
       "captionZh": "卡米拉平静告诉在座师生：只要保留完整停顿与说明，母亲的声音值得被温柔听见。",
       "keywords": [
         "camila",
-        "family",
         "mother",
-        "voice",
         "consent",
-        "gentle",
         "卡米拉",
         "家属",
         "值得",
-        "声音"
+        "speaking"
       ],
       "speakers": [
         "Camila"
@@ -1603,7 +1525,6 @@
         "erratum",
         "respect",
         "admit",
-        "clear",
         "伊莱",
         "勘误",
         "坦诚",
@@ -1630,10 +1551,8 @@
       "keywords": [
         "nia",
         "bell",
-        "play",
         "evidence",
         "acoustic",
-        "clear",
         "妮娅",
         "钟声",
         "播放",
@@ -1661,9 +1580,7 @@
         "june",
         "transcript",
         "annotated",
-        "hand out",
         "research",
-        "琼",
         "注释本",
         "文字稿",
         "还原"
@@ -1687,13 +1604,9 @@
       "titleEn": "Library Spire Against Evening Sky",
       "captionZh": "研讨持续到黄昏，图书馆尖顶与钟楼在澄澈深蓝暮色里亮起温润灯光。",
       "keywords": [
-        "evening",
         "library",
         "spire",
-        "dusk",
         "campus",
-        "light",
-        "黄昏",
         "图书馆",
         "暮色",
         "灯光"
@@ -1714,7 +1627,6 @@
       "titleEn": "Three Custody Seals on the Table",
       "captionZh": "展厅有限公开、预约全本试听、或由双签保管钥匙——最终治理方案等待定夺。",
       "keywords": [
-        "three",
         "custody",
         "key",
         "seal",
@@ -1735,7 +1647,7 @@
       "id": "toefl_p060",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "决定钥匙去向的静默时刻",
       "titleEn": "Choosing Where the Key Goes",
@@ -1765,14 +1677,13 @@
       "id": "toefl_p061",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "双签保管协议正式落笔",
       "titleEn": "Signing the Dual-Custody Agreement",
       "captionZh": "档案员、学生代表与家属在透明清晰的保管与试听协议上共同落笔，建立长久信任。",
       "keywords": [
         "agreement",
-        "sign",
         "dual",
         "trust",
         "protocol",
@@ -1805,7 +1716,6 @@
         "reel",
         "preserve",
         "backup",
-        "safe",
         "uncut",
         "母带",
         "备份",
@@ -1831,12 +1741,10 @@
       "titleEn": "Night Window Opening Preview",
       "captionZh": "开幕前夜，《夜窗》展厅亮起清透温柔的光晕，那面留白七秒的展墙静候第一批听众。",
       "keywords": [
-        "night window",
         "opening",
         "preview",
         "gallery",
         "glow",
-        "ready",
         "夜窗",
         "开幕",
         "预展",
@@ -1862,9 +1770,7 @@
       "keywords": [
         "square",
         "bell",
-        "evening",
         "breeze",
-        "warm",
         "campus",
         "广场",
         "钟声",
@@ -1889,14 +1795,12 @@
       "keywords": [
         "miriam",
         "press play",
-        "play",
-        "smile",
         "owner",
-        "voice",
         "按下播放键",
         "米里亚姆",
         "交还",
-        "微笑"
+        "herself",
+        "代表"
       ],
       "speakers": [
         "Miriam"
@@ -1918,14 +1822,11 @@
       "keywords": [
         "coffee",
         "cocoa",
-        "team",
-        "night",
-        "warm",
-        "relief",
         "咖啡",
         "热可可",
         "复盘",
-        "放松"
+        "放松",
+        "approval"
       ],
       "speakers": [
         "June",
@@ -1950,14 +1851,13 @@
       "keywords": [
         "star",
         "bell tower",
-        "night",
-        "peace",
         "campus",
-        "quiet",
         "繁星",
         "钟楼",
         "宁静",
-        "归宿"
+        "归宿",
+        "university",
+        "校园"
       ],
       "speakers": [],
       "moods": [
@@ -1970,7 +1870,7 @@
       "id": "toefl_p068",
       "chapterIdx": 5,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "《夜窗》展厅静谧开幕",
       "titleEn": "Night Window Gallery Opening",
@@ -1980,11 +1880,8 @@
         "gallery",
         "listeners",
         "silence",
-        "wall",
-        "end",
         "开幕",
         "展厅",
-        "倾听",
         "结局"
       ],
       "speakers": [
@@ -2008,7 +1905,6 @@
         "listening room",
         "appointment",
         "scholar",
-        "open",
         "archive",
         "试听室",
         "预约",
@@ -2033,7 +1929,6 @@
       "titleEn": "Master Copy & Editorial Notes",
       "captionZh": "档案架上，完整录音副本与伊莱署名的剪辑说明并排收藏，成为新闻与档案课的经典范例。",
       "keywords": [
-        "copy",
         "erratum",
         "class",
         "teach",
@@ -2095,13 +1990,10 @@
         "library",
         "supper",
         "students",
-        "read",
-        "warm",
         "future",
         "晚饭后",
         "图书馆",
-        "学生",
-        "倾听"
+        "学生"
       ],
       "speakers": [],
       "moods": [
@@ -2122,7 +2014,6 @@
         "camila",
         "donate",
         "trust",
-        "family",
         "tape",
         "gift",
         "卡米拉",
@@ -2150,12 +2041,10 @@
       "captionZh": "研究生琼在学术研讨会上分享了完整保留沉默语境的方法论，赢得热烈掌声。",
       "keywords": [
         "june",
-        "paper",
         "publish",
         "seminar",
         "academic",
         "research",
-        "琼",
         "论文",
         "研讨会",
         "学术"
@@ -2181,13 +2070,10 @@
         "bell",
         "square",
         "noon",
-        "clear",
         "campus",
-        "bright",
         "钟声",
         "广场",
-        "正午",
-        "晴朗"
+        "正午"
       ],
       "speakers": [],
       "moods": [
@@ -2207,7 +2093,6 @@
       "keywords": [
         "keys",
         "vault",
-        "safe",
         "ledger",
         "transparent",
         "order",
@@ -2236,9 +2121,7 @@
         "autumn",
         "avenue",
         "campus",
-        "sun",
         "leaves",
-        "walk",
         "秋阳",
         "林荫道",
         "大学",
@@ -2264,7 +2147,6 @@
         "bookmark",
         "study",
         "academic",
-        "word",
         "memory",
         "笔记本",
         "书签",
@@ -2289,14 +2171,10 @@
       "titleEn": "University Archive Cast Finale",
       "captionZh": "秋阳澄澈的大学广场上，Lena 与特蕾莎、琼、伊莱、妮娅、诺亚、梅尔并肩微笑合影。",
       "keywords": [
-        "everyone",
         "together",
-        "all",
         "campus",
-        "smile",
         "finale",
         "合影",
-        "大家",
         "一起",
         "广场"
       ],
@@ -2324,12 +2202,7 @@
       "titleEn": "Lena · University Cardigan Smile",
       "captionZh": "穿着米白针织开衫与深色百褶裙的 Lena 抱着档案夹微笑，散发清澈从容的学术气质。",
       "keywords": [
-        "lena",
-        "smile",
         "campus",
-        "happy",
-        "glad",
-        "微笑",
         "学院",
         "伴读"
       ],
@@ -2351,9 +2224,6 @@
       "titleEn": "Lena · Focused in Listening Room",
       "captionZh": "在翠绿台灯下翻阅双版文字稿，Lena 细细推敲每个托福学术词的准确语境。",
       "keywords": [
-        "lena",
-        "think",
-        "read",
         "transcript",
         "study",
         "academic",
@@ -2379,14 +2249,9 @@
       "titleEn": "Lena · Hearing the Unspoken Pause",
       "captionZh": "戴着监听耳机听见那七秒静默的一刻，Lena 轻屏呼吸露出了然与震动。",
       "keywords": [
-        "lena",
-        "surprise",
         "silence",
-        "listen",
-        "hear",
         "realize",
         "听见",
-        "沉默",
         "震动"
       ],
       "speakers": [
@@ -2407,7 +2272,6 @@
       "titleEn": "Lena · Composed Academic Debate",
       "captionZh": "面对效率至上的删节主张，Lena 条理分明地捍卫原始语境与学术诚实。",
       "keywords": [
-        "lena",
         "firm",
         "argue",
         "ethics",
@@ -2436,12 +2300,8 @@
       "titleEn": "Lena · Listening to Dusk Bells",
       "captionZh": "站在秋风微凉的大学广场仰望钟楼，酒红围巾轻拂，神情沉静悠远。",
       "keywords": [
-        "lena",
-        "dusk",
         "bell",
         "square",
-        "quiet",
-        "sad",
         "钟声",
         "广场",
         "暮色"
@@ -2465,14 +2325,9 @@
       "titleEn": "Lena · Gentle Listener with Tea",
       "captionZh": "双手轻捧温热陶瓷杯，Lena 柔和地望向你，静静接住每一段被珍藏的记忆。",
       "keywords": [
-        "lena",
         "tea",
-        "listen",
-        "warm",
-        "gentle",
         "memory",
         "热茶",
-        "倾听",
         "温柔"
       ],
       "speakers": [
@@ -2494,14 +2349,10 @@
       "titleEn": "Lena · Bright Opening Relief",
       "captionZh": "看见《夜窗》展厅赢得真挚共鸣，Lena 脸颊泛起淡淡暖意露出清亮笑颜。",
       "keywords": [
-        "lena",
         "blush",
         "opening",
-        "relief",
         "proud",
-        "thank",
         "开幕",
-        "欣慰",
         "笑颜"
       ],
       "speakers": [
@@ -2552,12 +2403,10 @@
       "captionZh": "看到年轻研究者认真核清每一条出处，平日严谨的特蕾莎露出温和赞许的笑意。",
       "keywords": [
         "teresa",
-        "smile",
         "approve",
         "proud",
         "trust",
         "特蕾莎",
-        "微笑",
         "认可"
       ],
       "speakers": [
@@ -2583,7 +2432,6 @@
         "research",
         "transcript",
         "grad",
-        "琼",
         "研究生",
         "文字稿"
       ],
@@ -2666,7 +2514,6 @@
         "radio",
         "archive",
         "source",
-        "help",
         "诺亚",
         "电台",
         "参考"
@@ -2692,7 +2539,6 @@
         "mel",
         "curator",
         "gallery",
-        "night window",
         "art",
         "梅尔",
         "策展人",
@@ -2718,9 +2564,7 @@
       "captionZh": "神态从容的卡米拉既珍惜亲人的隐私，也愿在充分尊重语境的前提下分享珍贵记忆。",
       "keywords": [
         "camila",
-        "family",
         "trust",
-        "gentle",
         "memory",
         "卡米拉",
         "家属",
@@ -2802,7 +2646,6 @@
         "transfer",
         "tape",
         "preserve",
-        "work",
         "数字化",
         "转存",
         "保护"
@@ -2823,12 +2666,9 @@
       "titleEn": "Rainy Library Archway at Dusk",
       "captionZh": "细雨轻敲红砖拱门，图书馆暖黄灯火透过高大玻璃窗照亮石板小路。",
       "keywords": [
-        "rain",
         "arch",
         "library",
-        "dusk",
         "path",
-        "雨",
         "拱门",
         "图书馆"
       ],
@@ -2850,13 +2690,11 @@
       "captionZh": "清早露水微闪，校园草坪木长椅旁飘过清脆鸟鸣，适合静静复习学术笔记。",
       "keywords": [
         "lawn",
-        "morning",
         "bench",
         "park",
         "fresh",
         "草坪",
-        "长椅",
-        "清晨"
+        "长椅"
       ],
       "speakers": [],
       "moods": [

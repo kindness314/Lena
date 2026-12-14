@@ -1,7 +1,7 @@
 {
   "book": "zk",
   "bookLabel": "中考",
-  "version": 2,
+  "version": 4,
   "items": [
     {
       "id": "zk_p001",
@@ -16,7 +16,6 @@
         "moon",
         "schoolbag",
         "bag",
-        "paper",
         "circle",
         "desk",
         "书包",
@@ -36,7 +35,7 @@
       "id": "zk_p002",
       "chapterIdx": 0,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "空礼堂的第一束光",
       "titleEn": "Empty School Auditorium",
@@ -45,14 +44,12 @@
         "hall",
         "auditorium",
         "stage",
-        "empty",
-        "five",
         "curtain",
         "screen",
         "礼堂",
         "舞台",
         "幕布",
-        "五点"
+        "school"
       ],
       "speakers": [],
       "moods": [
@@ -73,10 +70,7 @@
       "keywords": [
         "rabbit",
         "shadow",
-        "window",
-        "light",
         "cutout",
-        "floor",
         "兔子",
         "影子",
         "剪纸",
@@ -106,7 +100,6 @@
         "lamp",
         "bamboo",
         "stick",
-        "home",
         "外婆",
         "奶奶",
         "木盒",
@@ -135,8 +128,6 @@
         "hallway",
         "bell",
         "after school",
-        "window",
-        "walk",
         "走廊",
         "下课",
         "长窗",
@@ -163,12 +154,11 @@
         "birds",
         "wings",
         "fold",
-        "paper",
         "paint",
-        "鸟",
         "纸鸟",
         "翅膀",
-        "水彩"
+        "水彩",
+        "桌上的小"
       ],
       "speakers": [
         "Jia"
@@ -189,16 +179,15 @@
       "captionZh": "教学楼后的小水池映出流云，两只毛茸茸的小鸭子晃着水花游过。",
       "keywords": [
         "pond",
-        "water",
         "duck",
         "ducks",
-        "wet",
         "splash",
         "cloud",
         "水池",
         "鸭子",
         "水花",
-        "池塘"
+        "池塘",
+        "steps"
       ],
       "speakers": [],
       "moods": [
@@ -219,13 +208,10 @@
       "keywords": [
         "blackboard",
         "chalk",
-        "plan",
-        "list",
         "clock",
         "schedule",
         "黑板",
         "粉笔",
-        "时间",
         "排练"
       ],
       "speakers": [
@@ -249,14 +235,12 @@
         "school",
         "gate",
         "building",
-        "morning",
         "campus",
         "yard",
         "tree",
         "教学楼",
         "校门",
-        "校园",
-        "树"
+        "校园"
       ],
       "speakers": [],
       "moods": [
@@ -307,7 +291,6 @@
         "store",
         "box",
         "shelf",
-        "stand",
         "lamp",
         "props",
         "器材室",
@@ -335,9 +318,6 @@
         "playground",
         "yard",
         "field",
-        "evening",
-        "sky",
-        "wind",
         "操场",
         "跑道",
         "傍晚",
@@ -393,8 +373,6 @@
         "book",
         "story",
         "picture",
-        "read",
-        "page",
         "图书馆",
         "故事书",
         "绘本",
@@ -417,17 +395,14 @@
       "titleEn": "School Lane After Spring Rain",
       "captionZh": "细雨停后校门外石板路反着蓝天，路边小水洼映出温柔的光。",
       "keywords": [
-        "rain",
         "lane",
         "street",
         "puddle",
         "umbrella",
-        "walk",
-        "home",
-        "雨",
         "小路",
         "水洼",
-        "回家"
+        "回家",
+        "school"
       ],
       "speakers": [],
       "moods": [
@@ -446,11 +421,9 @@
       "titleEn": "Asking to Use the Empty Hall",
       "captionZh": "宁宁和小伙伴们捧着排练本站在礼堂门边，认真向钱老师说明演出计划。",
       "keywords": [
-        "ask",
         "hall",
         "teacher",
         "qian",
-        "five",
         "allow",
         "rehearsal",
         "借用",
@@ -472,17 +445,13 @@
       "id": "zk_p017",
       "chapterIdx": 1,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "四件小事的分工圆桌",
       "titleEn": "Dividing Four Tasks",
       "captionZh": "四位小搭档围在舞台边缘的木箱旁，各自认领台词、月亮、水声与小脚印。",
       "keywords": [
-        "four",
-        "help",
-        "plan",
         "decide",
-        "team",
         "friends",
         "stage",
         "分工",
@@ -514,7 +483,6 @@
       "keywords": [
         "screen",
         "lamp",
-        "light",
         "test",
         "glow",
         "white",
@@ -549,7 +517,6 @@
         "thread",
         "behind",
         "backstage",
-        "check",
         "竹签",
         "细线",
         "幕后",
@@ -574,16 +541,7 @@
       "titleEn": "Hallway Clock Approaching Five",
       "captionZh": "礼堂走廊挂钟静静走近五点，阳光变成柔和的蜜金色洒在木门上。",
       "keywords": [
-        "clock",
-        "five",
-        "time",
-        "minute",
-        "door",
-        "wait",
-        "钟",
-        "五点",
-        "时间",
-        "门"
+        "clock"
       ],
       "speakers": [],
       "moods": [
@@ -605,14 +563,11 @@
         "break",
         "rest",
         "fruit",
-        "water",
         "bottle",
-        "laugh",
         "step",
         "休息",
         "橘子",
-        "水壶",
-        "笑"
+        "水壶"
       ],
       "speakers": [
         "Ning",
@@ -640,7 +595,6 @@
         "yellow",
         "picture",
         "海报",
-        "画",
         "夜空",
         "涂色"
       ],
@@ -664,13 +618,11 @@
       "keywords": [
         "bag",
         "schoolbag",
-        "wall",
         "row",
-        "wait",
-        "side",
         "书包",
         "一排",
-        "墙边"
+        "墙边",
+        "along"
       ],
       "speakers": [],
       "moods": [
@@ -690,8 +642,6 @@
       "keywords": [
         "curtain",
         "rope",
-        "pull",
-        "open",
         "stage",
         "blue",
         "幕布",
@@ -716,11 +666,7 @@
       "captionZh": "透光绵纸做成的月亮迎着光举起，纸纤维泛出温柔的乳白色光晕。",
       "keywords": [
         "glow",
-        "bright",
-        "hold",
         "moon",
-        "soft",
-        "paper",
         "发光",
         "举起",
         "月亮",
@@ -745,11 +691,7 @@
       "captionZh": "两个小脑袋凑在走廊窗台边小声核对出场顺序，微风吹动额前碎发。",
       "keywords": [
         "whisper",
-        "talk",
         "order",
-        "friend",
-        "window",
-        "plan",
         "商量",
         "顺序",
         "小声",
@@ -777,14 +719,11 @@
       "keywords": [
         "stool",
         "bench",
-        "carry",
-        "reach",
-        "short",
-        "high",
         "木凳",
         "凳子",
-        "搬",
-        "够到"
+        "够到",
+        "spare",
+        "wooden"
       ],
       "speakers": [
         "Bo",
@@ -799,19 +738,14 @@
       "id": "zk_p028",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "陪小博试第一句台词",
       "titleEn": "Practicing the First Line with Bo",
       "captionZh": "舞台边柔和灯光下，你陪紧张的小博深吸一口气，试着念出第一句台词。",
       "keywords": [
-        "bo",
-        "line",
-        "voice",
         "breath",
         "shy",
-        "try",
-        "speak",
         "小博",
         "台词",
         "吸气",
@@ -830,23 +764,18 @@
       "id": "zk_p029",
       "chapterIdx": 2,
       "missionIdx": 0,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "走到最后一排倾听",
       "titleEn": "Listening from the Last Row",
       "captionZh": "站在礼堂最后一排木椅旁竖起耳朵，确认小博清亮的声音传遍全场。",
       "keywords": [
         "last row",
-        "back",
-        "hear",
-        "listen",
         "loud",
-        "clear",
         "seat",
         "最后一排",
         "听见",
-        "清楚",
-        "声音"
+        "清楚"
       ],
       "speakers": [
         "Bo"
@@ -869,9 +798,7 @@
       "keywords": [
         "breath",
         "breathe",
-        "calm",
         "pause",
-        "slow",
         "nervous",
         "吸气",
         "放松",
@@ -900,8 +827,6 @@
         "seat",
         "reserve",
         "last row",
-        "place",
-        "look",
         "wave",
         "位子",
         "座位",
@@ -926,11 +851,8 @@
       "titleEn": "Chalk Mark on the Stage Floor",
       "captionZh": "舞台木板上画着一颗小小的白粉笔五角星，标出小博最合适的站位。",
       "keywords": [
-        "mark",
         "chalk",
-        "stand",
         "spot",
-        "floor",
         "shoes",
         "站位",
         "粉笔",
@@ -955,13 +877,8 @@
       "titleEn": "Bo's Confident Stage Smile",
       "captionZh": "声音清脆地回荡在空礼堂里，小博眼睛一亮，终于露出了安心的笑容。",
       "keywords": [
-        "smile",
         "echo",
         "proud",
-        "happy",
-        "glad",
-        "voice",
-        "笑",
         "回荡",
         "安心",
         "开心"
@@ -978,7 +895,7 @@
       "id": "zk_p034",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "总往下掉的白纸月亮",
       "titleEn": "The Falling Paper Moon",
@@ -990,11 +907,9 @@
         "moon",
         "fix",
         "loose",
-        "paper",
         "白纸片",
         "往下掉",
-        "月亮",
-        "修"
+        "月亮"
       ],
       "speakers": [
         "Jia"
@@ -1009,7 +924,7 @@
       "id": "zk_p035",
       "chapterIdx": 2,
       "missionIdx": 1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "给月亮装上结实木把手",
       "titleEn": "Fitting a Sturdy Handle",
@@ -1019,7 +934,6 @@
         "strong",
         "tape",
         "fix",
-        "hold",
         "stick",
         "craft",
         "把手",
@@ -1046,7 +960,6 @@
       "titleEn": "Holding the Moon with Both Hands",
       "captionZh": "双手托住修好的月亮慢慢升过幕布，柔光在半透明纸面上均匀铺开。",
       "keywords": [
-        "carry",
         "both hands",
         "lift",
         "rise",
@@ -1054,8 +967,7 @@
         "steady",
         "托起",
         "双手",
-        "升起",
-        "稳"
+        "升起"
       ],
       "speakers": [
         "Jia"
@@ -1079,9 +991,7 @@
         "clouds",
         "bird",
         "birds",
-        "sky",
         "screen",
-        "云",
         "云朵",
         "两只鸟",
         "幕布"
@@ -1104,12 +1014,9 @@
       "titleEn": "Younger Kids Helping Hold the Moon",
       "captionZh": "请来两个蹦蹦跳跳的小朋友排好队，一人一端共同把圆月亮托高高。",
       "keywords": [
-        "children",
         "kids",
         "together",
-        "help",
         "share",
-        "carry",
         "小朋友",
         "一起",
         "托月亮",
@@ -1136,10 +1043,7 @@
         "cut",
         "scissors",
         "scrap",
-        "paper",
         "table",
-        "make",
-        "剪",
         "纸屑",
         "手工",
         "修改"
@@ -1156,7 +1060,7 @@
       "id": "zk_p040",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "两只湿漉漉的小纸鸭",
       "titleEn": "Two Wet Ducks by the Pond",
@@ -1164,8 +1068,6 @@
       "keywords": [
         "duck",
         "ducks",
-        "wet",
-        "water",
         "blue",
         "pond",
         "wave",
@@ -1187,16 +1089,14 @@
       "id": "zk_p041",
       "chapterIdx": 2,
       "missionIdx": 2,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "蓝玻璃纸里的水波光影",
       "titleEn": "Blue Cellophane Water Ripples",
       "captionZh": "手电筒穿过淡蓝皱纹玻璃纸，在白幕布底端投出粼粼晃动的月夜水波。",
       "keywords": [
         "ripple",
-        "water",
         "blue",
-        "light",
         "shine",
         "glass",
         "wave",
@@ -1225,10 +1125,8 @@
       "captionZh": "小兔子俯身望向水面摇晃的月亮倒影，两只小鸭子好奇地游过来。",
       "keywords": [
         "reflection",
-        "water",
         "rabbit",
         "moon",
-        "look",
         "something",
         "倒影",
         "水里",
@@ -1256,14 +1154,14 @@
       "keywords": [
         "sound",
         "basin",
-        "water",
         "drip",
         "splash",
-        "quiet",
         "水盆",
         "水声",
         "拟音",
-        "点水"
+        "点水",
+        "making",
+        "sounds"
       ],
       "speakers": [
         "Min"
@@ -1283,17 +1181,15 @@
       "titleEn": "Painted Cutouts Drying on a Line",
       "captionZh": "教室窗边细绳用木夹子夹着一排刚上色的云朵、小鸭和荷叶剪纸。",
       "keywords": [
-        "dry",
-        "line",
         "clip",
         "paint",
         "leaf",
         "duck",
-        "window",
         "晾干",
         "夹子",
         "荷叶",
-        "彩纸"
+        "彩纸",
+        "纸片"
       ],
       "speakers": [
         "Min"
@@ -1320,9 +1216,8 @@
         "green",
         "bottom",
         "水草",
-        "草",
         "池边",
-        "贴"
+        "along"
       ],
       "speakers": [
         "Min"
@@ -1337,7 +1232,7 @@
       "id": "zk_p046",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "走廊里一百只小脚的脚步声",
       "titleEn": "A Hundred Small Feet",
@@ -1346,8 +1241,6 @@
         "feet",
         "hundred",
         "steps",
-        "run",
-        "children",
         "hallway",
         "arrive",
         "一百只小脚",
@@ -1366,7 +1259,7 @@
       "id": "zk_p047",
       "chapterIdx": 2,
       "missionIdx": 3,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "再放低一点的贴心高度",
       "titleEn": "Setting the Screen a Little Lower",
@@ -1374,14 +1267,12 @@
       "keywords": [
         "lower",
         "height",
-        "front",
-        "small",
-        "see",
         "adjust",
         "低一点",
         "前排",
-        "矮",
-        "调低"
+        "调低",
+        "setting",
+        "screen"
       ],
       "speakers": [
         "Ning"
@@ -1402,16 +1293,8 @@
       "titleEn": "At the Door Before Opening",
       "captionZh": "礼堂双开门微微震动，门后是一群好奇张望的小观众，演出即将开始。",
       "keywords": [
-        "door",
-        "open",
-        "before",
-        "wait",
-        "ready",
-        "quiet",
         "门开",
-        "门口",
-        "准备",
-        "开始"
+        "准备"
       ],
       "speakers": [
         "Ning"
@@ -1436,12 +1319,9 @@
         "stool",
         "cushion",
         "circle",
-        "sit",
-        "children",
         "小板凳",
         "前排",
-        "坐垫",
-        "坐"
+        "坐垫"
       ],
       "speakers": [],
       "moods": [
@@ -1461,14 +1341,12 @@
       "keywords": [
         "ticket",
         "entrance",
-        "hand",
         "welcome",
-        "smile",
         "guest",
         "门票",
         "入场券",
-        "发",
-        "欢迎"
+        "欢迎",
+        "drawn"
       ],
       "speakers": [
         "Min"
@@ -1488,16 +1366,16 @@
       "titleEn": "Waving Quietly Before Lights Dim",
       "captionZh": "宁宁走上台口轻轻竖起食指微笑示意，礼堂里的叽叽喳喳渐渐安静下来。",
       "keywords": [
-        "quiet",
         "hush",
         "dim",
-        "light",
-        "start",
         "stage",
-        "安静",
         "关灯",
         "示意",
-        "开场"
+        "开场",
+        "quietly",
+        "安静下来",
+        "礼堂里的",
+        "下来"
       ],
       "speakers": [
         "Ning"
@@ -1517,13 +1395,9 @@
       "titleEn": "The Show Begins in Quiet Glow",
       "captionZh": "礼堂灯光暗下，只有幕布亮如清澈月夜，一轮洁白圆月徐徐升起。",
       "keywords": [
-        "dark",
         "glow",
         "rise",
         "moon",
-        "quiet",
-        "show",
-        "play",
         "暗下来",
         "升起",
         "演出",
@@ -1540,21 +1414,16 @@
       "id": "zk_p053",
       "chapterIdx": 3,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "安静下来后的那句话",
       "titleEn": "The Question in the Quiet",
       "captionZh": "全场静下来的一瞬，台下传出一句清脆童音：月亮藏到云背后去了吗？",
       "keywords": [
         "question",
-        "quiet",
         "cloud",
         "behind",
-        "ask",
-        "child",
-        "安静",
         "那句话",
-        "问题",
         "云背后"
       ],
       "speakers": [],
@@ -1579,9 +1448,7 @@
         "behind",
         "peek",
         "moon",
-        "laugh",
         "云背后",
-        "躲",
         "飘过",
         "笑声"
       ],
@@ -1602,16 +1469,11 @@
       "titleEn": "Bo's Clear Voice Filling the Hall",
       "captionZh": "幕后灯影下，小博挺直背脊念完最长的那句台词，声音稳稳传到最后一排。",
       "keywords": [
-        "voice",
-        "clear",
-        "speak",
-        "line",
         "story",
-        "tell",
         "旁白",
-        "念",
-        "声音",
-        "清亮"
+        "清亮",
+        "hall",
+        "一排"
       ],
       "speakers": [
         "Bo"
@@ -1634,9 +1496,6 @@
         "hands",
         "together",
         "backstage",
-        "team",
-        "move",
-        "help",
         "配合",
         "幕后",
         "默契",
@@ -1663,16 +1522,12 @@
       "titleEn": "Hands Raised from the Floor",
       "captionZh": "演出互动环节，前排小朋友纷纷高高举起小手，争着回答月亮去了哪儿。",
       "keywords": [
-        "floor",
         "hands",
         "raise",
         "answer",
-        "children",
         "excited",
         "台下",
-        "举手",
-        "问题",
-        "回答"
+        "举手"
       ],
       "speakers": [],
       "moods": [
@@ -1691,12 +1546,8 @@
       "titleEn": "Inviting a Child to Hold the Moon",
       "captionZh": "你轻轻招手请一位害羞的小朋友走到幕后，亲手托起那轮发光的白月亮。",
       "keywords": [
-        "who",
-        "carry",
         "invite",
-        "hold",
         "moon",
-        "child",
         "谁来托住",
         "邀请",
         "托起"
@@ -1718,7 +1569,6 @@
       "captionZh": "幕布下方水波轻晃，小鸭子叼着落入水中的月影游向对岸。",
       "keywords": [
         "something",
-        "water",
         "duck",
         "shine",
         "swim",
@@ -1739,7 +1589,7 @@
       "id": "zk_p060",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "演出落幕前的最终抉择",
       "titleEn": "Before the Final Curtain",
@@ -1751,7 +1601,6 @@
         "choice",
         "bow",
         "curtain",
-        "最后",
         "决定",
         "谢幕",
         "尾声"
@@ -1769,7 +1618,7 @@
       "id": "zk_p061",
       "chapterIdx": 4,
       "missionIdx": -1,
-      "beatHint": 4,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "打开礼堂所有暖灯",
       "titleEn": "Hall Lights Rising Warmly",
@@ -1778,13 +1627,12 @@
         "applause",
         "clap",
         "lights",
-        "bright",
         "cheer",
         "finish",
         "掌声",
         "亮灯",
         "鼓掌",
-        "结束"
+        "hall"
       ],
       "speakers": [],
       "moods": [
@@ -1803,7 +1651,6 @@
       "captionZh": "幕布拉向一侧，小朋友围在台前好奇地摸摸竹签小兔与蓝玻璃纸。",
       "keywords": [
         "secret",
-        "show",
         "touch",
         "curious",
         "props",
@@ -1834,10 +1681,8 @@
       "keywords": [
         "grandma",
         "clap",
-        "smile",
         "proud",
         "back row",
-        "watch",
         "外婆",
         "鼓掌",
         "骄傲",
@@ -1864,13 +1709,10 @@
         "teacher",
         "qian",
         "praise",
-        "good",
         "well done",
-        "smile",
         "钱老师",
         "夸赞",
-        "表扬",
-        "好"
+        "表扬"
       ],
       "speakers": [
         "Qian"
@@ -1892,12 +1734,9 @@
       "keywords": [
         "fold",
         "pack",
-        "clean",
         "tidy",
-        "put away",
         "together",
         "收拾",
-        "叠",
         "收好",
         "整理"
       ],
@@ -1924,13 +1763,10 @@
         "sunset",
         "orange",
         "stage",
-        "quiet",
-        "five",
         "peaceful",
         "夕阳",
         "橘色",
-        "舞台",
-        "安静"
+        "舞台"
       ],
       "speakers": [],
       "moods": [
@@ -1949,16 +1785,13 @@
       "titleEn": "Walking Home Under Pink Sunset",
       "captionZh": "背着书包走出校门，天边真的挂起了一轮淡淡的白昼上弦月。",
       "keywords": [
-        "home",
         "sunset",
-        "sky",
         "real moon",
-        "walk",
-        "evening",
         "回家",
         "晚霞",
         "真的月亮",
-        "抬头"
+        "抬头",
+        "walking"
       ],
       "speakers": [],
       "moods": [
@@ -1970,7 +1803,7 @@
       "id": "zk_p068",
       "chapterIdx": 5,
       "missionIdx": -1,
-      "beatHint": 0,
+      "beatHint": -1,
       "kind": "cg",
       "titleZh": "一起上台向月亮挥手",
       "titleEn": "Waving Together on Stage",
@@ -1980,8 +1813,6 @@
         "together",
         "stage",
         "star",
-        "happy",
-        "end",
         "挥手",
         "一起",
         "结局",
@@ -2003,12 +1834,9 @@
       "titleEn": "Keeping the Moon Safe in the Bag",
       "captionZh": "小心地把修好的白纸月亮夹进硬纸板放回书包，约定下次继续讲新故事。",
       "keywords": [
-        "keep",
         "schoolbag",
-        "next time",
         "story",
         "promise",
-        "safe",
         "书包",
         "下次",
         "约定",
@@ -2034,13 +1862,9 @@
       "keywords": [
         "grandma",
         "dinner",
-        "home",
         "moon",
-        "window",
-        "warm",
         "外婆",
         "晚饭",
-        "家",
         "窗外"
       ],
       "speakers": [
@@ -2064,13 +1888,12 @@
         "card",
         "drawing",
         "crayon",
-        "morning",
-        "thank",
         "blackboard",
         "谢卡",
         "蜡笔画",
         "谢谢",
-        "黑板"
+        "黑板",
+        "board"
       ],
       "speakers": [],
       "moods": [
@@ -2088,16 +1911,13 @@
       "titleEn": "Bo Raising His Hand in Class",
       "captionZh": "隔天早读课上，曾经害羞的小博大大方方举起手，声音清晰响亮。",
       "keywords": [
-        "bo",
         "class",
-        "read",
         "brave",
-        "hand",
-        "morning",
         "小博",
         "举手",
         "朗读",
-        "勇敢"
+        "勇敢",
+        "起手"
       ],
       "speakers": [
         "Bo"
@@ -2117,7 +1937,6 @@
       "titleEn": "New Friends Joining the Club",
       "captionZh": "放学后的美术教室涌进几位新面孔，争着剪属于自己的小星星与小船。",
       "keywords": [
-        "new",
         "friends",
         "club",
         "join",
@@ -2150,13 +1969,9 @@
         "boat",
         "pond",
         "float",
-        "water",
         "spring",
-        "peace",
         "纸船",
-        "池塘",
-        "漂",
-        "水"
+        "池塘"
       ],
       "speakers": [],
       "moods": [
@@ -2176,9 +1991,7 @@
       "keywords": [
         "corner",
         "shelf",
-        "keep",
         "hall",
-        "next",
         "props",
         "道具角",
         "木架",
@@ -2204,9 +2017,6 @@
         "friends",
         "sunset",
         "shadow",
-        "walk",
-        "next play",
-        "laugh",
         "并肩",
         "影子",
         "下一出",
@@ -2234,15 +2044,14 @@
       "captionZh": "夜色温柔降临，一轮澄澈明亮的圆月高悬在蓝白色教学楼屋顶之上。",
       "keywords": [
         "full moon",
-        "night",
-        "sky",
         "roof",
-        "bright",
         "stars",
         "满月",
         "夜空",
         "屋顶",
-        "星星"
+        "星星",
+        "moon",
+        "school"
       ],
       "speakers": [],
       "moods": [
@@ -2264,9 +2073,7 @@
         "notebook",
         "star",
         "memory",
-        "word",
         "study",
-        "keep",
         "笔记本",
         "星星",
         "纪念",
@@ -2290,14 +2097,9 @@
       "titleEn": "Spring Campus Group Finale",
       "captionZh": "春风吹落淡淡花瓣，Lena 穿着水手校服与宁宁、小博、佳佳、敏敏笑着合影。",
       "keywords": [
-        "everyone",
-        "all",
         "together",
         "spring",
-        "smile",
-        "end",
         "合影",
-        "大家",
         "一起",
         "春风"
       ],
@@ -2323,13 +2125,7 @@
       "titleEn": "Lena · Sailor Uniform Smile",
       "captionZh": "穿着蓝白水手校服的 Lena 抱紧故事本露出清甜微笑，陪你一起排练单词。",
       "keywords": [
-        "lena",
-        "smile",
-        "happy",
-        "glad",
-        "good",
         "welcome",
-        "微笑",
         "开心",
         "一起"
       ],
@@ -2351,15 +2147,8 @@
       "titleEn": "Lena · Thoughtful by Window",
       "captionZh": "细银镜片映着窗外云影，Lena 轻托下巴认真思考台词里的每个生词。",
       "keywords": [
-        "lena",
-        "think",
         "study",
-        "read",
-        "word",
-        "check",
-        "思考",
-        "翻看",
-        "核对"
+        "思考"
       ],
       "speakers": [
         "Lena"
@@ -2379,15 +2168,11 @@
       "titleEn": "Lena · Delighted Surprise",
       "captionZh": "看见纸月亮在白幕布上亮起来的那一刻，Lena 眼睛弯起惊喜的弧度。",
       "keywords": [
-        "lena",
-        "surprise",
         "wonder",
-        "bright",
         "magic",
         "glow",
         "惊喜",
-        "神奇",
-        "亮"
+        "神奇"
       ],
       "speakers": [
         "Lena"
@@ -2407,11 +2192,7 @@
       "titleEn": "Lena · Gentle Encouragement",
       "captionZh": "在排练遇挫时，Lena 温和地望向你点点头，给出安静而可靠的支持。",
       "keywords": [
-        "lena",
-        "gentle",
         "encourage",
-        "try",
-        "calm",
         "okay",
         "鼓励",
         "温柔",
@@ -2436,15 +2217,9 @@
       "titleEn": "Lena · Sunset Breeze",
       "captionZh": "放学后的操场微风扬起短发与酒红领结，Lena 抬头望向淡粉色晚霞。",
       "keywords": [
-        "lena",
-        "evening",
         "sunset",
-        "wind",
-        "home",
-        "sky",
         "傍晚",
-        "晚霞",
-        "风"
+        "晚霞"
       ],
       "speakers": [
         "Lena"
@@ -2465,15 +2240,8 @@
       "titleEn": "Lena · Taking Neat Notes",
       "captionZh": "在台下木椅上用钢笔工整记下排练细节，神情专注又认真。",
       "keywords": [
-        "lena",
-        "write",
-        "note",
         "pen",
-        "list",
-        "record",
-        "记录",
-        "笔记",
-        "写"
+        "笔记"
       ],
       "speakers": [
         "Lena"
@@ -2493,10 +2261,8 @@
       "titleEn": "Lena · Soft Shy Smile",
       "captionZh": "听到小朋友夸赞故事好看，Lena 微微泛起浅浅红晕露出羞涩笑意。",
       "keywords": [
-        "lena",
         "shy",
         "blush",
-        "thank",
         "praise",
         "cute",
         "害羞",
@@ -2524,7 +2290,6 @@
       "keywords": [
         "ning",
         "organize",
-        "plan",
         "lead",
         "idea",
         "宁宁",
@@ -2550,13 +2315,9 @@
       "captionZh": "面对时间紧迫的五点钟期限，宁宁认真翻看清单逐项打勾。",
       "keywords": [
         "ning",
-        "check",
-        "time",
         "schedule",
-        "list",
         "hurry",
         "宁宁",
-        "核对",
         "清单"
       ],
       "speakers": [
@@ -2578,13 +2339,9 @@
       "captionZh": "发现月亮老往下掉时，宁宁微微皱眉向大家征求修补办法。",
       "keywords": [
         "ning",
-        "worry",
         "problem",
         "fix",
-        "ask",
-        "宁宁",
-        "担心",
-        "办法"
+        "宁宁"
       ],
       "speakers": [
         "Ning"
@@ -2605,11 +2362,9 @@
       "titleEn": "Bo · Shy Young Speaker",
       "captionZh": "抱着剧本有点紧张的小博低头看着鞋尖，却很想把故事念给小朋友听。",
       "keywords": [
-        "bo",
         "shy",
         "nervous",
         "script",
-        "quiet",
         "小博",
         "害羞",
         "紧张"
@@ -2633,12 +2388,7 @@
       "titleEn": "Bo · Finding His Voice",
       "captionZh": "深吸一口气后，小博眼神清澈明亮，自信地念出故事里最暖的一句。",
       "keywords": [
-        "bo",
         "brave",
-        "speak",
-        "voice",
-        "smile",
-        "clear",
         "小博",
         "勇敢",
         "开口"
@@ -2663,7 +2413,6 @@
       "keywords": [
         "jia",
         "prop",
-        "make",
         "scissors",
         "moon",
         "fix",
@@ -2696,7 +2445,6 @@
         "careful",
         "craft",
         "佳佳",
-        "粘",
         "修补"
       ],
       "speakers": [
@@ -2718,8 +2466,6 @@
       "captionZh": "拿着淡蓝玻璃纸和小手电的敏敏笑容温柔，擅长变出波光粼粼的池塘。",
       "keywords": [
         "min",
-        "light",
-        "water",
         "duck",
         "blue",
         "sound",
@@ -2746,13 +2492,9 @@
       "captionZh": "闭眼倾听水盆里清脆的滴水声，敏敏细细调整着配音的轻重快慢。",
       "keywords": [
         "min",
-        "listen",
         "sound",
-        "quiet",
         "drip",
-        "敏敏",
-        "听",
-        "声音"
+        "敏敏"
       ],
       "speakers": [
         "Min"
@@ -2775,9 +2517,6 @@
       "keywords": [
         "grandma",
         "grandmother",
-        "kind",
-        "warm",
-        "home",
         "story",
         "外婆",
         "奶奶",
@@ -2803,7 +2542,6 @@
       "keywords": [
         "qian",
         "teacher",
-        "kind",
         "hall",
         "allow",
         "钱老师",
@@ -2837,8 +2575,7 @@
         "dream",
         "童话",
         "小兔",
-        "故事",
-        "梦"
+        "故事"
       ],
       "speakers": [],
       "moods": [
@@ -2856,12 +2593,10 @@
       "titleEn": "Breezy Afternoon School Hall",
       "captionZh": "阳光洒在教室外长窗和绿色盆栽上，校园午后透着清澈的成长气息。",
       "keywords": [
-        "afternoon",
         "breeze",
         "plant",
         "hall",
         "school",
-        "window",
         "午后",
         "走廊",
         "盆栽",
@@ -2884,14 +2619,10 @@
       "titleEn": "Twilight Sky Above School Roof",
       "captionZh": "排练散场后仰望教学楼上空的清澈星穹，微风里满是完成心愿的轻盈。",
       "keywords": [
-        "night",
         "star",
-        "sky",
         "roof",
-        "quiet",
         "finish",
         "星光",
-        "夜晚",
         "天空",
         "心愿"
       ],
