@@ -187,14 +187,10 @@ class StateRepository(private val filesDir: File) {
             val suffix = ".corrupt"
             val corruptCopy = File(corruptDir, "$prefix${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(6)}$suffix")
             Files.copy(file.toPath(), corruptCopy.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            // 每个主档最多保留最近 2 份 .corrupt 副本，避免重复损坏启动无限堆积
-            val existing = corruptDir.listFiles { f ->
-                f.isFile && f.name.startsWith(prefix) && f.name.endsWith(suffix)
-            }?.sortedByDescending { it.lastModified() to it.name.length } ?: emptyList()
-            // 按文件名中的时间戳降序清理（更稳健，不依赖文件系统时间戳精度）
+            // 每个主档最多保留最近 2 份 .corrupt 副本，按文件名中的时间戳降序清理
             val ordered = corruptDir.listFiles { f ->
                 f.isFile && f.name.startsWith(prefix) && f.name.endsWith(suffix)
-            }?.sortedByDescending { it.name } ?: existing
+            }?.sortedByDescending { it.name }.orEmpty()
             if (ordered.size > MAX_CORRUPT_COPIES) {
                 for (stale in ordered.drop(MAX_CORRUPT_COPIES)) {
                     runCatching { stale.delete() }
