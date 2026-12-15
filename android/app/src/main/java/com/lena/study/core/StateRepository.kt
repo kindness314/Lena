@@ -412,6 +412,7 @@ class StateRepository(private val filesDir: File) {
             reads = state.reads,
             tasks = state.tasks,
             visitDays = state.visitDays,
+            log = state.log,
             story = state.story,
             prefs = mergedPrefs,
             campaign = sanitizeBookCampaign(campaign),
@@ -503,6 +504,7 @@ class StateRepository(private val filesDir: File) {
                 reads = backup.reads,
                 tasks = backup.tasks,
                 visitDays = backup.visitDays,
+                log = backup.log,
                 story = backup.story,
                 prefs = backup.prefs,
             )
@@ -622,6 +624,18 @@ class StateRepository(private val filesDir: File) {
                 .filter { ISO_DAY_RE.matches(it) }
                 .distinct()
                 .sorted()
+            val cleanLog = st.log.mapNotNull { row ->
+                if (row.size != 4) return@mapNotNull null
+                val w = row[0].content.trim()
+                val ts = row[1].longOrNull ?: return@mapNotNull null
+                val rating = row[2].intOrNull ?: return@mapNotNull null
+                val intervalDays = row[3].content.toDoubleOrNull() ?: return@mapNotNull null
+                if (w.isEmpty() || w.length > 80 || ts < 0L || rating !in 0..3 || !intervalDays.isFinite() || intervalDays < 0.0) {
+                    return@mapNotNull null
+                }
+                val safeDays = (kotlin.math.round(intervalDays * 10.0) / 10.0).coerceIn(0.0, 3650.0)
+                listOf(JsonPrimitive(w), JsonPrimitive(ts), JsonPrimitive(rating), JsonPrimitive(safeDays))
+            }.let { list -> if (list.size > 5_000) list.takeLast(5_000) else list }
                 .takeLast(365)
 
             val cleanQueue = st.gameQueue
@@ -650,6 +664,7 @@ class StateRepository(private val filesDir: File) {
                 reads = cleanReads,
                 tasks = cleanTasks,
                 visitDays = cleanVisitDays,
+                log = cleanLog,
                 story = st.story,
                 prefs = st.prefs,
             )

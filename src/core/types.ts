@@ -105,6 +105,9 @@ export interface StoryProgress {
   endings: StoryEnding[];
 }
 
+/** 单次作答日志四元组：[wordKey, tsMs, ratingCode(0=again,1=hard,2=good,3=easy), intervalDays]。 */
+export type ReviewLogEntry = [word: string, ts: number, rating: 0 | 1 | 2 | 3, intervalDays: number];
+
 export interface State {
   v: 1;
   words: Record<string, WordState>;
@@ -133,4 +136,6 @@ export interface State {
   visitDays?: string[];
   /** 小说里点进小游戏的词，下一轮优先出题。 */
   gameQueue: string[];
+  /** 环形作答日志（最多保留最近 5,000 条），用于本地计算真实记忆保持率与后续调度评估。 */
+  log?: ReviewLogEntry[];
 }

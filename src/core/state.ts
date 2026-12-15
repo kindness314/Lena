@@ -1,4 +1,4 @@
-import type { Goal, Msg, State, WordState } from "./types";
+import type { Goal, Msg, ReviewLogEntry, State, WordState } from "./types";
 import { freshStory, sanitizeStory } from "./story-model";
 import { STORAGE_KEYS } from "./storage-keys";
 import { BOOK_IDS, DEFAULT_BOOK, isBookId } from "./wordbooks";
@@ -12,6 +12,7 @@ export interface StateTruncationReport {
   goals: number;
   visitDays: number;
   gameQueue: number;
+  log: number;
 }
 
 export function defaultState(): State {
@@ -75,6 +76,7 @@ const MAX_READS = 5_000;
 const MAX_TASKS = 5_000;
 const MAX_GOALS = 200;
 const MAX_VISIT_DAYS = 400;
+export const MAX_REVIEW_LOG = 5_000;
 
 function sanitizeWordState(value: unknown): WordState | null {
   if (!isRecord(value)) return null;
@@ -141,6 +143,7 @@ export function sanitizeStateWithReport(
     goals: 0,
     visitDays: 0,
     gameQueue: 0,
+    log: 0,
   };
 
   const words: Record<string, WordState> = {};
@@ -278,6 +281,40 @@ export function sanitizeStateWithReport(
     }
   }
 
+  const log: ReviewLogEntry[] = [];
+  if (Array.isArray(value.log)) {
+    const valid: ReviewLogEntry[] = [];
+    for (const raw of value.log) {
+      if (!Array.isArray(raw) || raw.length !== 4) {
+        dropped.log++;
+        continue;
+      }
+      const [w, ts, rating, intervalDays] = raw as unknown[];
+      if (
+        typeof w !== "string" ||
+        !w ||
+        w.length > 80 ||
+        typeof ts !== "number" ||
+        !Number.isFinite(ts) ||
+        ts < 0 ||
+        (rating !== 0 && rating !== 1 && rating !== 2 && rating !== 3) ||
+        typeof intervalDays !== "number" ||
+        !Number.isFinite(intervalDays) ||
+        intervalDays < 0
+      ) {
+        dropped.log++;
+        continue;
+      }
+      valid.push([w, Math.trunc(ts), rating, Math.min(3650, Math.round(intervalDays * 10) / 10)]);
+    }
+    if (valid.length > MAX_REVIEW_LOG) {
+      dropped.log += valid.length - MAX_REVIEW_LOG;
+      log.push(...valid.slice(valid.length - MAX_REVIEW_LOG));
+    } else {
+      log.push(...valid);
+    }
+  }
+
   return {
     state: {
       v: 1,
@@ -293,6 +330,7 @@ export function sanitizeStateWithReport(
       tasks,
       ...(visitDays.length > 0 ? { visitDays } : {}),
       gameQueue,
+      ...(log.length > 0 ? { log } : {}),
     },
     dropped,
   };

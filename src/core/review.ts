@@ -3,7 +3,8 @@ import { makeMsg } from "./messages";
 import { isTouched } from "./progress";
 import { localDay } from "./random";
 import { answerBox, rateBox, type RateOptions, type RecallRating } from "./srs";
-import type { Msg, State, Word, WordState } from "./types";
+import { MAX_REVIEW_LOG } from "./state";
+import type { Msg, ReviewLogEntry, State, Word, WordState } from "./types";
 import { BOOK_IDS } from "./wordbooks";
 
 export type ReviewMode = "due" | "mistakes" | "recent";
@@ -175,6 +176,23 @@ export function recordWordOutcome(
   }
 
   ctx.state.words[word] = next;
+  const ratingCode: 0 | 1 | 2 | 3 =
+    outcome === false || outcome === "again"
+      ? 0
+      : outcome === "hard"
+        ? 1
+        : outcome === "easy"
+          ? 3
+          : 2;
+  const intervalDays =
+    prev?.last !== undefined && prev.last > 0 && now >= prev.last
+      ? Math.min(3650, Math.round(((now - prev.last) / 86_400_000) * 10) / 10)
+      : 0;
+  const log = (ctx.state.log ??= []);
+  const entry: ReviewLogEntry = [word, Math.trunc(now), ratingCode, intervalDays];
+  log.push(entry);
+  if (log.length > MAX_REVIEW_LOG) log.splice(0, log.length - MAX_REVIEW_LOG);
+
   touchVisitDay(ctx.state, now);
   if (!opts?.keepChat) removePendingChat(ctx, word);
   ctx.save();

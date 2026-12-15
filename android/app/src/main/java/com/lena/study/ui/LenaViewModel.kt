@@ -1374,15 +1374,33 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val now = System.currentTimeMillis()
         val prev = _ui.value.state.words[word] ?: WordState(box = 0, due = now)
         val next = SrsEngine.rateBox(prev, rating, now, softLapse = softLapse)
+        val ratingCode = when (rating) {
+            RecallRating.AGAIN -> 0
+            RecallRating.HARD -> 1
+            RecallRating.GOOD -> 2
+            RecallRating.EASY -> 3
+        }
+        val prevLast = prev.last
+        val intervalDays = if (prevLast != null && prevLast > 0L && now >= prevLast) {
+            (kotlin.math.round(((now - prevLast).toDouble() / SrsEngine.DAY_MS) * 10.0) / 10.0).coerceIn(0.0, 3650.0)
+        } else 0.0
+        val logEntry = listOf(
+            JsonPrimitive(word),
+            JsonPrimitive(now),
+            JsonPrimitive(ratingCode),
+            JsonPrimitive(intervalDays),
+        )
         updateState(updateWidget = true) { st ->
             val trimmedChat = removePendingFromChat(st.chat, word)
             val trimmedOtherBooks = removePendingFromOtherBooks(st.bookChats, word)
+            val nextLog = (st.log + listOf(logEntry)).let { l -> if (l.size > 5_000) l.takeLast(5_000) else l }
             withVisitToday(
                 st.copy(
                     words = st.words + (word to next),
                     chat = trimmedChat,
                     bookChats = trimmedOtherBooks,
                     gameQueue = st.gameQueue.filterNot { it == word },
+                    log = nextLog,
                 ),
                 now,
             )

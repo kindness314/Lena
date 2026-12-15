@@ -1,5 +1,6 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
+import { computeLearningReport, type DueForecastDay, type RetentionBucket } from "../core/analytics";
 import { coverage } from "../core/game";
 import { progressStats } from "../core/progress";
 import { localDay } from "../core/random";
@@ -31,6 +32,175 @@ function relativeNote(iso: string, now: number): string {
   if (days === 1) return "就在明天";
   if (days === 0) return "就是今天";
   return `已过去 ${Math.abs(days)} 天`;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgEl<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | number>,
+  text?: string,
+): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function renderRetentionSvg(buckets: readonly RetentionBucket[], target: number): SVGSVGElement {
+  const w = 320;
+  const hPx = 128;
+  const padL = 28;
+  const padR = 10;
+  const padT = 16;
+  const padB = 24;
+  const chartW = w - padL - padR;
+  const chartH = hPx - padT - padB;
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${w} ${hPx}`,
+    class: "report-svg",
+    role: "img",
+    "aria-label": "按复习间隔统计的记忆保持率柱状图",
+  });
+
+  // 90% 目标保持率参考虚线
+  const targetY = padT + chartH * (1 - target);
+  svg.append(
+    svgEl("line", {
+      x1: padL,
+      y1: targetY.toFixed(1),
+      x2: w - padR,
+      y2: targetY.toFixed(1),
+      class: "report-target-line",
+    }),
+    svgEl("text", { x: 2, y: (targetY + 3).toFixed(1), class: "report-axis" }, `${Math.round(target * 100)}%`),
+    svgEl("line", { x1: padL, y1: padT + chartH, x2: w - padR, y2: padT + chartH, class: "report-baseline" }),
+  );
+
+  const slotW = chartW / Math.max(1, buckets.length);
+  const barW = Math.min(34, slotW * 0.56);
+  buckets.forEach((b, idx) => {
+    const cx = padL + slotW * idx + slotW / 2;
+    const rate = b.rate ?? 0;
+    const barH = b.total > 0 ? Math.max(4, chartH * rate) : 2;
+    const y = padT + chartH - barH;
+    svg.append(
+      svgEl("rect", {
+        x: (cx - barW / 2).toFixed(1),
+        y: y.toFixed(1),
+        width: barW.toFixed(1),
+        height: barH.toFixed(1),
+        rx: 4,
+        class: b.total > 0 ? "report-bar" : "report-bar empty",
+      }),
+      svgEl(
+        "text",
+        { x: cx.toFixed(1), y: Math.max(11, y - 4).toFixed(1), "text-anchor": "middle", class: "report-val" },
+        b.rate === null ? "—" : `${Math.round(b.rate * 100)}%`,
+      ),
+      svgEl(
+        "text",
+        { x: cx.toFixed(1), y: hPx - 7, "text-anchor": "middle", class: "report-axis" },
+        b.label,
+      ),
+    );
+  });
+  return svg;
+}
+
+function renderForecastSvg(days: readonly DueForecastDay[]): SVGSVGElement {
+  const w = 320;
+  const hPx = 98;
+  const padL = 8;
+  const padR = 8;
+  const padT = 16;
+  const padB = 22;
+  const chartW = w - padL - padR;
+  const chartH = hPx - padT - padB;
+  const maxCount = Math.max(1, ...days.map((d) => d.count));
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${w} ${hPx}`,
+    class: "report-svg",
+    role: "img",
+    "aria-label": "未来 14 天到期复习量预测柱状图",
+  });
+  svg.append(svgEl("line", { x1: padL, y1: padT + chartH, x2: w - padR, y2: padT + chartH, class: "report-baseline" }));
+
+  const slotW = chartW / Math.max(1, days.length);
+  const barW = Math.max(8, slotW * 0.62);
+  days.forEach((d, idx) => {
+    const cx = padL + slotW * idx + slotW / 2;
+    const barH = d.count > 0 ? Math.max(4, (d.count / maxCount) * chartH) : 2;
+    const y = padT + chartH - barH;
+    svg.append(
+      svgEl("rect", {
+        x: (cx - barW / 2).toFixed(1),
+        y: y.toFixed(1),
+        width: barW.toFixed(1),
+        height: barH.toFixed(1),
+        rx: 3,
+        class: d.count > 0 ? (idx === 0 ? "report-bar today" : "report-bar") : "report-bar empty",
+      }),
+    );
+    if (d.count > 0 && (idx === 0 || idx === 1 || d.count === maxCount || idx % 3 === 0)) {
+      svg.append(
+        svgEl("text", { x: cx.toFixed(1), y: Math.max(11, y - 3).toFixed(1), "text-anchor": "middle", class: "report-val" }, String(d.count)),
+      );
+    }
+    if (idx === 0 || idx === 1 || idx === 6 || idx === 13) {
+      svg.append(
+        svgEl("text", { x: cx.toFixed(1), y: hPx - 6, "text-anchor": "middle", class: "report-axis" }, d.label),
+      );
+    }
+  });
+  return svg;
+}
+
+function renderReportCard(ctx: Ctx, now: number): HTMLElement {
+  const report = computeLearningReport(ctx.words, ctx.state.words, ctx.state.log, now);
+  const forecastTotal = report.forecast14Days.reduce((sum, d) => sum + d.count, 0);
+  const retentionLine =
+    report.overallRetention === null
+      ? `已记录 ${report.totalReviews} 次作答；随着间隔复习展开，这里会自动绘出真实记忆保持曲线（目标参考 90%）。`
+      : `真实复习保持率 ${Math.round(report.overallRetention * 100)}%（${report.retentionSamples} 次间隔复查 · 目标参考 ${Math.round(report.targetRetention * 100)}%）`;
+
+  const card = h(
+    "section",
+    { class: "card stack report-card" },
+    h("h2", { text: "学习效果报告" }),
+    h("p", { class: "muted", text: retentionLine }),
+    h("div", { class: "report-block" }, h("div", { class: "report-label", text: "间隔保持率（本地实时统计）" }), renderRetentionSvg(report.retentionBuckets, report.targetRetention)),
+    h(
+      "div",
+      { class: "report-block" },
+      h("div", { class: "report-label", text: `未来 14 天到期量预测（共 ${forecastTotal} 词）` }),
+      renderForecastSvg(report.forecast14Days),
+    ),
+  );
+
+  if (report.leeches.length > 0) {
+    card.append(
+      h(
+        "div",
+        { class: "report-block stack" },
+        h("div", { class: "report-label", text: `易忘词聚焦（${report.leeches.length} 个词需要多见几次）` }),
+        h(
+          "ul",
+          { class: "report-leech-list" },
+          ...report.leeches.slice(0, 8).map((item) =>
+            h(
+              "li",
+              { class: "report-leech-item" },
+              h("span", {}, h("strong", { text: item.w, attrs: { lang: "en" } }), h("span", { class: "muted", text: ` · ${item.zh}` })),
+              h("span", { class: "muted tiny", text: `对 ${item.seen} / 错 ${item.wrong}` }),
+            ),
+          ),
+        ),
+        h("div", { class: "row" }, h("a", { class: "chip quiet", text: "去错词攻坚", attrs: { href: "#/review" } })),
+      ),
+    );
+  }
+  return card;
 }
 
 function renderFootprintCard(ctx: Ctx, now: number): HTMLElement {
@@ -177,6 +347,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
         } · 现在到期 ${prog.due} 个`,
       }),
     ),
+    renderReportCard(ctx, now),
     footprintSlot,
   );
 
