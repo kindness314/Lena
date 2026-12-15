@@ -120,8 +120,8 @@ class StoryArtPackManager(context: Context) {
         try {
             runCatching {
                 val cleanUrl = customUrl.trim().ifEmpty { packUrlForBook(book) }
-                require(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) {
-                    "图包下载地址必须以 http:// 或 https:// 开头"
+                require(cleanUrl.startsWith("https://")) {
+                    "图包下载地址必须使用 https:// 协议"
                 }
                 onProgress(StoryPackInstallState.Downloading(0L, 0L))
                 var currentUrl = cleanUrl
@@ -143,7 +143,9 @@ class StoryArtPackManager(context: Context) {
                         if (code in 300..399) {
                             val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
                             if (++hops > 6) error("重定向次数过多")
-                            currentUrl = URL(URL(currentUrl), loc).toString()
+                            val nextUrl = URL(URL(currentUrl), loc).toString()
+                            require(nextUrl.startsWith("https://")) { "图包下载重定向目标必须使用 https:// 协议" }
+                            currentUrl = nextUrl
                             continue
                         }
                         if (code == 404) {

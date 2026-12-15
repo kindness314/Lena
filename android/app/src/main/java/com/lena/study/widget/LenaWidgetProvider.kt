@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import com.lena.study.LenaApp
 import com.lena.study.MainActivity
 import com.lena.study.R
 import com.lena.study.core.AppState
@@ -16,23 +17,39 @@ import com.lena.study.core.StateRepository
 
 class LenaWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        updateAll(context, appWidgetManager, appWidgetIds, snapshot = null)
+        val pending = goAsync()
+        val appCtx = context.applicationContext
+        val repo = (appCtx as? LenaApp)?.stateRepo ?: StateRepository(appCtx)
+        repo.runOnIo {
+            try {
+                val state = repo.loadState()
+                updateAll(appCtx, appWidgetManager, appWidgetIds, state)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     companion object {
-        /** 进程内更新直接传入最新内存快照，避免与异步落盘队列发生旧档竞态。 */
+        /** 进程内更新直接传入最新内存快照，避免与异步落盘队列发生旧档竞态；无快照时在 IO 线程复用单例仓库。 */
         fun requestUpdate(context: Context, snapshot: AppState? = null) {
             runCatching {
-                val mgr = AppWidgetManager.getInstance(context)
-                val ids = mgr.getAppWidgetIds(ComponentName(context, LenaWidgetProvider::class.java))
-                if (ids.isNotEmpty()) {
-                    updateAll(context, mgr, ids, snapshot = snapshot)
+                val appCtx = context.applicationContext
+                val mgr = AppWidgetManager.getInstance(appCtx)
+                val ids = mgr.getAppWidgetIds(ComponentName(appCtx, LenaWidgetProvider::class.java))
+                if (ids.isEmpty()) return
+                if (snapshot != null) {
+                    updateAll(appCtx, mgr, ids, snapshot)
+                } else {
+                    val repo = (appCtx as? LenaApp)?.stateRepo ?: StateRepository(appCtx)
+                    repo.runOnIo {
+                        updateAll(appCtx, mgr, ids, repo.loadState())
+                    }
                 }
             }
         }
 
-        private fun updateAll(context: Context, mgr: AppWidgetManager, ids: IntArray, snapshot: AppState?) {
-            val state = snapshot ?: StateRepository(context).loadState()
+        private fun updateAll(context: Context, mgr: AppWidgetManager, ids: IntArray, state: AppState) {
             val now = System.currentTimeMillis()
             val today = SrsEngine.localDay(now)
             val currentAnswered = if (state.chat.day == today) state.chat.idx else 0

@@ -738,7 +738,7 @@ private fun VoicePresetsCard(
                                     value = customModelUrl,
                                     onValueChange = { customModelUrl = it },
                                     singleLine = true,
-                                    label = { Text("模型包下载地址（支持镜像或局域网 HTTP）") },
+                                    label = { Text("模型包下载地址（仅支持 HTTPS）") },
                                     modifier = Modifier.fillMaxWidth(),
                                     textStyle = MaterialTheme.typography.bodySmall,
                                 )
@@ -749,7 +749,7 @@ private fun VoicePresetsCard(
                                     )
                                     AssistChip(
                                         onClick = { customModelUrl = "https://ghfast.top/$KOKORO_OFFICIAL_URL" },
-                                        label = { Text("国内加速源", style = MaterialTheme.typography.labelSmall) },
+                                        label = { Text("第三方加速镜像", style = MaterialTheme.typography.labelSmall) },
                                     )
                                 }
                             }

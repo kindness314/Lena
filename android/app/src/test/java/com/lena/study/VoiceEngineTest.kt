@@ -24,9 +24,15 @@ class VoiceEngineTest {
         assertEquals("https://provider.example/api/v1", normalizeVoiceBaseUrl("https://provider.example/api/v1/"))
         assertEquals("http://192.168.1.10:8000/v1", normalizeVoiceBaseUrl("http://192.168.1.10:8000/v1///"))
         assertEquals("http://localhost:9880", normalizeVoiceBaseUrl("  http://localhost:9880/  "))
+        assertEquals("http://127.0.0.1:8000/v1", normalizeVoiceBaseUrl("http://127.0.0.1:8000/v1"))
+        assertEquals("http://10.0.2.2:8080/v1", normalizeVoiceBaseUrl("http://10.0.2.2:8080/v1"))
+        assertEquals("http://172.16.0.5:8080/v1", normalizeVoiceBaseUrl("http://172.16.0.5:8080/v1"))
 
         val invalid = listOf(
             "",
+            "http://provider.example/v1",
+            "http://8.8.8.8:8000/v1",
+            "http://172.32.0.1/v1",
             "ftp://provider.example/v1",
             "file:///etc/passwd",
             "https://user:pass@provider.example/v1",

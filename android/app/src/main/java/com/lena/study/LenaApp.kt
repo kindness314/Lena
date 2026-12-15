@@ -45,8 +45,9 @@ class LenaApp : Application() {
         if (level >= TRIM_MEMORY_UI_HIDDEN) {
             dataRepo.trimSecondaryCaches()
         }
-        if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
-            kokoro.releaseEngine()
+        // 仅在真正内存吃紧或进入后台回收级时异步/非阻塞释放 Kokoro，绝不在主线程等待推理锁（防 ANR）
+        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+            kokoro.tryReleaseEngine()
         }
     }
 

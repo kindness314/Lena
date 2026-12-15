@@ -229,7 +229,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingStoryPackBook = savedInstanceState?.getString("pending_story_pack_book")
         enableEdgeToEdge()
-        handleShareIntent(intent)
+        if (savedInstanceState == null) {
+            handleShareIntent(intent)
+        }
         setContent {
             val ui by vm.ui.collectAsState()
             val themeMode = ui.state.settings.theme
@@ -304,5 +306,10 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         vm.stopTts()
         super.onPause()
+    }
+
+    override fun onStop() {
+        vm.flushPendingWrites()
+        super.onStop()
     }
 }

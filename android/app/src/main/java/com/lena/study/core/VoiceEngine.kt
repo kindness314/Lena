@@ -82,8 +82,26 @@ data class VoiceAudioCacheStats(
 
 class VoiceProviderException(message: String, val httpStatus: Int? = null) : RuntimeException(message)
 
+/** 判断主机是否为本机回环或局域网私有地址（允许在本地调试时使用 http://）。 */
+fun isPrivateOrLoopbackHost(host: String): Boolean {
+    val clean = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+    if (clean == "localhost" || clean.endsWith(".local") || clean == "::1") return true
+    if (clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("fe80:")) return true
+    val parts = clean.split('.')
+    if (parts.size == 4) {
+        val nums = parts.map { it.toIntOrNull() ?: return false }
+        if (nums.any { it !in 0..255 }) return false
+        val (a, b, _, _) = nums
+        if (a == 127 || a == 10) return true
+        if (a == 192 && b == 168) return true
+        if (a == 172 && b in 16..31) return true
+        if (a == 169 && b == 254) return true
+    }
+    return false
+}
+
 /**
- * 校验并规范化语音供应商地址：支持任意 http:// 或 https:// 协议，
+ * 校验并规范化语音供应商地址：公网地址强制 https://，仅本机/局域网私有地址允许 http://，
  * 拒绝凭据嵌入、查询参数、锚点、非法协议或缺失主机。
  */
 fun normalizeVoiceBaseUrl(raw: String): String {
@@ -97,15 +115,19 @@ fun normalizeVoiceBaseUrl(raw: String): String {
     if (scheme != "http" && scheme != "https") {
         throw VoiceProviderException("API 基础地址仅支持 http:// 或 https:// 协议。")
     }
-    if (uri.host.isNullOrBlank()) {
+    val host = uri.host
+    if (host.isNullOrBlank()) {
         throw VoiceProviderException("API 基础地址缺少有效主机名或 IP。")
+    }
+    if (scheme == "http" && !isPrivateOrLoopbackHost(host)) {
+        throw VoiceProviderException("公网 API 地址必须使用 https:// 协议，http:// 仅允许用于本机或局域网服务。")
     }
     if (!uri.rawUserInfo.isNullOrEmpty() || uri.rawQuery != null || uri.rawFragment != null) {
         throw VoiceProviderException("API 基础地址不能包含用户名密码、查询参数或 # 锚点。")
     }
     val path = (uri.rawPath ?: "").trimEnd('/')
     val portPart = if (uri.port != -1) ":${uri.port}" else ""
-    return "$scheme://${uri.host}$portPart$path"
+    return "$scheme://$host$portPart$path"
 }
 
 fun voiceOriginOf(baseUrl: String): String {

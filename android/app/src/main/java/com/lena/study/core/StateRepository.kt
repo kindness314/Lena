@@ -20,6 +20,9 @@ import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 sealed class LoadResult<out T> {
     data object Missing : LoadResult<Nothing>()
@@ -27,14 +30,20 @@ sealed class LoadResult<out T> {
     data class Corrupted(val reason: String, val preservedPath: String? = null) : LoadResult<Nothing>()
 }
 
-class StateRepository(context: Context) {
-    private val filesDir: File = context.filesDir
+class StateRepository(private val filesDir: File) {
+    constructor(context: Context) : this(context.filesDir)
+
     private val json = sharedJson
 
-    // 专用单线程串行磁盘写队列：避免主线程卡顿，同时严格保证写入顺序与原子性
-    private val ioExecutor = Executors.newSingleThreadExecutor { r ->
+    // 专用单线程串行磁盘写队列（含防抖定时调度）：避免主线程卡顿，同时严格保证读/修复与写入顺序互斥
+    private val ioExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "lena-state-io").apply { isDaemon = true }
     }
+
+    private val debounceLock = Any()
+    private val fileLock = Any()
+    private var pendingState: AppState? = null
+    private var pendingStateFuture: ScheduledFuture<*>? = null
 
     // 损坏文件写入保护锁：损坏存档被用户明确恢复或重置前，拒绝任何自动覆写
     private val writeProtectedFiles = ConcurrentHashMap.newKeySet<String>()
@@ -42,6 +51,7 @@ class StateRepository(context: Context) {
     @Volatile
     var onWriteError: ((String) -> Unit)? = null
 
+    private val corruptDir = File(filesDir, "corrupt_backups")
     private val stateFile = File(filesDir, "lena_state_v1.json")
     private val campaignFile = File(filesDir, "lena_campaign_v2.json")
     private val wordleFile = File(filesDir, "lena_wordle_daily_v1.json")
@@ -58,7 +68,7 @@ class StateRepository(context: Context) {
         writeProtectedFiles.clear()
     }
 
-    private fun writeAtomic(file: File, content: String, rotateBak: Boolean = true) {
+    private fun writeAtomic(file: File, content: String, rotateBak: Boolean = true) = synchronized(fileLock) {
         val parent = file.parentFile ?: filesDir
         if (!parent.exists()) parent.mkdirs()
 
@@ -100,7 +110,69 @@ class StateRepository(context: Context) {
         }
     }
 
+    fun runOnIo(block: () -> Unit) {
+        ioExecutor.execute {
+            runCatching(block)
+        }
+    }
+
+    /** 合并短时间内的连续状态写盘（如快速翻剧情/答题），配合 onStop 强制 flush 兼顾性能与安全。 */
+    fun saveStateDebounced(state: AppState, delayMs: Long = 400L) {
+        if (writeProtectedFiles.contains(stateFile.name)) return
+        synchronized(debounceLock) {
+            pendingState = state
+            pendingStateFuture?.cancel(false)
+            pendingStateFuture = ioExecutor.schedule(
+                {
+                    val toWrite = synchronized(debounceLock) {
+                        val s = pendingState
+                        pendingState = null
+                        pendingStateFuture = null
+                        s
+                    } ?: return@schedule
+                    if (writeProtectedFiles.contains(stateFile.name)) return@schedule
+                    runCatching {
+                        writeAtomic(stateFile, json.encodeToString(toWrite))
+                    }.onFailure { err ->
+                        onWriteError?.invoke("保存学习记录失败：${err.message ?: "存储不可用"}")
+                    }
+                },
+                delayMs.coerceAtLeast(0L),
+                TimeUnit.MILLISECONDS,
+            )
+        }
+    }
+
+    /** 立即冲刷所有待合并写盘任务并等待写盘完成（用于 onStop / 导出备份前）。 */
+    fun flushPendingWrites() {
+        val toWrite = synchronized(debounceLock) {
+            pendingStateFuture?.cancel(false)
+            pendingStateFuture = null
+            val s = pendingState
+            pendingState = null
+            s
+        }
+        runCatching {
+            ioExecutor.submit {
+                if (toWrite != null && !writeProtectedFiles.contains(stateFile.name)) {
+                    runCatching {
+                        writeAtomic(stateFile, json.encodeToString(toWrite))
+                    }.onFailure { err ->
+                        onWriteError?.invoke("保存学习记录失败：${err.message ?: "存储不可用"}")
+                    }
+                }
+            }.get()
+        }
+    }
+
     private fun writeSync(file: File, encode: () -> String, forceUnprotect: Boolean = false): Result<Unit> = runCatching {
+        if (file == stateFile) {
+            synchronized(debounceLock) {
+                pendingStateFuture?.cancel(false)
+                pendingStateFuture = null
+                pendingState = null
+            }
+        }
         val future = ioExecutor.submit<Unit> {
             if (forceUnprotect) writeProtectedFiles.remove(file.name)
             writeAtomic(file, encode(), rotateBak = !forceUnprotect)
@@ -108,60 +180,92 @@ class StateRepository(context: Context) {
         future.get()
     }
 
-    private inline fun <reified T> loadWithRecovery(
+    private fun preserveCorruptCopyLocked(file: File): String? {
+        return runCatching {
+            if (!corruptDir.exists()) corruptDir.mkdirs()
+            val prefix = "${file.name}."
+            val suffix = ".corrupt"
+            val corruptCopy = File(corruptDir, "$prefix${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(6)}$suffix")
+            Files.copy(file.toPath(), corruptCopy.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            // 每个主档最多保留最近 2 份 .corrupt 副本，避免重复损坏启动无限堆积
+            val existing = corruptDir.listFiles { f ->
+                f.isFile && f.name.startsWith(prefix) && f.name.endsWith(suffix)
+            }?.sortedByDescending { it.lastModified() to it.name.length } ?: emptyList()
+            // 按文件名中的时间戳降序清理（更稳健，不依赖文件系统时间戳精度）
+            val ordered = corruptDir.listFiles { f ->
+                f.isFile && f.name.startsWith(prefix) && f.name.endsWith(suffix)
+            }?.sortedByDescending { it.name } ?: existing
+            if (ordered.size > MAX_CORRUPT_COPIES) {
+                for (stale in ordered.drop(MAX_CORRUPT_COPIES)) {
+                    runCatching { stale.delete() }
+                }
+            }
+            corruptCopy.absolutePath
+        }.getOrNull()
+    }
+
+    private fun <T> loadWithRecoveryInternal(
         file: File,
-        validateRaw: (String) -> Unit = {},
-        sanitize: (T) -> T = { it },
-    ): LoadResult<T> {
+        validateRaw: (String) -> Unit,
+        decode: (String) -> T,
+        sanitize: (T) -> T,
+    ): LoadResult<T> = synchronized(fileLock) {
         if (!file.exists()) {
             val bak = bakFileOf(file)
             if (bak.exists()) {
                 val fromBak = runCatching {
                     val raw = bak.readText(Charsets.UTF_8)
                     validateRaw(raw)
-                    sanitize(json.decodeFromString<T>(raw))
+                    sanitize(decode(raw))
                 }.getOrNull()
                 if (fromBak != null) {
                     runCatching { Files.copy(bak.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-                    return LoadResult.Ok(fromBak, recoveredFromBackup = true)
+                    return@synchronized LoadResult.Ok(fromBak, recoveredFromBackup = true)
                 }
             }
-            return LoadResult.Missing
+            return@synchronized LoadResult.Missing
         }
 
         val primary = runCatching {
             val raw = file.readText(Charsets.UTF_8)
             validateRaw(raw)
-            sanitize(json.decodeFromString<T>(raw))
+            sanitize(decode(raw))
         }
-        if (primary.isSuccess) return LoadResult.Ok(primary.getOrThrow())
+        if (primary.isSuccess) return@synchronized LoadResult.Ok(primary.getOrThrow())
 
-        // 主文件损坏：原样留存 .corrupt 副本，绝不让损坏主文件去污染 .bak
-        val corruptCopy = File(file.parentFile ?: filesDir, "${file.name}.${System.currentTimeMillis()}.corrupt")
-        val preserved = runCatching {
-            Files.copy(file.toPath(), corruptCopy.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            corruptCopy.absolutePath
-        }.getOrNull()
+        // 主文件损坏：原样留存 .corrupt 副本（最多 2 份），绝不让损坏主文件去污染 .bak
+        val preserved = preserveCorruptCopyLocked(file)
 
         val bak = bakFileOf(file)
         if (bak.exists()) {
             val fromBak = runCatching {
                 val raw = bak.readText(Charsets.UTF_8)
                 validateRaw(raw)
-                sanitize(json.decodeFromString<T>(raw))
+                sanitize(decode(raw))
             }.getOrNull()
             if (fromBak != null) {
                 // 立即用完好的 .bak 修复主文件，确保后续写盘轮换不会拿损坏文件覆盖 .bak
                 runCatching { Files.copy(bak.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-                return LoadResult.Ok(fromBak, recoveredFromBackup = true)
+                return@synchronized LoadResult.Ok(fromBak, recoveredFromBackup = true)
             }
         }
         writeProtectedFiles.add(file.name)
-        return LoadResult.Corrupted(
+        LoadResult.Corrupted(
             reason = primary.exceptionOrNull()?.message ?: "本地存档格式损坏",
             preservedPath = preserved,
         )
     }
+
+    private inline fun <reified T> loadWithRecovery(
+        file: File,
+        noinline validateRaw: (String) -> Unit = {},
+        noinline sanitize: (T) -> T = { it },
+    ): LoadResult<T> = loadWithRecoveryInternal(
+        file = file,
+        validateRaw = validateRaw,
+        decode = { raw -> json.decodeFromString<T>(raw) },
+        sanitize = sanitize,
+    )
 
     fun loadStateResult(): LoadResult<AppState> = loadWithRecovery(
         file = stateFile,
@@ -338,6 +442,7 @@ class StateRepository(context: Context) {
     }
 
     companion object {
+        private const val MAX_CORRUPT_COPIES = 2
         private val sharedJson = Json {
             ignoreUnknownKeys = true
             isLenient = true

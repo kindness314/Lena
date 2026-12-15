@@ -20,6 +20,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.coroutines.coroutineContext
 
 const val KOKORO_OFFICIAL_URL =
@@ -101,7 +102,9 @@ class KokoroTtsEngine(context: Context) {
     private val stagingDir = File(appContext.filesDir, "tts_kokoro_staging")
     private val downloadTmp = File(appContext.cacheDir, "kokoro_download.tar.bz2.tmp")
 
-    private val engineLock = Any()
+    private val engineLock = ReentrantLock()
+    @Volatile
+    private var pendingRelease = false
     @Volatile
     private var offlineTts: OfflineTts? = null
     @Volatile
@@ -167,8 +170,8 @@ class KokoroTtsEngine(context: Context) {
     ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanUrl = urlStr.trim().ifEmpty { KOKORO_OFFICIAL_URL }
-            require(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) {
-                "模型下载地址必须以 http:// 或 https:// 开头"
+            require(cleanUrl.startsWith("https://")) {
+                "模型下载地址必须使用 https:// 协议"
             }
             if (downloadTmp.exists()) downloadTmp.delete()
             onProgress(KokoroInstallState.Downloading(0L, KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L, "正在连接模型下载源…"))
@@ -192,7 +195,9 @@ class KokoroTtsEngine(context: Context) {
                     if (code in 300..399) {
                         val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
                         if (++hops > 6) error("重定向次数过多")
-                        currentUrl = URL(URL(currentUrl), loc).toString()
+                        val nextUrl = URL(URL(currentUrl), loc).toString()
+                        require(nextUrl.startsWith("https://")) { "模型下载重定向目标必须使用 https:// 协议" }
+                        currentUrl = nextUrl
                         continue
                     }
                     if (code !in 200..299) {
@@ -296,9 +301,10 @@ class KokoroTtsEngine(context: Context) {
             error("模型包内容不完整，请确认选择的是 kokoro-int8-multi-lang-v1_0.tar.bz2")
         }
 
-        // 先释放正在使用的旧模型实例，再原子替换目录
+        // 先释放正在使用的旧模型实例，再原子替换目录（固定目录名便于云备份排除规则精准排除）
         releaseEngine()
-        val oldBackup = File(appContext.filesDir, "tts_kokoro_old_${UUID.randomUUID()}")
+        val oldBackup = File(appContext.filesDir, "tts_kokoro_old")
+        if (oldBackup.exists()) oldBackup.deleteRecursively()
         if (modelDir.exists()) {
             if (!modelDir.renameTo(oldBackup)) {
                 modelDir.deleteRecursively()
@@ -354,8 +360,13 @@ class KokoroTtsEngine(context: Context) {
     /** 后台静默预热模型，避免首次点击试听时产生冷加载卡顿。 */
     fun warmup(): Boolean {
         if (!isModelReady()) return false
-        return synchronized(engineLock) {
+        engineLock.lock()
+        return try {
+            pendingRelease = false
             runCatching { ensureLoadedLocked() != null }.getOrDefault(false)
+        } finally {
+            if (pendingRelease) releaseEngineLocked()
+            engineLock.unlock()
         }
     }
 
@@ -378,7 +389,9 @@ class KokoroTtsEngine(context: Context) {
         val safeSpeed = speed.coerceIn(0.6f, 1.5f)
         var aborted = false
         var streamedAny = false
-        val generated = synchronized(engineLock) {
+        engineLock.lock()
+        val generated = try {
+            pendingRelease = false
             if (!shouldContinue()) return false
             runCatching {
                 val tts = ensureLoadedLocked() ?: return false
@@ -401,6 +414,9 @@ class KokoroTtsEngine(context: Context) {
                     }
                 }
             }.getOrNull()
+        } finally {
+            if (pendingRelease) releaseEngineLocked()
+            engineLock.unlock()
         } ?: return false
 
         if (aborted || !shouldContinue()) return false
@@ -443,11 +459,32 @@ class KokoroTtsEngine(context: Context) {
         onChunk = { _, _ -> true },
     )
 
+    private fun releaseEngineLocked() {
+        runCatching { offlineTts?.free() }
+        offlineTts = null
+        loadedModelPath = null
+        pendingRelease = false
+    }
+
+    /** 非阻塞释放：若推理/预热正持锁，则打延迟标记待其结束立即释放，绝不阻塞主线程。 */
+    fun tryReleaseEngine() {
+        if (engineLock.tryLock()) {
+            try {
+                releaseEngineLocked()
+            } finally {
+                engineLock.unlock()
+            }
+        } else {
+            pendingRelease = true
+        }
+    }
+
     fun releaseEngine() {
-        synchronized(engineLock) {
-            runCatching { offlineTts?.free() }
-            offlineTts = null
-            loadedModelPath = null
+        engineLock.lock()
+        try {
+            releaseEngineLocked()
+        } finally {
+            engineLock.unlock()
         }
     }
 }

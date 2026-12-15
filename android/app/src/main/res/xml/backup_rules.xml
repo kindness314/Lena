@@ -4,10 +4,14 @@
     <exclude domain="file" path="lena_imported_articles_v1.json.bak" />
     <exclude domain="file" path="lena_state_pre_import.json" />
     <exclude domain="file" path="lena_campaign_pre_import.json" />
+    <exclude domain="file" path="lena_prefs_pre_import.json" />
     <exclude domain="file" path="lena_voice_config_v1.json" />
     <exclude domain="file" path="lena_voice_config_v1.json.bak" />
     <exclude domain="file" path="lena_voice_secret_v1.bin" />
     <exclude domain="file" path="tts_kokoro" />
     <exclude domain="file" path="tts_kokoro_staging" />
+    <exclude domain="file" path="tts_kokoro_old" />
     <exclude domain="file" path="story_packs" />
+    <exclude domain="file" path="live2d_pro" />
+    <exclude domain="file" path="corrupt_backups" />
 </full-backup-content>

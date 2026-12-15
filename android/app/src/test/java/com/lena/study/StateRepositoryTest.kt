@@ -1,11 +1,14 @@
 package com.lena.study
 
 import com.lena.study.core.*
+import com.lena.study.ui.importedArticleContentHash
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class StateRepositoryTest {
     @Test
@@ -187,5 +190,43 @@ class StateRepositoryTest {
         assertFalse(restored.galAnimeHideSprite)
         assertFalse(restored.galShowZh)
         assertEquals(320, restored.arcadeBest["blitz"])
+    }
+
+    @Test
+    fun debouncedSaveFlushesToDiskAndCapsCorruptBackupsAtTwo() {
+        val dir = Files.createTempDirectory("lena-state-test").toFile()
+        try {
+            val repo = StateRepository(dir)
+            val s1 = AppState(words = mapOf("anchor" to WordState(box = 1, due = 100L, seen = 1, wrong = 0)))
+            val s2 = AppState(words = mapOf("anchor" to WordState(box = 2, due = 200L, seen = 2, wrong = 0)))
+            repo.saveStateDebounced(s1, delayMs = 2_000L)
+            repo.saveStateDebounced(s2, delayMs = 2_000L)
+            repo.flushPendingWrites()
+
+            val loaded = repo.loadState()
+            assertEquals(2, loaded.words["anchor"]?.box)
+
+            // 制造主档与 .bak 均缺失/损坏，连续 4 次读取后 corrupt_backups 目录内最多保留 2 份
+            File(dir, "lena_state_v1.json.bak").delete()
+            File(dir, "lena_state_v1.json").writeText("{corrupt-json", Charsets.UTF_8)
+            repeat(4) {
+                val res = repo.loadStateResult()
+                assertTrue(res is LoadResult.Corrupted)
+            }
+            val corruptDir = File(dir, "corrupt_backups")
+            val copies = corruptDir.listFiles { f -> f.isFile && f.name.endsWith(".corrupt") }?.toList().orEmpty()
+            assertTrue("Expected at most 2 corrupt copies, found ${copies.size}", copies.size in 1..2)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importedArticleContentHashIsDeterministicAndWhitespaceNormalized() {
+        val h1 = importedArticleContentHash("  Hello ", listOf("Line one.", "Line two.  "))
+        val h2 = importedArticleContentHash("Hello", listOf("Line one.", "Line two."))
+        val h3 = importedArticleContentHash("Hello", listOf("Line one.", "Different."))
+        assertEquals(h1, h2)
+        assertNotEquals(h1, h3)
     }
 }

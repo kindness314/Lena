@@ -15,6 +15,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.lena.study.LenaApp
 import com.lena.study.MainActivity
 import com.lena.study.R
 import java.time.Duration
@@ -27,7 +28,7 @@ class ReminderWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val repo = StateRepository(applicationContext)
+        val repo = (applicationContext as? LenaApp)?.stateRepo ?: StateRepository(applicationContext)
         val prefs = repo.loadNativePrefs()
         if (!prefs.reminderEnabled) return Result.success()
 

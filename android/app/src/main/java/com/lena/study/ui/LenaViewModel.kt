@@ -22,8 +22,24 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
+
+/** 计算导入文章内容指纹（标题 + 正文 SHA-1），用于避免旋转屏幕/重复分享造成的重复导入。 */
+fun importedArticleContentHash(title: String, paragraphs: List<String>): String {
+    val digest = MessageDigest.getInstance("SHA-1")
+    val normalized = buildString {
+        append(title.trim())
+        append('\n')
+        for (p in paragraphs) {
+            append(p.trim())
+            append('\n')
+        }
+    }
+    return digest.digest(normalized.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+}
 
 data class WordSheetRequest(
     val word: String,
@@ -166,8 +182,18 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 val savedCampaign = when (campRes) {
-                    is LoadResult.Ok -> campRes.value
-                    else -> BookCampaign()
+                    is LoadResult.Ok -> {
+                        if (campRes.recoveredFromBackup && recoveredBanner == null) {
+                            recoveredBanner = "已从自动备份副本恢复主线剧情进度"
+                        }
+                        campRes.value
+                    }
+                    is LoadResult.Missing -> BookCampaign()
+                    is LoadResult.Corrupted -> {
+                        val campHint = "本地主线剧情存档损坏（已保留损坏副本，已暂停自动覆盖）。你可以导入备份恢复，或点击「重新开始」。"
+                        corruptionMsg = if (corruptionMsg == null) campHint else "$corruptionMsg $campHint"
+                        BookCampaign()
+                    }
                 }
                 val loadedImported = when (importedRes) {
                     is LoadResult.Ok -> importedRes.value
@@ -1058,17 +1084,31 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { it.copy(pendingOpenTab = null) }
     }
 
+    fun flushPendingWrites() {
+        stateRepo.flushPendingWrites()
+    }
+
     private fun updateState(updateWidget: Boolean = false, transform: (AppState) -> AppState) {
-        val next = transform(_ui.value.state)
-        stateRepo.saveState(next)
-        _ui.update { it.copy(state = next) }
-        if (updateWidget) LenaWidgetProvider.requestUpdate(app, snapshot = next)
+        var latest: AppState? = null
+        _ui.update { cur ->
+            val next = transform(cur.state)
+            latest = next
+            cur.copy(state = next)
+        }
+        val snapshot = latest ?: return
+        stateRepo.saveStateDebounced(snapshot)
+        if (updateWidget) LenaWidgetProvider.requestUpdate(app, snapshot = snapshot)
     }
 
     fun updateNativePrefs(transform: (NativePrefs) -> NativePrefs) {
-        val next = transform(_ui.value.nativePrefs)
-        stateRepo.saveNativePrefs(next)
-        _ui.update { it.copy(nativePrefs = next) }
+        var latest: NativePrefs? = null
+        _ui.update { cur ->
+            val next = transform(cur.nativePrefs)
+            latest = next
+            cur.copy(nativePrefs = next)
+        }
+        val snapshot = latest ?: return
+        stateRepo.saveNativePrefs(snapshot)
     }
 
     fun updateHighScore(mode: String, score: Int): Boolean {
@@ -1611,7 +1651,16 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             return null
         }
         val (article, msg) = built
+        val newHash = importedArticleContentHash(article.title, article.paragraphs)
         val curList = _ui.value.importedArticles
+        val duplicate = curList.firstOrNull { importedArticleContentHash(it.title, it.paragraphs) == newHash }
+        if (duplicate != null) {
+            if (openReaderTab) {
+                _ui.update { it.copy(pendingOpenTab = MainTab.READ) }
+            }
+            showToast("《${duplicate.title}》已导入过，无需重复导入")
+            return duplicate
+        }
         val droppedOld = curList.size >= MAX_IMPORT_ARTICLES
         val next = (listOf(article) + curList).take(MAX_IMPORT_ARTICLES)
         stateRepo.saveImportedArticles(next)
