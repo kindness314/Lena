@@ -17,7 +17,7 @@ import java.io.File
 
 /**
  * 跨端 Golden 向量一致性测试：
- * 读取与 Web 端 vitest 完全一致的 `tests/golden/*.json`，
+ * 读取与 Web 端 vitest 完全一致的 tests/golden 目录下的 JSON 向量，
  * 防止 SRS、剧情存档、备份迁移与语音 URL 策略在 Web 与 Android 之间发生漂移。
  */
 class GoldenParityTest {
