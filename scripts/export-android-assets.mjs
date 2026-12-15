@@ -21,10 +21,11 @@ const TMP_BUNDLE = path.join(ROOT, ".tmp", "android-asset-exporter.mjs");
 
 const BOOKS = ["zk", "gk", "cet4", "cet6", "cet6_full", "ielts", "toefl"];
 
-function copyDir(src, dst) {
+function copyDir(src, dst, skipDirs = new Set()) {
   fs.mkdirSync(dst, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
     if (entry.name.endsWith(".md")) continue;
+    if (entry.isDirectory() && skipDirs.has(entry.name)) continue;
     const s = path.join(src, entry.name);
     const d = path.join(dst, entry.name);
     if (entry.isDirectory()) copyDir(s, d);
@@ -166,8 +167,8 @@ async function main() {
   fs.mkdirSync(STAGE_ART, { recursive: true });
 
   try {
-    // 1. 复制 public/data 与 public/art 静态资产到 staging
-    copyDir(path.join(ROOT, "public", "data"), STAGE_DATA);
+    // 1. 复制 public/data 与 public/art 静态资产到 staging（跳过仅 Web 按需使用的 wordbooks 拆分目录，避免 APK 重复打包）
+    copyDir(path.join(ROOT, "public", "data"), STAGE_DATA, new Set(["wordbooks"]));
     copyDir(path.join(ROOT, "public", "art"), STAGE_ART);
 
     // 2. 导出 TypeScript 中内置的 6 册主线剧情、雨夜来信、143 立绘清单与封面索引

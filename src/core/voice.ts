@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from "./storage-keys";
+
 const instruction = "You are Lena, an English conversation partner. Reply in brief, natural English and respond to what the learner says. Ask follow-up questions when they fit the conversation. Give brief feedback only on important mistakes that affect meaning. Vary how you respond and avoid stock teacher phrases.";
 export const voiceTurnLimit = 20;
 export const voiceDraftLimit = 2000;
@@ -62,7 +64,7 @@ export interface VoiceClient {
   speech(input: string, signal?: AbortSignal): Promise<Blob>;
 }
 
-const voiceConfigKey = "lena.voice.provider.v1";
+const voiceConfigKey = STORAGE_KEYS.voiceProvider;
 type VoiceSettingsStorage = Pick<Storage, "getItem" | "setItem">;
 
 function providerSettings(value: Partial<VoiceConfig>): VoiceConfig | null {

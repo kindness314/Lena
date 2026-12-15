@@ -1,6 +1,7 @@
 import "./style.css";
 import { fetchJson, getImportedList, makeCtx, mergeLookup, type Ctx } from "./app";
 import { cachedArticle, cachedArticleIndex, loadArticleById, loadArticleIndex } from "./core/articles";
+import { initCrossTabGuard } from "./core/cross-tab";
 import { bookPath, readBookCampaign } from "./core/book-campaign";
 import { cachedBookStory, hasLoadedBookChapters, loadBookChapters } from "./core/book-story";
 import { unpackChatContexts, type ChatContextExample, type PackedChatExamples } from "./core/chat-context";
@@ -11,7 +12,17 @@ import { localDay } from "./core/random";
 import { loadState } from "./core/storage";
 import type { Lookup, Sentences, Word } from "./core/types";
 import type { WordDetails } from "./core/word-details";
-import { activeBookId, DEFAULT_BOOK, loadWordbooks, type BookId, type Wordbooks } from "./core/wordbooks";
+import {
+  activeBookId,
+  createPartialWordbooks,
+  DEFAULT_BOOK,
+  loadSingleWordbook,
+  loadWordbookIndex,
+  mergeSingleWordbook,
+  type BookId,
+  type ExtraBookId,
+  type Wordbooks,
+} from "./core/wordbooks";
 import { replacePendingView, route, start } from "./router";
 import type { renderCampaign } from "./views/campaign";
 import { renderChat } from "./views/chat";
@@ -33,17 +44,28 @@ const chatExampleRequests = new Map<BookId, Promise<ReadonlyMap<string, ChatCont
 let fullLookupLoaded = false;
 let fullLookupCooldownUntil = 0;
 let fullLookupRequest: Promise<void> | undefined;
+let coreFormsLoaded = false;
+let coreFormsCooldownUntil = 0;
+let coreFormsRequest: Promise<void> | undefined;
+let coreSentencesLoaded = false;
+let coreSentencesCooldownUntil = 0;
+let coreSentencesRequest: Promise<void> | undefined;
 let wordDetailsLoaded = false;
 let wordDetailsCooldownUntil = 0;
 let wordDetailsRequest: Promise<void> | undefined;
 const loadedBookSentences = new Set<BookId>([DEFAULT_BOOK]);
 const sentenceCooldown = new Map<BookId, number>();
 const sentenceRequests = new Map<BookId, Promise<void>>();
+const wordbookRequests = new Map<ExtraBookId, Promise<void>>();
 const FAIL_COOLDOWN_MS = 30_000;
+let themeListenerBound = false;
+let currentStateRef: Ctx["state"] | null = null;
 
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
     fullLookupCooldownUntil = 0;
+    coreFormsCooldownUntil = 0;
+    coreSentencesCooldownUntil = 0;
     wordDetailsCooldownUntil = 0;
     sentenceCooldown.clear();
   });
@@ -73,6 +95,63 @@ if (typeof window !== "undefined") {
       window.location.reload();
     });
   }
+}
+
+function ensureCoreForms(ctx: Ctx, baseWords: Word[], books?: Wordbooks): Promise<void> {
+  if (coreFormsLoaded || Date.now() < coreFormsCooldownUntil) return Promise.resolve();
+  coreFormsRequest ??= fetchJson<Record<string, string>>("forms.json")
+    .then(data => {
+      const mergedForms: Record<string, string> = { ...data, ...ctx.forms };
+      ctx.forms = mergedForms;
+      mergeLookup(ctx.lookup, baseWords, books, ctx.forms);
+      coreFormsLoaded = true;
+    })
+    .catch(() => {
+      coreFormsCooldownUntil = Date.now() + FAIL_COOLDOWN_MS;
+    })
+    .finally(() => {
+      coreFormsRequest = undefined;
+    });
+  return coreFormsRequest;
+}
+
+function ensureCoreSentences(ctx: Ctx): Promise<void> {
+  if (coreSentencesLoaded || Date.now() < coreSentencesCooldownUntil) return Promise.resolve();
+  coreSentencesRequest ??= fetchJson<Sentences>("sentences.json")
+    .then(data => {
+      for (const word in data) {
+        if (!Object.hasOwn(data, word)) continue;
+        if (!Object.hasOwn(ctx.sentences, word)) ctx.sentences[word] = data[word]!;
+      }
+      coreSentencesLoaded = true;
+      if (ctx.state.chat.day === localDay(Date.now())) {
+        if (refreshPendingChatExamples(ctx.state.chat, ctx.words, ctx.sentences)) ctx.save();
+      }
+    })
+    .catch(() => {
+      coreSentencesCooldownUntil = Date.now() + FAIL_COOLDOWN_MS;
+    })
+    .finally(() => {
+      coreSentencesRequest = undefined;
+    });
+  return coreSentencesRequest;
+}
+
+function ensureWordbookLoaded(ctx: Ctx, baseWords: Word[], books: Wordbooks, id: BookId): Promise<void> {
+  if (id === DEFAULT_BOOK || books.books[id]) return Promise.resolve();
+  let pending = wordbookRequests.get(id);
+  if (!pending) {
+    pending = loadSingleWordbook(id)
+      .then((pack) => {
+        mergeSingleWordbook(books, id, pack);
+        mergeLookup(ctx.lookup, baseWords, books, ctx.forms);
+      })
+      .finally(() => {
+        wordbookRequests.delete(id);
+      });
+    wordbookRequests.set(id, pending);
+  }
+  return pending;
 }
 
 function ensureFullLookup(ctx: Ctx, baseWords: Word[], books?: Wordbooks): Promise<void> {
@@ -182,11 +261,13 @@ function showLazyView(
 function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?: string): HTMLElement {
   const book = activeBookId(ctx.state);
   const importedHit = id ? getImportedList().find(item => item.id === id) : undefined;
+  void ensureCoreForms(ctx, baseWords, books);
+  void ensureCoreSentences(ctx);
   void ensureFullLookup(ctx, baseWords, books);
   void ensureWordDetails(ctx);
   void ensureBookSentences(ctx, book);
 
-  if (readView) {
+  if (readView && coreFormsLoaded) {
     if (id === "import") return readView(ctx, "import");
     if (importedHit) return readView(ctx, id);
     if (id?.startsWith("book:")) {
@@ -205,7 +286,10 @@ function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?
   }
 
   return showLazyView("书架", "read", async () => {
-    const view = readView ?? (readView = (await import("./views/read")).renderRead);
+    const [view] = await Promise.all([
+      readView ? Promise.resolve(readView) : import("./views/read").then((m) => (readView = m.renderRead)),
+      ensureCoreForms(ctx, baseWords, books),
+    ]);
     if (id === "import" || importedHit) return view(ctx, id);
     if (id?.startsWith("book:")) {
       const idx = cachedArticleIndex() ?? await loadArticleIndex();
@@ -224,25 +308,32 @@ function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?
 
 function showFeed(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?: string): HTMLElement {
   const book = activeBookId(ctx.state);
+  void ensureCoreForms(ctx, baseWords, books);
+  void ensureCoreSentences(ctx);
   void ensureFullLookup(ctx, baseWords, books);
   void ensureWordDetails(ctx);
   void ensureBookSentences(ctx, book);
-  if (feedView) return feedView(ctx, id);
+  if (feedView && coreFormsLoaded) return feedView(ctx, id);
   return showLazyView("英文资讯", "read", async () => {
-    const view = feedView ?? (feedView = (await import("./views/feed")).renderFeed);
+    const [view] = await Promise.all([
+      feedView ? Promise.resolve(feedView) : import("./views/feed").then((m) => (feedView = m.renderFeed)),
+      ensureCoreForms(ctx, baseWords, books),
+    ]);
     return view(ctx, id);
   }, "#/feed");
 }
 
 function showChat(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined): HTMLElement {
   const book = activeBookId(ctx.state);
-  // 后台异步预热全量词典与结构化短语详表，绝不因 3.85 MB JSON 阻塞聊天首屏秒开
+  // 后台异步预热全量词典、词形与结构化短语详表，不阻塞聊天首屏打开
+  void ensureCoreForms(ctx, baseWords, books);
+  void ensureCoreSentences(ctx);
   void ensureFullLookup(ctx, baseWords, books);
   void ensureWordDetails(ctx);
   void ensureBookSentences(ctx, book);
 
   const examples = chatExamples.get(book);
-  if (examples) return renderChat(ctx, examples);
+  if (examples && coreSentencesLoaded) return renderChat(ctx, examples);
 
   const status = h("p", { class: "muted", text: "正在打开聊天…", attrs: { role: "status", tabindex: "-1" } });
   const pending = shell({ title: "Lena", body: status, tab: "chat" });
@@ -252,6 +343,7 @@ function showChat(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined): HT
   ]);
   void Promise.all([
     loadChatExamples(book),
+    ensureCoreSentences(ctx),
     ensureBookSentences(ctx, book),
     waitDetails,
   ]).then(([contexts]) => {
@@ -263,12 +355,14 @@ function showChat(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined): HT
 
 function showGame(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, mode?: string): HTMLElement {
   const book = activeBookId(ctx.state);
+  void ensureCoreForms(ctx, baseWords, books);
   void ensureFullLookup(ctx, baseWords, books);
   void ensureBookSentences(ctx, book);
-  if (gameView && wordDetailsLoaded) return gameView(ctx, mode);
+  if (gameView && wordDetailsLoaded && coreSentencesLoaded) return gameView(ctx, mode);
   return showLazyView("词汇游乐场", "game", async () => {
     const [mod] = await Promise.all([
       gameView ? Promise.resolve({ renderGame: gameView }) : import("./views/game"),
+      ensureCoreSentences(ctx),
       ensureWordDetails(ctx),
     ]);
     gameView = mod.renderGame;
@@ -278,12 +372,14 @@ function showGame(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, mod
 
 function showReview(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined): HTMLElement {
   const book = activeBookId(ctx.state);
+  void ensureCoreForms(ctx, baseWords, books);
   void ensureFullLookup(ctx, baseWords, books);
   void ensureBookSentences(ctx, book);
-  if (reviewView && wordDetailsLoaded) return reviewView(ctx);
+  if (reviewView && wordDetailsLoaded && coreSentencesLoaded) return reviewView(ctx);
   return showLazyView("复习", "review", async () => {
     const [mod] = await Promise.all([
       reviewView ? Promise.resolve({ renderReview: reviewView }) : import("./views/review"),
+      ensureCoreSentences(ctx),
       ensureWordDetails(ctx),
     ]);
     reviewView = mod.renderReview;
@@ -298,6 +394,8 @@ function showCampaign(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined,
   const depth = bookPath(readBookCampaign(), book).length;
   const requiredDepths = journal ? Array.from({ length: depth + 1 }, (_, i) => i) : [depth];
   const cached = cachedBookStory(book);
+  void ensureCoreForms(ctx, baseWords, books);
+  void ensureCoreSentences(ctx);
   void ensureFullLookup(ctx, baseWords, books);
   void ensureWordDetails(ctx);
   void ensureBookSentences(ctx, book);
@@ -319,22 +417,32 @@ async function boot(): Promise<void> {
   const app = document.getElementById("app");
   if (!app) return;
   try {
+    initCrossTabGuard();
     const state = loadState();
+    currentStateRef = state;
     applyTheme(state.settings.theme);
-    if (typeof window !== "undefined" && window.matchMedia) {
+    if (!themeListenerBound && typeof window !== "undefined" && window.matchMedia) {
+      themeListenerBound = true;
       window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-        if ((state.settings.theme ?? "auto") === "auto") applyTheme("auto");
+        if ((currentStateRef?.settings.theme ?? "auto") === "auto") applyTheme("auto");
       });
     }
 
-    const [words, forms, sentences, books] = await Promise.all([
-      fetchJson<Word[]>("words.json"),
-      fetchJson<Record<string, string>>("forms.json"),
-      fetchJson<Sentences>("sentences.json"),
-      loadWordbooks(),
-    ]);
-    const ctx = makeCtx(state, words, {}, forms, sentences, [], books);
     const active = activeBookId(state);
+    const [words, wbIndex, activePack] = await Promise.all([
+      fetchJson<Word[]>("words.json"),
+      loadWordbookIndex().catch(() => undefined),
+      active !== DEFAULT_BOOK ? loadSingleWordbook(active) : Promise.resolve(undefined),
+    ]);
+    const books = createPartialWordbooks(wbIndex?.source);
+    if (active !== DEFAULT_BOOK && activePack) {
+      mergeSingleWordbook(books, active, activePack);
+    }
+    const ctx = makeCtx(state, words, {}, {}, {}, [], books, {}, wbIndex?.counts);
+    ctx.ensureBook = (id) => ensureWordbookLoaded(ctx, words, books, id);
+    // 词形与核心例句后台预热，不再阻塞应用冷启动
+    void ensureCoreForms(ctx, words, books);
+    void ensureCoreSentences(ctx);
     if (active !== DEFAULT_BOOK) void ensureBookSentences(ctx, active);
 
     route("chat", () => showChat(ctx, words, books));

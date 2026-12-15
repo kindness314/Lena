@@ -3,16 +3,21 @@ import { annotate, normalizeForm, resolveWord } from "../core/annotate";
 import {
   advanceBook,
   bookPath,
+  CAMPAIGN_STATUS_EVENT,
   endingStats,
+  getCorruptCampaignRaw,
+  hasBlockedCampaignLoad,
   hasReadChapterCommon,
   markChapterCommonRead,
   readBookCampaign,
+  resetCorruptCampaign,
   rewindBook,
   sameBookPath,
   writeBookCampaign,
   type BookCampaign,
   type BookPath,
 } from "../core/book-campaign";
+import { STORAGE_KEYS } from "../core/storage-keys";
 import { bookScene, hasLoadedBookChapters, loadBookChapters } from "../core/book-story";
 import type { BookStory } from "../core/book-story-types";
 import { h } from "../core/dom";
@@ -45,7 +50,8 @@ import {
   resolveWebAnimeSprite,
   type GalArtStyle,
 } from "../core/story-art";
-import { classifyWebSceneWeather, WebLive2dProController } from "../core/live2d-stage";
+import type { WebLive2dProController } from "../core/live2d-stage";
+import { getLoadedLive2dModule, loadLive2dModule } from "../core/live2d-lazy";
 import { inferSpriteMood } from "../core/sprites";
 import { semanticZhOf } from "../core/galgame";
 import { stageOf } from "../core/progress";
@@ -60,12 +66,12 @@ import { openWordModal } from "./word-modal";
 import "./campaign.css";
 
 const ART_BASE = `${import.meta.env.BASE_URL}art/story/`;
-const SPRITE_PREF_KEY = "lena.gal.sprite";
-const ANIME_SPRITE_PREF_KEY = "lena.gal.animeSprite";
-const ANIME_CAST_PREF_KEY = "lena.gal.animeCast";
-const SPRITE_WARDROBE_KEY = "lena.gal.wardrobe";
-const ART_STYLE_KEY = "lena.gal.artStyle";
-const BOX_OPACITY_KEY = "lena.gal.boxOpacity";
+const SPRITE_PREF_KEY = STORAGE_KEYS.galSprite;
+const ANIME_SPRITE_PREF_KEY = STORAGE_KEYS.galAnimeSprite;
+const ANIME_CAST_PREF_KEY = STORAGE_KEYS.galAnimeCast;
+const SPRITE_WARDROBE_KEY = STORAGE_KEYS.galWardrobe;
+const ART_STYLE_KEY = STORAGE_KEYS.galArtStyle;
+const BOX_OPACITY_KEY = STORAGE_KEYS.galBoxOpacity;
 const DEFAULT_BOX_OPACITY = 0.56;
 const TOTAL_ENDINGS = 12;
 const TOTAL_ROUTES = 24;
@@ -357,6 +363,52 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   };
 
   const status = h("p", { class: "gal-toast", attrs: { role: "status" } });
+  const corruptBanner = h("div", { class: "save-warning", attrs: { role: "alert" } });
+  const updateCorruptBanner = (): void => {
+    const blocked = hasBlockedCampaignLoad();
+    corruptBanner.hidden = !blocked;
+    if (!blocked) {
+      corruptBanner.replaceChildren();
+      return;
+    }
+    const exportRawBtn = h("button", {
+      class: "chip quiet",
+      text: "导出原始数据",
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          const raw = getCorruptCampaignRaw();
+          if (raw === null) return;
+          const blob = new Blob([raw], { type: "text/plain;charset=utf-8" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `lena-campaign-corrupt-${Date.now()}.txt`;
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        },
+      },
+    });
+    const resetBtn = h("button", {
+      class: "chip quiet",
+      text: "重置主线存档",
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          resetCorruptCampaign();
+          renderRoute();
+        },
+      },
+    });
+    corruptBanner.replaceChildren(
+      "无法读取原有的主线剧情存档，已暂停自动保存以保留原始数据。你可以先导出原始内容，再重置或到设置导入备份。",
+      h("span", { class: "row" }, exportRawBtn, resetBtn),
+    );
+  };
+  updateCorruptBanner();
+  window.addEventListener(CAMPAIGN_STATUS_EVENT, updateCorruptBanner, { signal: events.signal });
+
   const stageSlot = h("div", { class: "gal-stage-root" });
   const logDialog = h("dialog", { class: "campaign-word-card gal-log-dialog", attrs: { "aria-labelledby": "gal-log-title" } });
   const menuDialog = h("dialog", { class: "campaign-word-card gal-menu-dialog", attrs: { "aria-labelledby": "gal-menu-title" } });
@@ -369,10 +421,13 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
   }
 
   let activeLive2d: WebLive2dProController | null = null;
+  let activeStageCleanup: (() => void) | null = null;
   window.addEventListener("route:before", () => {
     stopAuto();
     syncAutoUi = null;
     stopSpeechUi = null;
+    activeStageCleanup?.();
+    activeStageCleanup = null;
     activeLive2d?.destroy();
     activeLive2d = null;
     for (const dlg of [logDialog, menuDialog, lookupDialog]) closeDialog(dlg);
@@ -388,7 +443,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     root.dataset.translation = String(snapshot.translation);
   }
 
-  root.append(stageSlot, status, logDialog, menuDialog, lookupDialog);
+  root.append(corruptBanner, stageSlot, status, logDialog, menuDialog, lookupDialog);
 
   let currentHandler: {
     advance: () => void;
@@ -441,22 +496,47 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       }
     };
 
-    // 背景（含竖幅 CG 柔焦底衬）、Live2D Pro 双核画布与可组合立绘层
+    // 背景（含竖幅 CG 柔焦底衬）、Live2D Pro 双核画布（按需加载）与可组合立绘层
+    activeStageCleanup?.();
     activeLive2d?.destroy();
+    activeLive2d = null;
+    let stageDisposed = false;
+    activeStageCleanup = () => {
+      stageDisposed = true;
+    };
     const progressFill = h("i", { class: "gal-progress-fill" });
     const bgAmbientImg = h("img", { class: "gal-bg-ambient", attrs: { alt: "", decoding: "async", hidden: "" } });
     const bgImg = h("img", { class: "gal-bg", attrs: { alt: "", decoding: "async" } });
     const spriteImg = h("img", { class: "gal-sprite", attrs: { alt: "", decoding: "async" } });
-    const live2d = new WebLive2dProController(bgImg);
-    activeLive2d = live2d;
+    let live2d: WebLive2dProController | null = null;
+    let live2dLoading: Promise<WebLive2dProController | null> | null = null;
+    const ensureLive2d = (): Promise<WebLive2dProController | null> => {
+      if (live2d) return Promise.resolve(live2d);
+      if (stageDisposed) return Promise.resolve(null);
+      live2dLoading ??= loadLive2dModule()
+        .then((mod) => {
+          if (stageDisposed) return null;
+          const ctrl = new mod.WebLive2dProController(bgImg);
+          bgImg.after(ctrl.weatherCanvas);
+          spriteImg.after(ctrl.meshCanvas, ctrl.cubismFrame);
+          live2d = ctrl;
+          activeLive2d = ctrl;
+          return ctrl;
+        })
+        .catch(() => null)
+        .finally(() => {
+          live2dLoading = null;
+        });
+      return live2dLoading;
+    };
     let webSpeaking = false;
     const startWebSpeech = (text: string, rate: number): void => {
       webSpeaking = true;
-      live2d.beginSpeech(text, rate);
+      live2d?.beginSpeech(text, rate);
     };
     const stopWebSpeech = (): void => {
       webSpeaking = false;
-      live2d.endSpeech();
+      live2d?.endSpeech();
     };
     stopSpeechUi = () => stopWebSpeech();
 
@@ -652,7 +732,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
                 cancelSpeak = speakText(
                   beat.en,
                   () => stopWebSpeech(),
-                  (ci, cl) => live2d.notifySpeechBoundary(ci, cl),
+                  (ci, cl) => live2d?.notifySpeechBoundary(ci, cl),
                   (rate) => startWebSpeech(beat.en, rate),
                 );
               }
@@ -721,7 +801,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
             stopWebSpeech();
             scheduleNext(650);
           },
-          (ci, cl) => live2d.notifySpeechBoundary(ci, cl),
+          (ci, cl) => live2d?.notifySpeechBoundary(ci, cl),
           (rate) => startWebSpeech(beat.en, rate),
         );
       } else {
@@ -814,11 +894,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       h("div", { class: "gal-progress", attrs: { "aria-hidden": "true" } }, progressFill),
       bgAmbientImg,
       bgImg,
-      live2d.weatherCanvas,
       h("div", { class: "gal-scrim", attrs: { "aria-hidden": "true" } }),
       spriteImg,
-      live2d.meshCanvas,
-      live2d.cubismFrame,
       topbar,
       titleBanner,
       climaxOverlay,
@@ -826,7 +903,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     );
 
     canvas.addEventListener("pointermove", (e) => {
-      if (artStyle !== "live2d") return;
+      if (artStyle !== "live2d" || !live2d) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -834,7 +911,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       live2d.setPointer(nx, ny);
     });
     canvas.addEventListener("pointerdown", (e) => {
-      if (artStyle === "live2d") live2d.triggerTap(e.clientX, e.clientY);
+      if (artStyle === "live2d" && live2d) live2d.triggerTap(e.clientX, e.clientY);
     });
 
     const uiSubtrees = [topbar, titleBanner, climaxOverlay, dialoguePanel];
@@ -965,9 +1042,18 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         h("option", { text: label, attrs: { value: id, ...(id === book ? { selected: "" } : {}) } })));
       bookSelect.addEventListener("change", () => {
         if (!isBookId(bookSelect.value)) return;
+        const targetBook = bookSelect.value;
         closeDialog(menuDialog);
-        ctx.selectBook(bookSelect.value);
-        renderRoute();
+        void (async () => {
+          try {
+            await ctx.ensureBook?.(targetBook);
+          } catch {
+            status.textContent = "当前离线且未缓存该词书，请联网后再切换。";
+            return;
+          }
+          ctx.selectBook(targetBook);
+          renderRoute();
+        })();
       });
 
       const secSelect = h("select", { attrs: { "aria-label": "跳转到本章小节" } },
@@ -1004,14 +1090,18 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
 
       const live2dStatusEl = h("small", {
         class: "muted",
-        text: `核 A（多层骨骼 + 弹簧阻尼物理引擎）：已就绪 · 核 B（官方 Cubism Core）：${live2d.hasCubismCore() ? "已加载" : "未导入"}${live2d.hasLoadedCubismModel() ? ` · 当前 .moc3：${live2d.getCubismModelName()}` : ""}`,
+        text: live2d
+          ? `核 A（多层骨骼 + 弹簧阻尼物理引擎）：已就绪 · 核 B（官方 Cubism Core）：${live2d.hasCubismCore() ? "已加载" : "未导入"}${live2d.hasLoadedCubismModel() ? ` · 当前 .moc3：${live2d.getCubismModelName()}` : ""}`
+          : "正在按需加载 Live2D 引擎…",
       });
       const coreInput = h("input", { attrs: { type: "file", accept: ".js,application/javascript", hidden: "" } }) as HTMLInputElement;
       coreInput.addEventListener("change", async () => {
         const file = coreInput.files?.[0];
         if (!file) return;
         try {
-          await live2d.loadCubismCoreFile(file);
+          const ctrl = await ensureLive2d();
+          if (!ctrl) throw new Error("Live2D 引擎未就绪");
+          await ctrl.loadCubismCoreFile(file);
           live2dStatusEl.textContent = "已导入 live2dcubismcore.min.js（请确保来自官方 SDK），现在可导入 .model3.json + .moc3 文件";
         } catch (err) {
           live2dStatusEl.textContent = `导入失败：${err instanceof Error ? err.message : String(err)}`;
@@ -1021,7 +1111,9 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       modelInput.addEventListener("change", async () => {
         if (!modelInput.files?.length) return;
         try {
-          const name = await live2d.loadCubismModelFiles(modelInput.files);
+          const ctrl = await ensureLive2d();
+          if (!ctrl) throw new Error("Live2D 引擎未就绪");
+          const name = await ctrl.loadCubismModelFiles(modelInput.files);
           artStyle = "live2d";
           writeArtStylePref(artStyle);
           styleBtn.textContent = galArtStyleShortLabel(artStyle);
@@ -1032,14 +1124,15 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           live2dStatusEl.textContent = `模型导入失败：${err instanceof Error ? err.message : String(err)}`;
         }
       });
+      const currentCubismRole = live2d?.getCubismRole() ?? "lena";
       const roleSelect = h(
         "select",
         { attrs: { "aria-label": "设置 .moc3 绑定角色范围" } },
-        h("option", { text: "仅接管 Lena（其他角色用核 A）", attrs: { value: "lena", ...(live2d.getCubismRole() === "lena" ? { selected: "" } : {}) } }),
-        h("option", { text: "全局角色", attrs: { value: "all", ...(live2d.getCubismRole() === "all" ? { selected: "" } : {}) } }),
+        h("option", { text: "仅接管 Lena（其他角色用核 A）", attrs: { value: "lena", ...(currentCubismRole === "lena" ? { selected: "" } : {}) } }),
+        h("option", { text: "全局角色", attrs: { value: "all", ...(currentCubismRole === "all" ? { selected: "" } : {}) } }),
       );
       roleSelect.addEventListener("change", () => {
-        live2d.setCubismRole(roleSelect.value === "all" ? "all" : "lena");
+        live2d?.setCubismRole(roleSelect.value === "all" ? "all" : "lena");
         paintBeat(false);
       });
       const live2dBox = isLive2d
@@ -1049,11 +1142,11 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
             h("div", { class: "row" },
               h("button", { class: "chip quiet", text: "导入 Cubism Core (.js)", attrs: { type: "button" }, on: { click: () => coreInput.click() } }),
               h("button", { class: "chip quiet", text: "导入 .moc3 模型目录", attrs: { type: "button" }, on: { click: () => modelInput.click() } }),
-              live2d.hasLoadedCubismModel()
-                ? h("button", { class: "chip quiet", text: "切回内置多层 Live2D", attrs: { type: "button" }, on: { click: () => { live2d.clearCubismModel(); paintBeat(false); closeDialog(menuDialog); } } })
+              live2d?.hasLoadedCubismModel()
+                ? h("button", { class: "chip quiet", text: "切回内置多层 Live2D", attrs: { type: "button" }, on: { click: () => { live2d?.clearCubismModel(); paintBeat(false); closeDialog(menuDialog); } } })
                 : null,
             ),
-            live2d.hasLoadedCubismModel() ? h("label", { class: "field" }, h("span", { text: ".moc3 绑定范围" }), roleSelect) : null,
+            live2d?.hasLoadedCubismModel() ? h("label", { class: "field" }, h("span", { text: ".moc3 绑定范围" }), roleSelect) : null,
             coreInput,
             modelInput,
           )
@@ -1370,27 +1463,34 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           : null;
         const isLive2d = artStyle === "live2d";
         const bgFile = planned?.backdrop.file ?? backdrops[beat.artSlot]?.file ?? backdrops[0]?.file ?? "";
-        const weather = isLive2d && !hasEventCg ? classifyWebSceneWeather(bgFile) : "none";
+        const live2dMod = getLoadedLive2dModule();
+        const weather = isLive2d && !hasEventCg && live2dMod ? live2dMod.classifyWebSceneWeather(bgFile) : "none";
         const spkLower = (beat.speakerName?.trim() ?? "").toLowerCase();
         const cubismMatchesSpeaker =
-          live2d.hasLoadedCubismModel() &&
-          (live2d.getCubismRole() === "all" || animeCast === "lena" || !spkLower || spkLower === "lena" || spkLower === "ning");
+          Boolean(live2d?.hasLoadedCubismModel()) &&
+          (live2d?.getCubismRole() === "all" || animeCast === "lena" || !spkLower || spkLower === "lena" || spkLower === "ning");
 
         if (isLive2d) {
           spriteImg.classList.add("is-instant-hide", "is-hidden");
-          live2d.updateState({
-            enabled: true,
-            spriteSrc: animeFile ? `${ART_BASE}${animeFile}` : null,
-            mood: inferSpriteMood(beat.en, semanticZhOf(beat)),
-            speaking: webSpeaking,
-            weather,
-            useCubismForCurrent: Boolean(animeShowSprite && !hasEventCg && cubismMatchesSpeaker),
-            beatKey: `${book}:${path.join("-")}:${beatIdx}`,
-            beatText: beat.en,
-          });
+          if (live2d) {
+            live2d.updateState({
+              enabled: true,
+              spriteSrc: animeFile ? `${ART_BASE}${animeFile}` : null,
+              mood: inferSpriteMood(beat.en, semanticZhOf(beat)),
+              speaking: webSpeaking,
+              weather,
+              useCubismForCurrent: Boolean(animeShowSprite && !hasEventCg && cubismMatchesSpeaker),
+              beatKey: `${book}:${path.join("-")}:${beatIdx}`,
+              beatText: beat.en,
+            });
+          } else {
+            void ensureLive2d().then((ctrl) => {
+              if (ctrl && !stageDisposed && artStyle === "live2d") syncSprite();
+            });
+          }
           return;
         }
-        live2d.updateState({ enabled: false, spriteSrc: null, weather: "none", useCubismForCurrent: false });
+        live2d?.updateState({ enabled: false, spriteSrc: null, weather: "none", useCubismForCurrent: false });
         if (!animeFile) {
           spriteImg.classList.toggle("is-instant-hide", hasEventCg);
           spriteImg.classList.add("is-hidden");
@@ -1406,7 +1506,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         spriteImg.classList.remove("is-hidden");
         return;
       }
-      live2d.updateState({ enabled: false, spriteSrc: null, weather: "none", useCubismForCurrent: false });
+      live2d?.updateState({ enabled: false, spriteSrc: null, weather: "none", useCubismForCurrent: false });
       spriteImg.classList.remove("is-anime", "is-instant-hide");
       // 经典漫画式模式：完全使用独立的 showSprite / wardrobe 与原版章节背景序列；自动群像下纯旁白不强行站立绘
       if (

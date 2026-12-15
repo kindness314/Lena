@@ -9,7 +9,7 @@ import { reviewQueue } from "../src/core/review";
 import { addMore, answerCurrent, enqueueWord } from "../src/core/session";
 import { defaultState, exportJson, importJson } from "../src/core/state";
 import type { Word } from "../src/core/types";
-import { activeBookId, type Wordbooks } from "../src/core/wordbooks";
+import { activeBookId, createPartialWordbooks, mergeSingleWordbook, type SingleWordbook, type WordbookIndex, type Wordbooks } from "../src/core/wordbooks";
 
 const legacyFile = readFileSync("public/data/words.json");
 const legacy = JSON.parse(legacyFile.toString()) as Word[];
@@ -113,5 +113,21 @@ describe("wordbook integration", () => {
     expect(ctx.state.chat.msgs.every((msg) => ctx.targets.has(msg.w))).toBe(true);
     ctx.selectBook("zk");
     expect(enqueueWord(ctx, abbreviate)).toBe(false);
+  });
+
+  it("supports lazy per-book loading via wordbooks/index.json and split book files", () => {
+    const index = JSON.parse(readFileSync("public/data/wordbooks/index.json", "utf8")) as WordbookIndex;
+    const zkPack = JSON.parse(readFileSync("public/data/wordbooks/zk.json", "utf8")) as SingleWordbook;
+    const partial = createPartialWordbooks(index.source);
+    const ctx = makeCtx(defaultState(), legacy, {}, {}, {}, [], partial, {}, index.counts);
+    expect(ctx.books.map((b) => b.id)).toEqual(["zk", "gk", "cet4", "cet6", "cet6_full", "ielts", "toefl"]);
+    expect(ctx.books.find((b) => b.id === "zk")?.count).toBe(1600);
+    // Selecting an unloaded book safely no-ops until merged
+    ctx.selectBook("zk");
+    expect(activeBookId(ctx.state)).toBe("cet6");
+    mergeSingleWordbook(partial, "zk", zkPack);
+    ctx.selectBook("zk");
+    expect(activeBookId(ctx.state)).toBe("zk");
+    expect(ctx.words.length).toBe(1600);
   });
 });

@@ -1,3 +1,5 @@
+import { isCrossTabStale } from "./cross-tab";
+import { CAMPAIGN_CORRUPT_PREFIX, evictRegenerableCache, STORAGE_KEYS } from "./storage-keys";
 import { BOOK_IDS, type BookId } from "./wordbooks";
 
 export type JournalResult = [wordId: string, attempts: number, correct: number];
@@ -16,11 +18,53 @@ export interface BookCampaign {
   journal: readonly JournalResult[];
 }
 
-const storageKey = "lena.campaign";
+export const CAMPAIGN_STATUS_EVENT = "lena:campaign-status";
+const storageKey = STORAGE_KEYS.campaign;
 const emptyPath: BookPath = [];
 const choiceCounts = [1, 4, 2, 1, 3];
 const legacyChoices = [["unseal"], ["ferry", "gate", "school", "clinic"], ["publish", "protect"], ["testify"], ["commons", "charter", "retreat"]];
 let unsaved: BookCampaign | undefined;
+let campaignLoadBlocked = false;
+let corruptCampaignRaw: string | null = null;
+
+export const hasBlockedCampaignLoad = (): boolean => campaignLoadBlocked;
+export const getCorruptCampaignRaw = (): string | null => corruptCampaignRaw;
+
+function emitCampaignStatus(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CAMPAIGN_STATUS_EVENT));
+}
+
+function preserveCorruptCampaign(raw: string): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const oldKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(CAMPAIGN_CORRUPT_PREFIX)) oldKeys.push(k);
+    }
+    for (const k of oldKeys) localStorage.removeItem(k);
+    localStorage.setItem(`${CAMPAIGN_CORRUPT_PREFIX}${Date.now()}`, raw);
+  } catch {
+    /* ignore quota failure when archiving corrupt copy */
+  }
+}
+
+export function resetCorruptCampaign(): boolean {
+  campaignLoadBlocked = false;
+  corruptCampaignRaw = null;
+  unsaved = undefined;
+  const fresh = newBookCampaign();
+  const ok = writeBookCampaign(fresh, { force: true });
+  emitCampaignStatus();
+  return ok;
+}
+
+/** 仅供测试重置模块内存状态。 */
+export function resetBookCampaignMemoryForTest(): void {
+  unsaved = undefined;
+  campaignLoadBlocked = false;
+  corruptCampaignRaw = null;
+}
 
 export function newBookCampaign(): BookCampaign {
   return { version: 2, books: {}, translation: true, journal: [] };
@@ -178,20 +222,57 @@ export function sanitizeBookCampaign(raw: unknown): BookCampaign {
 
 export function readBookCampaign(): BookCampaign {
   if (unsaved) return unsaved;
+  if (campaignLoadBlocked) return newBookCampaign();
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(storageKey);
-    return raw ? sanitizeBookCampaign(JSON.parse(raw)) : newBookCampaign();
+    raw = localStorage.getItem(storageKey);
+    if (raw === null) return newBookCampaign();
+    const parsed: unknown = JSON.parse(raw);
+    return sanitizeBookCampaign(parsed);
   } catch {
+    if (raw !== null) {
+      campaignLoadBlocked = true;
+      corruptCampaignRaw = raw;
+      preserveCorruptCampaign(raw);
+      emitCampaignStatus();
+    }
     return newBookCampaign();
   }
 }
 
-export function writeBookCampaign(save: BookCampaign): boolean {
+export function writeBookCampaign(save: BookCampaign, opts?: { force?: boolean }): boolean {
+  if (!opts?.force && (campaignLoadBlocked || isCrossTabStale())) {
+    unsaved = save;
+    return false;
+  }
+  const payload = JSON.stringify(save);
+  const persistOnce = (): void => {
+    localStorage.setItem(storageKey, payload);
+  };
   try {
-    localStorage.setItem(storageKey, JSON.stringify(save));
+    persistOnce();
     unsaved = undefined;
+    if (opts?.force && campaignLoadBlocked) {
+      campaignLoadBlocked = false;
+      corruptCampaignRaw = null;
+      emitCampaignStatus();
+    }
     return true;
   } catch {
+    if (evictRegenerableCache()) {
+      try {
+        persistOnce();
+        unsaved = undefined;
+        if (opts?.force && campaignLoadBlocked) {
+          campaignLoadBlocked = false;
+          corruptCampaignRaw = null;
+          emitCampaignStatus();
+        }
+        return true;
+      } catch {
+        /* fall through */
+      }
+    }
     unsaved = save;
     return false;
   }

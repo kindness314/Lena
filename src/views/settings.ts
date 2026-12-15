@@ -3,17 +3,19 @@ import type { Ctx } from "../app";
 import { ARTICLE_CAT_FILES } from "../core/articles";
 import { loadBookStory } from "../core/book-story";
 import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
-import { applyTheme, writeWorkspacePrefs } from "../core/prefs";
+import { readImportedArticles, writeImportedArticles } from "../core/imports";
+import { applyTheme, restoreWorkspacePrefsRaw, snapshotWorkspacePrefsRaw, writeWorkspacePrefs } from "../core/prefs";
 import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
 import { STORAGE_KEY } from "../core/state";
+import { STORAGE_KEYS } from "../core/storage-keys";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource, type ThemeMode } from "../core/types";
 import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
-import { exportWorkspaceBackup, parseWorkspaceBackup } from "../core/workspace-backup";
+import { exportWorkspaceBackup, parseWorkspaceBackup, totalDroppedCount } from "../core/workspace-backup";
 import { shell } from "./shell";
 
-const OFFLINE_MARKS_KEY = "lena.offline.packs.v2";
+const OFFLINE_MARKS_KEY = STORAGE_KEYS.offlineMarks;
 
 function readOfflineMarks(): Record<string, boolean> {
   try {
@@ -79,7 +81,7 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     "lookup.json",
     "word-details.json",
     `chat-examples/${book}.json`,
-    ...(book === DEFAULT_BOOK ? [] : [`sentences/${book}.json`]),
+    ...(book === DEFAULT_BOOK ? [] : [`wordbooks/${book}.json`, `sentences/${book}.json`]),
   ];
   const novelFiles = [
     "articles-index.json",
@@ -97,7 +99,7 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
         // 同时核验真实 CacheStorage 中存在动态剧情 chunk（而非仅凭 localStorage 标记误报）
         const chunkCache = await caches.open("lena-chunks-v2");
         const keys = await chunkCache.keys();
-        const hasStoryChunk = keys.some((req) => req.url.includes(`story-${book}-`) || req.url.includes("view-campaign"));
+        const hasStoryChunk = keys.some((req) => req.url.includes(`story-${book}-`) || req.url.includes("campaign-"));
         if (!hasStoryChunk) return false;
       }
       return true;
@@ -337,7 +339,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       const raw = await chosen.text();
       if (request !== selection || !file.isConnected) return;
       const backup = parseWorkspaceBackup(raw);
-      const { state, campaign, campaignMode, prefs, warning } = backup;
+      const { state, campaign, campaignMode, prefs, imports, truncated, warning } = backup;
       const campaignSummary =
         warning ??
         (campaignMode === "retain"
@@ -346,6 +348,8 @@ export function renderSettings(ctx: Ctx): HTMLElement {
             ? `旧版备份会替换六级主线路线和任务簿（${campaign.journal.length} 个词），保留其他词书的路线和主线翻译设置。`
             : `会替换所有词书的主线路线、主线翻译设置和任务簿（${Object.keys(campaign.books).length} 本词书有主线存档，任务簿有 ${campaign.journal.length} 个词）。`);
       const prefCount = prefs ? Object.keys(prefs).length : 0;
+      const importCount = imports ? imports.length : 0;
+      const droppedTotal = totalDroppedCount(truncated);
       const heading = h("h3", { text: "导入预览", attrs: { tabindex: "-1" } });
       const cancel = h("button", {
         class: "chip quiet",
@@ -370,20 +374,31 @@ export function renderSettings(ctx: Ctx): HTMLElement {
             try {
               const current = campaign ? readBookCampaign() : undefined;
               const nextCampaign = campaignMode === "legacy" ? parseWorkspaceBackup(raw, current).campaign : campaign;
-              const previous = localStorage.getItem(STORAGE_KEY);
+              const previousState = localStorage.getItem(STORAGE_KEY);
+              const previousPrefs = snapshotWorkspacePrefsRaw();
+              const previousImports = readImportedArticles();
               localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-              if (nextCampaign && current && !writeBookCampaign(nextCampaign)) {
+              const rollbackAll = (): void => {
                 try {
-                  if (previous === null) localStorage.removeItem(STORAGE_KEY);
-                  else localStorage.setItem(STORAGE_KEY, previous);
+                  if (previousState === null) localStorage.removeItem(STORAGE_KEY);
+                  else localStorage.setItem(STORAGE_KEY, previousState);
                 } catch {
                   throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
                 } finally {
-                  writeBookCampaign(current);
+                  if (current) writeBookCampaign(current, { force: true });
+                  restoreWorkspacePrefsRaw(previousPrefs);
+                  writeImportedArticles(previousImports, { force: true });
                 }
+              };
+              if (nextCampaign && current && !writeBookCampaign(nextCampaign, { force: true })) {
+                rollbackAll();
                 throw new Error("无法写入主线和任务簿，已恢复原有学习数据。");
               }
-              if (prefs) writeWorkspacePrefs(prefs);
+              if (imports !== undefined && !writeImportedArticles(imports, { force: true })) {
+                rollbackAll();
+                throw new Error("无法写入自导入文章（可能存储空间不足），已恢复原有学习数据。");
+              }
+              if (prefs) writeWorkspacePrefs(prefs, { replace: true });
             } catch (err) {
               backupStatus.textContent = `导入失败：${(err as Error).message}`;
               confirm.disabled = false;
@@ -399,9 +414,12 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         heading,
         h("p", { text: chosen.name, attrs: { style: "overflow-wrap: anywhere" } }),
         h("p", {
-          text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录${prefCount > 0 ? `，以及 ${prefCount} 项界面与阅读偏好` : ""}。`,
+          text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录${prefCount > 0 ? `，以及 ${prefCount} 项界面与阅读偏好（按备份完整替换）` : ""}${imports !== undefined ? `，以及 ${importCount} 篇自导入文章` : ""}。`,
         }),
         h("p", { text: campaignSummary }),
+        ...(droppedTotal > 0
+          ? [h("p", { class: "muted", text: `注意：备份中有 ${droppedTotal} 条超出上限或格式无效的记录将在导入时跳过。` })]
+          : []),
         h("div", { class: "row" }, cancel, confirm),
       );
       preview.style.removeProperty("display");
@@ -516,7 +534,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       "section",
       { class: "card stack" },
       h("h2", { text: "学习备份" }),
-      h("p", { class: "muted", text: "可手动下载 JSON，无损备份学习进度、设置、主线、任务簿、书架阅读进度、复习偏好与游戏纪录。自导入正文和语音 API 凭据不入备份。" }),
+      h("p", { class: "muted", text: "可手动下载 JSON，无损备份学习进度、设置、主线、任务簿、书架阅读进度、复习与画风偏好、游戏纪录及自导入文章。语音供应商配置与访问令牌不入备份。" }),
       h("div", { class: "row" }, exportBtn, importBtn),
       file,
       preview,

@@ -11,6 +11,7 @@ import { enqueueWord } from "../core/session";
 import type { Article } from "../core/types";
 import { safeExternalUrl } from "../core/url";
 import { activeBookId, DEFAULT_BOOK } from "../core/wordbooks";
+import { STORAGE_KEYS } from "../core/storage-keys";
 import { shell } from "./shell";
 import { openWordModal } from "./word-modal";
 
@@ -45,9 +46,9 @@ const SHELF_PAGE = 30;
 let showTranslation = false;
 let onlyUnmasteredHighlight = false;
 
-const READER_PREFS_KEY = "cet6.reader.prefs";
-const READER_PROGRESS_KEY = "cet6.reader.progress";
-const READER_LAST_KEY = "cet6.reader.last";
+const READER_PREFS_KEY = STORAGE_KEYS.readerPrefs;
+const READER_PROGRESS_KEY = STORAGE_KEYS.readerProgress;
+const READER_LAST_KEY = STORAGE_KEYS.readerLast;
 const SIZES = [16, 18, 21];
 const LEADINGS = [1.7, 1.95, 2.2];
 

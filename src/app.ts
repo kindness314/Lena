@@ -1,11 +1,23 @@
 import type { Article, Lookup, Sentences, State, Word } from "./core/types";
 import type { WordDetails } from "./core/word-details";
+import { isCrossTabStale } from "./core/cross-tab";
+import {
+  IMPORT_KEY,
+  IMPORTS_KEY,
+  MAX_IMPORT_CHARS,
+  MAX_IMPORTS,
+  MAX_IMPORTS_TOTAL_CHARS,
+  readImportedArticles,
+  writeImportedArticles,
+} from "./core/imports";
 import { saveState } from "./core/storage";
 import { buildDay, refreshPendingChatExamples } from "./core/messages";
 import { ensureDay } from "./core/state";
 import { localDay } from "./core/random";
 import { sceneForState } from "./core/scenes";
 import { activeBookId, addWordbookLookup, bookWords, DEFAULT_BOOK, wordbookOptions, type BookId, type WordbookOption, type Wordbooks } from "./core/wordbooks";
+
+export { IMPORT_KEY, IMPORTS_KEY };
 
 export interface Ctx {
   state: State;
@@ -17,62 +29,14 @@ export interface Ctx {
   articles: Article[];
   targets: Set<string>;
   books: WordbookOption[];
+  ensureBook?(id: BookId): Promise<void>;
   selectBook(id: BookId): void;
   save(): void;
   regen(day?: string): void;
 }
 
-export const IMPORT_KEY = "cet6.import.v1";
-export const IMPORTS_KEY = "cet6.imports.v2";
-const MAX_IMPORTS = 30;
-const MAX_IMPORT_CHARS = 50_000;
-const MAX_IMPORTS_TOTAL_CHARS = 900_000;
-
-function sanitizeImportedArticle(raw: unknown, fallbackId: string): Article | null {
-  if (!raw || typeof raw !== "object") return null;
-  const a = raw as Partial<Article>;
-  if (typeof a.title !== "string" || !Array.isArray(a.paragraphs)) return null;
-  const paragraphs = a.paragraphs.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
-  if (paragraphs.length === 0) return null;
-  const id = typeof a.id === "string" && a.id.startsWith("own") ? a.id : fallbackId;
-  return {
-    id,
-    title: a.title.trim() || "我导入的文章",
-    source: "我的导入",
-    url: "",
-    license: "",
-    paragraphs,
-    category: "我的导入",
-    level: "自定",
-    wordCount: paragraphs.join(" ").split(/\s+/).filter(Boolean).length,
-  };
-}
-
 export function getImportedList(): Article[] {
-  try {
-    const rawV2 = localStorage.getItem(IMPORTS_KEY);
-    if (rawV2 !== null) {
-      const parsed: unknown = JSON.parse(rawV2);
-      if (Array.isArray(parsed)) {
-        const list: Article[] = [];
-        const seen = new Set<string>();
-        for (let i = 0; i < parsed.length; i++) {
-          const item = sanitizeImportedArticle(parsed[i], `own-${i}`);
-          if (!item || seen.has(item.id)) continue;
-          seen.add(item.id);
-          list.push(item);
-          if (list.length >= MAX_IMPORTS) break;
-        }
-        return list;
-      }
-    }
-    const rawLegacy = localStorage.getItem(IMPORT_KEY);
-    if (!rawLegacy) return [];
-    const legacy = sanitizeImportedArticle(JSON.parse(rawLegacy), "own");
-    return legacy ? [legacy] : [];
-  } catch {
-    return [];
-  }
+  return readImportedArticles();
 }
 
 export function getImported(): Article | null {
@@ -80,6 +44,9 @@ export function getImported(): Article | null {
 }
 
 export function setImported(article: Article): void {
+  if (isCrossTabStale()) {
+    throw new Error("学习数据已在其他标签页更新，请刷新当前页面后再导入文章。");
+  }
   const totalArticleChars = article.paragraphs.join("\n").length;
   if (totalArticleChars > MAX_IMPORT_CHARS) {
     throw new Error(`单篇文章上限 ${MAX_IMPORT_CHARS.toLocaleString("zh-CN")} 字符，请拆分后导入。`);
@@ -94,10 +61,7 @@ export function setImported(article: Article): void {
     sum += len;
     bounded.push(item);
   }
-  try {
-    localStorage.setItem(IMPORTS_KEY, JSON.stringify(bounded));
-    if (article.id === "own") localStorage.setItem(IMPORT_KEY, JSON.stringify(article));
-  } catch {
+  if (!writeImportedArticles(bounded)) {
     throw new Error("本机存储空间不足，请先删除几篇旧导入文章再试。");
   }
 }
@@ -127,16 +91,11 @@ export function addImported(title: string, paragraphs: string[]): Article {
 }
 
 export function removeImported(id: string): boolean {
+  if (isCrossTabStale()) return false;
   const current = getImportedList();
   const next = current.filter(item => item.id !== id);
   if (next.length === current.length) return false;
-  try {
-    localStorage.setItem(IMPORTS_KEY, JSON.stringify(next));
-    if (id === "own") localStorage.removeItem(IMPORT_KEY);
-  } catch {
-    return false;
-  }
-  return true;
+  return writeImportedArticles(next);
 }
 
 export function generate(state: State, words: Word[], sentences: Sentences, day = localDay(Date.now())): void {
@@ -173,6 +132,7 @@ export function makeCtx(
   articles: Article[],
   books?: Wordbooks,
   details: WordDetails = {},
+  bookCounts?: Partial<Record<BookId, number>>,
 ): Ctx {
   const active = activeBookId(state);
   mergeLookup(lookup, words, books, forms);
@@ -186,10 +146,11 @@ export function makeCtx(
     details,
     articles,
     targets: new Set(selected.map((w) => w.id)),
-    books: wordbookOptions(words.length, books),
+    books: wordbookOptions(words.length, books, bookCounts),
     selectBook(id) {
       const previous = activeBookId(state);
       if (id === previous || !books) return;
+      if (id !== DEFAULT_BOOK && !books.books[id]) return;
       const day = localDay(Date.now());
       const chats = state.bookChats ??= {};
       if (state.chat.day === day) chats[previous] = { chat: state.chat, storySeen: state.storySeen };

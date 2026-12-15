@@ -65,4 +65,53 @@ describe("learning backup compatibility", () => {
   it.each(["{", '{"v":1,"settings":{"quota":5}}'])("rejects invalid backup %s", (raw) => {
     expect(() => parseWorkspaceBackup(raw)).toThrow();
   });
+
+  it("round-trips full pref keys, user imported articles, and reports dropped entries", () => {
+    const imported = [
+      {
+        id: "own-1",
+        title: "My Essay",
+        source: "我的导入",
+        url: "",
+        license: "",
+        paragraphs: ["Practice makes steady progress."],
+        category: "我的导入",
+        level: "自定",
+        wordCount: 4,
+      },
+    ];
+    const fullPrefs = {
+      readerPrefs: { size: 1, leading: 2 },
+      readerProgress: { "11": 45 },
+      readerLast: "11",
+      reviewStyle: "quiz" as const,
+      arcadeBest: { match: 12 },
+      wordleDaily: { "2026-12-15": true as const },
+      galSprite: true,
+      galAnimeSprite: false,
+      galAnimeCast: "lena" as const,
+      galWardrobe: { cast: "auto" },
+      galArtStyle: "live2d" as const,
+      galBoxOpacity: 0.65,
+    };
+    const raw = exportWorkspaceBackup(defaultState(), newBookCampaign(), fullPrefs, imported);
+    expect(raw).not.toContain("lena.voice.provider");
+    const restored = parseWorkspaceBackup(raw);
+    expect(restored.prefs).toEqual(fullPrefs);
+    expect(restored.imports).toEqual(imported);
+    expect(restored.truncated).toBeUndefined();
+
+    // Verify truncation report surfaces dropped invalid entries
+    const dirty = JSON.stringify({
+      ...defaultState(),
+      words: {
+        ok: { box: 1, due: 100, seen: 1, wrong: 0 },
+        ["x".repeat(90)]: { box: 1, due: 100, seen: 1, wrong: 0 },
+      },
+      imports: [imported[0], { id: "bad", title: "", paragraphs: [] }],
+    });
+    const dirtyRestored = parseWorkspaceBackup(dirty);
+    expect(dirtyRestored.truncated?.words).toBe(1);
+    expect(dirtyRestored.truncated?.imports).toBe(1);
+  });
 });

@@ -22,6 +22,7 @@ import type { Word } from "../core/types";
 import { getWordInfo } from "../core/word-details";
 import { activeBookId } from "../core/wordbooks";
 import { shell, updateReviewBadge } from "./shell";
+import { STORAGE_KEYS } from "../core/storage-keys";
 import "./game.css";
 
 const MODE_TITLE: Record<Mode, string> = {
@@ -31,8 +32,8 @@ const MODE_TITLE: Record<Mode, string> = {
   sprint: "猜词破译",
 };
 
-const BEST_KEY = "lena.arcade.best.v1";
-const DAILY_WORDLE_KEY = "lena.wordle.daily.v1";
+const BEST_KEY = STORAGE_KEYS.arcadeBest;
+const DAILY_WORDLE_KEY = STORAGE_KEYS.wordleDaily;
 let activeGameCleanup: (() => void) | null = null;
 let wordleDailyMode = true;
 

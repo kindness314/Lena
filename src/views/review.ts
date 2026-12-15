@@ -17,6 +17,7 @@ import {
 import { describeProgress, isTouched, progressStats } from "../core/progress";
 import { feedbackText } from "../core/session";
 import { isLeech, previewRatingDue, type RecallRating } from "../core/srs";
+import { STORAGE_KEYS } from "../core/storage-keys";
 import { SENTENCE_SOURCE_LABEL, type Msg, type WordState } from "../core/types";
 import { getWordInfo, pickAdvancedHook, resolveEntryKey } from "../core/word-details";
 import { highlight } from "./parts";
@@ -25,7 +26,7 @@ import "./review.css";
 
 type ReviewStyle = "flashcard" | "quiz";
 
-const STYLE_KEY = "lena.review.style";
+const STYLE_KEY = STORAGE_KEYS.reviewStyle;
 let activeMode: ReviewMode | null = null;
 let audioOnlyMode = false;
 let activeReviewAc: AbortController | null = null;

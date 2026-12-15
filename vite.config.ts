@@ -9,8 +9,6 @@ export default defineConfig({
         manualChunks(id) {
           const chapter = /\/book-stories\/expansions\/([a-z0-9_]+)\/([1-6])[a-z]?\.ts$/.exec(id);
           if (chapter) return `story-${chapter[1]}-${chapter[2]}`;
-          const view = /\/src\/views\/(campaign|feed|game|goals|read|review|settings|story|voice|wordbooks)\.ts$/.exec(id);
-          if (view) return `view-${view[1]}`;
         },
       },
     },
@@ -40,9 +38,15 @@ export default defineConfig({
         // 预缓存应用壳、全部轻量路由视图 chunk（含 campaign，确保首次断网进剧情不失败）与冷启动必需词库；大语料、分章正文与美术图走按需缓存
         globPatterns: [
           "index.html",
-          "assets/{index,view}-*.{js,css}",
+          "assets/*.{js,css}",
           "art/story/lena-avatar.webp",
-          "data/{words,forms,sentences,wordbooks}.json",
+          "data/{words,forms,sentences}.json",
+          "data/wordbooks/index.json",
+        ],
+        globIgnores: [
+          "assets/story-*-*-*.js",
+          "assets/{zk,gk,cet4,cet6,ielts,toefl}-*.js",
+          "assets/live2d-stage-*.js",
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
@@ -60,7 +64,7 @@ export default defineConfig({
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z0-9_]+\.json|chat-examples\/[a-z0-9_]+\.json|sentences\/[a-z0-9_]+\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
+              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z0-9_]+\.json|chat-examples\/[a-z0-9_]+\.json|sentences\/[a-z0-9_]+\.json|wordbooks\/[a-z0-9_]+\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
             handler: "StaleWhileRevalidate",
             options: {
               cacheName: "lena-corpus-v1",

@@ -11,15 +11,26 @@ export const BOOK_LABELS = {
 } as const;
 
 export type BookId = keyof typeof BOOK_LABELS;
+export type ExtraBookId = Exclude<BookId, typeof DEFAULT_BOOK>;
 export const BOOK_IDS = Object.keys(BOOK_LABELS) as BookId[];
 export const DEFAULT_BOOK = "cet6";
 
-// The packed file stores each new dictionary entry once across its five lists.
-type Entry = [phonetic: string, partOfSpeech: string, gloss: string, sourceRank: number, forms?: string[]];
+// The packed file stores each new dictionary entry once across its six lists.
+export type WordbookEntry = [phonetic: string, partOfSpeech: string, gloss: string, sourceRank: number, forms?: string[]];
 export interface Wordbooks {
   source: { url: string; sha256: string; license: string };
-  books: Record<Exclude<BookId, typeof DEFAULT_BOOK>, string[]>;
-  entries: Record<string, Entry>;
+  books: Partial<Record<ExtraBookId, string[]>>;
+  entries: Record<string, WordbookEntry>;
+}
+
+export interface WordbookIndex {
+  source: { url: string; sha256: string; license: string };
+  counts: Record<BookId, number>;
+}
+
+export interface SingleWordbook {
+  words: string[];
+  entries: Record<string, WordbookEntry>;
 }
 
 export interface WordbookOption {
@@ -36,39 +47,78 @@ export function activeBookId(state: State): BookId {
   return state.settings.book ?? DEFAULT_BOOK;
 }
 
+export function createPartialWordbooks(source?: Wordbooks["source"]): Wordbooks {
+  return {
+    source: source ?? { url: "", sha256: "", license: "MIT" },
+    books: {},
+    entries: {},
+  };
+}
+
+export function mergeSingleWordbook(target: Wordbooks, id: ExtraBookId, pack: SingleWordbook): void {
+  target.books[id] = pack.words;
+  for (const word in pack.entries) {
+    if (!Object.hasOwn(pack.entries, word)) continue;
+    if (!Object.hasOwn(target.entries, word)) target.entries[word] = pack.entries[word]!;
+  }
+}
+
+export async function loadWordbookIndex(): Promise<WordbookIndex> {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/index.json`);
+  if (!res.ok) throw new Error(`加载 wordbooks/index.json 失败 (${res.status})`);
+  return (await res.json()) as WordbookIndex;
+}
+
+export async function loadSingleWordbook(id: ExtraBookId): Promise<SingleWordbook> {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/${id}.json`);
+  if (!res.ok) throw new Error(`加载 wordbooks/${id}.json 失败 (${res.status})`);
+  return (await res.json()) as SingleWordbook;
+}
+
 export async function loadWordbooks(): Promise<Wordbooks> {
   const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks.json`);
   if (!res.ok) throw new Error(`加载 wordbooks.json 失败 (${res.status})`);
   return (await res.json()) as Wordbooks;
 }
 
-export function wordbookOptions(legacyCount: number, books?: Wordbooks): WordbookOption[] {
+export function wordbookOptions(
+  legacyCount: number,
+  books?: Wordbooks,
+  counts?: Partial<Record<BookId, number>>,
+): WordbookOption[] {
   return BOOK_IDS.flatMap((id) => {
-    const count = id === DEFAULT_BOOK ? legacyCount : books?.books[id].length;
+    const count =
+      id === DEFAULT_BOOK
+        ? (counts?.[id] ?? legacyCount)
+        : (counts?.[id] ?? books?.books[id]?.length);
     return count === undefined ? [] : [{ id, label: BOOK_LABELS[id], count }];
   });
 }
 
 export function bookWords(id: BookId, legacy: Word[], books?: Wordbooks): Word[] {
   if (id === DEFAULT_BOOK || !books) return legacy;
+  const list = books.books[id];
+  if (!list) return legacy;
   const legacyEntries = new Map(legacy.map((word) => [word.id, word]));
-  return books.books[id].map((word, index) => {
+  return list.map((word, index) => {
     const freq = index + 1;
     const old = legacyEntries.get(word);
     if (old) return { ...old, freq };
-    const [ph, pos, zh, sourceRank, forms] = books.entries[word];
+    const [ph, pos, zh, sourceRank, forms] = books.entries[word]!;
     return { id: word, w: word, ph, pos, zh, freq, sourceRank, forms };
   });
 }
 
 export function addWordbookLookup(books: Wordbooks, lookup: Record<string, Lookup>, forms: Record<string, string>): void {
   for (const word in books.entries) {
+    if (!Object.hasOwn(books.entries, word)) continue;
     if (Object.hasOwn(lookup, word)) continue;
-    const [ph, pos, zh] = books.entries[word];
+    const [ph, pos, zh] = books.entries[word]!;
     lookup[word] = { ph, pos, zh };
   }
   for (const word in books.entries) {
-    for (const form of books.entries[word][4] ?? []) {
+    if (!Object.hasOwn(books.entries, word)) continue;
+    for (const form of books.entries[word]![4] ?? []) {
       if (!Object.hasOwn(lookup, form) && !Object.hasOwn(forms, form)) forms[form] = word;
     }
   }

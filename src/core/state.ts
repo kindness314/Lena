@@ -1,8 +1,18 @@
 import type { Goal, Msg, State, WordState } from "./types";
 import { freshStory, sanitizeStory } from "./story-model";
+import { STORAGE_KEYS } from "./storage-keys";
 import { BOOK_IDS, DEFAULT_BOOK, isBookId } from "./wordbooks";
 
-export const STORAGE_KEY = "cet6.state.v1";
+export const STORAGE_KEY: string = STORAGE_KEYS.state;
+
+export interface StateTruncationReport {
+  words: number;
+  reads: number;
+  tasks: number;
+  goals: number;
+  visitDays: number;
+  gameQueue: number;
+}
 
 export function defaultState(): State {
   return {
@@ -114,21 +124,44 @@ function hasChat(value: unknown): value is Record<string, unknown> & { msgs: unk
   return isRecord(value) && Array.isArray(value.msgs);
 }
 
-export function sanitizeState(value: unknown, fallback = defaultState()): State {
+export function sanitizeStateWithReport(
+  value: unknown,
+  fallback = defaultState(),
+): { state: State; dropped: StateTruncationReport } {
   if (!isRecord(value) || value.v !== 1) throw new Error("版本不匹配，需要 v1 数据");
   if (!isRecord(value.words)) throw new Error("words 字段缺失");
   if (!hasChat(value.chat)) throw new Error("chat 字段缺失");
   if (!Array.isArray(value.goals)) throw new Error("goals 字段缺失");
   if (!isRecord(value.settings) || typeof value.settings.quota !== "number") throw new Error("settings 字段缺失");
 
+  const dropped: StateTruncationReport = {
+    words: 0,
+    reads: 0,
+    tasks: 0,
+    goals: 0,
+    visitDays: 0,
+    gameQueue: 0,
+  };
+
   const words: Record<string, WordState> = {};
   let wordCount = 0;
-  for (const [key, raw] of Object.entries(value.words)) {
-    if (FORBIDDEN_KEYS.has(key) || !key || key.length > 80) continue;
+  const wordEntries = Object.entries(value.words);
+  for (let i = 0; i < wordEntries.length; i++) {
+    const [key, raw] = wordEntries[i]!;
+    if (wordCount >= MAX_WORDS) {
+      dropped.words += wordEntries.length - i;
+      break;
+    }
+    if (FORBIDDEN_KEYS.has(key) || !key || key.length > 80) {
+      dropped.words++;
+      continue;
+    }
     const state = sanitizeWordState(raw);
     if (state) {
       words[key] = state;
-      if (++wordCount >= MAX_WORDS) break;
+      wordCount++;
+    } else {
+      dropped.words++;
     }
   }
 
@@ -138,36 +171,66 @@ export function sanitizeState(value: unknown, fallback = defaultState()): State 
     .slice(0, MAX_GOALS)
     .map((goal, index) => sanitizeGoal(goal, index))
     .filter((goal): goal is Goal => goal !== null);
+  dropped.goals = Math.max(0, value.goals.length - goals.length);
 
   const reads: Record<string, number> = {};
   if (isRecord(value.reads)) {
     let readCount = 0;
-    for (const [key, raw] of Object.entries(value.reads)) {
-      if (FORBIDDEN_KEYS.has(key) || !key || key.length > 96) continue;
+    const readEntries = Object.entries(value.reads);
+    for (let i = 0; i < readEntries.length; i++) {
+      const [key, raw] = readEntries[i]!;
+      if (readCount >= MAX_READS) {
+        dropped.reads += readEntries.length - i;
+        break;
+      }
+      if (FORBIDDEN_KEYS.has(key) || !key || key.length > 96) {
+        dropped.reads++;
+        continue;
+      }
       if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
         reads[key] = Math.trunc(raw);
-        if (++readCount >= MAX_READS) break;
+        readCount++;
+      } else {
+        dropped.reads++;
       }
     }
   }
 
   const gameQueue: string[] = [];
   if (Array.isArray(value.gameQueue)) {
-    for (const raw of value.gameQueue) {
-      if (typeof raw !== "string" || !raw || raw.length > 80 || gameQueue.includes(raw)) continue;
+    for (let i = 0; i < value.gameQueue.length; i++) {
+      const raw = value.gameQueue[i];
+      if (gameQueue.length >= 200) {
+        dropped.gameQueue += value.gameQueue.length - i;
+        break;
+      }
+      if (typeof raw !== "string" || !raw || raw.length > 80 || gameQueue.includes(raw)) {
+        dropped.gameQueue++;
+        continue;
+      }
       gameQueue.push(raw);
-      if (gameQueue.length >= 200) break;
     }
   }
 
   const tasks: Record<string, boolean> = {};
   if (isRecord(value.tasks)) {
     let taskCount = 0;
-    for (const [key, raw] of Object.entries(value.tasks)) {
-      if (FORBIDDEN_KEYS.has(key) || !key || key.length > 32) continue;
+    const taskEntries = Object.entries(value.tasks);
+    for (let i = 0; i < taskEntries.length; i++) {
+      const [key, raw] = taskEntries[i]!;
+      if (taskCount >= MAX_TASKS) {
+        dropped.tasks += taskEntries.length - i;
+        break;
+      }
+      if (FORBIDDEN_KEYS.has(key) || !key || key.length > 32) {
+        dropped.tasks++;
+        continue;
+      }
       if (typeof raw === "boolean") {
         tasks[key] = raw;
-        if (++taskCount >= MAX_TASKS) break;
+        taskCount++;
+      } else {
+        dropped.tasks++;
       }
     }
   }
@@ -175,11 +238,18 @@ export function sanitizeState(value: unknown, fallback = defaultState()): State 
   const visitDays: string[] = [];
   if (Array.isArray(value.visitDays)) {
     const seenDays = new Set<string>();
-    for (const raw of value.visitDays) {
-      if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || seenDays.has(raw)) continue;
+    for (let i = 0; i < value.visitDays.length; i++) {
+      const raw = value.visitDays[i];
+      if (visitDays.length >= MAX_VISIT_DAYS) {
+        dropped.visitDays += value.visitDays.length - i;
+        break;
+      }
+      if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || seenDays.has(raw)) {
+        dropped.visitDays++;
+        continue;
+      }
       seenDays.add(raw);
       visitDays.push(raw);
-      if (visitDays.length >= MAX_VISIT_DAYS) break;
     }
   }
 
@@ -209,20 +279,27 @@ export function sanitizeState(value: unknown, fallback = defaultState()): State 
   }
 
   return {
-    v: 1,
-    words,
-    chat,
-    ...(Object.keys(bookChats).length > 0 ? { bookChats } : {}),
-    storySeen: numberIn(value.storySeen, 0, chat.msgs.length, 0),
-    storySceneId: typeof value.storySceneId === "string" ? value.storySceneId : "",
-    story: sanitizeStory(value.story),
-    goals,
-    settings,
-    reads,
-    tasks,
-    ...(visitDays.length > 0 ? { visitDays } : {}),
-    gameQueue,
+    state: {
+      v: 1,
+      words,
+      chat,
+      ...(Object.keys(bookChats).length > 0 ? { bookChats } : {}),
+      storySeen: numberIn(value.storySeen, 0, chat.msgs.length, 0),
+      storySceneId: typeof value.storySceneId === "string" ? value.storySceneId : "",
+      story: sanitizeStory(value.story),
+      goals,
+      settings,
+      reads,
+      tasks,
+      ...(visitDays.length > 0 ? { visitDays } : {}),
+      gameQueue,
+    },
+    dropped,
   };
+}
+
+export function sanitizeState(value: unknown, fallback = defaultState()): State {
+  return sanitizeStateWithReport(value, fallback).state;
 }
 
 export function ensureDay(state: State, day: string, gen: () => Msg[]): void {

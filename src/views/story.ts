@@ -12,11 +12,13 @@ import {
   nextGalArtStyle,
   type GalArtStyle,
 } from "../core/story-art";
-import { classifyWebSceneWeather, WebLive2dProController } from "../core/live2d-stage";
+import { STORAGE_KEYS } from "../core/storage-keys";
+import type { WebLive2dProController } from "../core/live2d-stage";
+import { getLoadedLive2dModule, loadLive2dModule } from "../core/live2d-lazy";
 import "./story.css";
 
 const art = `${import.meta.env.BASE_URL}art/story/`;
-const ART_STYLE_KEY = "lena.gal.artStyle";
+const ART_STYLE_KEY = STORAGE_KEYS.galArtStyle;
 
 const ANIME_EPILOGUE_BG: Readonly<Record<string, string>> = {
   archive: animeBackdropFor("shopfront.webp"),
@@ -102,16 +104,36 @@ function novel(ctx: Ctx): HTMLElement {
   const stage = h("div", { class: "vn-scene-art", attrs: { "aria-hidden": "true" } });
   const backdrop = h("img", { class: "vn-bg", attrs: { alt: "", width: "2000", height: "1124" } });
   const sprite = h("img", { class: "vn-sprite", attrs: { alt: "" } });
-  const lettersLive2d = new WebLive2dProController(backdrop);
-  stage.append(backdrop, lettersLive2d.weatherCanvas, sprite, lettersLive2d.meshCanvas, lettersLive2d.cubismFrame);
+  stage.append(backdrop, sprite);
+  let lettersLive2d: WebLive2dProController | null = null;
+  let live2dLoading: Promise<WebLive2dProController | null> | null = null;
+  let disposed = false;
+  const ensureLettersLive2d = (): Promise<WebLive2dProController | null> => {
+    if (lettersLive2d) return Promise.resolve(lettersLive2d);
+    if (disposed) return Promise.resolve(null);
+    live2dLoading ??= loadLive2dModule()
+      .then((mod) => {
+        if (disposed) return null;
+        const ctrl = new mod.WebLive2dProController(backdrop);
+        backdrop.after(ctrl.weatherCanvas);
+        sprite.after(ctrl.meshCanvas, ctrl.cubismFrame);
+        lettersLive2d = ctrl;
+        return ctrl;
+      })
+      .catch(() => null)
+      .finally(() => {
+        live2dLoading = null;
+      });
+    return live2dLoading;
+  };
   root.addEventListener("pointermove", (e) => {
-    if (artStyle !== "live2d") return;
+    if (artStyle !== "live2d" || !lettersLive2d) return;
     const rect = stage.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     lettersLive2d.setPointer(((e.clientX - rect.left) / rect.width) * 2 - 1, ((e.clientY - rect.top) / rect.height) * 2 - 1);
   });
   root.addEventListener("pointerdown", () => {
-    if (artStyle === "live2d") lettersLive2d.triggerTap();
+    if (artStyle === "live2d" && lettersLive2d) lettersLive2d.triggerTap();
   });
   const chapter = h("h2", { class: "vn-chapter" });
   const place = h("span", { class: "vn-place" });
@@ -144,8 +166,10 @@ function novel(ctx: Ctx): HTMLElement {
 
   const ac = new AbortController();
   window.addEventListener("route:before", () => {
+    disposed = true;
     cancelSpeech();
-    lettersLive2d.destroy();
+    lettersLive2d?.destroy();
+    lettersLive2d = null;
     ac.abort();
   }, { once: true });
   let nextAction: (() => void) | null = null;
@@ -190,14 +214,32 @@ function novel(ctx: Ctx): HTMLElement {
     if (spriteUrl && sprite.getAttribute("src") !== spriteUrl) {
       sprite.src = spriteUrl;
     }
-    lettersLive2d.updateState({
-      enabled: isLive2d,
-      spriteSrc: isLive2d ? spriteUrl : null,
-      mood: expression === "smile" ? "smile" : expression === "down" ? "sad" : "neutral",
-      speaking: false,
-      weather: isLive2d ? classifyWebSceneWeather(bgFile) : "none",
-      useCubismForCurrent: Boolean(isLive2d && expression !== null && lettersLive2d.hasLoadedCubismModel()),
-    });
+    if (isLive2d) {
+      if (lettersLive2d) {
+        const mod = getLoadedLive2dModule();
+        lettersLive2d.updateState({
+          enabled: true,
+          spriteSrc: spriteUrl,
+          mood: expression === "smile" ? "smile" : expression === "down" ? "sad" : "neutral",
+          speaking: false,
+          weather: mod ? mod.classifyWebSceneWeather(bgFile) : "none",
+          useCubismForCurrent: Boolean(expression !== null && lettersLive2d.hasLoadedCubismModel()),
+        });
+      } else {
+        void ensureLettersLive2d().then((ctrl) => {
+          if (ctrl && !disposed && artStyle === "live2d") render(false);
+        });
+      }
+    } else {
+      lettersLive2d?.updateState({
+        enabled: false,
+        spriteSrc: null,
+        mood: "neutral",
+        speaking: false,
+        weather: "none",
+        useCubismForCurrent: false,
+      });
+    }
     chapter.textContent = scene.chapter === CHAPTERS.length - 1
       ? CHAPTERS[scene.chapter]
       : `第${"一二三四"[scene.chapter]}章 · ${CHAPTERS[scene.chapter]}`;
@@ -210,9 +252,9 @@ function novel(ctx: Ctx): HTMLElement {
       ? button("朗读英文信件", () => {
           const u = new SpeechSynthesisUtterance(stripGlossaryBrackets(text));
           u.lang = "en-US";
-          u.onstart = () => lettersLive2d.updateState({ speaking: true });
-          u.onend = () => lettersLive2d.updateState({ speaking: false });
-          u.onerror = () => lettersLive2d.updateState({ speaking: false });
+          u.onstart = () => lettersLive2d?.updateState({ speaking: true });
+          u.onend = () => lettersLive2d?.updateState({ speaking: false });
+          u.onerror = () => lettersLive2d?.updateState({ speaking: false });
           speechSynthesis.cancel();
           speechSynthesis.speak(u);
         }, "chip quiet")

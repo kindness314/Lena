@@ -25,12 +25,24 @@ export function renderWordbooks(ctx: Ctx): HTMLElement {
             attrs: { type: "radio", name: "active-wordbook", value: id, ...(checked ? { checked: "" } : {}) },
             on: {
               change: () => {
-                ctx.selectBook(id);
-                const due = dueCount(ctx);
-                updateReviewBadge(due);
-                const hit = ctx.words.filter((w) => Object.hasOwn(ctx.state.words, w.w) && isTouched(ctx.state.words[w.w])).length;
-                status.textContent = `已切换到${label}（共 ${count.toLocaleString("zh-CN")} 词，共享记录已学 ${hit} 词${due > 0 ? `，当前 ${due} 词到期` : ""}）。`;
-                paintOptions();
+                void (async () => {
+                  if (ctx.ensureBook) {
+                    status.textContent = `正在加载${label}词书…`;
+                    try {
+                      await ctx.ensureBook(id);
+                    } catch {
+                      status.textContent = `暂时无法加载${label}词书，请检查网络或先到设置下载离线包。`;
+                      paintOptions();
+                      return;
+                    }
+                  }
+                  ctx.selectBook(id);
+                  const due = dueCount(ctx);
+                  updateReviewBadge(due);
+                  const hit = ctx.words.filter((w) => Object.hasOwn(ctx.state.words, w.w) && isTouched(ctx.state.words[w.w])).length;
+                  status.textContent = `已切换到${label}（共 ${count.toLocaleString("zh-CN")} 词，共享记录已学 ${hit} 词${due > 0 ? `，当前 ${due} 词到期` : ""}）。`;
+                  paintOptions();
+                })();
               },
             },
           }),

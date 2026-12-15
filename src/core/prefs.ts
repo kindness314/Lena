@@ -1,13 +1,19 @@
+import { STORAGE_KEYS } from "./storage-keys";
 import type { ThemeMode } from "./types";
 
 export const PREF_KEYS = {
-  readerPrefs: "cet6.reader.prefs",
-  readerProgress: "cet6.reader.progress",
-  readerLast: "cet6.reader.last",
-  reviewStyle: "lena.review.style",
-  arcadeBest: "lena.arcade.best.v1",
-  galSprite: "lena.gal.sprite",
-  galWardrobe: "lena.gal.wardrobe",
+  readerPrefs: STORAGE_KEYS.readerPrefs,
+  readerProgress: STORAGE_KEYS.readerProgress,
+  readerLast: STORAGE_KEYS.readerLast,
+  reviewStyle: STORAGE_KEYS.reviewStyle,
+  arcadeBest: STORAGE_KEYS.arcadeBest,
+  wordleDaily: STORAGE_KEYS.wordleDaily,
+  galSprite: STORAGE_KEYS.galSprite,
+  galAnimeSprite: STORAGE_KEYS.galAnimeSprite,
+  galAnimeCast: STORAGE_KEYS.galAnimeCast,
+  galWardrobe: STORAGE_KEYS.galWardrobe,
+  galArtStyle: STORAGE_KEYS.galArtStyle,
+  galBoxOpacity: STORAGE_KEYS.galBoxOpacity,
 } as const;
 
 export interface WorkspacePrefs {
@@ -16,8 +22,13 @@ export interface WorkspacePrefs {
   readerLast?: string;
   reviewStyle?: "flashcard" | "quiz";
   arcadeBest?: Record<string, number>;
+  wordleDaily?: Record<string, true>;
   galSprite?: boolean;
+  galAnimeSprite?: boolean;
+  galAnimeCast?: "auto" | "lena";
   galWardrobe?: Record<string, unknown>;
+  galArtStyle?: "classic" | "anime" | "live2d";
+  galBoxOpacity?: number;
 }
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -29,6 +40,10 @@ function safeJson(raw: string | null): unknown {
   } catch {
     return undefined;
   }
+}
+
+function readBoolFlag(raw: string | null): boolean | undefined {
+  return raw === "0" ? false : raw === "1" ? true : undefined;
 }
 
 export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
@@ -77,8 +92,29 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
     if (count > 0) out.arcadeBest = clean;
   }
 
+  if (src.wordleDaily && typeof src.wordleDaily === "object" && !Array.isArray(src.wordleDaily)) {
+    const clean: Record<string, true> = {};
+    let count = 0;
+    for (const [k, v] of Object.entries(src.wordleDaily as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k) || k.length > 48) continue;
+      if (v === true) {
+        clean[k] = true;
+        if (++count >= 800) break;
+      }
+    }
+    if (count > 0) out.wordleDaily = clean;
+  }
+
   if (typeof src.galSprite === "boolean") {
     out.galSprite = src.galSprite;
+  }
+
+  if (typeof src.galAnimeSprite === "boolean") {
+    out.galAnimeSprite = src.galAnimeSprite;
+  }
+
+  if (src.galAnimeCast === "auto" || src.galAnimeCast === "lena") {
+    out.galAnimeCast = src.galAnimeCast;
   }
 
   if (src.galWardrobe && typeof src.galWardrobe === "object" && !Array.isArray(src.galWardrobe)) {
@@ -94,40 +130,94 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
     if (count > 0) out.galWardrobe = clean;
   }
 
+  if (src.galArtStyle === "classic" || src.galArtStyle === "anime" || src.galArtStyle === "live2d") {
+    out.galArtStyle = src.galArtStyle;
+  }
+
+  if (typeof src.galBoxOpacity === "number" && Number.isFinite(src.galBoxOpacity)) {
+    const clamped = Math.max(0.15, Math.min(0.9, src.galBoxOpacity));
+    out.galBoxOpacity = Number(clamped.toFixed(2));
+  }
+
   return out;
 }
 
 export function readWorkspacePrefs(): WorkspacePrefs {
   if (typeof localStorage === "undefined") return {};
   try {
+    const opacityRaw = localStorage.getItem(PREF_KEYS.galBoxOpacity);
+    const parsedOpacity = opacityRaw !== null && opacityRaw !== "" ? Number(opacityRaw) : undefined;
     return sanitizeWorkspacePrefs({
       readerPrefs: safeJson(localStorage.getItem(PREF_KEYS.readerPrefs)),
       readerProgress: safeJson(localStorage.getItem(PREF_KEYS.readerProgress)),
       readerLast: localStorage.getItem(PREF_KEYS.readerLast) ?? undefined,
       reviewStyle: localStorage.getItem(PREF_KEYS.reviewStyle) ?? undefined,
       arcadeBest: safeJson(localStorage.getItem(PREF_KEYS.arcadeBest)),
-      galSprite: (() => {
-        const v = localStorage.getItem(PREF_KEYS.galSprite);
-        return v === "0" ? false : v === "1" ? true : undefined;
-      })(),
+      wordleDaily: safeJson(localStorage.getItem(PREF_KEYS.wordleDaily)),
+      galSprite: readBoolFlag(localStorage.getItem(PREF_KEYS.galSprite)),
+      galAnimeSprite: readBoolFlag(localStorage.getItem(PREF_KEYS.galAnimeSprite)),
+      galAnimeCast: localStorage.getItem(PREF_KEYS.galAnimeCast) ?? undefined,
       galWardrobe: safeJson(localStorage.getItem(PREF_KEYS.galWardrobe)),
+      galArtStyle: localStorage.getItem(PREF_KEYS.galArtStyle) ?? undefined,
+      galBoxOpacity: parsedOpacity,
     });
   } catch {
     return {};
   }
 }
 
-export function writeWorkspacePrefs(prefs: WorkspacePrefs): void {
+export function snapshotWorkspacePrefsRaw(): Record<string, string | null> {
+  const snap: Record<string, string | null> = {};
+  if (typeof localStorage === "undefined") return snap;
+  for (const key of Object.values(PREF_KEYS)) {
+    try {
+      snap[key] = localStorage.getItem(key);
+    } catch {
+      snap[key] = null;
+    }
+  }
+  return snap;
+}
+
+export function restoreWorkspacePrefsRaw(snapshot: Record<string, string | null>): void {
   if (typeof localStorage === "undefined") return;
+  for (const [key, val] of Object.entries(snapshot)) {
+    try {
+      if (val === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, val);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: boolean }): void {
+  if (typeof localStorage === "undefined") return;
+  const replace = opts?.replace ?? true;
   const clean = sanitizeWorkspacePrefs(prefs);
+  const setOrRemove = (key: string, value: string | undefined): void => {
+    if (value !== undefined) localStorage.setItem(key, value);
+    else if (replace) localStorage.removeItem(key);
+  };
   try {
-    if (clean.readerPrefs) localStorage.setItem(PREF_KEYS.readerPrefs, JSON.stringify(clean.readerPrefs));
-    if (clean.readerProgress) localStorage.setItem(PREF_KEYS.readerProgress, JSON.stringify(clean.readerProgress));
-    if (clean.readerLast) localStorage.setItem(PREF_KEYS.readerLast, clean.readerLast);
-    if (clean.reviewStyle) localStorage.setItem(PREF_KEYS.reviewStyle, clean.reviewStyle);
-    if (clean.arcadeBest) localStorage.setItem(PREF_KEYS.arcadeBest, JSON.stringify(clean.arcadeBest));
-    if (typeof clean.galSprite === "boolean") localStorage.setItem(PREF_KEYS.galSprite, clean.galSprite ? "1" : "0");
-    if (clean.galWardrobe) localStorage.setItem(PREF_KEYS.galWardrobe, JSON.stringify(clean.galWardrobe));
+    setOrRemove(PREF_KEYS.readerPrefs, clean.readerPrefs ? JSON.stringify(clean.readerPrefs) : undefined);
+    setOrRemove(PREF_KEYS.readerProgress, clean.readerProgress ? JSON.stringify(clean.readerProgress) : undefined);
+    setOrRemove(PREF_KEYS.readerLast, clean.readerLast);
+    setOrRemove(PREF_KEYS.reviewStyle, clean.reviewStyle);
+    setOrRemove(PREF_KEYS.arcadeBest, clean.arcadeBest ? JSON.stringify(clean.arcadeBest) : undefined);
+    setOrRemove(PREF_KEYS.wordleDaily, clean.wordleDaily ? JSON.stringify(clean.wordleDaily) : undefined);
+    setOrRemove(PREF_KEYS.galSprite, typeof clean.galSprite === "boolean" ? (clean.galSprite ? "1" : "0") : undefined);
+    setOrRemove(
+      PREF_KEYS.galAnimeSprite,
+      typeof clean.galAnimeSprite === "boolean" ? (clean.galAnimeSprite ? "1" : "0") : undefined,
+    );
+    setOrRemove(PREF_KEYS.galAnimeCast, clean.galAnimeCast);
+    setOrRemove(PREF_KEYS.galWardrobe, clean.galWardrobe ? JSON.stringify(clean.galWardrobe) : undefined);
+    setOrRemove(PREF_KEYS.galArtStyle, clean.galArtStyle);
+    setOrRemove(
+      PREF_KEYS.galBoxOpacity,
+      typeof clean.galBoxOpacity === "number" ? clean.galBoxOpacity.toFixed(2) : undefined,
+    );
   } catch {
     /* ignore storage quota failures */
   }

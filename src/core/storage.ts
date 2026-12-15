@@ -1,5 +1,7 @@
-import type { State } from "./types";
+import { isCrossTabStale } from "./cross-tab";
 import { defaultState, sanitizeState, STORAGE_KEY } from "./state";
+import { evictRegenerableCache, requestStoragePersistenceOnce } from "./storage-keys";
+import type { State } from "./types";
 
 let saveFailed = false;
 let loadBlocked = false;
@@ -22,12 +24,22 @@ export function loadState(): State {
 }
 
 export function saveState(state: State): void {
-  if (loadBlocked) return;
+  if (loadBlocked || isCrossTabStale()) return;
+  requestStoragePersistenceOnce();
+  const payload = JSON.stringify(state);
   let failed = false;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, payload);
   } catch {
-    failed = true;
+    if (evictRegenerableCache()) {
+      try {
+        localStorage.setItem(STORAGE_KEY, payload);
+      } catch {
+        failed = true;
+      }
+    } else {
+      failed = true;
+    }
   }
   if (failed === saveFailed) return;
   saveFailed = failed;

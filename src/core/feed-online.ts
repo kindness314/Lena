@@ -1,8 +1,9 @@
 import { allowsCookingQuestion, allowsEarthArticle, type FeedEntry } from "./feed";
+import { STORAGE_KEYS } from "./storage-keys";
 
 const QUESTIONS_URL = "https://api.stackexchange.com/2.3/questions?site=cooking&pagesize=40&order=desc&sort=creation&filter=withbody";
 const EARTH_URL = "https://science.nasa.gov/wp-json/wp/v2/posts?categories=2151&per_page=8&_fields=id,link,date,title,author,content,categories";
-const STORAGE_KEY = "lena.feed.online.v1";
+const STORAGE_KEY = STORAGE_KEYS.feedOnline;
 const LIMIT = 60;
 const MIN_INTERVAL = 60_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;

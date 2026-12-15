@@ -39,4 +39,19 @@ for (const [word, [phonetic, pos, gloss, rank, forms = []]] of Object.entries(en
   assert(Number.isInteger(rank) && rank >= 0, `${word}: invalid corpus rank`);
   assert(forms.every((form) => SAFE_WORD.test(form)), `${word}: invalid word form`);
 }
+
+// Verify split per-book Web artifacts stay in sync with wordbooks.json
+const splitIndex = readJson(new URL("public/data/wordbooks/index.json", ROOT));
+assert.deepEqual(splitIndex.source, source, "wordbooks/index.json source mismatch");
+assert.equal(splitIndex.counts.cet6, legacy.size, "wordbooks/index.json cet6 count mismatch");
+for (const [id, words] of Object.entries(books)) {
+  assert.equal(splitIndex.counts[id], words.length, `wordbooks/index.json ${id} count mismatch`);
+  const splitBook = readJson(new URL(`public/data/wordbooks/${id}.json`, ROOT));
+  assert.deepEqual(splitBook.words, words, `wordbooks/${id}.json words mismatch`);
+  for (const word of words) {
+    if (legacy.has(word)) continue;
+    assert.deepEqual(splitBook.entries[word], entries[word], `wordbooks/${id}.json entry mismatch for ${word}`);
+  }
+}
+
 console.log(`Wordbooks verified: cet6=${legacy.size} ${Object.entries(EXPECTED).map(([id, count]) => `${id}=${count}`).join(" ")} extra=${used.size}`);
