@@ -3,7 +3,6 @@ import type { BookStory, BookStoryCore, Chapter, Passage, StoryChoice } from "./
 import type { BookId } from "./wordbooks";
 
 type ExpansionTuple = [Chapter["text"], Chapter["text"], Chapter["text"], Chapter["text"], Chapter["text"], Chapter["text"]];
-type ChapterLoader = () => Promise<{ default: readonly Passage[] }>;
 
 const coreLoaders = {
   zk: () => import("./book-stories/zk"),
@@ -15,69 +14,51 @@ const coreLoaders = {
   toefl: () => import("./book-stories/toefl"),
 } satisfies Record<BookId, () => Promise<{ default: BookStoryCore }>>;
 
-const chapterLoaders: Record<BookId, readonly [ChapterLoader, ChapterLoader, ChapterLoader, ChapterLoader, ChapterLoader, ChapterLoader]> = {
-  zk: [
-    () => import("./book-stories/expansions/zk/1"),
-    () => import("./book-stories/expansions/zk/2"),
-    () => import("./book-stories/expansions/zk/3"),
-    () => import("./book-stories/expansions/zk/4"),
-    () => import("./book-stories/expansions/zk/5"),
-    () => import("./book-stories/expansions/zk/6"),
-  ],
-  gk: [
-    () => import("./book-stories/expansions/gk/1"),
-    () => import("./book-stories/expansions/gk/2"),
-    () => import("./book-stories/expansions/gk/3"),
-    () => import("./book-stories/expansions/gk/4"),
-    () => import("./book-stories/expansions/gk/5"),
-    () => import("./book-stories/expansions/gk/6"),
-  ],
-  cet4: [
-    () => import("./book-stories/expansions/cet4/1"),
-    () => import("./book-stories/expansions/cet4/2"),
-    () => import("./book-stories/expansions/cet4/3"),
-    () => import("./book-stories/expansions/cet4/4"),
-    () => import("./book-stories/expansions/cet4/5"),
-    () => import("./book-stories/expansions/cet4/6"),
-  ],
-  cet6: [
-    () => import("./book-stories/expansions/cet6/1"),
-    () => import("./book-stories/expansions/cet6/2"),
-    () => import("./book-stories/expansions/cet6/3"),
-    () => import("./book-stories/expansions/cet6/4"),
-    () => import("./book-stories/expansions/cet6/5"),
-    () => import("./book-stories/expansions/cet6/6"),
-  ],
-  cet6_full: [
-    () => import("./book-stories/expansions/cet6_full/1"),
-    () => import("./book-stories/expansions/cet6_full/2"),
-    () => import("./book-stories/expansions/cet6_full/3"),
-    () => import("./book-stories/expansions/cet6_full/4"),
-    () => import("./book-stories/expansions/cet6_full/5"),
-    () => import("./book-stories/expansions/cet6_full/6"),
-  ],
-  ielts: [
-    () => import("./book-stories/expansions/ielts/1"),
-    () => import("./book-stories/expansions/ielts/2"),
-    () => import("./book-stories/expansions/ielts/3"),
-    () => import("./book-stories/expansions/ielts/4"),
-    () => import("./book-stories/expansions/ielts/5"),
-    () => import("./book-stories/expansions/ielts/6"),
-  ],
-  toefl: [
-    () => import("./book-stories/expansions/toefl/1"),
-    () => import("./book-stories/expansions/toefl/2"),
-    () => import("./book-stories/expansions/toefl/3"),
-    () => import("./book-stories/expansions/toefl/4"),
-    () => import("./book-stories/expansions/toefl/5"),
-    () => import("./book-stories/expansions/toefl/6"),
-  ],
-};
-
 const storyCache = new Map<BookId, BookStory>();
 const loadedDepths = new Map<BookId, Set<number>>();
 const corePromises = new Map<BookId, Promise<BookStoryCore>>();
 const chapterPromises = new Map<string, Promise<readonly Passage[]>>();
+
+function isPassageList(raw: unknown): raw is readonly Passage[] {
+  return (
+    Array.isArray(raw) &&
+    raw.every(
+      (item) =>
+        Array.isArray(item) &&
+        item.length === 2 &&
+        typeof item[0] === "string" &&
+        typeof item[1] === "string",
+    )
+  );
+}
+
+async function fetchChapterJson(book: BookId, depth: number): Promise<readonly Passage[]> {
+  const rel = `stories/${book}/${depth + 1}.json`;
+  const isNodeEnv =
+    Boolean((import.meta as { env?: { VITEST?: unknown } }).env?.VITEST) ||
+    (typeof window === "undefined" && typeof process !== "undefined" && Boolean(process.versions?.node));
+  if (isNodeEnv) {
+    const fsSpec = "node:" + "fs";
+    const pathSpec = "node:" + "path";
+    const [{ readFileSync }, pathMod] = await Promise.all([
+      import(/* @vite-ignore */ fsSpec) as Promise<{ readFileSync(p: string, enc: "utf8"): string }>,
+      import(/* @vite-ignore */ pathSpec) as Promise<{ join(...p: string[]): string }>,
+    ]);
+    const raw: unknown = JSON.parse(readFileSync(pathMod.join(process.cwd(), "public", "data", rel), "utf8"));
+    if (!isPassageList(raw)) throw new Error(`剧情章节格式异常: ${rel}`);
+    return raw;
+  }
+  const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
+  const signal =
+    typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+      ? AbortSignal.timeout(12_000)
+      : undefined;
+  const res = await fetch(`${base}data/${rel}`, signal ? { signal } : undefined);
+  if (!res.ok) throw new Error(`加载剧情章节 ${rel} 失败 (${res.status})`);
+  const raw: unknown = await res.json();
+  if (!isPassageList(raw)) throw new Error(`剧情章节格式异常: ${rel}`);
+  return raw;
+}
 
 function loadCore(book: BookId): Promise<BookStoryCore> {
   let pending = corePromises.get(book);
@@ -92,12 +73,11 @@ function loadCore(book: BookId): Promise<BookStoryCore> {
 }
 
 function loadChapterExpansion(book: BookId, depth: number): Promise<readonly Passage[]> {
+  if (!Number.isInteger(depth) || depth < 0 || depth >= 6) return Promise.resolve([]);
   const key = `${book}:${depth}`;
   let pending = chapterPromises.get(key);
   if (!pending) {
-    const loader = chapterLoaders[book][depth];
-    if (!loader) return Promise.resolve([]);
-    pending = loader().then(m => m.default).catch(error => {
+    pending = fetchChapterJson(book, depth).catch(error => {
       chapterPromises.delete(key);
       throw error;
     });

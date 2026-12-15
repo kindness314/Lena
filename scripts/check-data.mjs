@@ -165,6 +165,33 @@ for (const orphan of ["salt-coast-night.webp", "salt-hearing.webp"]) {
   }
 }
 
+for (const book of ["zk", "gk", "cet4", "cet6", "cet6_full", "ielts", "toefl"]) {
+  for (let ch = 1; ch <= 6; ch++) {
+    const rel = `stories/${book}/${ch}.json`;
+    const fileUrl = new URL(`../public/data/${rel}`, import.meta.url);
+    if (!existsSync(fileUrl)) {
+      fail.push(`missing story chapter JSON: ${rel}`);
+      continue;
+    }
+    try {
+      const passages = JSON.parse(readFileSync(fileUrl, "utf8"));
+      if (!Array.isArray(passages) || passages.length === 0) {
+        fail.push(`empty story chapter JSON: ${rel}`);
+        continue;
+      }
+      for (let i = 0; i < passages.length; i++) {
+        const pair = passages[i];
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || typeof pair[1] !== "string" || !pair[0].trim() || !pair[1].trim()) {
+          fail.push(`invalid passage tuple in ${rel}[${i}]`);
+          break;
+        }
+      }
+    } catch (err) {
+      fail.push(`invalid JSON in ${rel}: ${err.message}`);
+    }
+  }
+}
+
 if (fail.length) {
   console.error(`CHECK FAILED (${fail.length}):\n- ${fail.join("\n- ")}`);
   process.exit(1);

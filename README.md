@@ -70,6 +70,7 @@ npm run data:translate # 可选：联网生成逐段中文机器译文（Google/
 | `public/data/forms.json` | 22,467 条词形映射（studies → study） |
 | `public/data/sentences.json`、`sentences/*.json` | 核心 2,575 词（4,469 对）与其余各册中英例句；每对带 `tatoeba` / `unpc` / `wikimatrix` / `opensubtitles` 来源 |
 | `public/data/chat-examples/*.json` | 7 册词书聊天双语语境例句池 |
+| `public/data/stories/<book>/<1..6>.json` | 7 册词书 42 章剧情扩张双语正文（Web 端按章按需加载与离线核验） |
 | `public/data/articles-index.json`、`articles/*.json` | 304 本书 / 2,194 节选段索引与按 10 类拆分的正文（27,436 段，600 节附中译） |
 | `public/data/feed.json` | 1,083 篇带原文链接、署名和许可的新闻或论坛问答 |
 

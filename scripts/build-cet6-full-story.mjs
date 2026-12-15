@@ -171,21 +171,13 @@ async function main() {
     process.exit(1);
   }
 
-  // 3) Write src/core/book-stories/expansions/cet6_full/1.ts .. 6.ts
-  const outDir = path.join(ROOT, "src/core/book-stories/expansions/cet6_full");
+  // 3) Write public/data/stories/cet6_full/1.json .. 6.json
+  const outDir = path.join(ROOT, "public/data/stories/cet6_full");
   fs.mkdirSync(outDir, { recursive: true });
   chapters.forEach((passages, idx) => {
-    const file = path.join(outDir, `${idx + 1}.ts`);
-    const lines = [
-      "import type { Passage } from '../../../book-story-types';",
-      "",
-      "export default [",
-      ...passages.map(([en, zh]) => `  [${JSON.stringify(en)}, ${JSON.stringify(zh)}],`),
-      "] as readonly Passage[];",
-      "",
-    ];
-    fs.writeFileSync(file, lines.join("\n"), "utf8");
-    console.log(`Wrote cet6_full/${idx + 1}.ts (${passages.length} passages)`);
+    const file = path.join(outDir, `${idx + 1}.json`);
+    fs.writeFileSync(file, `${JSON.stringify(passages)}\n`, "utf8");
+    console.log(`Wrote public/data/stories/cet6_full/${idx + 1}.json (${passages.length} passages)`);
   });
 
   // 4) Build public/data/sentences/cet6_full.json from existing sentence pools + story sentences fallback

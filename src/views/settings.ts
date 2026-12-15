@@ -1,7 +1,6 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { ARTICLE_CAT_FILES } from "../core/articles";
-import { loadBookStory } from "../core/book-story";
 import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
 import { readImportedArticles, writeImportedArticles } from "../core/imports";
 import { applyTheme, restoreWorkspacePrefsRaw, snapshotWorkspacePrefsRaw, writeWorkspacePrefs } from "../core/prefs";
@@ -9,31 +8,31 @@ import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
 import { STORAGE_KEY } from "../core/state";
-import { STORAGE_KEYS } from "../core/storage-keys";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource, type ThemeMode } from "../core/types";
-import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
+import { activeBookId, BOOK_LABELS, DEFAULT_BOOK, type BookId } from "../core/wordbooks";
 import { exportWorkspaceBackup, parseWorkspaceBackup, totalDroppedCount } from "../core/workspace-backup";
 import { shell } from "./shell";
 
-const OFFLINE_MARKS_KEY = STORAGE_KEYS.offlineMarks;
-
-function readOfflineMarks(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(OFFLINE_MARKS_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, boolean>) : {};
-  } catch {
-    return {};
-  }
+export function bookOfflineDataFiles(book: BookId): string[] {
+  return [
+    "lookup.json",
+    "word-details.json",
+    `chat-examples/${book}.json`,
+    ...(book === DEFAULT_BOOK ? [] : [`wordbooks/${book}.json`, `sentences/${book}.json`]),
+    ...Array.from({ length: 6 }, (_, i) => `stories/${book}/${i + 1}.json`),
+  ];
 }
 
-function writeOfflineMark(id: string): void {
+/** 逐个核对所有真实资源 URL 是否已真实落盘于 CacheStorage（不再依赖 localStorage 标记或猜 chunk 名）。 */
+export async function verifyCachedUrls(urls: readonly string[]): Promise<boolean> {
+  if (typeof caches === "undefined" || urls.length === 0) return false;
   try {
-    const marks = readOfflineMarks();
-    marks[id] = true;
-    localStorage.setItem(OFFLINE_MARKS_KEY, JSON.stringify(marks));
+    for (const url of urls) {
+      if (!(await caches.match(url))) return false;
+    }
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 
@@ -77,57 +76,31 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
   const supported = typeof caches !== "undefined";
 
   const dataUrl = (file: string): string => new URL(`${base}data/${file}`, location.href).href;
-  const coreBookFiles = [
-    "lookup.json",
-    "word-details.json",
-    `chat-examples/${book}.json`,
-    ...(book === DEFAULT_BOOK ? [] : [`wordbooks/${book}.json`, `sentences/${book}.json`]),
-  ];
+  const coreBookFiles = bookOfflineDataFiles(book);
   const novelFiles = [
     "articles-index.json",
     ...ARTICLE_CAT_FILES.map((slug) => `articles/${slug}.json`),
   ];
 
-  async function hasAll(packId: string, files: string[], needsExtra: boolean): Promise<boolean> {
+  async function hasAll(files: readonly string[]): Promise<boolean> {
     if (!supported) return false;
-    try {
-      for (const file of files) {
-        if (!(await caches.match(dataUrl(file)))) return false;
-      }
-      if (needsExtra) {
-        if (!readOfflineMarks()[packId]) return false;
-        // 同时核验真实 CacheStorage 中存在动态剧情 chunk（而非仅凭 localStorage 标记误报）
-        const chunkCache = await caches.open("lena-chunks-v2");
-        const keys = await chunkCache.keys();
-        const hasStoryChunk = keys.some((req) => req.url.includes(`story-${book}-`) || req.url.includes("campaign-"));
-        if (!hasStoryChunk) return false;
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    return verifyCachedUrls(files.map(dataUrl));
   }
 
-  async function cacheFiles(packId: string, files: string[], extra?: () => Promise<unknown>): Promise<void> {
-    const cache = supported ? await caches.open(cacheName) : null;
-    for (const file of files) {
-      const url = dataUrl(file);
+  async function cacheFiles(files: readonly string[]): Promise<boolean> {
+    if (!supported) return false;
+    const cache = await caches.open(cacheName);
+    const urls = files.map(dataUrl);
+    for (const url of urls) {
       // 强制绕过浏览器 HTTP/SWR 过期缓存，拿到新鲜副本再写入 CacheStorage
       const res = await fetch(url, { cache: "no-cache" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (cache) await cache.put(url, res.clone());
+      await cache.put(url, res.clone());
     }
-    if (extra) await extra();
-    writeOfflineMark(packId);
+    return verifyCachedUrls(urls);
   }
 
-  function makePackRow(
-    packId: string,
-    title: string,
-    detail: string,
-    files: string[],
-    extra?: () => Promise<unknown>,
-  ): HTMLElement {
+  function makePackRow(title: string, detail: string, files: readonly string[]): HTMLElement {
     const stateText = h("small", { class: "muted", text: supported ? "检测缓存中…" : "当前环境不支持离线缓存" });
     const btn = h("button", {
       class: "chip quiet",
@@ -139,10 +112,15 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
           stateText.textContent = "正在缓存…";
           status.textContent = `正在下载「${title}」…`;
           try {
-            await cacheFiles(packId, files, extra);
-            stateText.textContent = "已离线可用";
-            btn.textContent = "更新缓存";
-            status.textContent = `「${title}」已完整缓存，断网也可正常使用。`;
+            const verified = await cacheFiles(files);
+            if (verified) {
+              stateText.textContent = "已离线可用";
+              btn.textContent = "更新缓存";
+              status.textContent = `「${title}」已完整缓存并核验，断网也可正常使用。`;
+            } else {
+              stateText.textContent = "缓存未完整落盘，请检查存储空间";
+              status.textContent = `「${title}」下载完成但核验未通过，请释放存储空间后重试。`;
+            }
           } catch {
             stateText.textContent = "缓存失败，请检查网络";
             status.textContent = `「${title}」缓存失败，请稍后重试。`;
@@ -154,7 +132,7 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     });
     if (!supported) btn.disabled = true;
     else {
-      void hasAll(packId, files, Boolean(extra)).then((cached) => {
+      void hasAll(files).then((cached) => {
         if (!stateText.isConnected) return;
         stateText.textContent = cached ? "已离线可用" : "尚未完整缓存（访问对应页面也会逐步缓存）";
         if (cached) btn.textContent = "更新缓存";
@@ -172,23 +150,18 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     "section",
     { class: "card stack source-card" },
     h("h2", { text: "离线资源包" }),
-    h("p", { class: "muted", text: "基础词库已随应用缓存。需要断网读小说、看资讯或推完当前词书全部六章剧情时，可提前一键缓存。" }),
+    h("p", { class: "muted", text: "基础词库与剧情骨架已随应用缓存。需要断网读小说、看资讯或推完当前词书全部六章剧情时，可提前一键缓存。" }),
     makePackRow(
-      `book:${book}`,
       `${BOOK_LABELS[book]}完整学习包`,
-      "全量查词 + 10,875 词结构化搭配 + 例句语境 + 剧情视图与六章正文",
+      "全量查词 + 10,875 词结构化搭配 + 例句语境 + 当前词书六章剧情正文",
       coreBookFiles,
-      async () => {
-        await Promise.all([import("./campaign"), loadBookStory(book)]);
-      },
     ),
     makePackRow(
-      "novels:all",
-      "小说书架（720 篇）",
-      "索引 + 10 个分类正文分包（约 5.5 MB，含 600 篇中英译文）",
+      "小说书架（304 本 · 2,194 节）",
+      "索引 + 10 个分类正文分包（含 600 节中英译文）",
       novelFiles,
     ),
-    makePackRow("feed:all", "英文资讯库（1,083 篇）", "约 2.2 MB，NASA 科学报道与论坛原帖", ["feed.json"]),
+    makePackRow("英文资讯库（1,083 篇）", "约 2.2 MB，NASA 科学报道与论坛原帖", ["feed.json"]),
     status,
   );
 }

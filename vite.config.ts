@@ -3,16 +3,6 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          const chapter = /\/book-stories\/expansions\/([a-z0-9_]+)\/([1-6])[a-z]?\.ts$/.exec(id);
-          if (chapter) return `story-${chapter[1]}-${chapter[2]}`;
-        },
-      },
-    },
-  },
   plugins: [
     VitePWA({
       registerType: "autoUpdate",
@@ -35,7 +25,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // 预缓存应用壳、全部轻量路由视图 chunk（含 campaign，确保首次断网进剧情不失败）与冷启动必需词库；大语料、分章正文与美术图走按需缓存
+        // 预缓存应用壳、全部路由视图与 6 册剧情骨架 chunk（确保首次断网进剧情不缺骨架）与冷启动必需词库；大语料、分章 JSON 与 Live2D 引擎走按需缓存
         globPatterns: [
           "index.html",
           "assets/*.{js,css}",
@@ -44,8 +34,6 @@ export default defineConfig({
           "data/wordbooks/index.json",
         ],
         globIgnores: [
-          "assets/story-*-*-*.js",
-          "assets/{zk,gk,cet4,cet6,ielts,toefl}-*.js",
           "assets/live2d-stage-*.js",
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
@@ -64,21 +52,21 @@ export default defineConfig({
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z0-9_]+\.json|chat-examples\/[a-z0-9_]+\.json|sentences\/[a-z0-9_]+\.json|wordbooks\/[a-z0-9_]+\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
+              sameOrigin && /\/data\/(?:lookup\.json|word-details\.json|articles-index\.json|articles\/[a-z0-9_]+\.json|chat-examples\/[a-z0-9_]+\.json|sentences\/[a-z0-9_]+\.json|wordbooks\/[a-z0-9_]+\.json|stories\/[a-z0-9_]+\/[1-6]\.json|feed\.json|wordbooks-sources\.md)$/.test(url.pathname),
             handler: "StaleWhileRevalidate",
             options: {
               cacheName: "lena-corpus-v1",
-              expiration: { maxEntries: 48, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 96, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/art\/story\/(?:.+)\.(?:webp|md)$/.test(url.pathname),
+              sameOrigin && /\/art\/story\/(?:.+)\.(?:webp|md|json)$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
               cacheName: "lena-art-v2",
-              expiration: { maxEntries: 260, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 360, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -88,7 +76,7 @@ export default defineConfig({
             handler: "CacheFirst",
             options: {
               cacheName: "lena-covers-v1",
-              expiration: { maxEntries: 140, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 340, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

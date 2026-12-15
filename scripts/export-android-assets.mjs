@@ -167,8 +167,8 @@ async function main() {
   fs.mkdirSync(STAGE_ART, { recursive: true });
 
   try {
-    // 1. 复制 public/data 与 public/art 静态资产到 staging（跳过仅 Web 按需使用的 wordbooks 拆分目录，避免 APK 重复打包）
-    copyDir(path.join(ROOT, "public", "data"), STAGE_DATA, new Set(["wordbooks"]));
+    // 1. 复制 public/data 与 public/art 静态资产到 staging（跳过仅 Web 按需使用的 wordbooks / stories 拆分目录，避免 APK 重复打包）
+    copyDir(path.join(ROOT, "public", "data"), STAGE_DATA, new Set(["wordbooks", "stories"]));
     copyDir(path.join(ROOT, "public", "art"), STAGE_ART);
 
     // 2. 导出 TypeScript 中内置的 6 册主线剧情、雨夜来信、143 立绘清单与封面索引

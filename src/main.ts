@@ -445,6 +445,18 @@ async function boot(): Promise<void> {
     void ensureCoreSentences(ctx);
     if (active !== DEFAULT_BOOK) void ensureBookSentences(ctx, active);
 
+    // 非省流量模式下空闲预取当前词书正在阅读的剧情章节 JSON，保障首次访问后断网也能进入剧情
+    const saveData = Boolean((navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
+    if (!saveData && typeof window !== "undefined") {
+      const prefetchStory = (): void => {
+        const depth = Math.min(5, bookPath(readBookCampaign(), active).length);
+        void loadBookChapters(active, [depth]).catch(() => undefined);
+      };
+      const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+      if (typeof ric === "function") ric(prefetchStory, { timeout: 3_000 });
+      else window.setTimeout(prefetchStory, 1_500);
+    }
+
     route("chat", () => showChat(ctx, words, books));
     route("voice", () => {
       const book = activeBookId(ctx.state);
