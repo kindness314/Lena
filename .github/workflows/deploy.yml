@@ -27,10 +27,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: node scripts/gen-golden.mjs --check
       - run: node scripts/check-data.mjs
       - run: node scripts/check-wordbooks.mjs
       - run: python3 -B scripts/check_feed.py
       - run: npm run build
+      - run: node scripts/check-bundle.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

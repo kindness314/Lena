@@ -14,12 +14,23 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
 const val STORY_PACK_RELEASE_BASE =
     "https://github.com/kindness314/Lena/releases/download/story-art-packs"
+
+/** 官方 Release 图包固定 SHA-256 清单（切镜像只换 URL，不放松哈希校验）。 */
+val STORY_PACK_OFFICIAL_SHA256: Map<String, String> = mapOf(
+    "zk" to "32acccc7979efe586ef0464bdad353f89618804cf5e0c30618bfb75235597302",
+    "gk" to "22ae26880b7121517674fb20b75c64870817ab1faae03f61e99c4e96bf597b1b",
+    "cet4" to "19b79aaa388e119bce7e663149cc0f72973ef8b2217bacd8f40991aff60469c7",
+    "cet6" to "e68a7b4b82b5ee7fbdd601e9527aa7077a9a340a383eb8e4ca7117a2db9cfb37",
+    "ielts" to "e4774b3b1ab9620dc6d40122ade6dda331d51774eb35a3fc0e31b0adb3928fc6",
+    "toefl" to "d761ddd210f5bfea31b2f53872399d5240814e638a1de84696deb18f6af8bb42",
+)
 
 @Serializable
 data class StoryPackManifest(
@@ -163,6 +174,7 @@ class StoryArtPackManager(context: Context) {
                     }
                     var downloaded = 0L
                     var lastEmit = 0L
+                    val sha256 = MessageDigest.getInstance("SHA-256")
                     FileOutputStream(tmpZip).use { fos ->
                         activeConn.inputStream.use { ins ->
                             val buf = ByteArray(32 * 1024)
@@ -175,6 +187,7 @@ class StoryArtPackManager(context: Context) {
                                     error("图包体积超过 128 MB 安全上限，已中止下载")
                                 }
                                 fos.write(buf, 0, n)
+                                sha256.update(buf, 0, n)
                                 val now = System.currentTimeMillis()
                                 if (now - lastEmit >= 200L) {
                                     lastEmit = now
@@ -183,6 +196,13 @@ class StoryArtPackManager(context: Context) {
                             }
                         }
                         fos.flush()
+                    }
+                    val packKey = book.lowercase().let { if (it == "cet6_full") "cet6" else it }
+                    val expectedSha = STORY_PACK_OFFICIAL_SHA256[packKey]
+                        ?: error("未找到该词书的官方 SHA-256 校验清单（$packKey），已中止安装。")
+                    val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualHex.equals(expectedSha, ignoreCase = true)) {
+                        error("图包 SHA-256 校验失败，已中止安装（文件可能损坏或镜像内容不一致）。")
                     }
                 } finally {
                     conn?.disconnect()

@@ -371,4 +371,15 @@ class VoiceEngineTest {
         val s3 = (wav[50].toInt() and 0xFF) or (wav[51].toInt() shl 8)
         assertEquals(32767, s3)
     }
+
+    @Test
+    fun officialDownloadDigestsAreValidSha256Hex() {
+        val hex64 = Regex("^[0-9a-f]{64}$")
+        assertTrue(hex64.matches(KOKORO_OFFICIAL_SHA256))
+        val expectedBooks = setOf("zk", "gk", "cet4", "cet6", "ielts", "toefl")
+        assertEquals(expectedBooks, STORY_PACK_OFFICIAL_SHA256.keys)
+        for ((book, digest) in STORY_PACK_OFFICIAL_SHA256) {
+            assertTrue("Invalid SHA-256 for $book", hex64.matches(digest))
+        }
+    }
 }

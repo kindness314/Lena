@@ -3,8 +3,32 @@ name: Build Native Android APK
 on:
   push:
     branches: [main, "feat/**"]
+    paths:
+      - "android/**"
+      - "public/**"
+      - "scripts/export-android-assets.mjs"
+      - "tests/golden/**"
+      - "src/core/book-stories/**"
+      - "src/core/book-story*.ts"
+      - "src/core/sprites.ts"
+      - "src/core/story-script.ts"
+      - "src/core/covers.ts"
+      - "package*.json"
+      - ".github/workflows/android-apk.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "android/**"
+      - "public/**"
+      - "scripts/export-android-assets.mjs"
+      - "tests/golden/**"
+      - "src/core/book-stories/**"
+      - "src/core/book-story*.ts"
+      - "src/core/sprites.ts"
+      - "src/core/story-script.ts"
+      - "src/core/covers.ts"
+      - "package*.json"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 jobs:
@@ -55,6 +79,10 @@ jobs:
             -o android/app/libs/sherpa-onnx-2.0.4.aar \
             https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
           ls -lh android/app/libs/sherpa-onnx-2.0.4.aar
+
+      - name: Verify Sherpa-ONNX AAR SHA-256
+        run: |
+          echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  android/app/libs/sherpa-onnx-2.0.4.aar" | sha256sum -c -
 
       - name: Run Kotlin unit tests & assemble native Release APK (R8 minified)
         working-directory: android

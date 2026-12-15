@@ -19,12 +19,16 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.coroutines.coroutineContext
 
 const val KOKORO_OFFICIAL_URL =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+
+const val KOKORO_OFFICIAL_SHA256 =
+    "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"
 
 const val KOKORO_MODEL_ESTIMATED_MB = 126
 
@@ -209,6 +213,7 @@ class KokoroTtsEngine(context: Context) {
                 val total = activeConn.contentLengthLong.takeIf { it > 0L } ?: (KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L)
                 var downloaded = 0L
                 var lastEmitAt = 0L
+                val sha256 = MessageDigest.getInstance("SHA-256")
                 FileOutputStream(downloadTmp).use { fos ->
                     activeConn.inputStream.use { ins ->
                         val buf = ByteArray(32 * 1024)
@@ -217,6 +222,7 @@ class KokoroTtsEngine(context: Context) {
                             val n = ins.read(buf)
                             if (n <= 0) break
                             fos.write(buf, 0, n)
+                            sha256.update(buf, 0, n)
                             downloaded += n
                             val now = System.currentTimeMillis()
                             if (now - lastEmitAt >= 200L) {
@@ -227,7 +233,11 @@ class KokoroTtsEngine(context: Context) {
                     }
                     fos.flush()
                 }
-                onProgress(KokoroInstallState.Downloading(downloaded, downloaded, "下载完成，准备解压…"))
+                val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
+                if (!actualHex.equals(KOKORO_OFFICIAL_SHA256, ignoreCase = true)) {
+                    error("模型包 SHA-256 校验失败，已拒绝安装（文件可能损坏或镜像内容不一致）。")
+                }
+                onProgress(KokoroInstallState.Downloading(downloaded, downloaded, "完整性校验通过，准备解压…"))
             } finally {
                 conn?.disconnect()
             }
