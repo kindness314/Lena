@@ -68,7 +68,20 @@ interface UndoEntry {
   wasMissed: boolean;
   requeuedAt?: number;
   prevChatMsgs: Msg[];
+  prevBookChatMsgs?: Record<string, Msg[]>;
   prevGameQueue: string[];
+}
+
+function snapshotBookChatMsgs(bookChats: Ctx["state"]["bookChats"]): Record<string, Msg[]> | undefined {
+  if (!bookChats) return undefined;
+  const out: Record<string, Msg[]> = {};
+  let hasAny = false;
+  for (const [id, entry] of Object.entries(bookChats)) {
+    if (!entry) continue;
+    out[id] = entry.chat.msgs.slice();
+    hasAny = true;
+  }
+  return hasAny ? out : undefined;
 }
 
 function renderStructuredBreakdown(ctx: Ctx, msg: Msg): HTMLElement {
@@ -353,6 +366,12 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       retryCount.set(u.word, Math.max(0, (retryCount.get(u.word) ?? 1) - 1));
     }
     ctx.state.chat.msgs = u.prevChatMsgs;
+    if (u.prevBookChatMsgs && ctx.state.bookChats) {
+      for (const [id, msgs] of Object.entries(u.prevBookChatMsgs)) {
+        const saved = (ctx.state.bookChats as Record<string, { chat: { msgs: Msg[] } } | undefined>)[id];
+        if (saved) saved.chat.msgs = msgs;
+      }
+    }
     ctx.state.gameQueue = u.prevGameQueue;
     ctx.save();
     updateReviewBadge(dueCount(ctx));
@@ -607,6 +626,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
                     const at = Date.now();
                     const prevSnap = wordState ? { ...wordState } : undefined;
                     const prevChatMsgs = ctx.state.chat.msgs.slice();
+                    const prevBookChatMsgs = snapshotBookChatMsgs(ctx.state.bookChats);
                     const prevGameQueue = ctx.state.gameQueue.slice();
                     const wasMastered = masteredThisRound.has(msg.w);
                     const wasMissed = missedThisRound.has(msg.w);
@@ -629,6 +649,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
                       wasMissed,
                       requeuedAt,
                       prevChatMsgs,
+                      prevBookChatMsgs,
                       prevGameQueue,
                     };
                     updateReviewBadge(dueCount(ctx, at));
@@ -690,6 +711,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
         const isCorrect = pick === msg.correct;
         const prevSnap = wordState ? { ...wordState } : undefined;
         const prevChatMsgs = ctx.state.chat.msgs.slice();
+        const prevBookChatMsgs = snapshotBookChatMsgs(ctx.state.bookChats);
         const prevGameQueue = ctx.state.gameQueue.slice();
         const wasMastered = masteredThisRound.has(msg.w);
         const wasMissed = missedThisRound.has(msg.w);
@@ -722,6 +744,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
           wasMissed,
           requeuedAt,
           prevChatMsgs,
+          prevBookChatMsgs,
           prevGameQueue,
         };
 

@@ -1652,6 +1652,10 @@ export class WebLive2dProController {
   private sandboxBootedModelName = "";
   private activeStagingCleanup: (() => void) | null = null;
   private onMessageBound: (e: MessageEvent) => void;
+  private onVisibilityBound: () => void;
+  private reducedMotionQuery: MediaQueryList | null = null;
+  private onReducedMotionBound: () => void;
+  private reducedMotion = false;
 
   private rafId = 0;
   private startMs = 0;
@@ -1721,6 +1725,31 @@ export class WebLive2dProController {
       }
     };
     window.addEventListener("message", this.onMessageBound);
+    this.reducedMotionQuery = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+    this.reducedMotion = Boolean(this.reducedMotionQuery?.matches);
+    this.onReducedMotionBound = () => {
+      this.reducedMotion = Boolean(this.reducedMotionQuery?.matches);
+      if (this.reducedMotion && this.bgTarget) this.bgTarget.style.transform = "";
+      this.syncLayerVisibility();
+    };
+    this.reducedMotionQuery?.addEventListener("change", this.onReducedMotionBound);
+
+    this.onVisibilityBound = () => {
+      if (this.destroyed) return;
+      if (document.hidden) {
+        if (this.rafId) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = 0;
+        }
+      } else if (this.state.enabled && !this.rafId) {
+        this.lastMs = performance.now();
+        this.rafId = requestAnimationFrame(this.tick);
+      }
+      this.syncLayerVisibility();
+    };
+    document.addEventListener("visibilitychange", this.onVisibilityBound);
   }
 
   private createInnerMeshCanvas(): HTMLCanvasElement {
@@ -2224,6 +2253,8 @@ export class WebLive2dProController {
     this.activeStagingCleanup = null;
     this.clearBootTimer();
     window.removeEventListener("message", this.onMessageBound);
+    document.removeEventListener("visibilitychange", this.onVisibilityBound);
+    this.reducedMotionQuery?.removeEventListener("change", this.onReducedMotionBound);
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -2253,7 +2284,7 @@ export class WebLive2dProController {
   private syncLayerVisibility(): void {
     if (this.destroyed) return;
     const active = this.state.enabled;
-    const showWeather = active && this.state.weather !== "none";
+    const showWeather = active && !this.reducedMotion && this.state.weather !== "none";
     const wantCubism = active && this.state.useCubismForCurrent && this.hasLoadedCubismModel();
     // 核 B 首帧就绪前持续保留核 A 立绘，杜绝加载窗口角色消失
     const showCubism = wantCubism && this.sandboxReady;
@@ -2265,9 +2296,9 @@ export class WebLive2dProController {
     }
     this.meshCanvas.hidden = !showMesh;
 
-    // 隐藏核 B 时主动暂停沙盒内部 rAF，停止后台 GPU 开销
+    // 隐藏核 B 或页面不可见 / 减少动效时主动暂停沙盒内部 rAF，停止后台 GPU 开销
     if (this.sandboxIframe && this.sandboxReady) {
-      const shouldPause = !showCubism;
+      const shouldPause = !showCubism || document.hidden || this.reducedMotion;
       if (shouldPause !== this.sandboxPaused) {
         this.sandboxPaused = shouldPause;
         this.sandboxIframe.contentWindow?.postMessage({ type: "pause", paused: shouldPause }, "*");
@@ -2530,21 +2561,25 @@ export class WebLive2dProController {
   }
 
   private tick = (nowMs: number): void => {
-    if (this.destroyed || !this.state.enabled) {
+    if (this.destroyed || !this.state.enabled || document.hidden) {
       this.rafId = 0;
       return;
     }
     this.rafId = requestAnimationFrame(this.tick);
-    if (document.hidden) return;
 
-    const dt = Math.min(0.05, Math.max(0, (nowMs - this.lastMs) / 1000));
+    const dt = this.reducedMotion ? 0 : Math.min(0.05, Math.max(0, (nowMs - this.lastMs) / 1000));
     this.lastMs = nowMs;
-    const t = (nowMs - this.startMs) / 1000;
+    const t = this.reducedMotion ? 0 : (nowMs - this.startMs) / 1000;
 
-    this.px += (this.targetPx - this.px) * 0.1;
-    this.py += (this.targetPy - this.py) * 0.1;
+    if (this.reducedMotion) {
+      this.px = 0;
+      this.py = 0;
+    } else {
+      this.px += (this.targetPx - this.px) * 0.1;
+      this.py += (this.targetPy - this.py) * 0.1;
+    }
     if (this.bgTarget) {
-      if (this.state.weather !== "none") {
+      if (!this.reducedMotion && this.state.weather !== "none") {
         this.bgTarget.style.transform = `scale(1.05) translate3d(${(-this.px * 14).toFixed(2)}px, ${(-this.py * 9).toFixed(2)}px, 0)`;
       } else {
         this.bgTarget.style.transform = "";

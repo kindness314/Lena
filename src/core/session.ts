@@ -38,12 +38,7 @@ export function answerCurrent(
   st.chat.idx++;
   if (st.chat.idx >= st.chat.msgs.length) st.tasks[st.chat.day] = true;
   // 先同步清理其他词书暂存的同名待答词与 gameQueue，再由 recordWordOutcome 统一落盘
-  if (ctx.state.bookChats) {
-    removePendingChat({ ...ctx, state: { ...ctx.state, chat: { day: "", msgs: [], idx: 0 } } }, msg.w);
-  } else {
-    const qIdx = ctx.state.gameQueue.indexOf(msg.w);
-    if (qIdx >= 0) ctx.state.gameQueue.splice(qIdx, 1);
-  }
+  removePendingChat(ctx, msg.w, { skipCurrentChat: true });
   recordWordOutcome(ctx, msg.w, correct, now, { keepChat: true });
   return { msg, correct };
 }

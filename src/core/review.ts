@@ -124,8 +124,14 @@ function stripFromChat(chat: State["chat"], word: string): number {
  * 清理当前聊天队列、其他词书暂存的今日 `bookChats` 待答队列，以及 `gameQueue` 中的重复词，
  * 确保跨词书/跨模块学习同一共享词时不会重复记账。
  */
-export function removePendingChat(ctx: Ctx, word: string): number {
-  let removed = stripFromChat(ctx.state.chat, word);
+export { formatDue } from "./format";
+
+export function removePendingChat(
+  ctx: Ctx,
+  word: string,
+  opts?: { skipCurrentChat?: boolean },
+): number {
+  let removed = opts?.skipCurrentChat ? 0 : stripFromChat(ctx.state.chat, word);
   if (ctx.state.bookChats) {
     for (const id of BOOK_IDS) {
       const saved = ctx.state.bookChats[id];
@@ -212,16 +218,4 @@ export function nextDueAt(
     if (state && isTouched(state) && state.due > now) next = Math.min(next, state.due);
   }
   return Number.isFinite(next) ? next : null;
-}
-
-export function formatDue(ms: number, now = Date.now()): string {
-  const diff = ms - now;
-  if (diff <= 0) return "现在";
-  const minutes = Math.ceil(diff / 60_000);
-  if (minutes < 60) return `${minutes} 分钟后`;
-  const hours = Math.ceil(diff / 3_600_000);
-  if (hours < 36) return `${hours} 小时后`;
-  const days = Math.ceil(diff / 86_400_000);
-  if (days < 30) return `${days} 天后`;
-  return new Date(ms).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
 }

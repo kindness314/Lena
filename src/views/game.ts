@@ -65,6 +65,7 @@ function registerGameCleanup(fn: () => void): void {
   const run = () => {
     if (done) return;
     done = true;
+    window.removeEventListener("route:before", run);
     fn();
   };
   activeGameCleanup = run;

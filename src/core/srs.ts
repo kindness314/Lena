@@ -60,12 +60,12 @@ export function answerBox(s: WordState, correct: boolean, now: number): WordStat
   const lapses = s.lapses ?? 0;
 
   if (!correct) {
-    // 保留 box <= 2 直接回 0 盒；熟词 box >= 3 软衰减（box 5 -> 2, box 4 -> 1, box 3 -> 1），次日即复查不拖延
+    // 保留 box <= 2 直接回 0 盒；熟词 box >= 3 软衰减（box 5 -> 2, box 4 -> 1, box 3 -> 1），与闪卡 again 统一为 12h 复查
     const box = s.box >= 5 ? 2 : s.box >= 3 ? 1 : 0;
     const nextS = box === 0 ? 1 : clamp(Math.round(prevS * 0.35 * 10) / 10, 1.5, 6);
     return {
       box,
-      due: now + INTERVALS[0],
+      due: now + 12 * HOUR_MS,
       seen: s.seen,
       wrong: s.wrong + 1,
       s: nextS,
@@ -135,17 +135,18 @@ export function rateBox(s: WordState, rating: RecallRating, now: number, opts?: 
     };
   }
 
-  // 提前巩固（尚未到期的词在错词攻坚/今日巩固中复习）：不跳盒，只轻微巩固现有到期时间
+  // 提前巩固（尚未到期的词在错词攻坚/今日巩固中复习）：不跳盒、不刷高 seen 防止稀释顽固词错误率，hard 略增难度
   if (isEarly) {
     const keepDue = Math.max(s.due, now + 18 * HOUR_MS);
     const bonusMs = rating === "easy" ? 12 * HOUR_MS : rating === "good" ? 4 * HOUR_MS : 0;
+    const dDelta = rating === "easy" ? -0.2 : rating === "good" ? -0.05 : 0.1;
     return {
       box: s.box,
       due: keepDue + bonusMs,
-      seen: s.seen + 1,
+      seen: s.seen,
       wrong: s.wrong,
       s: clamp(Math.round((prevS + (rating === "easy" ? 0.5 : 0.2)) * 10) / 10, 0.5, MAX_STABILITY_DAYS),
-      d: clamp(Math.round((prevD - (rating === "easy" ? 0.2 : 0.05)) * 10) / 10, 1, 10),
+      d: clamp(Math.round((prevD + dDelta) * 10) / 10, 1, 10),
       lapses,
       last: now,
     };

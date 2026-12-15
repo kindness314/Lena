@@ -187,19 +187,34 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     annotate(sentence, ctx.forms, ctx.lookup, ctx.targets).map((tok) => {
       if (!tok.word) return tok.text;
       const cls = tok.target ? "w target" : "w";
-      return h("span", { class: cls, text: tok.text, attrs: { "data-w": tok.word } });
+      return h("span", {
+        class: cls,
+        text: tok.text,
+        attrs: { "data-w": tok.word, role: "button", tabindex: "0" },
+      });
     });
+  const bindWordLookup = (container: HTMLElement, getContextEn: () => string | undefined): void => {
+    const activate = (target: EventTarget | null): void => {
+      const el = (target as HTMLElement | null)?.closest<HTMLElement>(".w[data-w]");
+      if (!el?.dataset.w) return;
+      openWordModal(ctx, { word: el.dataset.w, surface: el.textContent ?? undefined, contextEn: getContextEn(), opener: el });
+    };
+    container.addEventListener("click", (e) => activate(e.target));
+    container.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(".w[data-w]");
+      if (!el) return;
+      e.preventDefault();
+      activate(el);
+    });
+  };
   const paintShadow = () => {
     const cur = shadowPool[shadowIdx];
     if (!cur) return;
     shadowEn.replaceChildren(...renderLinked(cur.en));
     shadowZh.textContent = cur.zh;
   };
-  shadowEn.addEventListener("click", (e) => {
-    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(".w[data-w]");
-    if (!el?.dataset.w) return;
-    openWordModal(ctx, { word: el.dataset.w, surface: el.textContent ?? undefined, contextEn: shadowPool[shadowIdx]?.en, opener: el });
-  });
+  bindWordLookup(shadowEn, () => shadowPool[shadowIdx]?.en);
   const shadowSpeakBtn = button("听示范朗读", () => {
     const cur = shadowPool[shadowIdx];
     if (!cur || typeof speechSynthesis === "undefined") {
@@ -565,11 +580,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     const replayButton = button("播放回复", () => void replay(reply));
     replayButtons.push(replayButton);
     const replyP = h("p", { class: "voice-reply-text", attrs: { lang: "en" } }, ...renderLinked(reply));
-    replyP.addEventListener("click", (e) => {
-      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(".w[data-w]");
-      if (!el?.dataset.w) return;
-      openWordModal(ctx, { word: el.dataset.w, surface: el.textContent ?? undefined, contextEn: reply, opener: el });
-    });
+    bindWordLookup(replyP, () => reply);
     log.append(
       h("li", { class: "voice-turn voice-user" }, h("strong", { text: "你" }), h("p", { text, attrs: { lang: "en" } })),
       h("li", { class: "voice-turn" }, h("strong", { text: "Lena" }), replyP, replayButton),

@@ -1,4 +1,4 @@
-import { formatDue } from "./review";
+import { formatDue } from "./format";
 import type { Word, WordState } from "./types";
 
 /**

@@ -98,14 +98,14 @@ describe("review queue", () => {
     expect(ctx.save).toHaveBeenCalledTimes(1);
   });
 
-  it("resets a wrong word to tomorrow instead of ten minutes", () => {
+  it("resets a wrong word to 12 hours instead of ten minutes", () => {
     const ctx = context();
     const queue = reviewQueue(ctx, 2_000);
     const beta = queue[0];
     const result = answerReview(ctx, beta, (beta.correct + 1) % beta.opts.length, 2_000);
     expect(result.correct).toBe(false);
     expect(result.state.box).toBe(0);
-    expect(result.state.due).toBe(2_000 + 86_400_000);
+    expect(result.state.due).toBe(2_000 + 43_200_000);
     expect(result.state.wrong).toBe(1);
     expect(ctx.state.chat.msgs.some((m) => m.w === "beta")).toBe(false);
   });

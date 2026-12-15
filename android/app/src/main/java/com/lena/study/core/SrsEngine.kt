@@ -79,7 +79,7 @@ object SrsEngine {
             val nextS = if (box == 0) 1.0 else clamp(round1(prevS * 0.35), 1.5, 6.0)
             return WordState(
                 box = box,
-                due = now + INTERVALS[0],
+                due = now + 12 * HOUR_MS,
                 seen = s.seen,
                 wrong = s.wrong + 1,
                 s = nextS,
@@ -162,13 +162,18 @@ object SrsEngine {
                 RecallRating.GOOD -> 4 * HOUR_MS
                 else -> 0L
             }
+            val dDelta = when (rating) {
+                RecallRating.EASY -> -0.2
+                RecallRating.GOOD -> -0.05
+                else -> 0.1
+            }
             return WordState(
                 box = s.box,
                 due = keepDue + bonusMs,
-                seen = s.seen + 1,
+                seen = s.seen,
                 wrong = s.wrong,
                 s = clamp(round1(prevS + if (rating == RecallRating.EASY) 0.5 else 0.2), 0.5, MAX_STABILITY_DAYS),
-                d = clamp(round1(prevD - if (rating == RecallRating.EASY) 0.2 else 0.05), 1.0, 10.0),
+                d = clamp(round1(prevD + dDelta), 1.0, 10.0),
                 lapses = lapses,
                 last = now,
             )

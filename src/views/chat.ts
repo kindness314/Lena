@@ -930,15 +930,28 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
             return;
           }
 
-          // 1. 若正好输入了当前题某个选项（支持常规与错词回炉模式），直接当作回复作答
+          // 1. 若输入与当前题选项精确匹配，或唯一子串命中，直接当作回复作答；命中多个选项时提醒避免误判
           const activeMsg = activeCurrentMsg ?? msgs[st.chat.idx];
           if (activeAnswerHandler && activeMsg) {
-            const matchedIdx = activeMsg.opts.findIndex(
-              (opt) => opt.trim() === raw || (raw.length >= 2 && opt.includes(raw)),
-            );
-            if (matchedIdx >= 0) {
-              activeAnswerHandler(matchedIdx);
+            const exactIdx = activeMsg.opts.findIndex((opt) => opt.trim() === raw);
+            if (exactIdx >= 0) {
+              activeAnswerHandler(exactIdx);
               return;
+            }
+            if (raw.length >= 2) {
+              const matchedIndices = activeMsg.opts
+                .map((opt, idx) => (opt.includes(raw) ? idx : -1))
+                .filter((idx) => idx >= 0);
+              if (matchedIndices.length === 1) {
+                activeAnswerHandler(matchedIndices[0]!);
+                return;
+              }
+              if (matchedIndices.length > 1) {
+                msgsWrap.append(meRow(raw, true));
+                msgsWrap.append(noteRow(true, `有 ${matchedIndices.length} 个选项都包含「${raw}」，可以打全一点，或直接点上方选项作答。`));
+                scrollBottom();
+                return;
+              }
             }
           }
 

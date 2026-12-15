@@ -72,7 +72,7 @@ describe("answerCurrent", () => {
     expect(ctx.state.chat.msgs.slice(1).some((m) => m.w === "alpha")).toBe(false);
     const state = ctx.state.words.alpha;
     expect(state.box).toBe(0);
-    expect(state.due).toBeGreaterThanOrEqual(startedAt + 86_400_000);
+    expect(state.due).toBeGreaterThanOrEqual(startedAt + 43_200_000);
   });
 
   it("marks the day done when the last message is answered", () => {
