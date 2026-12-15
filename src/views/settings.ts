@@ -2,6 +2,7 @@ import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { ARTICLE_CAT_FILES } from "../core/articles";
 import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
+import { readWordContexts, writeWordContexts } from "../core/contexts";
 import { readImportedArticles, writeImportedArticles } from "../core/imports";
 import { applyTheme, restoreWorkspacePrefsRaw, snapshotWorkspacePrefsRaw, writeWorkspacePrefs } from "../core/prefs";
 import { localDay } from "../core/random";
@@ -312,7 +313,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       const raw = await chosen.text();
       if (request !== selection || !file.isConnected) return;
       const backup = parseWorkspaceBackup(raw);
-      const { state, campaign, campaignMode, prefs, imports, truncated, warning } = backup;
+      const { state, campaign, campaignMode, prefs, imports, contexts, truncated, warning } = backup;
       const campaignSummary =
         warning ??
         (campaignMode === "retain"
@@ -322,6 +323,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
             : `会替换所有词书的主线路线、主线翻译设置和任务簿（${Object.keys(campaign.books).length} 本词书有主线存档，任务簿有 ${campaign.journal.length} 个词）。`);
       const prefCount = prefs ? Object.keys(prefs).length : 0;
       const importCount = imports ? imports.length : 0;
+      const contextCount = contexts ? Object.keys(contexts).length : 0;
       const droppedTotal = totalDroppedCount(truncated);
       const heading = h("h3", { text: "导入预览", attrs: { tabindex: "-1" } });
       const cancel = h("button", {
@@ -350,6 +352,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               const previousState = localStorage.getItem(STORAGE_KEY);
               const previousPrefs = snapshotWorkspacePrefsRaw();
               const previousImports = readImportedArticles();
+              const previousContexts = readWordContexts();
               localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
               const rollbackAll = (): void => {
                 try {
@@ -361,6 +364,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                   if (current) writeBookCampaign(current, { force: true });
                   restoreWorkspacePrefsRaw(previousPrefs);
                   writeImportedArticles(previousImports, { force: true });
+                  writeWordContexts(previousContexts, { force: true });
                 }
               };
               if (nextCampaign && current && !writeBookCampaign(nextCampaign, { force: true })) {
@@ -370,6 +374,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               if (imports !== undefined && !writeImportedArticles(imports, { force: true })) {
                 rollbackAll();
                 throw new Error("无法写入自导入文章（可能存储空间不足），已恢复原有学习数据。");
+              }
+              if (contexts !== undefined && !writeWordContexts(contexts, { force: true })) {
+                rollbackAll();
+                throw new Error("无法写入阅读原句收藏（可能存储空间不足），已恢复原有学习数据。");
               }
               if (prefs) writeWorkspacePrefs(prefs, { replace: true });
             } catch (err) {
@@ -387,7 +395,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         heading,
         h("p", { text: chosen.name, attrs: { style: "overflow-wrap: anywhere" } }),
         h("p", {
-          text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录${prefCount > 0 ? `，以及 ${prefCount} 项界面与阅读偏好（按备份完整替换）` : ""}${imports !== undefined ? `，以及 ${importCount} 篇自导入文章` : ""}。`,
+          text: `会替换本机的学习进度和学习设置。备份包含 ${Object.keys(state.words).length} 条单词记录、${state.chat.msgs.length} 条当前聊天消息、${state.goals.length} 个目标、${Object.keys(state.reads).length} 条阅读记录和 ${Object.keys(state.tasks).length} 条任务记录${prefCount > 0 ? `，以及 ${prefCount} 项界面与阅读偏好（按备份完整替换）` : ""}${imports !== undefined ? `，以及 ${importCount} 篇自导入文章` : ""}${contexts !== undefined ? `，以及 ${contextCount} 个词的阅读原句` : ""}。`,
         }),
         h("p", { text: campaignSummary }),
         ...(droppedTotal > 0

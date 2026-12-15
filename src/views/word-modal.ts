@@ -1,5 +1,6 @@
 import type { Ctx } from "../app";
 import { resolveWord } from "../core/annotate";
+import { saveWordContext, type ContextSourceType } from "../core/contexts";
 import { h } from "../core/dom";
 import { describeProgress } from "../core/progress";
 import { enqueueGame, enqueueWord } from "../core/session";
@@ -13,6 +14,9 @@ export interface WordModalOptions {
   surface?: string;
   contextEn?: string;
   contextZh?: string;
+  sourceType?: ContextSourceType;
+  sourceId?: string;
+  sourceTitle?: string;
   opener?: HTMLElement | null;
 }
 
@@ -184,6 +188,18 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
   // 操作按钮：统一支持一键加入今天聊天 / 小游戏
   const statusEl = h("p", { class: "muted tiny", attrs: { role: "status" } });
   const actions = h("div", { class: "row word-modal-actions" });
+  const captureReadingContext = (): boolean => {
+    if (!opts.contextEn || !opts.sourceType || !opts.sourceId) return false;
+    return saveWordContext(headword, {
+      sentence: opts.contextEn,
+      surface: opts.surface,
+      sourceType: opts.sourceType,
+      sourceId: opts.sourceId,
+      sourceTitle: opts.sourceTitle,
+      addedAt: Date.now(),
+    });
+  };
+
   if (targetWord) {
     const addChatBtn = h("button", {
       class: "chip",
@@ -192,9 +208,13 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
       on: {
         click: () => {
           const ok = enqueueWord(ctx, targetWord, true);
+          const ctxSaved = captureReadingContext();
           addChatBtn.textContent = ok ? "已加进聊天" : "今天列表里已有";
           addChatBtn.disabled = true;
-          statusEl.textContent = ok ? `已把 ${headword} 排进今天的聊天列表。` : `${headword} 已经在今天的聊天列表里。`;
+          const ctxHint = ctxSaved ? "，已记住这句原文语境用于原句填空复习" : "";
+          statusEl.textContent = ok
+            ? `已把 ${headword} 排进今天的聊天列表${ctxHint}。`
+            : `${headword} 已经在今天的聊天列表里${ctxHint}。`;
         },
       },
     });
@@ -205,9 +225,13 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
       on: {
         click: () => {
           const ok = enqueueGame(ctx, targetWord, true);
+          const ctxSaved = captureReadingContext();
           addGameBtn.textContent = ok ? "已加进小游戏" : "小游戏队列里已有";
           addGameBtn.disabled = true;
-          statusEl.textContent = ok ? `下一轮词汇游戏会优先考 ${headword}。` : `${headword} 已在小游戏优先队列里。`;
+          const ctxHint = ctxSaved ? "，已记住原文语境" : "";
+          statusEl.textContent = ok
+            ? `下一轮词汇游戏会优先考 ${headword}${ctxHint}。`
+            : `${headword} 已在小游戏优先队列里${ctxHint}。`;
         },
       },
     });

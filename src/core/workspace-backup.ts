@@ -1,4 +1,5 @@
 import { importLegacyCampaign, newBookCampaign, sanitizeBookCampaign, type BookCampaign } from "./book-campaign";
+import { readWordContexts, sanitizeWordContexts, type WordContextMap } from "./contexts";
 import { readImportedArticles, sanitizeImportedArticles } from "./imports";
 import { readWorkspacePrefs, sanitizeWorkspacePrefs, type WorkspacePrefs } from "./prefs";
 import { sanitizeStateWithReport, type StateTruncationReport } from "./state";
@@ -8,11 +9,22 @@ const MAX_BACKUP_BYTES = 6 * 1024 * 1024;
 
 export interface BackupTruncationReport extends StateTruncationReport {
   imports: number;
+  contexts: number;
 }
 
 export function totalDroppedCount(report: BackupTruncationReport | undefined): number {
   if (!report) return 0;
-  return report.words + report.reads + report.tasks + report.goals + report.visitDays + report.gameQueue + report.imports;
+  return (
+    report.words +
+    report.reads +
+    report.tasks +
+    report.goals +
+    report.visitDays +
+    report.gameQueue +
+    report.log +
+    report.imports +
+    report.contexts
+  );
 }
 
 export function exportWorkspaceBackup(
@@ -20,15 +32,18 @@ export function exportWorkspaceBackup(
   campaign: BookCampaign,
   prefs?: WorkspacePrefs,
   imports?: readonly Article[],
+  contexts?: WordContextMap,
 ): string {
   const savedPrefs = prefs ?? readWorkspacePrefs();
   const savedImports = imports !== undefined ? sanitizeImportedArticles(imports).items : readImportedArticles();
+  const savedContexts = contexts !== undefined ? sanitizeWordContexts(contexts).map : readWordContexts();
   return JSON.stringify(
     {
       ...state,
       campaign,
       ...(Object.keys(savedPrefs).length > 0 ? { prefs: savedPrefs } : {}),
       ...(savedImports.length > 0 ? { imports: savedImports } : {}),
+      ...(Object.keys(savedContexts).length > 0 ? { contexts: savedContexts } : {}),
     },
     null,
     2,
@@ -39,6 +54,7 @@ export type WorkspaceBackup = {
   state: State;
   prefs?: WorkspacePrefs;
   imports?: Article[];
+  contexts?: WordContextMap;
   truncated?: BackupTruncationReport;
   warning?: string;
 } & (
@@ -55,7 +71,7 @@ export function parseWorkspaceBackup(raw: string, current?: BookCampaign): Works
     throw new Error("不是合法的 JSON");
   }
   const { state, dropped } = sanitizeStateWithReport(parsed);
-  const record = parsed as { campaign?: unknown; prefs?: unknown; imports?: unknown };
+  const record = parsed as { campaign?: unknown; prefs?: unknown; imports?: unknown; contexts?: unknown };
   const prefs = record.prefs !== undefined ? sanitizeWorkspacePrefs(record.prefs) : undefined;
   let imports: Article[] | undefined;
   let droppedImports = 0;
@@ -64,12 +80,20 @@ export function parseWorkspaceBackup(raw: string, current?: BookCampaign): Works
     imports = cleanImports.items;
     droppedImports = cleanImports.dropped;
   }
-  const report: BackupTruncationReport = { ...dropped, imports: droppedImports };
+  let contexts: WordContextMap | undefined;
+  let droppedContexts = 0;
+  if (record.contexts !== undefined) {
+    const cleanContexts = sanitizeWordContexts(record.contexts);
+    contexts = cleanContexts.map;
+    droppedContexts = cleanContexts.dropped;
+  }
+  const report: BackupTruncationReport = { ...dropped, imports: droppedImports, contexts: droppedContexts };
   const truncated = totalDroppedCount(report) > 0 ? report : undefined;
   const base = {
     state,
     ...(prefs ? { prefs } : {}),
     ...(imports !== undefined ? { imports } : {}),
+    ...(contexts !== undefined ? { contexts } : {}),
     ...(truncated ? { truncated } : {}),
   };
   const { campaign } = record;

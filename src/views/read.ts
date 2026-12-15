@@ -239,6 +239,9 @@ export function reader(
       word,
       surface,
       contextEn: contextSentence(article, surface) ?? undefined,
+      sourceType: from,
+      sourceId: id,
+      sourceTitle: article.title,
       opener: trigger,
     });
   };

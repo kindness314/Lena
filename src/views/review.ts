@@ -1,5 +1,6 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
+import { buildClozeFromContext, contextHref, getWordContexts, scoreClozeAnswer } from "../core/contexts";
 import {
   answerReview,
   dueCount,
@@ -567,10 +568,69 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
     const chatHint = inChat ? h("p", { class: "muted review-hint", text: "这个词也在今天的聊天里，复习完会自动从聊天队列移除。" }) : null;
 
     if (style === "flashcard") {
+      const savedCtx = getWordContexts(msg.w)[0];
+      const cloze = savedCtx ? buildClozeFromContext(savedCtx.sentence, msg.w, savedCtx.surface) : null;
       const sentKey = resolveEntryKey(ctx.sentences, msg.w);
       const corpusHint = msg.en || (sentKey ? ctx.sentences[sentKey]?.[0]?.[0] : undefined);
       let clueFold: HTMLDetailsElement | null = null;
-      if (corpusHint) {
+      let clozeFeedbackEl: HTMLElement | null = null;
+
+      if (cloze && savedCtx) {
+        // 原句填空模式：先隐藏裸词，展示挖空后的阅读原句与首字母提示
+        wordEl.classList.add("is-blind");
+        wordEl.textContent = `阅读原句填空 · ${cloze.hint}`;
+        wordEl.setAttribute("lang", "zh-CN");
+        const clozeInput = h("input", {
+          class: "review-cloze-input",
+          attrs: {
+            type: "text",
+            autocomplete: "off",
+            autocapitalize: "none",
+            spellcheck: "false",
+            placeholder: "拼出挖空的英文词（回车核对）",
+            "aria-label": "输入挖空的英文单词",
+          },
+        }) as HTMLInputElement;
+        clozeFeedbackEl = h("div", { class: "review-cloze-feedback muted tiny", attrs: { role: "status" } });
+        const checkCloze = () => {
+          const val = clozeInput.value.trim();
+          if (!val) {
+            reveal();
+            return;
+          }
+          const ok = scoreClozeAnswer(val, cloze.answer, msg.w);
+          clozeInput.disabled = true;
+          clozeFeedbackEl!.textContent = ok
+            ? `拼对了！原文词形：${cloze.answer}`
+            : `差一点，原文是「${cloze.answer}」（词目：${msg.w}）`;
+          clozeFeedbackEl!.classList.toggle("is-good", ok);
+          reveal(ok ? "good" : "again");
+        };
+        const clozeForm = h(
+          "form",
+          {
+            class: "review-cloze-form",
+            on: {
+              submit: (e) => {
+                e.preventDefault();
+                checkCloze();
+              },
+            },
+          },
+          clozeInput,
+          h("button", { class: "chip", text: "核对", attrs: { type: "submit" } }),
+        );
+        card.append(
+          h(
+            "div",
+            { class: "review-cloze-box stack" },
+            h("div", { class: "review-sec-hd", text: savedCtx.sourceTitle ? `来自阅读 · ${savedCtx.sourceTitle}` : "来自阅读原句" }),
+            h("p", { class: "review-cloze-sentence", text: cloze.masked, attrs: { lang: "en" } }),
+            clozeForm,
+            clozeFeedbackEl,
+          ),
+        );
+      } else if (corpusHint) {
         clueFold = h(
           "details",
           { class: "review-clue-fold" },
@@ -584,7 +644,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       let revealed = false;
       const rateButtons: Partial<Record<RecallRating, HTMLButtonElement>> = {};
 
-      const reveal = () => {
+      const reveal = (focusRating: RecallRating = "good") => {
         if (revealed) return;
         revealed = true;
         if (wordEl.classList.contains("is-blind")) {
@@ -594,6 +654,21 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
         }
         const evalNow = Date.now();
         card.append(renderStructuredBreakdown(ctx, msg));
+        if (savedCtx) {
+          card.append(
+            h(
+              "div",
+              { class: "review-source-box" },
+              h("p", { class: "review-source-en", attrs: { lang: "en" } }, ...highlight(ctx, savedCtx.sentence, savedCtx.surface || msg.w)),
+              h(
+                "div",
+                { class: "review-source-meta" },
+                h("span", { class: "muted tiny", text: savedCtx.sourceTitle ? `出处：${savedCtx.sourceTitle}` : "阅读原文" }),
+                h("a", { class: "plain tiny", text: "回到原文 →", attrs: { href: contextHref(savedCtx) } }),
+              ),
+            ),
+          );
+        }
 
         const ratingSpec: readonly { rating: RecallRating; label: string; cls: string; key: string }[] = [
           { rating: "again", label: "忘了", cls: "rate-again", key: "1" },
@@ -665,14 +740,14 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
           }),
         );
         revealSlot.replaceChildren(ratings);
-        ratings.querySelector<HTMLButtonElement>(".rate-good")?.focus({ preventScroll: true });
+        rateButtons[focusRating]?.focus({ preventScroll: true });
       };
 
       const revealBtn = h("button", {
         class: "chip review-reveal-btn",
-        text: "想好了，显示释义与搭配",
+        text: cloze ? "直接看答案与原句" : "想好了，显示释义与搭配",
         attrs: { type: "button" },
-        on: { click: reveal },
+        on: { click: () => reveal() },
       });
       revealSlot.append(revealBtn);
 
