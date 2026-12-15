@@ -18,7 +18,7 @@
 | `UNPC.en-zh.txt.zip` | [OPUS UNPC](https://opus.nlpl.eu/datasets/UNPC) | UN Parallel Corpus terms; attribution required | 1,535,707,641 | `527313b09c3c4975c65c3424bb573da846f30b375aeb099117096e2c53769b2f` |
 | `OpenSubtitles.en-zh_CN.txt.zip` | [OPUS OpenSubtitles v2024](https://opus.nlpl.eu/datasets/OpenSubtitles) | ODC-BY | 594,348,923 | `ac2fd8c041f3b03dde29a683d3c225587188ec70f61e85111d75463a8f9089fe` |
 
-Gutenberg 共 88 本、720 篇选段。原始 64 本的 600 篇按 `scripts/sources/articles.json` 中的段落范围截取，新收录的 24 本按 `scripts/sources/articles-extension.json` 中的章节和行号截取。两份清单均记录原始文本 URL、SHA256 和字节数。
+Gutenberg 共 304 本书、2,194 节选段（覆盖 10 类、27,436 段；其中 243 本为现代英文作品）。原始 64 本的 600 篇按 `scripts/sources/articles.json` 中的段落范围截取，其余扩展书目按 `scripts/sources/articles-extension.json` 中的章节和行号截取。两份清单均记录原始文本 URL、SHA256 和字节数。构建产物已按分类拆分为 `public/data/articles-index.json` 与 `public/data/articles/*.json`。
 
 来源声明必须按实际情况表述：
 
@@ -86,9 +86,9 @@ Gutenberg 共 88 本、720 篇选段。原始 64 本的 600 篇按 `scripts/sour
 - 例句长度和标点规则会偏向短句，不能代表六级阅读的句法难度。
 - 覆盖率从约 70% 提到 98% 来自新增平行语料和更宽的候选池，不是补写或机器翻译。
 
-## 4. 小说原文（720 篇 / 10 类 / 6091 段）
+## 4. 小说原文（304 本 / 2,194 节 / 10 类 / 27,436 段）
 
-原有 600 篇来自 64 本 Gutenberg 英文书，保留文章 ID、正文和原有译文。新加入 24 本书、120 篇选段，均有可追溯的篇章标题、连续原文、稳定 ID 和原文链接。分类和难度为编辑标注。
+原有 600 篇来自 64 本 Gutenberg 英文书，保留文章 ID、正文和原有译文。后续扩展收录至 304 本书、2,194 节选段（其中 243 本 / 1,679 节为现代英文作品，515 节为经典名著，配 296 张原著历史封面），均有可追溯的篇章标题、连续原文、稳定 ID 和原文链接。分类、时代和难度为编辑标注。
 
 选段硬门槛是至少 7 个当前学习词；实际大多数选段有 20–60 个目标词。`scripts/build-articles.mjs` 会保留每篇的 `targetWords`（去重命中数），并按篇幅从这些词中选重点词：
 
@@ -98,13 +98,13 @@ keyTarget(wordCount) = clamp(round(wordCount / 60), 6, 18)
 
 380 词约 6 个、600 词约 10 个、800 词约 13 个、980 词约 16 个。优先 `advanced` 层，其次按 `sourceRank` 从高到低（更少见），出现次数和是否有真实例句只作同分排序；排除大写专名。阅读器只给 `keyWords` 加下划线，其他单词仍可点击查释义；文章卡显示重点词数。`targetWords` 仍保留原始命中数，供数据校验和选段使用。
 
-分类数量为童话 40、成长 78、冒险 93、侦探 90、文学 177、科幻 85、历史 30、思想 52、科学 36、社会 39。
+分类数量为童话 67、成长 193、冒险 159、侦探 358、文学 415、科幻 452、历史 74、思想 156、科学 83、社会 237。
 
 原有选段用 [`scripts/sources/articles.json`](../scripts/sources/articles.json) 中的段落范围定位，新选段用 [`scripts/sources/articles-extension.json`](../scripts/sources/articles-extension.json) 中的章节标题与行号定位。构建器校验源文件的字节数和 SHA256，并在句末拆分过长的段落。正文中的词可点查，仍可能遇到未收录的专名或古词。
 
 ### 中文译文
 
-`scripts/translate-articles.mjs` 在构建期调用 Google Translate 或 Microsoft Translator（Bing），为 600 篇各生成逐段中文译文，写入 `articles.json` 的 `paragraphsZh`，并与 `paragraphs` 一一对应；同时写入 `translation: { provider, kind: "machine", retrieved }`。早期缓存由 Google Translate 生成，新增和补译由 Microsoft Translator 生成，`provider` 按篇记录真实来源。在线服务持续失败（长时间返回空响应）的少数篇章用 Argos Translate（本地离线神经网络模型，en→zh，MIT/Apache 双许可的一部分随包分发）兜底，provider 标注为 `Argos Translate`。阅读器默认显示英文，点「显示译文」后在中英段落之间切换。
+`scripts/translate-articles.mjs` 在构建期调用 Google Translate 或 Microsoft Translator（Bing），为前 600 篇各生成逐段中文译文，写入对应分类正文 JSON（`public/data/articles/*.json`）的 `paragraphsZh`，并与 `paragraphs` 一一对应；同时写入 `translation: { provider, kind: "machine", retrieved }`。早期缓存由 Google Translate 生成，新增和补译由 Microsoft Translator 生成，`provider` 按篇记录真实来源。在线服务持续失败（长时间返回空响应）的少数篇章用 Argos Translate（本地离线神经网络模型，en→zh，MIT/Apache 双许可的一部分随包分发）兜底，provider 标注为 `Argos Translate`。阅读器默认显示英文，点「显示译文」后在中英段落之间切换。
 
 译文有两层边界：
 
@@ -118,7 +118,7 @@ keyTarget(wordCount) = clamp(round(wordCount / 60), 6, 18)
 - `targetWords` 是去重后的目标词数；`keyWords` 是按上式算出的重点词数。正文里同一词可能出现多次，所以带下划线的 token 数可能多于重点词数。
 - 重点词是构建期静态选择，不随用户的 SRS 状态变化；用户导入的文章没有 `keyWords`，回退为全部学习词高亮。
 - 文章导入后只在浏览器本机保存；应用不会把用户文章上传。
-- 新收录的 120 篇暂提供英文原文。原有 600 篇继续提供逐段中文机器译文。
+- 扩展收录的 1,594 节暂提供英文原文。原有 600 篇继续提供逐段中文机器译文。
 
 ## 5. 可复现命令
 
@@ -141,7 +141,7 @@ npm test
 
 [NASA 科研信息版权说明](https://sti.nasa.gov/disclaimers/) · [Stack Exchange 用户内容许可说明](https://stackoverflow.com/help/licensing)
 
-`check-data.mjs` 校验词表与例句覆盖、两份书目清单与选段、目标词真实命中、重点词标注和原有 600 篇的中文译文。当前共 2,636 个学习词、4,469 对例句、720 篇小说原文和 6,091 段正文。
+`check-data.mjs` 校验词表与例句覆盖、两份书目清单与选段、目标词真实命中、重点词标注和原有 600 篇的中文译文。当前共 2,636 个精编六级学习词、4,469 对核心例句、304 本书 / 2,194 节小说原文和 27,436 段正文（另配 `check-wordbooks.mjs` 校验全部 7 册词书）。
 
 ## 6. 不能从数据得出的结论
 

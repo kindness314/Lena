@@ -37,6 +37,8 @@
 
 以下插画来自きまぐれアフター。作者的[利用规约](https://gakaisozai.seesaa.net/article/202102article_1.html)允许在工具中收录背景和加工使用。本项目将插画缩放并转为 WebP，用作剧情背景。
 
+> 注：日系素材利用规约通常限制将素材本体作为独立文件二次配布。目前本目录内文件随仓库公开托管，待仓库维护者复核原规约后决定保留或迁至发布打包产物（阶段 A3 待确认）。
+
 | 文件 | 原作 |
 | --- | --- |
 | `salt-station-rain.webp` | [駅前 駅名看板無しver](https://gakaisozai.seesaa.net/article/201402article_3.html)的傍晚雨景 |
@@ -77,3 +79,16 @@
 | `ship-sunset.webp` | Alovel & AVALANCHE Game Studio，《[cruise ship](https://opengameart.org/content/cruise-ship)》 | [`bg1.jpg`](https://opengameart.org/sites/default/files/bg1_2.jpg) |
 | `ship-corridor.webp` | Alovel & AVALANCHE Game Studio，《[cruise ship](https://opengameart.org/content/cruise-ship)》 | [`bg2.jpg`](https://opengameart.org/sites/default/files/bg2.jpg) |
 | `rainy-street.webp` | jeremygooch，《[Rainy Street](https://opengameart.org/content/rainy-street)》 | [`rainy-street(sans-figure).png`](https://opengameart.org/sites/default/files/rainy-street%28sans-figure%29.png) |
+
+## 二次元扩展美术与 Live2D 分件资产（AI 生成 / 项目自制）
+
+以下资产由项目在迭代过程中生成并经人工裁剪、去白边、分件与骨骼配置后导出为 WebP 与 JSON，不属于前述 LisadiKaprio / Aeihu / YunaRoe / きまぐれアフター / OpenGameArt 第三方素材。
+
+| 目录 / 来源 | 数量 | 内容说明 | 生成工具与条款 |
+| --- | ---: | --- | --- |
+| `anime_bgs/*.webp` | 25 张 | 二次元画风无人物剧情场景底图 | 待维护者补充生成工具、模型与适用条款（2026-12） |
+| `anime_sprites/*.webp` | 16 张 | 二次元画风透明底角色立绘（已人工去白边与统一比例） | 待维护者补充生成工具、模型与适用条款（2026-12） |
+| `cg/*.webp` | 10 张 | 9:16 二次元剧情高潮 CG | 待维护者补充生成工具、模型与适用条款（2026-12） |
+| `live2d_rigs/*/` | 16 套 | 2.5D 多层分件立绘贴图、眨眼/口型贴片与 `rig.json` 骨骼配置 | 基于上述立绘人工分件与参数调校；原图工具与条款待维护者补充（2026-12） |
+| GitHub Release `story-art-packs`（外部按需图包） | 610 张 | 覆盖 6 册词书的 9:16 二次元剧情场景扩展图包（不随仓库源码提交） | 待维护者补充生成工具、模型与适用条款（2026-12） |
+
