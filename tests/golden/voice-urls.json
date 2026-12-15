@@ -1,0 +1,25 @@
+{
+  "validHttps": [
+    {
+      "raw": "https://api.openai.com/v1/",
+      "expected": "https://api.openai.com/v1"
+    },
+    {
+      "raw": "  https://provider.example:8443/api/v1///  ",
+      "expected": "https://provider.example:8443/api/v1"
+    },
+    {
+      "raw": "https://relay.example.org/openai",
+      "expected": "https://relay.example.org/openai"
+    }
+  ],
+  "rejectedBoth": [
+    "",
+    "http://api.openai.com/v1",
+    "http://8.8.8.8:8000/v1",
+    "ftp://provider.example/v1",
+    "https://user:pass@provider.example/v1",
+    "https://provider.example/v1?key=secret",
+    "https://provider.example/v1#frag"
+  ]
+}

@@ -106,7 +106,7 @@ const recordingExtensions: Record<string, string> = {
   "audio/mpeg": "mp3",
 };
 
-function voiceBase(value: string): string {
+export function voiceBase(value: string): string {
   const message = "请输入 HTTPS API 基础地址，地址中不可包含账号、密码、查询参数或片段。";
   let url: URL;
   try {

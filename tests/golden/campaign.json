@@ -1,0 +1,277 @@
+{
+  "advancedAndRewound": {
+    "afterAdvance": {
+      "version": 2,
+      "books": {
+        "cet6": {
+          "path": [
+            0,
+            3,
+            1,
+            0,
+            2
+          ],
+          "forks": [
+            [
+              0
+            ],
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              3,
+              1,
+              0
+            ]
+          ],
+          "completed": [
+            [
+              0,
+              3,
+              1,
+              0,
+              2
+            ]
+          ]
+        },
+        "ielts": {
+          "path": [
+            0
+          ],
+          "forks": []
+        }
+      },
+      "translation": true,
+      "journal": []
+    },
+    "afterRewind": {
+      "version": 2,
+      "books": {
+        "cet6": {
+          "path": [
+            0,
+            3
+          ],
+          "forks": [
+            [
+              0
+            ],
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              3,
+              1,
+              0
+            ]
+          ],
+          "completed": [
+            [
+              0,
+              3,
+              1,
+              0,
+              2
+            ]
+          ]
+        },
+        "ielts": {
+          "path": [
+            0
+          ],
+          "forks": []
+        }
+      },
+      "translation": true,
+      "journal": []
+    }
+  },
+  "legacyMigration": {
+    "base": {
+      "version": 2,
+      "books": {
+        "toefl": {
+          "path": [
+            0
+          ],
+          "forks": []
+        }
+      },
+      "translation": true,
+      "journal": []
+    },
+    "legacyRaw": {
+      "version": 1,
+      "choices": [
+        "unseal",
+        "clinic",
+        "protect",
+        "testify",
+        "retreat"
+      ],
+      "journal": [
+        [
+          "perch",
+          2,
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "version": 2,
+      "books": {
+        "toefl": {
+          "path": [
+            0
+          ],
+          "forks": []
+        },
+        "cet6": {
+          "path": [
+            0,
+            3,
+            1,
+            0,
+            2
+          ],
+          "forks": [
+            [
+              0
+            ],
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              3,
+              1,
+              0
+            ]
+          ],
+          "completed": [
+            [
+              0,
+              3,
+              1,
+              0,
+              2
+            ]
+          ]
+        }
+      },
+      "translation": true,
+      "journal": [
+        [
+          "perch",
+          2,
+          1
+        ]
+      ]
+    }
+  },
+  "sanitizeDirty": {
+    "raw": {
+      "version": 2,
+      "translation": false,
+      "journal": [
+        [
+          "perch",
+          3,
+          2
+        ],
+        [
+          "bad",
+          1,
+          5
+        ]
+      ],
+      "books": {
+        "cet6": {
+          "path": [
+            0,
+            99,
+            1
+          ],
+          "forks": [
+            [
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              2
+            ],
+            [
+              0,
+              2
+            ]
+          ],
+          "completed": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              3,
+              1,
+              0,
+              2
+            ]
+          ]
+        },
+        "unknown_book": {
+          "path": [
+            0
+          ],
+          "forks": []
+        }
+      }
+    },
+    "expected": {
+      "version": 2,
+      "books": {
+        "cet6": {
+          "path": [
+            0
+          ],
+          "forks": [
+            [
+              0
+            ],
+            [
+              0,
+              2
+            ]
+          ],
+          "completed": [
+            [
+              0,
+              3,
+              1,
+              0,
+              2
+            ]
+          ]
+        }
+      },
+      "translation": false,
+      "journal": [
+        [
+          "perch",
+          3,
+          2
+        ]
+      ]
+    }
+  }
+}

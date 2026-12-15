@@ -224,9 +224,9 @@ object SrsEngine {
         if (diff <= 0L) return "现在"
         val mins = ((diff + 59_999L) / 60_000L).coerceAtLeast(1L)
         if (mins < 60L) return "${mins} 分钟后"
-        val hours = (diff + HOUR_MS / 2) / HOUR_MS
-        if (hours < 24L) return "${hours} 小时后"
-        val days = (diff + DAY_MS / 2) / DAY_MS
+        val hours = (diff + HOUR_MS - 1L) / HOUR_MS
+        if (hours < 36L) return "${hours} 小时后"
+        val days = (diff + DAY_MS - 1L) / DAY_MS
         return "${days} 天后"
     }
 

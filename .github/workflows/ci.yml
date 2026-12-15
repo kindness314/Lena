@@ -9,6 +9,8 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +20,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
+      - run: node scripts/gen-golden.mjs --check
       - run: node scripts/check-data.mjs
       - run: node scripts/check-wordbooks.mjs
       - run: python3 -B scripts/check_feed.py
