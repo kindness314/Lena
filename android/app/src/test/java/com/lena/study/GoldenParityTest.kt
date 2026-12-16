@@ -140,7 +140,7 @@ class GoldenParityTest {
         val legMig = root["legacyMigration"]!!.jsonObject
         val legBase = json.decodeFromJsonElement<BookCampaign>(legMig["base"]!!)
         val legExpected = json.decodeFromJsonElement<BookCampaign>(legMig["expected"]!!)
-        val legRawBackup = """{"v":1,"words":{},"chat":{"day":"2026-01-01","msgs":[],"idx":0},"goals":[],"settings":{"quota":12,"newCap":8,"sound":true},"campaign":${legMig["legacy"]}}"""
+        val legRawBackup = """{"v":1,"words":{},"chat":{"day":"2026-01-01","msgs":[],"idx":0},"goals":[],"settings":{"quota":12,"newCap":8,"sound":true},"campaign":${legMig["legacyRaw"]!!}}"""
         val (_, migratedCamp, _) = StateRepository.parseBackupStrict(legRawBackup, legBase)
         assertNotNull(migratedCamp)
         assertEquals(legExpected.books["cet6"]!!.path, migratedCamp!!.books["cet6"]!!.path)

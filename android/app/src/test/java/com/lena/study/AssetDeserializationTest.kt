@@ -50,7 +50,9 @@ class AssetDeserializationTest {
         val sentences = json.decodeFromString<Map<String, List<List<String>>>>(assetFile("sentences.json").readText())
         assertTrue(sentences.size > 2500)
         val cet6FullSentences = json.decodeFromString<Map<String, List<List<String>>>>(assetFile("sentences/cet6_full.json").readText())
-        assertEquals(5406, cet6FullSentences.size)
+        assertTrue(cet6FullSentences.keys.none { it in sentences })
+        val mergedCet6FullKeys = sentences.keys + cet6FullSentences.keys
+        assertEquals(5406, wb.books["cet6_full"]!!.count { it in mergedCet6FullKeys })
 
         val idx = json.decodeFromString<List<ArticleSummary>>(assetFile("articles-index.json").readText())
         assertEquals(2194, idx.size)
