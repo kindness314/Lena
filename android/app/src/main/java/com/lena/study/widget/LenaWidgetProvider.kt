@@ -31,20 +31,16 @@ class LenaWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        /** 进程内更新直接传入最新内存快照，避免与异步落盘队列发生旧档竞态；无快照时在 IO 线程复用单例仓库。 */
+        /** 进程内更新直接传入最新内存快照，派发到 IO 线程执行 Binder IPC，不阻塞主线程。 */
         fun requestUpdate(context: Context, snapshot: AppState? = null) {
             runCatching {
                 val appCtx = context.applicationContext
-                val mgr = AppWidgetManager.getInstance(appCtx)
-                val ids = mgr.getAppWidgetIds(ComponentName(appCtx, LenaWidgetProvider::class.java))
-                if (ids.isEmpty()) return
-                if (snapshot != null) {
-                    updateAll(appCtx, mgr, ids, snapshot)
-                } else {
-                    val repo = (appCtx as? LenaApp)?.stateRepo ?: StateRepository(appCtx)
-                    repo.runOnIo {
-                        updateAll(appCtx, mgr, ids, repo.loadState())
-                    }
+                val repo = (appCtx as? LenaApp)?.stateRepo ?: StateRepository(appCtx)
+                repo.runOnIo {
+                    val mgr = AppWidgetManager.getInstance(appCtx)
+                    val ids = mgr.getAppWidgetIds(ComponentName(appCtx, LenaWidgetProvider::class.java))
+                    if (ids.isEmpty()) return@runOnIo
+                    updateAll(appCtx, mgr, ids, snapshot ?: repo.loadState())
                 }
             }
         }

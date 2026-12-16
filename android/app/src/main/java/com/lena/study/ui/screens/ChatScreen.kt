@@ -90,10 +90,11 @@ fun ChatScreen(
     val wxGreen = if (dark) WxGreenDark else WxGreenLight
 
     val listState = rememberLazyListState()
-    var inputText by rememberSaveable { mutableStateOf("") }
-    var extraNotes by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
-    var challengeWord by rememberSaveable { mutableStateOf<String?>(null) }
-    var blindRevealedId by remember { mutableStateOf<String?>(null) }
+    val sessionKey = "${ui.state.settings.book}:${ui.state.chat.day}"
+    var inputText by rememberSaveable(sessionKey) { mutableStateOf("") }
+    var extraNotes by remember(sessionKey) { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+    var challengeWord by rememberSaveable(sessionKey) { mutableStateOf<String?>(null) }
+    var blindRevealedId by remember(sessionKey) { mutableStateOf<String?>(null) }
     var lastAnswerAtMs by remember { mutableLongStateOf(0L) }
 
     // 离线跟读录音对比（纯原生 MediaRecorder + MediaPlayer，不上传任何音频）

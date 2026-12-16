@@ -201,12 +201,30 @@ fun LenaNavHost(
     }
 
     ui.wordSheet?.let { req ->
+        val recordReadingContext: (String) -> Unit = { target ->
+            if (!req.contextEn.isNullOrBlank() && !req.sourceType.isNullOrBlank() && !req.sourceId.isNullOrBlank()) {
+                vm.saveWordContext(
+                    word = target,
+                    sentence = req.contextEn,
+                    surface = req.surface,
+                    sourceType = req.sourceType,
+                    sourceId = req.sourceId,
+                    sourceTitle = req.sourceTitle,
+                )
+            }
+        }
         WordDetailSheet(
             request = req,
             ui = ui,
             onSpeak = { text, offline -> vm.speak(text, forceOffline = offline) },
-            onAddChat = { vm.enqueueWordToChat(it) },
-            onAddGame = { vm.enqueueWordToGame(it) },
+            onAddChat = {
+                recordReadingContext(it)
+                vm.enqueueWordToChat(it)
+            },
+            onAddGame = {
+                recordReadingContext(it)
+                vm.enqueueWordToGame(it)
+            },
             onDismiss = { vm.closeWordModal() },
         )
     }

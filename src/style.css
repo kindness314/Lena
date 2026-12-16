@@ -972,7 +972,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 
 .report-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .report-label { font-size: 13px; font-weight: 600; color: var(--fg); }
-.report-svg { width: 100%; max-width: 100%; height: auto; display: block; overflow: visible; }
+.report-svg { width: 100%; max-width: 460px; height: auto; display: block; overflow: visible; }
 .report-bar { fill: color-mix(in srgb, var(--accent) 72%, var(--panel)); }
 .report-bar.today { fill: var(--accent); }
 .report-bar.empty { fill: color-mix(in srgb, var(--line) 80%, transparent); }

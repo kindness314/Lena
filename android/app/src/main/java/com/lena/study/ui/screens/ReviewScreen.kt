@@ -100,14 +100,25 @@ fun ReviewScreen(
     var showHint by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
     var quizPicked by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf<Int?>(null) }
     var quizWrongCommitted by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
+    var clozeInput by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf("") }
+    var clozeResultText by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf<String?>(null) }
+    var clozeResultGood by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
     var lastUndo by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf<ReviewUndo?>(null) }
     var missedCount by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
     var lastTapAt by remember { mutableLongStateOf(0L) }
 
     val currentItem = queue.getOrNull(pos)
+    val currentSavedCtx = remember(currentItem?.word?.w, ui.wordContexts, quizStyle) {
+        if (quizStyle || currentItem == null) null
+        else ui.wordContexts.entries.firstOrNull { it.key.equals(currentItem.word.w, ignoreCase = true) }?.value?.firstOrNull()
+    }
+    val currentCloze = remember(currentSavedCtx, currentItem?.word?.w) {
+        if (currentSavedCtx == null || currentItem == null) null
+        else LearningAnalytics.buildClozeFromContext(currentSavedCtx.sentence, currentItem.word.w, currentSavedCtx.surface)
+    }
 
-    LaunchedEffect(pos, effectiveAudioOnly, mode, roundKey) {
-        if (effectiveAudioOnly && currentItem != null) {
+    LaunchedEffect(pos, effectiveAudioOnly, mode, roundKey, currentCloze != null) {
+        if (effectiveAudioOnly && currentItem != null && currentCloze == null) {
             vm.speak(currentItem.word.w)
         }
     }
@@ -345,7 +356,15 @@ fun ReviewScreen(
                             }
                         }
 
-                        if (effectiveAudioOnly && !revealed) {
+                        val hasClozeUnrevealed = currentCloze != null && !revealed
+                        if (hasClozeUnrevealed) {
+                            Text("阅读原句填空", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "提示：${currentCloze!!.hint}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (effectiveAudioOnly && !revealed) {
                             Text("听音辨词", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text("先凭读音回想拼写与意思，再选择释义或翻面核对。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
@@ -363,7 +382,7 @@ fun ReviewScreen(
                             }
                         }
 
-                        if (SrsEngine.isLeech(ws)) {
+                        if (!hasClozeUnrevealed && SrsEngine.isLeech(ws)) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -375,7 +394,7 @@ fun ReviewScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
-                        } else if (hook != null && !revealed) {
+                        } else if (!hasClozeUnrevealed && hook != null && !revealed) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -393,7 +412,65 @@ fun ReviewScreen(
                             }
                         }
 
-                        if (!revealed && sentPair != null) {
+                        if (currentCloze != null && currentSavedCtx != null) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = currentSavedCtx.sourceTitle?.let { "来自阅读 · $it" } ?: "来自阅读原句",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = if (revealed) currentSavedCtx.sentence else currentCloze.masked,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif),
+                                        modifier = Modifier.clickable(enabled = revealed) { vm.speak(currentSavedCtx.sentence) },
+                                    )
+                                    if (!revealed) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            OutlinedTextField(
+                                                value = clozeInput,
+                                                onValueChange = { clozeInput = it },
+                                                modifier = Modifier.weight(1f),
+                                                singleLine = true,
+                                                placeholder = { Text("拼出挖空的英文词") },
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    val clean = clozeInput.trim()
+                                                    if (clean.isEmpty()) {
+                                                        revealed = true
+                                                    } else {
+                                                        val ok = LearningAnalytics.scoreClozeAnswer(clean, currentCloze.answer, word.w)
+                                                        clozeResultGood = ok
+                                                        clozeResultText = if (ok) {
+                                                            "拼对了！原文词形：${currentCloze.answer}"
+                                                        } else {
+                                                            "差一点，原文是「${currentCloze.answer}」（词目：${word.w}）"
+                                                        }
+                                                        revealed = true
+                                                    }
+                                                },
+                                            ) { Text("核对") }
+                                        }
+                                    }
+                                    clozeResultText?.let { fb ->
+                                        Text(
+                                            text = fb,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (clozeResultGood) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (!revealed && sentPair != null) {
                             if (showHint) {
                                 Text(
                                     text = sentPair[0],

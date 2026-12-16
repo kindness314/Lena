@@ -48,6 +48,9 @@ data class WordSheetRequest(
     val contextEn: String? = null,
     val contextZh: String? = null,
     val isUserImported: Boolean = false,
+    val sourceType: String? = null,
+    val sourceId: String? = null,
+    val sourceTitle: String? = null,
 )
 
 data class LenaUiState(
@@ -58,6 +61,7 @@ data class LenaUiState(
     val dailyWordle: DailyWordleRecord = DailyWordleRecord(),
     val nativePrefs: NativePrefs = NativePrefs(),
     val importedArticles: List<ImportedArticle> = emptyList(),
+    val wordContexts: Map<String, List<SavedWordContext>> = emptyMap(),
     val words: List<Word> = emptyList(),
     val targets: Set<String> = emptySet(),
     val bookCounts: Map<String, Int> = emptyMap(),
@@ -161,6 +165,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         dailyWordle = stateRepo.loadDailyWordle(),
                         nativePrefs = stateRepo.loadNativePrefs(),
                         importedRes = stateRepo.loadImportedArticlesResult(),
+                        wordContexts = stateRepo.loadWordContexts(),
                         hasSnapshot = stateRepo.hasPreImportSnapshot(),
                         voiceConfig = loadedVoiceConfig,
                         voiceToken = loadedVoiceToken,
@@ -170,7 +175,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         storyPackManifests = storyArtPacks.loadDownloadedManifest(activePackKey)?.let { mapOf(activePackKey to it) } ?: emptyMap(),
                     )
                 }
-                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken, loadedKokoroState, loadedPackStates, loadedPackManifests) = bootSnap
+                val (stateRes, campRes, dailyWordle, nativePrefs, importedRes, loadedWordContexts, hasSnapshot, loadedVoiceConfig, loadedVoiceToken, loadedHasSavedToken, loadedKokoroState, loadedPackStates, loadedPackManifests) = bootSnap
                 voiceTokenInMemory = loadedVoiceToken
                 voiceClient = if (loadedVoiceConfig.isConfigured()) {
                     runCatching { VoiceClient(loadedVoiceConfig, loadedVoiceToken) }.getOrNull()
@@ -268,6 +273,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             dailyWordle = dailyWordle,
                             nativePrefs = nativePrefs,
                             importedArticles = mergedImported,
+                            wordContexts = loadedWordContexts,
                             words = words,
                             targets = words.map { w -> w.id }.toSet(),
                             bookCounts = counts,
@@ -323,6 +329,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val dailyWordle: DailyWordleRecord,
         val nativePrefs: NativePrefs,
         val importedRes: LoadResult<List<ImportedArticle>>,
+        val wordContexts: Map<String, List<SavedWordContext>>,
         val hasSnapshot: Boolean,
         val voiceConfig: VoiceConfig,
         val voiceToken: String,
@@ -1124,8 +1131,55 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         contextEn: String? = null,
         contextZh: String? = null,
         isUserImported: Boolean = false,
+        sourceType: String? = null,
+        sourceId: String? = null,
+        sourceTitle: String? = null,
     ) {
-        _ui.update { it.copy(wordSheet = WordSheetRequest(word, surface, contextEn, contextZh, isUserImported)) }
+        _ui.update {
+            it.copy(
+                wordSheet = WordSheetRequest(
+                    word = word,
+                    surface = surface,
+                    contextEn = contextEn,
+                    contextZh = contextZh,
+                    isUserImported = isUserImported,
+                    sourceType = sourceType,
+                    sourceId = sourceId,
+                    sourceTitle = sourceTitle,
+                ),
+            )
+        }
+    }
+
+    fun saveWordContext(
+        word: String,
+        sentence: String,
+        surface: String? = null,
+        sourceType: String = "read",
+        sourceId: String = "",
+        sourceTitle: String? = null,
+    ) {
+        val cleanWord = word.trim()
+        val cleanSent = sentence.trim().replace(Regex("\\s+"), " ").take(280)
+        val cleanId = sourceId.trim()
+        if (cleanWord.isEmpty() || cleanSent.length < 4 || cleanId.isEmpty()) return
+        val entry = SavedWordContext(
+            sentence = cleanSent,
+            surface = surface?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+            sourceType = sourceType,
+            sourceId = cleanId,
+            sourceTitle = sourceTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+            addedAt = System.currentTimeMillis(),
+        )
+        _ui.update { cur ->
+            val map = cur.wordContexts.toMutableMap()
+            val existingKey = map.keys.firstOrNull { it.equals(cleanWord, ignoreCase = true) } ?: cleanWord
+            val prev = map[existingKey].orEmpty()
+            val nextList = (listOf(entry) + prev.filterNot { it.sentence.equals(cleanSent, ignoreCase = true) }).take(3)
+            map[existingKey] = nextList
+            cur.copy(wordContexts = StateRepository.sanitizeWordContexts(map))
+        }
+        stateRepo.saveWordContexts(_ui.value.wordContexts)
     }
 
     fun closeWordModal() {
@@ -1846,8 +1900,16 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { it.copy(campaign = nextCamp) }
     }
 
-    fun exportBackupJson(): String =
-        stateRepo.exportBackupJson(_ui.value.state, _ui.value.campaign, _ui.value.nativePrefs)
+    fun exportBackupJson(): String {
+        val snap = _ui.value
+        return stateRepo.exportBackupJson(
+            state = snap.state,
+            campaign = snap.campaign,
+            nativePrefs = snap.nativePrefs,
+            importedArticles = snap.importedArticles,
+            wordContexts = snap.wordContexts,
+        )
+    }
 
     /** 第一步：先在后台校验 JSON 结构并生成预览摘要，经用户确认后再覆盖。 */
     fun prepareBackupImport(raw: String) {
@@ -1873,10 +1935,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             stateTransitionLock.withLock {
                 runCatching {
                     val curSnap = _ui.value
-                    val (restoredState, restoredCamp) = withContext(Dispatchers.IO) {
+                    val parsed = withContext(Dispatchers.IO) {
                         stateRepo.savePreImportSnapshot(curSnap.state, curSnap.campaign, curSnap.nativePrefs).getOrThrow()
-                        stateRepo.parseBackupJson(pending.rawJson, curSnap.campaign)
+                        stateRepo.parseBackupFull(pending.rawJson, curSnap.campaign)
                     }
+                    val restoredState = parsed.state
+                    val restoredCamp = parsed.campaign
                     val active = restoredState.settings.book.takeIf { it in BOOK_IDS } ?: "cet6"
                     val words = dataRepo.wordsForBook(active)
                     val sentences = dataRepo.loadSentences(active)
@@ -1884,6 +1948,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     val preparedState = ensureTodayChat(restoredState, words, sentences, chatEx)
                     val nextCamp = restoredCamp ?: curSnap.campaign
                     val mergedNativePrefs = StateRepository.applyWebPrefsToNative(preparedState.prefs, curSnap.nativePrefs)
+                    val nextImports = parsed.imports ?: curSnap.importedArticles
+                    val nextContexts = parsed.contexts ?: curSnap.wordContexts
 
                     withContext(Dispatchers.IO) {
                         stateRepo.commitWorkspaceTransaction(
@@ -1894,12 +1960,20 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             rollbackCampaign = curSnap.campaign,
                             rollbackPrefs = curSnap.nativePrefs,
                         ).getOrThrow()
+                        if (parsed.imports != null) {
+                            stateRepo.saveImportedArticles(nextImports)
+                        }
+                        if (parsed.contexts != null) {
+                            stateRepo.saveWordContextsSync(nextContexts, forceUnprotect = true).getOrThrow()
+                        }
                     }
                     _ui.update {
                         it.copy(
                             state = preparedState,
                             campaign = nextCamp,
                             nativePrefs = mergedNativePrefs,
+                            importedArticles = nextImports,
+                            wordContexts = nextContexts,
                             words = words,
                             targets = words.map { w -> w.id }.toSet(),
                             sentences = sentences,
@@ -1907,6 +1981,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             story = null,
                             storyError = null,
                             corruptedNotice = null,
+                            corruptedState = false,
+                            corruptedCampaign = false,
                             hasPreImportSnapshot = true,
                         )
                     }

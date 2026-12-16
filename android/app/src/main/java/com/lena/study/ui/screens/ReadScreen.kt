@@ -58,6 +58,8 @@ import com.lena.study.ui.LenaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -525,8 +527,8 @@ private fun BookshelfPane(
         }
     }
 
-    val filterKey = remember(ui.articlesIndex, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets, ui.state.words) {
-        listOf(ui.articlesIndex.size, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets.size, ui.state.words.size)
+    val filterKey = remember(ui.articlesIndex, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets, ui.state.words, ui.state.settings.book) {
+        listOf(ui.articlesIndex.size, criteria, ui.nativePrefs.readerPositions, ui.state.reads, ui.targets.size, ui.state.words, ui.state.settings.book)
     }
     val filterState by produceState(
         initialValue = ShelfFilterState(),
@@ -1446,10 +1448,12 @@ private fun ArticleReaderView(
     val initialScrollOffset = remember(article.id, savedNativePos) {
         savedNativePos?.scrollOffset?.coerceAtLeast(0) ?: 0
     }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialListIdx,
-        initialFirstVisibleItemScrollOffset = initialScrollOffset,
-    )
+    val listState = key(article.id) {
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = initialListIdx,
+            initialFirstVisibleItemScrollOffset = initialScrollOffset,
+        )
+    }
 
     fun persistCurrentPosition() {
         val rawIdx = listState.firstVisibleItemIndex
@@ -1466,10 +1470,14 @@ private fun ArticleReaderView(
         )
     }
 
-    // 滚动防抖落盘 + 退出文章时立刻补存，杜绝 550ms 内退出丢最后位置
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, article.id) {
-        delay(550L)
-        persistCurrentPosition()
+    // 用 snapshotFlow 监听滚动，避免每滑动 1 像素触发整页 ArticleReaderView 重组；退出文章时立即补存
+    LaunchedEffect(article.id, listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collectLatest {
+                delay(550L)
+                persistCurrentPosition()
+            }
     }
     DisposableEffect(article.id) {
         onDispose { persistCurrentPosition() }
@@ -1602,6 +1610,9 @@ private fun ArticleReaderView(
                                                 contextEn = ctxSentence,
                                                 contextZh = paraZh,
                                                 isUserImported = isUserImported,
+                                                sourceType = if (sourceType == "feed") "feed" else "read",
+                                                sourceId = article.id,
+                                                sourceTitle = article.title,
                                             )
                                         },
                                     ),

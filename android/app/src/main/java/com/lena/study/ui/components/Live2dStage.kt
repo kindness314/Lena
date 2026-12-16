@@ -102,6 +102,9 @@ fun rememberGyroParallax(enabled: Boolean): State<Offset> {
         var baseY = Float.NaN
         var registered = false
 
+        var lastEmitMs = 0L
+        var lastEmittedX = 0f
+        var lastEmittedY = 0f
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val rawX: Float
@@ -126,6 +129,13 @@ fun rememberGyroParallax(enabled: Boolean): State<Offset> {
                 val targetY = (rawY - baseY).coerceIn(-1f, 1f)
                 smoothX += (targetX - smoothX) * 0.12f
                 smoothY += (targetY - smoothY) * 0.12f
+                // 静止死区 + 33ms 节流，消除 50Hz 微抖动导致的整页无意义高频重组
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastEmitMs < 33L) return
+                if (abs(smoothX - lastEmittedX) < 0.015f && abs(smoothY - lastEmittedY) < 0.015f) return
+                lastEmitMs = nowMs
+                lastEmittedX = smoothX
+                lastEmittedY = smoothY
                 state.value = Offset(smoothX, smoothY)
             }
 
@@ -257,6 +267,15 @@ private object Live2dRigCache {
     fun put(id: String, rig: LoadedLive2dRig) = synchronized(cache) {
         cache.put(id, rig)
     }
+
+    fun clear() = synchronized(cache) {
+        cache.evictAll()
+    }
+}
+
+/** 响应系统低内存回收，释放 16 MiB Live2D 骨骼解码位图缓存。 */
+internal fun clearLive2dRigCache() {
+    Live2dRigCache.clear()
 }
 
 private fun decodeAssetBitmap(context: Context, assetPath: String): Bitmap? = runCatching {
@@ -1139,9 +1158,21 @@ fun Live2dCubismWebViewHost(
         }
     }
 
-    DisposableEffect(entry.id, coreRev) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(entry.id, coreRev, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val wv = webViewRef.value ?: return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> wv.onPause()
+                Lifecycle.Event.ON_RESUME -> wv.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             webViewRef.value?.let { wv ->
+                wv.onPause()
                 wv.stopLoading()
                 (wv.parent as? ViewGroup)?.removeView(wv)
                 wv.destroy()
@@ -1150,17 +1181,28 @@ fun Live2dCubismWebViewHost(
         }
     }
 
-    LaunchedEffect(hostReady, mood, isSpeaking, parallax) {
+    val latestParallax by rememberUpdatedState(parallax)
+    LaunchedEffect(hostReady, mood, isSpeaking) {
         if (!hostReady) return@LaunchedEffect
-        val wv = webViewRef.value ?: return@LaunchedEffect
         val safeMood = mood.replace(Regex("[^a-zA-Z0-9_-]"), "")
-        val gx = parallax.x.coerceIn(-1f, 1f)
-        val gy = parallax.y.coerceIn(-1f, 1f)
         val spk = if (isSpeaking) "true" else "false"
-        wv.evaluateJavascript(
-            "window.__lenaLive2d && window.__lenaLive2d.setState('$safeMood', $spk, $gx, $gy);",
-            null,
-        )
+        var lastGx = Float.NaN
+        var lastGy = Float.NaN
+        while (true) {
+            val wv = webViewRef.value
+            val p = latestParallax
+            val gx = p.x.coerceIn(-1f, 1f)
+            val gy = p.y.coerceIn(-1f, 1f)
+            if (wv != null && (lastGx.isNaN() || abs(gx - lastGx) >= 0.01f || abs(gy - lastGy) >= 0.01f)) {
+                lastGx = gx
+                lastGy = gy
+                wv.evaluateJavascript(
+                    "window.__lenaLive2d && window.__lenaLive2d.setState('$safeMood', $spk, $gx, $gy);",
+                    null,
+                )
+            }
+            delay(40L)
+        }
     }
 
     if (resolvedPaths == null || modelDir == null || coreJsFile == null) {

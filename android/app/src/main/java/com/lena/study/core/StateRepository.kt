@@ -57,6 +57,7 @@ class StateRepository(private val filesDir: File) {
     private val wordleFile = File(filesDir, "lena_wordle_daily_v1.json")
     private val prefsFile = File(filesDir, "lena_native_prefs_v1.json")
     private val importedFile = File(filesDir, "lena_imported_articles_v1.json")
+    private val wordContextsFile = File(filesDir, "lena_word_contexts_v1.json")
     private val preImportStateFile = File(filesDir, "lena_state_pre_import.json")
     private val preImportCampaignFile = File(filesDir, "lena_campaign_pre_import.json")
     private val preImportPrefsFile = File(filesDir, "lena_prefs_pre_import.json")
@@ -397,13 +398,37 @@ class StateRepository(private val filesDir: File) {
         }
     }
 
-    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份。 */
+    fun loadWordContexts(): Map<String, List<SavedWordContext>> = when (
+        val res = loadWithRecovery<Map<String, List<SavedWordContext>>>(
+            file = wordContextsFile,
+            sanitize = { sanitizeWordContexts(it) },
+        )
+    ) {
+        is LoadResult.Ok -> res.value
+        else -> emptyMap()
+    }
+
+    fun saveWordContexts(contexts: Map<String, List<SavedWordContext>>) {
+        val clean = sanitizeWordContexts(contexts)
+        enqueueWrite(wordContextsFile, "阅读原句收藏") { json.encodeToString(clean) }
+    }
+
+    fun saveWordContextsSync(contexts: Map<String, List<SavedWordContext>>, forceUnprotect: Boolean = false): Result<Unit> {
+        val clean = sanitizeWordContexts(contexts)
+        return writeSync(wordContextsFile, { json.encodeToString(clean) }, forceUnprotect = forceUnprotect)
+    }
+
+    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份（含自导入文章与 N2 阅读原句上下文）。 */
     fun exportBackupJson(
         state: AppState,
         campaign: BookCampaign,
         nativePrefs: NativePrefs = NativePrefs(),
+        importedArticles: List<ImportedArticle> = emptyList(),
+        wordContexts: Map<String, List<SavedWordContext>> = emptyMap(),
     ): String {
         val mergedPrefs = mergeNativePrefsIntoWebJson(state.prefs, nativePrefs)
+        val cleanImports = importedArticles.filter { it.id.isNotBlank() && it.paragraphs.isNotEmpty() }.take(MAX_IMPORT_ARTICLES)
+        val cleanContexts = sanitizeWordContexts(wordContexts)
         val backup = WorkspaceBackup(
             v = 1,
             words = state.words,
@@ -421,6 +446,8 @@ class StateRepository(private val filesDir: File) {
             story = state.story,
             prefs = mergedPrefs,
             campaign = sanitizeBookCampaign(campaign),
+            imports = cleanImports.takeIf { it.isNotEmpty() },
+            contexts = cleanContexts.takeIf { it.isNotEmpty() },
         )
         return json.encodeToString(backup)
     }
@@ -436,6 +463,27 @@ class StateRepository(private val filesDir: File) {
             goalCount = state.goals.size,
             warnings = warnings,
         )
+    }
+
+    data class ParsedBackup(
+        val state: AppState,
+        val campaign: BookCampaign?,
+        val imports: List<ImportedArticle>?,
+        val contexts: Map<String, List<SavedWordContext>>?,
+        val warnings: List<String>,
+    )
+
+    fun parseBackupFull(raw: String, currentCampaign: BookCampaign = BookCampaign()): ParsedBackup {
+        val (state, camp, warnings) = parseBackupStrict(raw, currentCampaign)
+        val backup = sharedJson.decodeFromString<WorkspaceBackup>(raw)
+        val cleanImports = backup.imports?.mapNotNull { art ->
+            val id = art.id.trim()
+            val paras = art.paragraphs.map { it.trim() }.filter { it.isNotEmpty() }
+            if (id.isEmpty() || paras.isEmpty()) null
+            else art.copy(id = id, title = art.title.trim().ifEmpty { "导入文章" }, paragraphs = paras)
+        }?.take(MAX_IMPORT_ARTICLES)
+        val cleanContexts = backup.contexts?.let { sanitizeWordContexts(it) }
+        return ParsedBackup(state, camp, cleanImports, cleanContexts, warnings)
     }
 
     fun parseBackupJson(raw: String, currentCampaign: BookCampaign = BookCampaign()): Pair<AppState, BookCampaign?> {
@@ -755,6 +803,48 @@ class StateRepository(private val filesDir: File) {
             }
         }
 
+        fun sanitizeWordContexts(raw: Map<String, List<SavedWordContext>>): Map<String, List<SavedWordContext>> {
+            val byLower = LinkedHashMap<String, Pair<String, MutableList<SavedWordContext>>>()
+            for ((rawWord, list) in raw) {
+                val word = rawWord.trim()
+                if (word.isEmpty() || word.length > 80) continue
+                val lower = word.lowercase()
+                val bucket = byLower.getOrPut(lower) { word to mutableListOf() }.second
+                for (item in list) {
+                    val sent = item.sentence.trim().replace(Regex("\\s+"), " ").take(280)
+                    val srcId = item.sourceId.trim().take(120)
+                    if (sent.length < 4 || srcId.isEmpty()) continue
+                    val srcType = when (item.sourceType) {
+                        "read", "feed", "story" -> item.sourceType
+                        else -> "read"
+                    }
+                    bucket.add(
+                        SavedWordContext(
+                            sentence = sent,
+                            surface = item.surface?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+                            sourceType = srcType,
+                            sourceId = srcId,
+                            sourceTitle = item.sourceTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+                            addedAt = item.addedAt.coerceAtLeast(0L),
+                        ),
+                    )
+                }
+            }
+            val cleaned = byLower.values.mapNotNull { (word, list) ->
+                val seen = HashSet<String>()
+                val deduped = list.sortedByDescending { it.addedAt }.filter { e ->
+                    seen.add(e.sentence.lowercase())
+                }.take(3)
+                if (deduped.isEmpty()) null else Triple(word, deduped, deduped.maxOf { it.addedAt })
+            }
+            val capped = if (cleaned.size > 1_000) {
+                cleaned.sortedByDescending { it.third }.take(1_000)
+            } else cleaned
+            val out = LinkedHashMap<String, List<SavedWordContext>>(capped.size)
+            for ((w, list, _) in capped) out[w] = list
+            return out
+        }
+
         fun mergeNativePrefsIntoWebJson(existing: JsonElement?, np: NativePrefs): JsonObject {
             val base = (existing as? JsonObject)?.toMutableMap() ?: mutableMapOf()
             base["reviewStyle"] = JsonPrimitive(np.reviewStyle)
@@ -768,6 +858,16 @@ class StateRepository(private val filesDir: File) {
             base["galBoxOpacity"] = JsonPrimitive(np.galBoxOpacity.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f)
             base["readerFontSize"] = JsonPrimitive(np.readerFontSize)
             base["readerLineScale"] = JsonPrimitive(np.readerLineScale)
+            // 同步写入 Web 标准 prefs 键名，保障 Android → Web 备份还原偏好互通
+            base["readerPrefs"] = JsonObject(
+                mapOf(
+                    "size" to JsonPrimitive(np.readerFontSize.coerceIn(15, 24)),
+                    "leading" to JsonPrimitive(np.readerLineScale.coerceIn(1.4f, 2.2f)),
+                ),
+            )
+            base["galSprite"] = JsonPrimitive(!np.galHideSprite)
+            base["galAnimeSprite"] = JsonPrimitive(!np.galAnimeHideSprite)
+            base["galAnimeCast"] = JsonPrimitive(np.galAnimeCastMode)
             if (np.arcadeBest.isNotEmpty()) {
                 base["arcadeBest"] = JsonObject(np.arcadeBest.mapValues { (_, v) -> JsonPrimitive(v) })
             }
@@ -780,6 +880,13 @@ class StateRepository(private val filesDir: File) {
                 val score = runCatching { v.jsonPrimitive.intOrNull }.getOrNull()
                 if (score != null && score >= 0) k to score else null
             }?.toMap()
+            val readerPrefsObj = obj["readerPrefs"] as? JsonObject
+            val webFontSize = runCatching { readerPrefsObj?.get("size")?.jsonPrimitive?.intOrNull }.getOrNull()
+            val webLineScale = runCatching { readerPrefsObj?.get("leading")?.jsonPrimitive?.floatOrNull }.getOrNull()
+            val webHideClassic = runCatching { obj["galSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()?.let { !it }
+            val webHideAnime = runCatching { obj["galAnimeSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()?.let { !it }
+            val webAnimeCast = runCatching { obj["galAnimeCast"]?.jsonPrimitive?.content }.getOrNull()
+                ?.takeIf { it == "auto" || it == "lena" }
             return current.copy(
                 reviewStyle = runCatching { obj["reviewStyle"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "flashcard" || it == "quiz" } ?: current.reviewStyle,
@@ -790,18 +897,22 @@ class StateRepository(private val filesDir: File) {
                 galPinnedOutfit = runCatching { obj["galOutfit"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it.isNotBlank() } ?: current.galPinnedOutfit,
                 galHideSprite = runCatching { obj["galHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+                    ?: webHideClassic
                     ?: current.galHideSprite,
                 galAnimeCastMode = runCatching { obj["galAnimeCastMode"]?.jsonPrimitive?.content }.getOrNull()
-                    ?.takeIf { it == "auto" || it == "lena" } ?: current.galAnimeCastMode,
+                    ?.takeIf { it == "auto" || it == "lena" }
+                    ?: webAnimeCast
+                    ?: current.galAnimeCastMode,
                 galAnimeHideSprite = runCatching { obj["galAnimeHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+                    ?: webHideAnime
                     ?: current.galAnimeHideSprite,
                 galShowZh = runCatching { obj["galShowZh"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
                     ?: current.galShowZh,
                 galBoxOpacity = runCatching { obj["galBoxOpacity"]?.jsonPrimitive?.floatOrNull }.getOrNull()
                     ?.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: current.galBoxOpacity,
-                readerFontSize = runCatching { obj["readerFontSize"]?.jsonPrimitive?.intOrNull }.getOrNull()
+                readerFontSize = (runCatching { obj["readerFontSize"]?.jsonPrimitive?.intOrNull }.getOrNull() ?: webFontSize)
                     ?.coerceIn(15, 24) ?: current.readerFontSize,
-                readerLineScale = runCatching { obj["readerLineScale"]?.jsonPrimitive?.floatOrNull }.getOrNull()
+                readerLineScale = (runCatching { obj["readerLineScale"]?.jsonPrimitive?.floatOrNull }.getOrNull() ?: webLineScale)
                     ?.coerceIn(1.4f, 2.0f) ?: current.readerLineScale,
                 arcadeBest = if (bestMap != null) current.arcadeBest + bestMap else current.arcadeBest,
             )

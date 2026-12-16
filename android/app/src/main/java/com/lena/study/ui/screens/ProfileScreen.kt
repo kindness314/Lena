@@ -105,6 +105,17 @@ fun ProfileScreen(
             }
         }
     }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("语料与美术版权署名", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC、WikiMatrix、OpenSubtitles\n阅读原文与封面：Project Gutenberg 公版名作\n立绘与场景：THE13RUIN（CC BY-SA 4.0）、Sutemo / Noraneko（CC BY 4.0）、自制与 AI 辅助二次元图包\n离线语音：Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,21 +126,47 @@ private fun ProgressPane(
     onJumpTab: (MainTab) -> Unit,
 ) {
     val st = ui.state
-    val today = SrsEngine.localDay()
-    val answered = vm.todayTotalAnswered()
+    val today = remember(st.chat.day) { SrsEngine.localDay() }
+    val answered = remember(st.chat, st.bookChats, today) { vm.todayTotalAnswered() }
     val quota = st.settings.quota
     val marked = st.tasks[today] == true
-    val dueCount = vm.dueWords().size
 
-    val totalInBook = ui.words.size.coerceAtLeast(1)
-    val touchedInBook = ui.words.count { SrsEngine.isTouched(st.words[it.w]) }
-    val learningCount = ui.words.count { SrsEngine.stageOf(st.words[it.w]) == WordStage.LEARNING }
-    val familiarCount = ui.words.count { SrsEngine.stageOf(st.words[it.w]) == WordStage.FAMILIAR }
-    val masteredCount = ui.words.count { SrsEngine.stageOf(st.words[it.w]) == WordStage.MASTERED }
-
-    val totalSeen = st.words.values.sumOf { it.seen }
-    val totalWrong = st.words.values.sumOf { it.wrong }
-    val accPct = if (totalSeen + totalWrong > 0) (totalSeen * 100) / (totalSeen + totalWrong) else null
+    val summary = remember(ui.words, st.words, st.visitDays, today) {
+        val totalInBook = ui.words.size.coerceAtLeast(1)
+        var touched = 0
+        var learning = 0
+        var familiar = 0
+        var mastered = 0
+        var due = 0
+        val now = System.currentTimeMillis()
+        for (w in ui.words) {
+            val ws = st.words[w.w]
+            if (SrsEngine.isTouched(ws)) {
+                touched++
+                if (ws != null && ws.due <= now) due++
+                when (SrsEngine.stageOf(ws)) {
+                    WordStage.LEARNING -> learning++
+                    WordStage.FAMILIAR -> familiar++
+                    WordStage.MASTERED -> mastered++
+                    WordStage.NEW -> Unit
+                }
+            }
+        }
+        val totalSeen = st.words.values.sumOf { it.seen }
+        val totalWrong = st.words.values.sumOf { it.wrong }
+        val accPct = if (totalSeen + totalWrong > 0) (totalSeen * 100) / (totalSeen + totalWrong) else null
+        listOf(totalInBook, touched, learning, familiar, mastered, due, accPct ?: -1)
+    }
+    val totalInBook = summary[0]
+    val touchedInBook = summary[1]
+    val learningCount = summary[2]
+    val familiarCount = summary[3]
+    val masteredCount = summary[4]
+    val dueCount = summary[5]
+    val accPct = summary[6].takeIf { it >= 0 }
+    val report = remember(ui.words, st.words, st.log, today) {
+        LearningAnalytics.computeLearningReport(ui.words, st.words, st.log)
+    }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -175,9 +212,9 @@ private fun ProgressPane(
                 val masteredW = masteredCount.toFloat() / totalInBook
                 val familiarW = familiarCount.toFloat() / totalInBook
                 val learningW = learningCount.toFloat() / totalInBook
-                if (masteredW > 0f) Box(Modifier.fillMaxHeight().weight(masteredW).background(Color(0xFF2E7D5A)))
+                if (masteredW > 0f) Box(Modifier.fillMaxHeight().weight(masteredW).background(MaterialTheme.colorScheme.secondary))
                 if (familiarW > 0f) Box(Modifier.fillMaxHeight().weight(familiarW).background(MaterialTheme.colorScheme.primary))
-                if (learningW > 0f) Box(Modifier.fillMaxHeight().weight(learningW).background(Color(0xFFD08C2E)))
+                if (learningW > 0f) Box(Modifier.fillMaxHeight().weight(learningW).background(MaterialTheme.colorScheme.tertiary))
                 val restW = (1f - masteredW - familiarW - learningW).coerceAtLeast(0f)
                 if (restW > 0f) Box(Modifier.fillMaxHeight().weight(restW))
             }
@@ -191,8 +228,141 @@ private fun ProgressPane(
 
     // 近 30 天足迹（不设断签清零，随日期自动刷新）
     val days = remember(today) { SrsEngine.last30Days() }
-    val visitSet = st.visitDays.toSet()
-    val visitedInWindow = days.count { it.toString() in visitSet }
+    val visitSet = remember(st.visitDays) { st.visitDays.toSet() }
+    val visitedInWindow = remember(days, visitSet) { days.count { it.toString() in visitSet } }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("学习效果报告", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (report.retentionSamples > 0) {
+                    "累计记录 ${report.totalReviews} 次作答 · 综合保持率 ${LearningAnalytics.pctText(report.overallRetention)}（参考线 90%）"
+                } else {
+                    "累计记录 ${report.totalReviews} 次作答，跨间隔复查后自动生成保持率曲线。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // 间隔保持率分桶柱状图（含 90% 参考线）
+            Text("间隔记忆保持率", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    report.retentionBuckets.forEach { bucket ->
+                        val frac = (bucket.rate ?: 0.0).toFloat().coerceIn(0f, 1f)
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                        ) {
+                            Text(
+                                text = LearningAnalytics.pctText(bucket.rate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (bucket.total > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.68f)
+                                    .height((frac * 64f).coerceAtLeast(if (bucket.total > 0) 4f else 2f).dp)
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        if (bucket.total > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                    ),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(bucket.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // 未来 14 天到期量预测
+            val maxDue = (report.forecast14Days.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1)
+            val total14 = report.forecast14Days.sumOf { it.count }
+            Text("未来 14 天复习量（共 $total14 词）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth().height(76.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                report.forecast14Days.forEachIndexed { idx, day ->
+                    val frac = day.count.toFloat() / maxDue.toFloat()
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        if (day.count > 0 && (idx == 0 || idx == 1 || day.count == maxDue)) {
+                            Text(day.count.toString(), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.75f)
+                                .height((frac * 44f).coerceAtLeast(if (day.count > 0) 4f else 2f).dp)
+                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                                .background(
+                                    when {
+                                        day.count == 0 -> MaterialTheme.colorScheme.surfaceVariant
+                                        idx == 0 -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f)
+                                    },
+                                ),
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (idx == 0 || idx == 1 || idx == 7 || idx == 13) day.label else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            if (report.leeches.isNotEmpty()) {
+                HorizontalDivider()
+                Text("易忘词聚焦", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                report.leeches.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .clickable { vm.openWordModal(item.w) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.w, fontWeight = FontWeight.SemiBold)
+                            Text(item.zh, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Text(
+                            text = "错 ${item.wrong} · 正确率 ${(item.accuracy * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("近 30 天足迹 · 来过 $visitedInWindow 天", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -616,6 +786,17 @@ private fun SettingsPane(
             }
         }
     }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("语料与美术版权署名", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC、WikiMatrix、OpenSubtitles\n阅读原文与封面：Project Gutenberg 公版名作\n立绘与场景：THE13RUIN（CC BY-SA 4.0）、Sutemo / Noraneko（CC BY 4.0）、自制与 AI 辅助二次元图包\n离线语音：Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -981,6 +1162,17 @@ private fun VoicePresetsCard(
                     }
                 }
             }
+        }
+    }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("语料与美术版权署名", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC、WikiMatrix、OpenSubtitles\n阅读原文与封面：Project Gutenberg 公版名作\n立绘与场景：THE13RUIN（CC BY-SA 4.0）、Sutemo / Noraneko（CC BY 4.0）、自制与 AI 辅助二次元图包\n离线语音：Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

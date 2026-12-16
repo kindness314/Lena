@@ -3,8 +3,6 @@ import { localDay } from "./random";
 import { isLeech } from "./srs";
 import type { ReviewLogEntry, Word, WordState } from "./types";
 
-const DAY_MS = 86_400_000;
-
 export interface RetentionBucket {
   label: string;
   total: number;
@@ -51,10 +49,9 @@ const RETENTION_RANGES: readonly { label: string; test: (days: number) => boolea
   { label: "16天+", test: (d) => d > 15 },
 ];
 
-function startOfLocalDayMs(now: number): number {
+function localDayStartMs(now: number, offsetDays: number): number {
   const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offsetDays, 0, 0, 0, 0).getTime();
 }
 
 export function computeLearningReport(
@@ -89,15 +86,13 @@ export function computeLearningReport(
     b.rate = b.total > 0 ? b.passed / b.total : null;
   }
 
-  const todayStart = startOfLocalDayMs(now);
-  const forecast14Days: DueForecastDay[] = Array.from({ length: 14 }, (_, i) => {
-    const dayTs = todayStart + i * DAY_MS;
-    return {
-      day: localDay(dayTs),
-      label: i === 0 ? "今" : i === 1 ? "明" : `+${i}`,
-      count: 0,
-    };
-  });
+  // 使用本地日历算术避免夏令时（DST 23/25 小时日）引起的跨日错位
+  const dayStarts = Array.from({ length: 15 }, (_, i) => localDayStartMs(now, i));
+  const forecast14Days: DueForecastDay[] = Array.from({ length: 14 }, (_, i) => ({
+    day: localDay(dayStarts[i]!),
+    label: i === 0 ? "今" : i === 1 ? "明" : `+${i}`,
+    count: 0,
+  }));
 
   const mastery = { total: words.length, untouched: 0, learning: 0, familiar: 0, mastered: 0 };
   const leeches: LeechSummary[] = [];
@@ -113,13 +108,15 @@ export function computeLearningReport(
     else if (stage === "familiar") mastery.familiar++;
     else if (stage === "mastered") mastery.mastered++;
 
-    // 未来 14 天到期量预测（已过期和今天到期的归入第 0 桶）
-    if (ws.due <= todayStart + DAY_MS) {
+    // 未来 14 天到期量预测（已过期和今天到期的归入第 0 桶，次日 00:00:00 归入第 1 桶）
+    if (ws.due < dayStarts[1]!) {
       forecast14Days[0]!.count++;
-    } else {
-      const offset = Math.floor((ws.due - todayStart) / DAY_MS);
-      if (offset >= 1 && offset < 14) {
-        forecast14Days[offset]!.count++;
+    } else if (ws.due < dayStarts[14]!) {
+      for (let i = 1; i < 14; i++) {
+        if (ws.due < dayStarts[i + 1]!) {
+          forecast14Days[i]!.count++;
+          break;
+        }
       }
     }
 

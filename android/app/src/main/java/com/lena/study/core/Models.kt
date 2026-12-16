@@ -170,6 +170,16 @@ data class BookCampaign(
 )
 
 @Serializable
+data class SavedWordContext(
+    val sentence: String,
+    val surface: String? = null,
+    val sourceType: String = "read",
+    val sourceId: String = "",
+    val sourceTitle: String? = null,
+    val addedAt: Long = 0L,
+)
+
+@Serializable
 data class WorkspaceBackup(
     val v: Int = 1,
     val words: Map<String, WordState> = emptyMap(),
@@ -187,6 +197,8 @@ data class WorkspaceBackup(
     val story: JsonElement? = null,
     val prefs: JsonElement? = null,
     val campaign: BookCampaign? = null,
+    val imports: List<ImportedArticle>? = null,
+    val contexts: Map<String, List<SavedWordContext>>? = null,
 )
 
 @Serializable
