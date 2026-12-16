@@ -47,21 +47,45 @@ describe("arcade word games engine", () => {
     expect(scrambled.join("")).not.toBe("lantern");
   });
 
-  it("builds phrase-first questions for Phrase Agent with 4 unique options", () => {
-    const q = buildAgentQuestion(
+  it("builds whole-phrase questions for Phrase Agent and blocks proper-name blanks", () => {
+    const details = {
+      charge: { p: [["take charge of", "掌管，负责"]] as [string, string][] },
+      scale: { p: [["scale back", "按比例缩减"]] as [string, string][] },
+      harbor: { p: [["in the harbor", "在港湾里"]] as [string, string][] },
+      anchor: { p: [["drop anchor", "抛锚"]] as [string, string][] },
+      lantern: { p: [["paper lantern", "纸灯笼"]] as [string, string][] },
+    };
+    const qInSentence = buildAgentQuestion(
       pool[0]!,
       pool,
-      {},
-      { charge: { p: [["take charge of", "掌管，负责"]] } },
+      { charge: [["She decided to take charge of the whole team.", "她决定掌管整个团队。", "tatoeba"]] },
+      details,
     );
-    expect(q).toBeDefined();
-    expect(q!.kind).toBe("phrase");
-    expect(q!.before).toBe("take ");
-    expect(q!.answer).toBe("charge");
-    expect(q!.after).toBe(" of");
-    expect(q!.options).toHaveLength(4);
-    expect(new Set(q!.options).size).toBe(4);
-    expect(q!.options[q!.correctIndex]).toBe("charge");
+    expect(qInSentence).toBeDefined();
+    expect(qInSentence!.kind).toBe("phrase-sentence");
+    expect(qInSentence!.before).toBe("She decided to ");
+    expect(qInSentence!.answer).toBe("take charge of");
+    expect(qInSentence!.after).toBe(" the whole team.");
+    expect(qInSentence!.options).toHaveLength(4);
+    expect(new Set(qInSentence!.options).size).toBe(4);
+    expect(qInSentence!.options[qInSentence!.correctIndex]).toBe("take charge of");
+
+    const qPhraseOnly = buildAgentQuestion(pool[0]!, pool, {}, details);
+    expect(qPhraseOnly).toBeDefined();
+    expect(qPhraseOnly!.kind).toBe("phrase");
+    expect(qPhraseOnly!.answer).toBe("take charge of");
+    expect(qPhraseOnly!.options).toHaveLength(4);
+    expect(qPhraseOnly!.options[qPhraseOnly!.correctIndex]).toBe("take charge of");
+
+    // 严禁把句中人名 Mark / Bill 当作普通词抠空
+    const markWord = makeWord("mark", "标记", "n");
+    const qNameBlocked = buildAgentQuestion(
+      markWord,
+      [markWord, ...pool],
+      { mark: [["I asked Mark to bring the report.", "我让马克把报告带来。", "tatoeba"]] },
+      {},
+    );
+    expect(qNameBlocked).toBeUndefined();
   });
 
   it("mixes phrases into Word Blitz pairs without colliding Chinese labels", () => {

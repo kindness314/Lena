@@ -818,12 +818,18 @@ class StateRepository(private val filesDir: File) {
                     totalChars += clipped.length
                 }
                 if (paras.isEmpty()) continue
+                val cleanZh = if (art.paragraphsZh.isNotEmpty()) {
+                    paras.indices.map { pIdx -> art.paragraphsZh.getOrNull(pIdx)?.trim()?.take(2000).orEmpty() }
+                        .takeIf { list -> list.any { it.isNotEmpty() } }
+                        .orEmpty()
+                } else emptyList()
                 out.add(
                     art.copy(
                         id = safeId,
                         title = cleanTitle,
                         createdAt = art.createdAt.coerceIn(0L, MAX_EPOCH_MS),
                         paragraphs = paras,
+                        paragraphsZh = cleanZh,
                     ),
                 )
             }

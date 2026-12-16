@@ -1987,6 +1987,104 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return if (changed) next else contexts
     }
 
+    /** 在线公版书库检索（Gutenberg / Wikisource），严格遵守离线隐私开关与公版白名单。 */
+    suspend fun searchOnlineNovels(source: OnlineNovelSource, query: String): Result<List<OnlineNovelItem>> = runCatching {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            throw IllegalStateException("已开启离线隐私模式，禁止联网检索在线书库")
+        }
+        OnlineNovelRepository.search(source, query)
+    }.fold(
+        onSuccess = { Result.success(it) },
+        onFailure = { err ->
+            if (err is CancellationException) throw err
+            Result.failure(IllegalStateException(safeUserError(err, "在线检索失败，请检查网络连接")))
+        },
+    )
+
+    /** 拉取在线公版小说章节并收入本地自导入书架（支持离线反复阅读与按需 BYOK 双语翻译）。 */
+    suspend fun pullOnlineNovel(item: OnlineNovelItem): Result<ImportedArticle> = runCatching {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            throw IllegalStateException("已开启离线隐私模式，禁止联网拉取在线小说")
+        }
+        val chapter = OnlineNovelRepository.fetchChapter(item)
+        val rawBody = chapter.paragraphs.joinToString("\n\n")
+        val saved = withContext(Dispatchers.Main) {
+            importUserArticle(title = chapter.title, rawBody = rawBody, openReaderTab = false)
+        } ?: error("未能保存到本机书架，请检查存储空间")
+        saved
+    }.fold(
+        onSuccess = { Result.success(it) },
+        onFailure = { err ->
+            if (err is CancellationException) throw err
+            Result.failure(IllegalStateException(safeUserError(err, "拉取在线章节失败，请稍后重试")))
+        },
+    )
+
+    /** 复用用户自配 BYOK 对话接口，按需逐段生成自然中文双语对照（零内置密钥，严格遵守离线隐私模式）。 */
+    suspend fun translateArticleParagraphs(
+        articleId: String,
+        paragraphs: List<String>,
+        onProgress: (Int, Int) -> Unit,
+    ): Result<List<String>> = runCatching {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            throw IllegalStateException("已开启离线隐私模式，禁止连接外部 AI 翻译接口")
+        }
+        val client = voiceClient
+            ?: throw IllegalStateException("请先在「聊天 → 英语口语 → 设置」中配置你的 OpenAI 兼容接口")
+        if (paragraphs.isEmpty()) return@runCatching emptyList()
+        val batchSize = 5
+        val total = paragraphs.size
+        val result = MutableList(total) { "" }
+        val sysPrompt =
+            "You are a literary English-to-Simplified-Chinese translator. Translate each numbered English paragraph faithfully and naturally into Simplified Chinese. Preserve every marker [[[0]]], [[[1]]], ... exactly in order, with no extra commentary."
+
+        var start = 0
+        while (start < total) {
+            val end = minOf(total, start + batchSize)
+            val slice = paragraphs.subList(start, end)
+            val prompt = slice.mapIndexed { idx, p -> "[[[$idx]]] ${p.take(1600)}" }.joinToString("\n\n")
+            val reply = client.chat(
+                listOf(
+                    VoiceChatMessage("system", sysPrompt),
+                    VoiceChatMessage("user", prompt),
+                ),
+            )
+            val parsed = OnlineNovelRepository.parseNumberedTranslationBatch(reply.text, slice.size)
+            if (parsed != null) {
+                for (i in parsed.indices) result[start + i] = parsed[i]
+            } else {
+                for (i in slice.indices) {
+                    val single = client.chat(
+                        listOf(
+                            VoiceChatMessage("system", "Translate the English paragraph into natural Simplified Chinese. Output only the Chinese translation."),
+                            VoiceChatMessage("user", slice[i].take(1600)),
+                        ),
+                    )
+                    result[start + i] = single.text.trim().take(1800)
+                }
+            }
+            onProgress(end, total)
+            start = end
+        }
+
+        // 若属于本地/在线拉取的 ImportedArticle，持久化双语译文供下次离线直接显示
+        val curImports = _ui.value.importedArticles
+        if (curImports.any { it.id == articleId }) {
+            val updated = curImports.map { imp ->
+                if (imp.id == articleId) imp.copy(paragraphsZh = result) else imp
+            }
+            stateRepo.saveImportedArticles(updated)
+            _ui.update { it.copy(importedArticles = updated) }
+        }
+        result
+    }.fold(
+        onSuccess = { Result.success(it) },
+        onFailure = { err ->
+            if (err is CancellationException) throw err
+            Result.failure(IllegalStateException(safeUserError(err, "AI 双语翻译失败，请检查语音供应商配置")))
+        },
+    )
+
     fun deleteImportedArticle(id: String) {
         if (isStateTransitioning()) {
             showToast("正在切换或恢复存档，请稍候")

@@ -1,6 +1,6 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
-import { addImported, getImportedList, removeImported } from "../app";
+import { addImported, getImportedList, removeImported, setImported } from "../app";
 import { annotate, normalizeForm, resolveWord } from "../core/annotate";
 import type { ArticleSummary } from "../core/articles";
 import { articleCoverFile } from "../core/covers";
@@ -9,11 +9,13 @@ import { isCrossTabStale } from "../core/cross-tab";
 import type { FeedMatch } from "../core/feed";
 import { isImportedArticleId } from "../core/imports";
 import { isSafeDictKey } from "../core/json-guard";
+import { fetchOnlineNovelChapter, searchOnlineNovels, translateParagraphsWithByok } from "../core/novels-online";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueWords } from "../core/session";
 import type { Article } from "../core/types";
 import { safeExternalUrl } from "../core/url";
+import { createVoiceClient, loadVoiceConfig, saveVoiceConfig } from "../core/voice";
 import { activeBookId, DEFAULT_BOOK } from "../core/wordbooks";
 import { STORAGE_KEYS } from "../core/storage-keys";
 import { shell } from "./shell";
@@ -293,11 +295,13 @@ export function reader(
     const word = target.dataset.word;
     if (word) open(word, target.textContent ?? word, target);
   });
+  const pEls: HTMLElement[] = [];
   let matchParagraph: HTMLElement | undefined;
   for (let index = 0; index < paras.length; index++) {
     const p = paras[index];
     const tokens = annotate(p, ctx.forms, ctx.lookup, highlight);
     const pEl = h("p", { class: index === 0 ? "reader-lead" : "", attrs: { lang: "en" } });
+    pEls.push(pEl);
     const paragraphMatch = match?.paragraphIndex === index ? match : undefined;
     if (paragraphMatch) {
       pEl.tabIndex = -1;
@@ -343,26 +347,144 @@ export function reader(
       zhEls.push(zhEl);
     }
   }
-  const zhButton = article.paragraphsZh?.length
-    ? h("button", {
-        class: "chip quiet reader-zh-toggle",
-        text: showTranslation ? "隐藏译文" : "显示译文",
-        attrs: { type: "button", "aria-pressed": String(showTranslation) },
-        on: {
-          click: () => {
-            if (!zhButton) return;
-            showTranslation = !showTranslation;
-            for (const el of zhEls) el.hidden = !showTranslation;
-            zhButton.textContent = showTranslation ? "隐藏译文" : "显示译文";
-            zhButton.setAttribute("aria-pressed", String(showTranslation));
-          },
+  let hasZh = Boolean(article.paragraphsZh?.length);
+  const zhButton = h("button", {
+    class: "chip quiet reader-zh-toggle",
+    text: hasZh ? (showTranslation ? "隐藏译文" : "显示译文") : "AI 双语翻译",
+    attrs: { type: "button", "aria-pressed": String(hasZh && showTranslation) },
+  }) as HTMLButtonElement;
+
+  const translateDlg = h("dialog", { class: "sheet", attrs: { "aria-label": "AI 双语翻译设置" } }) as HTMLDialogElement;
+  const savedVoice = loadVoiceConfig();
+  const trBase = h("input", {
+    attrs: { type: "url", placeholder: "https://api.openai.com/v1", value: savedVoice?.baseUrl ?? "", autocomplete: "off" },
+  }) as HTMLInputElement;
+  const trModel = h("input", {
+    attrs: { type: "text", placeholder: "gpt-4o-mini / deepseek-chat", value: savedVoice?.chatModel ?? "", autocomplete: "off" },
+  }) as HTMLInputElement;
+  const trToken = h("input", {
+    attrs: { type: "password", placeholder: "本次会话 API Key（不写入本地存储）", autocomplete: "new-password", "data-1p-ignore": "true" },
+  }) as HTMLInputElement;
+  const trStatus = h("p", { class: "muted tiny", attrs: { role: "status" } });
+  const trRunBtn = h("button", { class: "chip", text: "开始翻译本篇", attrs: { type: "button" } }) as HTMLButtonElement;
+  const trCancelBtn = h("button", {
+    class: "chip quiet",
+    text: "取消",
+    attrs: { type: "button" },
+    on: {
+      click: () => {
+        trToken.value = "";
+        translateDlg.close();
+      },
+    },
+  });
+  translateDlg.append(
+    h(
+      "div",
+      { class: "stack" },
+      h("h3", { text: "BYOK AI 双语对照翻译" }),
+      h("p", { class: "muted tiny", text: "使用你自己的 OpenAI 兼容对话接口逐段翻译本篇；令牌仅存内存，离页自动清除，零内置密钥。" }),
+      h("label", { class: "muted tiny", text: "HTTPS API 基础地址" }),
+      trBase,
+      h("label", { class: "muted tiny", text: "对话模型名称" }),
+      trModel,
+      h("label", { class: "muted tiny", text: "访问令牌（可选，视供应商而定）" }),
+      trToken,
+      trStatus,
+      h("div", { class: "row" }, trRunBtn, trCancelBtn),
+    ),
+  );
+  let translating = false;
+  window.addEventListener("pagehide", () => { trToken.value = ""; if (translateDlg.open) translateDlg.close(); }, { signal: ac.signal });
+  window.addEventListener("route:before", () => { trToken.value = ""; if (translateDlg.open) translateDlg.close(); }, { signal: ac.signal });
+
+  const applyTranslatedZh = (list: string[]): void => {
+    zhEls.forEach((el) => el.remove());
+    zhEls.length = 0;
+    showTranslation = true;
+    hasZh = true;
+    for (let i = 0; i < pEls.length; i++) {
+      const zh = list[i];
+      if (!zh) continue;
+      const zhEl = h("p", { class: "reader-zh", text: zh, attrs: { lang: "zh-CN" } });
+      pEls[i]!.after(zhEl);
+      zhEls.push(zhEl);
+    }
+    article.paragraphsZh = list;
+    if (isImportedArticleId(id)) {
+      try { setImported({ ...article, paragraphsZh: list }); } catch { /* ignore quota */ }
+    }
+    zhButton.textContent = "隐藏译文";
+    zhButton.setAttribute("aria-pressed", "true");
+  };
+
+  trRunBtn.addEventListener("click", async () => {
+    if (translating) return;
+    const baseUrl = trBase.value.trim();
+    const chatModel = trModel.value.trim();
+    const token = trToken.value.trim();
+    if (!baseUrl || !chatModel) {
+      trStatus.textContent = "请填写 HTTPS API 基础地址和对话模型名称。";
+      return;
+    }
+    translating = true;
+    trRunBtn.disabled = true;
+    zhButton.disabled = true;
+    trStatus.textContent = "正在连接 AI 翻译…";
+    try {
+      const cfg = {
+        baseUrl,
+        chatModel,
+        sttModel: savedVoice?.sttModel || "whisper-1",
+        ttsModel: savedVoice?.ttsModel || "tts-1",
+        voice: savedVoice?.voice || "alloy",
+      };
+      const client = createVoiceClient(cfg, token);
+      saveVoiceConfig(cfg);
+      const translated = await translateParagraphsWithByok(
+        paras,
+        client,
+        (done, total) => {
+          if (!trStatus.isConnected) return;
+          trStatus.textContent = `正在翻译第 ${done} / ${total} 段…`;
+          zhButton.textContent = `翻译中 ${done}/${total}`;
         },
-      })
-    : null;
+        ac.signal,
+      );
+      if (ac.signal.aborted || !container.isConnected) return;
+      applyTranslatedZh(translated);
+      trToken.value = "";
+      if (translateDlg.open) translateDlg.close();
+    } catch (err) {
+      if (ac.signal.aborted) return;
+      trStatus.textContent = err instanceof Error ? err.message : "翻译失败，请检查接口配置。";
+      zhButton.textContent = hasZh ? (showTranslation ? "隐藏译文" : "显示译文") : "AI 双语翻译";
+    } finally {
+      translating = false;
+      trRunBtn.disabled = false;
+      zhButton.disabled = false;
+    }
+  });
+
+  zhButton.addEventListener("click", () => {
+    if (!hasZh) {
+      trStatus.textContent = "";
+      if (typeof translateDlg.showModal === "function") {
+        if (!translateDlg.open) translateDlg.showModal();
+      } else {
+        translateDlg.setAttribute("open", "");
+      }
+      return;
+    }
+    showTranslation = !showTranslation;
+    for (const el of zhEls) el.hidden = !showTranslation;
+    zhButton.textContent = showTranslation ? "隐藏译文" : "显示译文";
+    zhButton.setAttribute("aria-pressed", String(showTranslation));
+  });
 
   const readerNote = article.keyWords?.length
-    ? "虚线词是本文重点；点任意单词可查释义，少数专名可能未收录。" + (zhButton ? " 可点「显示译文」对照中文。" : " 英文原文 · 暂无中文译文。")
-    : "点英文单词可查释义。" + (zhButton ? " 可点「显示译文」对照中文。" : " 英文原文 · 暂无中文译文。");
+    ? "虚线词是本文重点；点任意单词可查释义，少数专名可能未收录。" + (hasZh ? " 可点「显示译文」对照中文。" : " 可点底栏「AI 双语翻译」生成中文对照。")
+    : "点英文单词可查释义。" + (hasZh ? " 可点「显示译文」对照中文。" : " 可点底栏「AI 双语翻译」生成中文对照。");
   const lookupInput = h("input", {
     attrs: { id: "reader-lookup", type: "text", lang: "en", required: "", autocomplete: "off", spellcheck: "false", enterkeyhint: "search" },
     on: { input: () => lookupInput.setCustomValidity("") },
@@ -514,10 +636,11 @@ export function reader(
       { class: "reader-bar-main" },
       trackEl,
       pct,
-      ...(zhButton ? [zhButton] : []),
+      zhButton,
       vocabListBtn,
       typeBtn,
     ),
+    translateDlg,
   );
   const paint = (): void => {
     const value = pctOf();
@@ -711,14 +834,112 @@ function importer(ctx: Ctx): HTMLElement {
       },
     },
   });
+  const onlineAc = new AbortController();
+  window.addEventListener("route:before", () => onlineAc.abort(), { once: true });
+  const onlineInput = h("input", {
+    attrs: { type: "search", placeholder: "搜索公版英文小说章节，如 Pride and Prejudice / Sherlock Holmes", autocomplete: "off" },
+  }) as HTMLInputElement;
+  const onlineStatus = h("p", { class: "muted tiny", text: "直连 Wikisource 维基文库公开公版接口（CC BY-SA / 公版），拉取后可在阅读页点「AI 双语翻译」生成双语对照。", attrs: { role: "status" } });
+  const onlineResults = h("div", { class: "stack" });
+  const onlineSearchBtn = h("button", { class: "chip", text: "搜索公版库", attrs: { type: "button" } }) as HTMLButtonElement;
+
+  const runOnlineSearch = async (queryText: string) => {
+    const q = queryText.trim();
+    if (!q) return;
+    onlineInput.value = q;
+    onlineSearchBtn.disabled = true;
+    onlineStatus.textContent = `正在搜索「${q}」…`;
+    onlineResults.replaceChildren();
+    try {
+      const hits = await searchOnlineNovels(q, onlineAc.signal);
+      if (!onlineResults.isConnected || onlineAc.signal.aborted) return;
+      if (hits.length === 0) {
+        onlineStatus.textContent = "未找到匹配的公版章节，建议换英文书名或作者名试试。";
+        return;
+      }
+      onlineStatus.textContent = `找到 ${hits.length} 条公版目录，点击「拉取并阅读」直接收入本机书架：`;
+      for (const hit of hits) {
+        const pullBtn = h("button", {
+          class: "chip quiet",
+          text: "拉取并阅读",
+          attrs: { type: "button" },
+          on: {
+            click: async () => {
+              pullBtn.disabled = true;
+              pullBtn.textContent = "拉取中…";
+              onlineStatus.textContent = `正在拉取《${hit.title}》…`;
+              try {
+                const chapter = await fetchOnlineNovelChapter(hit.title, onlineAc.signal);
+                if (onlineAc.signal.aborted) return;
+                const article = addImported(chapter.title, chapter.paragraphs);
+                delete ctx.state.reads[article.id];
+                writeProgress(article.id, 0);
+                ctx.save();
+                location.hash = `#/read/${article.id}`;
+              } catch (err) {
+                if (onlineAc.signal.aborted || !pullBtn.isConnected) return;
+                pullBtn.disabled = false;
+                pullBtn.textContent = "拉取并阅读";
+                onlineStatus.textContent = err instanceof Error ? err.message : "拉取章节失败，请稍后重试。";
+              }
+            },
+          },
+        }) as HTMLButtonElement;
+        onlineResults.append(
+          h(
+            "div",
+            { class: "source-row" },
+            h(
+              "div",
+              {},
+              h("div", { class: "source-name", text: hit.title }),
+              hit.snippet ? h("div", { class: "muted tiny", text: hit.snippet }) : null,
+            ),
+            pullBtn,
+          ),
+        );
+      }
+    } catch (err) {
+      if (onlineAc.signal.aborted || !onlineStatus.isConnected) return;
+      onlineStatus.textContent = err instanceof Error ? err.message : "搜索失败，请检查网络连接。";
+    } finally {
+      if (onlineSearchBtn.isConnected) onlineSearchBtn.disabled = false;
+    }
+  };
+  onlineSearchBtn.addEventListener("click", () => void runOnlineSearch(onlineInput.value));
+  onlineInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void runOnlineSearch(onlineInput.value);
+    }
+  });
+  const quickKeywords = ["Pride and Prejudice Chapter", "Sherlock Holmes", "Alice's Adventures in Wonderland", "Oscar Wilde", "Aesop's Fables"];
+  const onlineCard = h(
+    "div",
+    { class: "card stack" },
+    h("h2", { text: "在线公版书库动态拉取" }),
+    h("div", { class: "row" }, onlineInput, onlineSearchBtn),
+    h(
+      "div",
+      { class: "row" },
+      ...quickKeywords.map((kw) =>
+        h("button", { class: "filter-chip", text: kw, attrs: { type: "button" }, on: { click: () => void runOnlineSearch(kw) } }),
+      ),
+    ),
+    onlineStatus,
+    onlineResults,
+  );
+
   return shell({
-    title: "导入文章",
+    title: "导入与在线书库",
     body: h(
       "div",
       { class: "stack" },
+      onlineCard,
       h(
         "div",
         { class: "card stack" },
+        h("h2", { text: "本地导入英文材料" }),
         h("label", { class: "muted tiny", text: "文章标题", attrs: { for: "import-title" } }),
         title,
         h("label", { class: "muted tiny", text: "英文正文", attrs: { for: "import-body" } }),
@@ -727,7 +948,7 @@ function importer(ctx: Ctx): HTMLElement {
         note,
         h("div", { class: "row" }, save, uploadBtn, fileInput),
       ),
-      h("p", { class: "muted", text: "文章只保存在这台设备上，可导入多篇（最多 30 篇，单篇上限 5 万字），随时可在文章底部删除。" }),
+      h("p", { class: "muted", text: "在线拉取与本地导入的文章都只保存在这台设备上（最多 30 篇，单篇上限 5 万字），随时可在文章底部删除。" }),
     ),
     tab: "read",
     localHref: "#/read/import",

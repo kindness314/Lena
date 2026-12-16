@@ -338,6 +338,7 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
 @Composable
 private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var seed by remember { mutableIntStateOf(0) }
     var streak by remember { mutableIntStateOf(0) }
     val usedWords = remember(ui.state.settings.book) { mutableSetOf<String>() }
@@ -352,90 +353,188 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
     } ?: return
 
     val target = word.w.lowercase()
-    val tiles = remember(seed, word.w) { GameEngine.scrambleWord(target) }
-    val chosenIndices = remember(seed, word.w) { mutableStateListOf<Int>() }
+    val slots = remember(seed, word.w) {
+        mutableStateListOf<Pair<Char?, Boolean>>().apply {
+            repeat(target.length) { add(null to false) }
+        }
+    }
     var solved by remember(seed, word.w) { mutableStateOf(false) }
+    var usedHint by remember(seed, word.w) { mutableStateOf(false) }
     var hadWrongOrder by remember(seed, word.w) { mutableStateOf(false) }
-    var toast by remember(seed, word.w) { mutableStateOf("按顺序点字母拼出单词") }
+    var toast by remember(seed, word.w) { mutableStateOf("直接用下方键盘拼出英文单词，点已填格位可清除") }
 
-    val built = chosenIndices.map { tiles[it] }.joinToString("")
-
-    LaunchedEffect(built) {
-        if (!solved && built.length == target.length) {
-            if (built == target) {
-                solved = true
-                streak++
-                vm.updateHighScore("scramble", streak)
-                toast = "拼对了！${word.w} · 当前连胜 $streak"
-                vm.playSfx(if (streak >= 3) SfxManager.Kind.COMBO else SfxManager.Kind.GOOD, streak)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                vm.rateWord(word.w, if (hadWrongOrder) RecallRating.HARD else RecallRating.GOOD)
-                vm.speak(word.w)
-            } else {
-                hadWrongOrder = true
-                toast = "顺序差一点，点上方已放字母可退回"
+    fun checkAnswer(fromSubmit: Boolean) {
+        if (solved) return
+        val missing = slots.count { it.first == null }
+        if (missing > 0) {
+            if (fromSubmit) {
+                toast = "还差 $missing 个字母未填"
                 vm.playSfx(SfxManager.Kind.BAD)
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            return
+        }
+        val built = slots.mapNotNull { it.first }.joinToString("")
+        if (built == target) {
+            solved = true
+            streak++
+            vm.updateHighScore("scramble", streak)
+            toast = "拼对了！${word.w} · 当前连胜 $streak"
+            vm.playSfx(if (streak >= 3) SfxManager.Kind.COMBO else SfxManager.Kind.GOOD, streak)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            vm.rateWord(word.w, if (usedHint || hadWrongOrder) RecallRating.HARD else RecallRating.GOOD)
+            vm.speak(word.w)
+        } else {
+            hadWrongOrder = true
+            toast = "拼写有误，按退格或点上方字母修改，也可点「提示一位」"
+            vm.playSfx(SfxManager.Kind.BAD)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
+    fun typeLetter(ch: Char) {
+        if (solved) return
+        val idx = slots.indexOfFirst { it.first == null }
+        if (idx < 0) return
+        vm.playSfx(SfxManager.Kind.TAP)
+        slots[idx] = ch.lowercaseChar() to false
+        checkAnswer(fromSubmit = false)
+    }
+
+    fun backspace() {
+        if (solved) return
+        for (i in slots.lastIndex downTo 0) {
+            if (!slots[i].second && slots[i].first != null) {
+                vm.playSfx(SfxManager.Kind.TAP)
+                slots[i] = null to false
+                break
             }
         }
     }
 
+    fun revealOneHint() {
+        if (solved) return
+        val targetIdx = (0 until target.length).firstOrNull { i -> !slots[i].second && slots[i].first != target[i] }
+            ?: return
+        usedHint = true
+        vm.playSfx(SfxManager.Kind.TAP)
+        slots[targetIdx] = target[targetIdx] to true
+        checkAnswer(fromSubmit = false)
+    }
+
+    val kbRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    val fontScale = density.fontScale.coerceAtLeast(1f)
+    val keyH = 40.dp * fontScale.coerceAtMost(1.2f)
+    val actionKeyFontSp = with(density) { 11.5.dp.toSp() }
+    val letterKeyFontSp = with(density) { 14.dp.toSp() }
+
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("连胜 $streak", style = MaterialTheme.typography.labelLarge)
                 Text("最高连胜 ${maxOf(bestStreak, streak)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            Text(GameEngine.cleanZh(word.zh), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(toast, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = "${word.pos.ifBlank { "词" }} · ${target.length} 个字母",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(GameEngine.cleanZh(word.zh), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(toast, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (i in target.indices) {
-                    val tileIdx = chosenIndices.getOrNull(i)
-                    val ch = tileIdx?.let { tiles[it].lowercaseChar().toString() } ?: ""
+                    val (ch, locked) = slots[i]
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+                        color = when {
+                            solved -> MaterialTheme.colorScheme.secondary
+                            locked -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
                         modifier = Modifier
-                            .size(40.dp)
-                            .clickable(enabled = !solved && tileIdx != null) {
+                            .size(38.dp)
+                            .clickable(enabled = !solved && !locked && ch != null) {
                                 vm.playSfx(SfxManager.Kind.TAP)
-                                chosenIndices.removeAt(i)
+                                slots[i] = null to false
                             },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = ch,
+                                text = ch?.lowercaseChar()?.toString().orEmpty(),
                                 fontWeight = FontWeight.Bold,
-                                color = if (solved) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
+                                color = when {
+                                    solved -> MaterialTheme.colorScheme.onSecondary
+                                    locked -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
                             )
                         }
                     }
                 }
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.forEachIndexed { idx, ch ->
-                    val used = idx in chosenIndices
-                    FilledTonalButton(
-                        enabled = !used && !solved,
-                        onClick = {
-                            vm.playSfx(SfxManager.Kind.TAP)
-                            chosenIndices.add(idx)
-                        },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Text(ch.lowercaseChar().toString(), fontWeight = FontWeight.Bold)
+            if (!solved) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                    kbRows.forEachIndexed { rowIdx, row ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            if (rowIdx == 2) {
+                                FilledTonalButton(
+                                    onClick = { checkAnswer(fromSubmit = true) },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.weight(1.5f).height(keyH),
+                                ) {
+                                    Text(
+                                        text = "提交",
+                                        fontSize = actionKeyFontSp,
+                                        lineHeight = actionKeyFontSp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            row.forEach { ch ->
+                                FilledTonalButton(
+                                    onClick = { typeLetter(ch) },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.weight(1f).height(keyH),
+                                ) {
+                                    Text(
+                                        text = ch.lowercaseChar().toString(),
+                                        fontSize = letterKeyFontSp,
+                                        lineHeight = letterKeyFontSp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            if (rowIdx == 2) {
+                                FilledTonalButton(
+                                    onClick = { backspace() },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.weight(1.3f).height(keyH),
+                                ) {
+                                    Text(
+                                        text = "退格",
+                                        fontSize = actionKeyFontSp,
+                                        lineHeight = actionKeyFontSp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (ui.state.settings.sound) {
                     OutlinedButton(onClick = { vm.speak(word.w) }) {
                         Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(16.dp))
@@ -444,11 +543,10 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
                     }
                 }
                 if (!solved) {
+                    OutlinedButton(onClick = { revealOneHint() }) { Text("提示一位") }
                     OutlinedButton(onClick = {
-                        chosenIndices.clear()
-                        for (c in target) {
-                            val ti = tiles.indices.first { tiles[it] == c && it !in chosenIndices }
-                            chosenIndices.add(ti)
+                        for (i in target.indices) {
+                            slots[i] = target[i] to true
                         }
                         solved = true
                         streak = 0
@@ -483,7 +581,8 @@ private fun PhraseAgentPane(vm: LenaViewModel, ui: LenaUiState) {
 
     val question = remember(seed, qKey, ui.words) {
         val pool = prioritizedGamePool(ui, vm, exclude = seenWords)
-        pool.firstNotNullOfOrNull { w ->
+        val (phrasePool, fallbackPool) = pool.partition { GameEngine.hasValidPhrases(it, ui.details) }
+        (phrasePool + fallbackPool).firstNotNullOfOrNull { w ->
             GameEngine.buildAgentQuestion(w, ui.words, ui.sentences, ui.details)
         }?.also { seenWords.add(it.word.w) }
     }
@@ -530,11 +629,30 @@ private fun PhraseAgentPane(vm: LenaViewModel, ui: LenaUiState) {
                 }
                 Button(onClick = { seed++ }) { Text("重新出勤") }
             } else {
-                Text(
-                    text = "${question.before}${if (picked != null) question.answer else "____"}${question.after}",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-                )
-                Text(question.clueZh, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val badgeText = when (question.kind) {
+                    "phrase-sentence" -> "句中短语填空"
+                    "phrase" -> "短语释义速配"
+                    else -> "真实语境例句"
+                }
+                Text(badgeText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                if (question.kind == "phrase") {
+                    Text(
+                        text = question.clueZh,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = if (picked != null) question.answer else "________",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                        color = if (picked != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = "${question.before}${if (picked != null) question.answer else "____"}${question.after}",
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+                    )
+                    Text(question.clueZh, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
                 question.options.forEachIndexed { idx, opt ->
                     val isRight = idx == question.correctIndex

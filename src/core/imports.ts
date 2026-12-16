@@ -33,6 +33,14 @@ export function sanitizeImportedArticle(raw: unknown, fallbackId: string): Artic
   if (paragraphs.length === 0) return null;
   const safeImportId = typeof a.id === "string" && /^(?:own|user_)[A-Za-z0-9_-]{0,58}$/.test(a.id);
   const id = safeImportId ? a.id! : fallbackId;
+  const rawZh = Array.isArray(a.paragraphsZh) ? a.paragraphsZh : undefined;
+  const paragraphsZh =
+    rawZh && rawZh.length > 0
+      ? paragraphs.map((_, idx) => {
+          const item = rawZh[idx];
+          return typeof item === "string" ? item.trim().slice(0, 2000) : "";
+        })
+      : undefined;
   return {
     id,
     title: a.title.trim().slice(0, 120) || "我导入的文章",
@@ -40,6 +48,7 @@ export function sanitizeImportedArticle(raw: unknown, fallbackId: string): Artic
     url: "",
     license: "",
     paragraphs,
+    ...(paragraphsZh && paragraphsZh.some(Boolean) ? { paragraphsZh } : {}),
     category: "我的导入",
     level: "自定",
     wordCount: paragraphs.join(" ").split(/\s+/).filter(Boolean).length,

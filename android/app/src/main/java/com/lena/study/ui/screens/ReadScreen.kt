@@ -75,7 +75,7 @@ private data class ShelfFilterState(
 private enum class ReadSubTab(val label: String) {
     BOOKS("小说书架"),
     FEED("英文资讯"),
-    IMPORTED("自导入"),
+    IMPORTED("在线/导入"),
 }
 
 /** 轻量紧凑圆角搜索条（38dp 高度，不占用多余纵向空间，支持随列表自然上滑收起）。 */
@@ -1330,6 +1330,7 @@ private fun FeedListPane(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImportedArticlesPane(
     vm: LenaViewModel,
@@ -1340,60 +1341,175 @@ private fun ImportedArticlesPane(
     var showPasteDialog by remember { mutableStateOf(false) }
     var pasteTitle by remember { mutableStateOf("") }
     var pasteBody by remember { mutableStateOf("") }
+    var onlineSource by rememberSaveable { mutableStateOf(OnlineNovelSource.GUTENBERG) }
+    var onlineQuery by rememberSaveable { mutableStateOf("") }
+    var onlineSearching by remember { mutableStateOf(false) }
+    var onlinePullingId by remember { mutableStateOf<String?>(null) }
+    var onlineHits by remember { mutableStateOf<List<OnlineNovelItem>>(emptyList()) }
+    var onlineStatus by remember { mutableStateOf("支持直连 Project Gutenberg（7 万+ 公版书）与 Wikisource 维基文库拉取章节，拉取后可在阅读页一键 AI 双语翻译。") }
+    val paneScope = rememberCoroutineScope()
+    val quickOnlineQueries = remember { listOf("Sherlock Holmes", "Pride and Prejudice", "Alice", "Oscar Wilde", "Grimm") }
 
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("导入自己的英文材料", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    text = "支持本地 TXT / Markdown（上限 512 KB）、粘贴真题，或从其他 App 分享到 Lena。自导入文档仅保存在本机且不上传云端备份，例句朗读默认强制离线。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onImportTextFile) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("导入 TXT / MD")
+    fun runOnlineSearch(queryText: String) {
+        val q = queryText.trim()
+        if (q.isEmpty() || onlineSearching) return
+        onlineQuery = q
+        onlineSearching = true
+        onlineStatus = "正在检索「$q」…"
+        onlineHits = emptyList()
+        paneScope.launch {
+            val res = vm.searchOnlineNovels(onlineSource, q)
+            onlineSearching = false
+            res.onSuccess { list ->
+                onlineHits = list
+                onlineStatus = if (list.isEmpty()) "未找到匹配的公版英文书目，请换英文关键词重试。" else "找到 ${list.size} 本公版资源，点「拉取」收入本地书架："
+            }.onFailure { err ->
+                onlineStatus = err.message ?: "在线检索失败，请检查网络连接"
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "online_public_novels") {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("在线公版英文书库（动态拉取）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OnlineNovelSource.entries.forEach { src ->
+                            FilterChip(
+                                selected = onlineSource == src,
+                                onClick = { onlineSource = src },
+                                label = { Text(src.label) },
+                            )
+                        }
                     }
-                    OutlinedButton(onClick = { showPasteDialog = true }) { Text("粘贴英文文本") }
+                    CompactSearchBar(
+                        value = onlineQuery,
+                        onValueChange = { onlineQuery = it },
+                        placeholder = "输入英文书名或作者（如 Sherlock Holmes）",
+                        trailingAction = {
+                            Button(
+                                enabled = onlineQuery.isNotBlank() && !onlineSearching && onlinePullingId == null,
+                                onClick = { runOnlineSearch(onlineQuery) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) { Text(if (onlineSearching) "搜索中" else "搜索") }
+                        },
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        quickOnlineQueries.forEach { kw ->
+                            SuggestionChip(
+                                onClick = { runOnlineSearch(kw) },
+                                label = { Text(kw, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    Text(
+                        text = onlineStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    onlineHits.take(8).forEach { hit ->
+                        val isPulling = onlinePullingId == hit.id
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(hit.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = listOf(hit.author, hit.summary).filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    enabled = onlinePullingId == null,
+                                    onClick = {
+                                        onlinePullingId = hit.id
+                                        onlineStatus = "正在拉取《${hit.title}》…"
+                                        paneScope.launch {
+                                            val res = vm.pullOnlineNovel(hit)
+                                            onlinePullingId = null
+                                            res.onSuccess { saved ->
+                                                onlineStatus = "已收入本机书架：《${saved.title}》（${saved.paragraphs.size} 段）"
+                                                onOpen(saved)
+                                            }.onFailure { err ->
+                                                onlineStatus = err.message ?: "拉取失败，请换一本书重试"
+                                            }
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                ) { Text(if (isPulling) "拉取中…" else "拉取") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "local_import_card") {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("导入本地英文材料", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "支持本地 TXT / Markdown（上限 512 KB）、粘贴真题，或从其他 App 分享到 Lena。自导入文档仅保存在本机且不上传云端备份，例句朗读默认强制离线。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onImportTextFile) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("导入 TXT / MD")
+                        }
+                        OutlinedButton(onClick = { showPasteDialog = true }) { Text("粘贴英文文本") }
+                    }
                 }
             }
         }
 
         if (ui.importedArticles.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("还没有自导入文档", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item(key = "empty_imports") {
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                    Text("还没有自导入或在线拉取的文档", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(ui.importedArticles, key = { it.id }) { imp ->
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpen(imp) },
+            items(ui.importedArticles, key = { it.id }) { imp ->
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(imp) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(imp.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = "${imp.paragraphs.size} 段 · ${imp.paragraphs.firstOrNull().orEmpty()}",
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { vm.deleteImportedArticle(imp.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "删除")
-                            }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(imp.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "${imp.paragraphs.size} 段${if (imp.paragraphsZh.isNotEmpty()) " · 含双语" else ""} · ${imp.paragraphs.firstOrNull().orEmpty()}",
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { vm.deleteImportedArticle(imp.id) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "删除")
                         }
                     }
                 }
@@ -1444,7 +1560,7 @@ private fun ImportedArticlesPane(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ArticleReaderView(
     article: Article,
@@ -1454,6 +1570,14 @@ private fun ArticleReaderView(
     onBack: () -> Unit,
 ) {
     var showZh by rememberSaveable(article.id) { mutableStateOf(false) }
+    var dynamicZh by remember(article.id) { mutableStateOf(article.paragraphsZh) }
+    LaunchedEffect(article.id, article.paragraphsZh) {
+        if (article.paragraphsZh.isNotEmpty() && dynamicZh.isEmpty()) {
+            dynamicZh = article.paragraphsZh
+        }
+    }
+    var translating by remember(article.id) { mutableStateOf(false) }
+    var translateHint by remember(article.id) { mutableStateOf("") }
     var onlyUnknown by rememberSaveable(article.id) { mutableStateOf(true) }
     var collected by remember(article.id) { mutableStateOf(false) }
     var collecting by remember(article.id) { mutableStateOf(false) }
@@ -1545,14 +1669,38 @@ private fun ArticleReaderView(
         )
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (article.paragraphsZh.isNotEmpty()) {
+            if (dynamicZh.isNotEmpty()) {
                 FilterChip(selected = showZh, onClick = { showZh = !showZh }, label = { Text(if (showZh) "隐藏译文" else "显示译文") })
+            } else {
+                FilterChip(
+                    selected = translating,
+                    enabled = !translating,
+                    onClick = {
+                        translating = true
+                        translateHint = "翻译中…"
+                        readerScope.launch {
+                            val res = vm.translateArticleParagraphs(article.id, article.paragraphs) { done, total ->
+                                translateHint = "翻译中 $done/$total"
+                            }
+                            translating = false
+                            res.onSuccess { zhList ->
+                                dynamicZh = zhList
+                                showZh = true
+                                vm.showToast("已生成本篇中英双语对照")
+                            }.onFailure { err ->
+                                vm.showToast(err.message ?: "AI 翻译失败，请检查语音供应商配置")
+                            }
+                        }
+                    },
+                    label = { Text(if (translating) translateHint else "AI 双语翻译") },
+                )
             }
             FilterChip(selected = onlyUnknown, onClick = { onlyUnknown = !onlyUnknown }, label = { Text(if (onlyUnknown) "只标生词" else "全部重点") })
             OutlinedButton(
@@ -1625,7 +1773,7 @@ private fun ArticleReaderView(
                 val tokens = remember(para, highlightPool, ui.forms, ui.lookup) {
                     WordDetailsHelper.annotateText(para, ui.forms, ui.lookup, highlightPool)
                 }
-                val paraZh = article.paragraphsZh.getOrNull(idx)
+                val paraZh = dynamicZh.getOrNull(idx)
                 val annotated = remember(tokens, onlyUnknown, ui.state.words, accent, fg, para, paraZh, isUserImported) {
                     buildAnnotatedString {
                         tokens.forEach { tok ->

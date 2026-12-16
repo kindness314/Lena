@@ -79,7 +79,7 @@ export function scrambleWord(word: string): string[] {
 
 export interface AgentQuestion {
   word: Word;
-  kind: "phrase" | "sentence";
+  kind: "phrase-sentence" | "phrase" | "sentence";
   before: string;
   answer: string;
   after: string;
@@ -88,8 +88,115 @@ export interface AgentQuestion {
   correctIndex: number;
 }
 
+const VALID_PHRASE_RE = /^[A-Za-z][A-Za-z' -]+[A-Za-z]$/;
+const JUNK_PHRASES = new Set(["ha ha", "bye bye", "oh no", "oh my"]);
+const AMBIGUOUS_PROPER_NAMES = new Set([
+  "may", "mark", "bill", "frank", "grace", "grant", "jack", "rose", "will", "rob", "sue", "pat",
+  "art", "dean", "drew", "faith", "hope", "joy", "lily", "max", "miles", "nick", "ray", "reed",
+  "rich", "victor", "wade", "warren", "chase", "june", "april", "august", "march", "china",
+  "turkey", "polish", "jordan", "ben", "bob", "dan", "don", "tom", "sam", "lee", "guy", "van",
+  "dale", "earl", "glen", "gene", "kent", "lane", "neal", "paul", "pete", "ross", "roy", "ward",
+  "clay", "cole", "finn", "ford", "gage", "gray", "hart", "kane", "kirk", "kyle", "luke", "mack",
+  "nash", "owen", "page", "park", "pierce", "quinn", "sage", "sean", "seth", "shaw", "todd",
+  "troy", "west", "iris", "jade", "ruby", "amber", "hazel", "olive", "pearl", "penny", "robin",
+  "angel", "carol", "dawn", "eve", "fern", "gail", "holly", "ivy", "jean", "joan", "jill",
+  "kate", "kay", "kim", "lois", "lynn", "mary", "meg", "mona", "nina", "nora", "pam", "rita",
+  "ruth", "sara", "tina", "vera", "zoe", "miss", "brown", "black", "white", "green", "smith",
+  "king", "young", "long", "short", "little", "cook", "baker", "miller", "taylor", "turner",
+  "walker", "wright", "hill", "wood", "stone", "brook", "cross", "bell", "hall", "camp", "bush",
+  "fox", "wolf", "lamb", "bird", "fish", "bear",
+]);
+const PERSON_SUBJECT_FOLLOW_RE = /^(?:['’]s\b|\s+(?:said|told|asked|replied|smiled|cried|shouted|laughed|whispered|nodded|answered|knows|knew|wants|wanted|likes|liked|loves|loved|lives|lived|works|worked|went|came|has|had|was|is|can|will|would|could|should|did|didn't|doesn't)\b)/i;
+
+function isValidAgentPhrase(phrase: string, zh: string): boolean {
+  const clean = phrase.trim();
+  const cleanClue = zh.trim();
+  if (clean.length < 5 || clean.length > 42 || cleanClue.length < 2) return false;
+  if (!VALID_PHRASE_RE.test(clean)) return false;
+  const parts = clean.split(/\s+/);
+  if (parts.length < 2 || parts.length > 5) return false;
+  return !JUNK_PHRASES.has(clean.toLowerCase());
+}
+
+/** 防止把句中人名/专有名词（如 Mark / Bill / Grace / May / Tom）当普通词汇误抠。 */
+export function isLikelyProperNameMatch(
+  sentence: string,
+  matchIndex: number,
+  matchedText: string,
+  baseTarget: string,
+): boolean {
+  const baseFirst = baseTarget.trim()[0];
+  const matchedFirst = matchedText[0];
+  if (!baseFirst || !matchedFirst) return false;
+  const baseLower = baseFirst >= "a" && baseFirst <= "z";
+  const matchedUpper = matchedFirst >= "A" && matchedFirst <= "Z";
+  if (!baseLower || !matchedUpper) return false;
+  // 句中非句首首字母大写（且目标词本身为小写）极大概率是人名/地名/专有名词
+  if (matchIndex > 0) return true;
+  // 句首大写：若命中常见英文人名/国名，或紧接所有格/人称谓语动词则跳过
+  const targetLow = baseTarget.trim().toLowerCase();
+  if (AMBIGUOUS_PROPER_NAMES.has(targetLow)) return true;
+  const after = sentence.slice(matchIndex + matchedText.length);
+  return PERSON_SUBJECT_FOLLOW_RE.test(after);
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function shuffleInPlace<T>(arr: T[]): T[] {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
+
+function buildPhraseDistractors(
+  targetWord: Word,
+  answerPhrase: string,
+  answerZh: string,
+  pool: readonly Word[],
+  details: WordDetails,
+): string[] {
+  const ansLow = answerPhrase.trim().toLowerCase();
+  const ansWordCount = ansLow.split(/\s+/).length;
+  const ansZhNorm = answerZh.trim().toLowerCase();
+  const sameLen: string[] = [];
+  const otherLen: string[] = [];
+  const seen = new Set<string>([ansLow]);
+  const seenZh = new Set<string>([ansZhNorm]);
+
+  const consider = (ownerWord: string, phrases: readonly (readonly [string, string])[] | undefined) => {
+    if (!phrases?.length || ownerWord.toLowerCase() === targetWord.w.toLowerCase()) return;
+    for (const [p, z] of phrases) {
+      if (!isValidAgentPhrase(p, z)) continue;
+      const clean = p.trim();
+      const low = clean.toLowerCase();
+      const zLow = z.trim().toLowerCase();
+      if (seen.has(low) || seenZh.has(zLow)) continue;
+      seen.add(low);
+      seenZh.add(zLow);
+      if (Math.abs(low.split(/\s+/).length - ansWordCount) <= 1) sameLen.push(clean);
+      else otherLen.push(clean);
+      break;
+    }
+  };
+
+  for (const w of shuffleInPlace(pool.slice())) {
+    const k = resolveEntryKey(details, w.w);
+    consider(w.w, k ? details[k]?.p : undefined);
+    if (sameLen.length >= 12) break;
+  }
+  if (sameLen.length + otherLen.length < 3) {
+    for (const key of Object.keys(details)) {
+      if (!Object.hasOwn(details, key)) continue;
+      consider(key, details[key]?.p);
+      if (sameLen.length + otherLen.length >= 12) break;
+    }
+  }
+  const combined = [...shuffleInPlace(sameLen), ...shuffleInPlace(otherLen)];
+  return combined.slice(0, 3);
 }
 
 function posKey(pos: string): string {
@@ -117,8 +224,10 @@ function buildDistractorWords(target: Word, pool: readonly Word[], answerText: s
 }
 
 /**
- * 为「短语特工」生成一道四选一挖空题：
- * 优先使用真实常见短语搭配（如 `take ____ of` 掌管，负责），无短语时使用真语料双语例句挖空。
+ * 为「短语特工」生成一道四选一题目：
+ * 1. 优先在真实双语例句中匹配并抠掉**整条多词短语**（`phrase-sentence`），4 个选项均为真实短语；
+ * 2. 其次按短语中文释义直接四选一选出**整条英文短语**（`phrase`）；
+ * 3. 仅当词汇无多词短语时回退单句例句挖空（`sentence`），且严格过滤人名/专有名词误抠。
  */
 export function buildAgentQuestion(
   word: Word,
@@ -126,58 +235,82 @@ export function buildAgentQuestion(
   sentences: Sentences,
   details: WordDetails,
 ): AgentQuestion | undefined {
-  // 1. 优先尝试常见短语/搭配挖空
   const detailKey = resolveEntryKey(details, word.w);
   const detail = detailKey ? details[detailKey] : undefined;
-  const phrases = detail?.p ?? [];
-  if (phrases.length) {
-    const re = new RegExp(`(?<![A-Za-z])${escapeRegExp(word.w)}(?![A-Za-z])`, "i");
-    for (const [phrase, zh] of phrases) {
-      const m = re.exec(phrase);
-      if (!m) continue;
-      const before = phrase.slice(0, m.index);
-      const after = phrase.slice(m.index + m[0].length);
-      if (!/[A-Za-z]/.test(before + after)) continue;
-      const distractors = buildDistractorWords(word, pool, m[0]);
-      if (distractors.length < 3) continue;
-      const options = [m[0], ...distractors];
-      for (let i = options.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [options[i], options[j]] = [options[j]!, options[i]!];
+  const validPhrases = (detail?.p ?? []).filter(([p, z]) => isValidAgentPhrase(p, z));
+
+  if (validPhrases.length) {
+    const sentKey = resolveEntryKey(sentences, word.w);
+    const sentList = sentKey ? sentences[sentKey] ?? [] : [];
+
+    // 1. 优先：例句中包含整条短语，整条抠空
+    for (const [phrase, zh] of validPhrases) {
+      const cleanPhrase = phrase.trim();
+      const re = new RegExp(`(?<![A-Za-z'-])${escapeRegExp(cleanPhrase)}(?![A-Za-z'-])`, "gi");
+      for (const [en, sentZh] of sentList) {
+        const matches = [...en.matchAll(re)];
+        if (matches.length !== 1) continue;
+        const m = matches[0]!;
+        if (m.index === undefined) continue;
+        if (isLikelyProperNameMatch(en, m.index, m[0], cleanPhrase)) continue;
+        const before = en.slice(0, m.index);
+        const after = en.slice(m.index + m[0].length);
+        if ((before + after).replace(/[^A-Za-z]/g, "").length < 8) continue;
+        const distractors = buildPhraseDistractors(word, m[0], zh, pool, details);
+        if (distractors.length < 3) continue;
+        const options = shuffleInPlace([m[0], ...distractors]);
+        return {
+          word,
+          kind: "phrase-sentence",
+          before,
+          answer: m[0],
+          after,
+          clueZh: sentZh ? `${sentZh}（短语：${zh.trim()}）` : zh.trim(),
+          options,
+          correctIndex: options.indexOf(m[0]),
+        };
       }
+    }
+
+    // 2. 其次：按短语中文释义四选一选整条英文短语
+    for (const [phrase, zh] of validPhrases) {
+      const cleanPhrase = phrase.trim();
+      const distractors = buildPhraseDistractors(word, cleanPhrase, zh, pool, details);
+      if (distractors.length < 3) continue;
+      const options = shuffleInPlace([cleanPhrase, ...distractors]);
       return {
         word,
         kind: "phrase",
-        before,
-        answer: m[0],
-        after,
-        clueZh: zh,
+        before: "",
+        answer: cleanPhrase,
+        after: "",
+        clueZh: zh.trim(),
         options,
-        correctIndex: options.indexOf(m[0]),
+        correctIndex: options.indexOf(cleanPhrase),
       };
     }
   }
 
-  // 2. 回退真语料双语例句挖空
+  // 3. 回退：真语料双语例句挖空（严格防人名/专有名词与连字符误抠）
   const ctxQ = contextQuestion(word, sentences);
   if (ctxQ) {
-    const distractors = buildDistractorWords(word, pool, ctxQ.answer);
-    if (distractors.length === 3) {
-      const options = [ctxQ.answer, ...distractors];
-      for (let i = options.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [options[i], options[j]] = [options[j]!, options[i]!];
+    const fullEn = `${ctxQ.before}${ctxQ.answer}${ctxQ.after}`;
+    const touchesCompound = ctxQ.before.endsWith("-") || ctxQ.after.startsWith("-") || ctxQ.before.endsWith("'") || ctxQ.after.startsWith("'");
+    if (!touchesCompound && !isLikelyProperNameMatch(fullEn, ctxQ.before.length, ctxQ.answer, word.w)) {
+      const distractors = buildDistractorWords(word, pool, ctxQ.answer);
+      if (distractors.length === 3) {
+        const options = shuffleInPlace([ctxQ.answer, ...distractors]);
+        return {
+          word,
+          kind: "sentence",
+          before: ctxQ.before,
+          answer: ctxQ.answer,
+          after: ctxQ.after,
+          clueZh: ctxQ.translation || cleanZh(word.zh),
+          options,
+          correctIndex: options.indexOf(ctxQ.answer),
+        };
       }
-      return {
-        word,
-        kind: "sentence",
-        before: ctxQ.before,
-        answer: ctxQ.answer,
-        after: ctxQ.after,
-        clueZh: ctxQ.translation || cleanZh(word.zh),
-        options,
-        correctIndex: options.indexOf(ctxQ.answer),
-      };
     }
   }
   return undefined;

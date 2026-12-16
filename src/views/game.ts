@@ -8,7 +8,6 @@ import {
   evaluateWordleGuess,
   isValidEnglishGuess,
   pickWordleCandidate,
-  scrambleWord,
   type AgentQuestion,
   type WordleMark,
 } from "../core/game-arcade";
@@ -472,7 +471,7 @@ function blitzMatchGame(ctx: Ctx): HTMLElement {
 }
 
 /* ============================================================================
- * 模式 2：字母拼图（瓷砖字母重组 + 听音拼词 + 键盘快捷键）
+ * 模式 2：字母拼图（纯键盘盲打拼词 + 听音拼词 + 逐位提示）
  * ========================================================================== */
 function scrambleSpellGame(ctx: Ctx): HTMLElement {
   const sound = sfxEnabled(ctx);
@@ -494,11 +493,17 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
   const progressEl = h("strong", { text: `1 / ${list.length}` });
   const scoreEl = h("strong", { text: "0" });
   const comboEl = h("span", { class: "arcade-combo", text: "0 连击" });
-  const toast = h("div", { class: "arcade-toast", text: "点击或敲击键盘拼出单词，点已填槽位可退回", attrs: { role: "status" } });
+  const toast = h("div", { class: "arcade-toast", text: "直接用键盘输入完整英文拼写，点已填格位或按退格修改", attrs: { role: "status" } });
   const stage = h("div", { class: "stack" });
 
   let keyHandler: ((e: KeyboardEvent) => void) | null = null;
   window.addEventListener("keydown", (e) => keyHandler?.(e), { signal: ac.signal });
+
+  const KB_ROWS = [
+    ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+    ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+    ["ENTER", "z", "x", "c", "v", "b", "n", "m", "⌫"],
+  ];
 
   const finish = () => {
     keyHandler = null;
@@ -511,13 +516,13 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
         h("div", { class: "arcade-score-big", text: `${score} 分` }),
         h("p", {
           class: "muted",
-          text: `${isNew && score > 0 ? "刷新纪录！" : ""}完成 ${list.length} 词拼图 · 历史最高 ${best}`,
+          text: `${isNew && score > 0 ? "刷新纪录！" : ""}完成 ${list.length} 词拼写 · 历史最高 ${best}`,
         }),
         missedReviewList(ctx, missedWords),
         h(
           "div",
           { class: "row" },
-          h("button", { class: "chip", text: "下一组拼图", attrs: { type: "button" }, on: { click: () => rerender(ctx, "spell") } }),
+          h("button", { class: "chip", text: "下一组拼写", attrs: { type: "button" }, on: { click: () => rerender(ctx, "spell") } }),
           h("a", { class: "chip quiet", text: "去短语特工", attrs: { href: "#/game/context" } }),
           h("a", { class: "chip quiet", text: "去复习", attrs: { href: "#/review" } }),
         ),
@@ -533,81 +538,70 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
     }
     progressEl.textContent = `${idx + 1} / ${list.length}`;
     const target = word.w.toLowerCase();
-    const tiles = scrambleWord(target);
     const info = getWordInfo(word.w, ctx.lookup, ctx.details, word.zh);
-    const slots: Array<{ tileIdx: number | null; locked: boolean }> = Array.from({ length: target.length }, () => ({
-      tileIdx: null,
+    const slots: Array<{ ch: string; locked: boolean }> = Array.from({ length: target.length }, () => ({
+      ch: "",
       locked: false,
     }));
     let solved = false;
     let usedHint = false;
+    let hadWrong = false;
 
     const slotsWrap = h("div", { class: "scramble-slots" });
-    const bankWrap = h("div", { class: "scramble-bank" });
+    const kbWrap = h("div", { class: "wordle-kb" });
     const actionRow = h("div", { class: "row" });
 
     const paint = () => {
-      const usedSet = new Set(slots.map((s) => s.tileIdx).filter((v): v is number => v !== null));
       slotsWrap.replaceChildren(
         ...slots.map((slot) => {
-          const ch = slot.tileIdx !== null ? tiles[slot.tileIdx]! : "";
           const cls =
             "scramble-slot" +
-            (solved ? " good" : slot.locked ? " locked" : ch ? " filled" : "");
+            (solved ? " good" : slot.locked ? " locked" : slot.ch ? " filled" : "");
           return h("button", {
             class: cls,
-            text: ch,
+            text: slot.ch,
             attrs: { type: "button", ...(slot.locked || solved ? { disabled: "" } : {}) },
             on: {
               click: () => {
-                if (solved || slot.locked || slot.tileIdx === null) return;
+                if (solved || slot.locked || !slot.ch) return;
                 playSfx("tap", sound);
-                slot.tileIdx = null;
+                slot.ch = "";
                 paint();
               },
             },
           });
         }),
       );
-
-      bankWrap.replaceChildren(
-        ...tiles.map((ch, tIdx) =>
-          h("button", {
-            class: "scramble-tile",
-            text: ch,
-            attrs: { type: "button", ...(usedSet.has(tIdx) || solved ? { disabled: "" } : {}) },
-            on: {
-              click: () => {
-                if (solved || usedSet.has(tIdx)) return;
-                placeTile(tIdx);
-              },
-            },
-          }),
-        ),
-      );
+      kbWrap.hidden = solved;
     };
 
     const advance = () => {
       idx += 1;
       toast.className = "arcade-toast";
-      toast.textContent = "点击或敲击键盘拼出单词";
+      toast.textContent = "直接用键盘输入完整英文拼写";
       renderWord();
     };
 
-    const checkComplete = () => {
-      if (slots.some((s) => s.tileIdx === null)) return;
-      const attempt = slots.map((s) => tiles[s.tileIdx!]!).join("");
+    const checkComplete = (fromSubmit = false) => {
+      if (slots.some((s) => !s.ch)) {
+        if (fromSubmit) {
+          playSfx("bad", sound);
+          toast.className = "arcade-toast bad";
+          toast.textContent = `还差 ${slots.filter((s) => !s.ch).length} 个字母未填`;
+        }
+        return;
+      }
+      const attempt = slots.map((s) => s.ch).join("");
       if (attempt === target) {
         solved = true;
         streak += 1;
-        const pts = usedHint ? 12 : 20 * comboMultiplier(streak);
+        const pts = usedHint || hadWrong ? 12 : 20 * comboMultiplier(streak);
         score += pts;
         scoreEl.textContent = String(score);
         comboEl.textContent = `${streak} 连击`;
         playSfx(streak >= 3 ? "combo" : "good", sound, streak);
         speakWord(word.w, ctx.state.settings.sound);
-        // 用过提示但最终拼对：按 "hard" 轻度巩固而非判错清零
-        recordSrs(ctx, word, usedHint ? "hard" : "good");
+        recordSrs(ctx, word, usedHint || hadWrong ? "hard" : "good");
         const phraseHint = info.phrases[0] ? ` · 搭配：${info.phrases[0][0]}（${info.phrases[0][1]}）` : "";
         toast.className = "arcade-toast good";
         toast.textContent = `拼对了！+${pts} 分${phraseHint}`;
@@ -621,11 +615,12 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
         actionRow.replaceChildren(nextBtn);
         nextBtn.focus();
       } else {
+        hadWrong = true;
         streak = 0;
         comboEl.textContent = "0 连击";
         playSfx("bad", sound);
         toast.className = "arcade-toast bad";
-        toast.textContent = "字母顺序还差一点，点槽位退回或点「提示」锁定一位";
+        toast.textContent = "拼写还差一点，按退格或点槽位修改，也可点「提示一位」";
         slotsWrap.querySelectorAll(".scramble-slot").forEach((el) => el.classList.add("wrong"));
         window.setTimeout(() => {
           slotsWrap.querySelectorAll(".scramble-slot").forEach((el) => el.classList.remove("wrong"));
@@ -633,38 +628,37 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
       }
     };
 
-    const placeTile = (tIdx: number) => {
-      const empty = slots.find((s) => s.tileIdx === null);
+    const typeChar = (ch: string) => {
+      if (solved) return;
+      const empty = slots.find((s) => !s.ch);
       if (!empty) return;
       playSfx("tap", sound);
-      empty.tileIdx = tIdx;
+      empty.ch = ch.toLowerCase();
       paint();
-      checkComplete();
+      checkComplete(false);
+    };
+
+    const backspace = () => {
+      if (solved) return;
+      for (let i = slots.length - 1; i >= 0; i--) {
+        if (!slots[i]!.locked && slots[i]!.ch) {
+          slots[i]!.ch = "";
+          playSfx("tap", sound);
+          paint();
+          break;
+        }
+      }
     };
 
     const giveHint = () => {
       if (solved) return;
       usedHint = true;
-      // 找第一个未锁定或填错的槽位，把正确字母锁进去
-      const targetIdx = slots.findIndex((s, i) => !s.locked && (s.tileIdx === null || tiles[s.tileIdx] !== target[i]));
+      const targetIdx = slots.findIndex((s, i) => !s.locked && s.ch !== target[i]);
       if (targetIdx < 0) return;
-      const neededChar = target[targetIdx]!;
-      // 先找未使用的该字母瓷砖；若都被错填在后面槽位，则把它腾出来
-      const usedSet = new Set(slots.map((s) => s.tileIdx).filter((v): v is number => v !== null));
-      let tileIdx = tiles.findIndex((c, ti) => c === neededChar && !usedSet.has(ti));
-      if (tileIdx < 0) {
-        const donorSlot = slots.find((s, i) => i !== targetIdx && !s.locked && s.tileIdx !== null && tiles[s.tileIdx] === neededChar);
-        if (donorSlot && donorSlot.tileIdx !== null) {
-          tileIdx = donorSlot.tileIdx;
-          donorSlot.tileIdx = null;
-        }
-      }
-      if (tileIdx >= 0) {
-        slots[targetIdx] = { tileIdx, locked: true };
-        playSfx("tap", sound);
-        paint();
-        checkComplete();
-      }
+      slots[targetIdx] = { ch: target[targetIdx]!, locked: true };
+      playSfx("tap", sound);
+      paint();
+      checkComplete(false);
     };
 
     const revealAnswer = () => {
@@ -674,13 +668,8 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
       comboEl.textContent = "0 连击";
       missedWords.push(word);
       recordSrs(ctx, word, false);
-      const used = new Set<number>();
       for (let i = 0; i < target.length; i++) {
-        const ti = tiles.findIndex((c, k) => c === target[i] && !used.has(k));
-        if (ti >= 0) {
-          used.add(ti);
-          slots[i] = { tileIdx: ti, locked: true };
-        }
+        slots[i] = { ch: target[i]!, locked: true };
       }
       speakWord(word.w, ttsSound);
       toast.className = "arcade-toast bad";
@@ -696,6 +685,30 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
       nextBtn.focus();
     };
 
+    kbWrap.replaceChildren(
+      ...KB_ROWS.map((row) =>
+        h(
+          "div",
+          { class: "wordle-kb-row" },
+          ...row.map((k) => {
+            const isWide = k === "ENTER" || k === "⌫";
+            return h("button", {
+              class: `wordle-key${isWide ? " wide" : ""}`,
+              text: k === "ENTER" ? "提交" : k,
+              attrs: { type: "button" },
+              on: {
+                click: () => {
+                  if (k === "ENTER") checkComplete(true);
+                  else if (k === "⌫") backspace();
+                  else typeChar(k);
+                },
+              },
+            });
+          }),
+        ),
+      ),
+    );
+
     keyHandler = (e: KeyboardEvent) => {
       if (!stage.isConnected || !canHandleGameKey(e)) return;
       if (solved && e.key === "Enter") {
@@ -704,26 +717,19 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
         return;
       }
       if (solved) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        checkComplete(true);
+        return;
+      }
       if (e.key === "Backspace") {
         e.preventDefault();
-        for (let i = slots.length - 1; i >= 0; i--) {
-          if (!slots[i]!.locked && slots[i]!.tileIdx !== null) {
-            slots[i]!.tileIdx = null;
-            playSfx("tap", sound);
-            paint();
-            break;
-          }
-        }
+        backspace();
         return;
       }
       if (/^[a-zA-Z]$/.test(e.key)) {
-        const ch = e.key.toLowerCase();
-        const usedSet = new Set(slots.map((s) => s.tileIdx).filter((v): v is number => v !== null));
-        const ti = tiles.findIndex((c, i) => c === ch && !usedSet.has(i));
-        if (ti >= 0) {
-          e.preventDefault();
-          placeTile(ti);
-        }
+        e.preventDefault();
+        typeChar(e.key);
       }
     };
 
@@ -749,7 +755,7 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
           h("h3", { class: "scramble-zh", text: info.senses[0]?.[1] ?? cleanZh(word.zh) }),
         ),
         slotsWrap,
-        bankWrap,
+        kbWrap,
         actionRow,
       ),
     );
@@ -917,7 +923,12 @@ function phraseAgentGame(ctx: Ctx): HTMLElement {
         missedWords.push(q.word);
         recordSrs(ctx, q.word, false);
         toast.className = "arcade-toast bad";
-        toast.textContent = pickIdx === null ? `超时！正确答案是 ${q.answer}` : `答错了，完整搭配是 ${q.before}${q.answer}${q.after}`;
+        toast.textContent =
+          pickIdx === null
+            ? `超时！正确答案是 ${q.answer}`
+            : q.kind === "phrase"
+              ? `答错了，正确短语是 ${q.answer}（${q.clueZh}）`
+              : `答错了，完整表达是 ${q.before}${q.answer}${q.after}`;
       }
 
       const nextBtn = h("button", {
@@ -988,13 +999,28 @@ function phraseAgentGame(ctx: Ctx): HTMLElement {
       }, 150);
     }
 
+    const badgeLabel =
+      q.kind === "phrase-sentence"
+        ? "句中短语填空"
+        : q.kind === "phrase"
+          ? "短语释义速配"
+          : "真实语境例句";
+    const promptNode =
+      q.kind === "phrase"
+        ? h("p", { class: "agent-prompt" }, q.clueZh, " ", blankEl)
+        : h("p", { class: "agent-prompt", attrs: { lang: "en" } }, q.before, blankEl, q.after);
+    const clueNode =
+      q.kind === "phrase"
+        ? h("p", { class: "agent-clue", text: "根据中文意思选出对应的完整英文短语" })
+        : h("p", { class: "agent-clue", text: `中文线索：${q.clueZh}` });
+
     stage.replaceChildren(
       h(
         "section",
         { class: "card agent-card" },
-        h("span", { class: "agent-badge", text: q.kind === "phrase" ? "常见短语搭配" : "真实语境例句" }),
-        h("p", { class: "agent-prompt", attrs: { lang: "en" } }, q.before, blankEl, q.after),
-        h("p", { class: "agent-clue", text: `中文线索：${q.clueZh}` }),
+        h("span", { class: "agent-badge", text: badgeLabel }),
+        promptNode,
+        clueNode,
         optsWrap,
         nextSlot,
       ),

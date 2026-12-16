@@ -20,6 +20,7 @@ import {
 import { sanitizeImportedArticle, writeImportedArticles } from "../src/core/imports";
 import { isSafeDictKey, validateJsonStructureBounds } from "../src/core/json-guard";
 import { parseImageHeaderDimensions } from "../src/core/live2d-stage";
+import { extractWikisourceParagraphs, parseNumberedTranslationBatch } from "../src/core/novels-online";
 import { sanitizeWorkspacePrefs, writeWorkspacePrefs } from "../src/core/prefs";
 import { dueCount, dueWords, recordWordOutcome } from "../src/core/review";
 import { defaultState, exportJson, importJson, sanitizeState } from "../src/core/state";
@@ -404,5 +405,19 @@ describe("security hardening regressions", () => {
     expect(html).toContain("MAX_DRAWABLES = 2048");
     expect(html).toContain("MAX_FRAME_MASK_DRAWS = 512");
     expect(html).toContain("AudioContext");
+  });
+
+  it("extracts safe Wikisource paragraphs and parses numbered BYOK translation batches", () => {
+    const html = `<div class="ws-noexport">Header junk</div><script>alert(1)</script><p>It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</p><p>Short.</p>`;
+    const paras = extractWikisourceParagraphs(html);
+    expect(paras).toHaveLength(1);
+    expect(paras[0]).toContain("truth universally acknowledged");
+    expect(paras[0]).not.toContain("alert");
+
+    expect(parseNumberedTranslationBatch("[[[0]]] 第一段译文。\n\n[[[1]]] 第二段译文。", 2)).toEqual([
+      "第一段译文。",
+      "第二段译文。",
+    ]);
+    expect(parseNumberedTranslationBatch("[[[0]]] 只有一段", 2)).toBeNull();
   });
 });

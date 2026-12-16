@@ -391,6 +391,7 @@ data class ImportedArticle(
     val title: String,
     val createdAt: Long = 0L,
     val paragraphs: List<String> = emptyList(),
+    val paragraphsZh: List<String> = emptyList(),
 ) {
     fun toArticle(): Article = Article(
         id = id,
@@ -401,6 +402,7 @@ data class ImportedArticle(
         level = "自定义",
         wordCount = paragraphs.sumOf { it.split(IMPORTED_WS_RE).count { w -> w.isNotBlank() } },
         paragraphs = paragraphs,
+        paragraphsZh = paragraphsZh,
     )
 }
 
