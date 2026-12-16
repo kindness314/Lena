@@ -212,6 +212,7 @@ fun VoiceChatPane(
         voiceHoldMode = false
         voiceSlideCancelArmed = false
         if (!voiceRecFile.exists() || voiceRecFile.length() < 512L) {
+            runCatching { voiceRecFile.delete() }
             vm.showToast("没有录到清晰音频，请按住稍长一点重试")
             return
         }
@@ -294,8 +295,16 @@ fun VoiceChatPane(
     }
 
     fun startDeviceSpeechRecognition(asHold: Boolean) {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            if (!ui.nativePrefs.strictOfflineVoice && ui.voiceConfig.sttModel.isNotBlank()) {
+        val strictOffline = ui.nativePrefs.strictOfflineVoice
+        if (strictOffline) {
+            val onDeviceOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            if (!onDeviceOk) {
+                vm.showToast("已开启离线隐私模式，当前系统不支持纯端侧离线语音识别，请直接输入英文")
+                return
+            }
+        } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            if (ui.voiceConfig.sttModel.isNotBlank()) {
                 vm.showToast("本机无系统语音识别服务，已自动切用供应商转写")
                 startMediaRecorder(
                     target = voiceRecFile,
@@ -308,15 +317,17 @@ fun VoiceChatPane(
                     },
                     onFail = { err -> vm.showToast("无法启动麦克风：${err.message ?: "请检查权限"}") },
                 )
-            } else if (ui.nativePrefs.strictOfflineVoice) {
-                vm.showToast("已开启离线隐私模式且本机无语音识别服务，请直接输入英文发送")
             } else {
                 vm.showToast("本机未安装语音识别服务，请在「供应商」填写转写模型或直接输入英文")
             }
             return
         }
         destroyDeviceRecognizer()
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        val recognizer = if (strictOffline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        }
         speechRecognizerRef = recognizer
         livePartialTranscript = ""
         recognizer.setRecognitionListener(object : RecognitionListener {

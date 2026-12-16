@@ -85,7 +85,7 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
     for (const [k, v] of Object.entries(src.arcadeBest as Record<string, unknown>)) {
       if (FORBIDDEN_KEYS.has(k) || k.length > 48) continue;
       if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
-        clean[k] = Math.trunc(v);
+        clean[k] = Math.min(1_000_000, Math.trunc(v));
         if (++count >= 200) break;
       }
     }

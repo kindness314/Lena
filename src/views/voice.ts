@@ -149,6 +149,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   }
 
   function openSettings(invoker: HTMLButtonElement): void {
+    stopShadowRecorder(true);
     configuration.returnValue = "";
     configuration.showModal();
     settingsInvoker = invoker;
@@ -228,12 +229,31 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     shadowStatus.textContent = "听完后可以点「录一句对照」或换下一句。";
   });
   let shadowBusy = false;
+  let shadowTimer: number | undefined;
+  let shadowSeq = 0;
+  const stopShadowRecorder = (discard = false) => {
+    if (discard) shadowSeq += 1;
+    if (shadowTimer !== undefined) {
+      window.clearTimeout(shadowTimer);
+      shadowTimer = undefined;
+    }
+    const rec = shadowRec;
+    if (!rec) return;
+    shadowRec = undefined;
+    if (discard) {
+      rec.onstop = null;
+      rec.onerror = null;
+    }
+    try {
+      if (rec.state === "recording") rec.stop();
+    } catch { /* noop */ }
+    rec.stream.getTracks().forEach((t) => t.stop());
+    shadowRecordBtn.textContent = "录一句对照";
+  };
   const shadowRecordBtn = button("录一句对照", async () => {
     if (shadowBusy) return;
     if (shadowRec?.state === "recording") {
-      shadowRec.stop();
-      shadowRec.stream.getTracks().forEach((t) => t.stop());
-      shadowRecordBtn.textContent = "录一句对照";
+      stopShadowRecorder(false);
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -241,9 +261,11 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       return;
     }
     shadowBusy = true;
+    const mySeq = ++shadowSeq;
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (disposed) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (disposed || mySeq !== shadowSeq || emptyState.hidden || document.hidden || busy || capture || configuration.open) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -253,8 +275,19 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       const rec = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
       shadowRec = rec;
       rec.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+      rec.onerror = () => {
+        stopShadowRecorder(true);
+        if (!disposed) shadowStatus.textContent = "本地录音出错，已释放麦克风。";
+      };
       rec.onstop = () => {
-        if (disposed) return;
+        if (shadowTimer !== undefined) {
+          window.clearTimeout(shadowTimer);
+          shadowTimer = undefined;
+        }
+        if (shadowRec === rec) shadowRec = undefined;
+        rec.stream.getTracks().forEach((t) => t.stop());
+        if (disposed || mySeq !== shadowSeq || emptyState.hidden) return;
+        shadowRecordBtn.textContent = "录一句对照";
         if (shadowAudioUrl) URL.revokeObjectURL(shadowAudioUrl);
         shadowAudioUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || supportedMime || "audio/webm" }));
         shadowAudio.src = shadowAudioUrl;
@@ -262,10 +295,18 @@ export function renderVoice(ctx: Ctx): HTMLElement {
         shadowStatus.textContent = "录好了，点下方播放器听听自己的语调。";
       };
       rec.start();
+      shadowTimer = window.setTimeout(() => {
+        if (shadowRec === rec && rec.state === "recording") stopShadowRecorder(false);
+      }, 60_000);
       shadowRecordBtn.textContent = "停止录音";
-      shadowStatus.textContent = "正在本地录音（不上传任何服务器）…";
+      shadowStatus.textContent = "正在本地录音（不上传任何服务器，最长 60 秒）…";
     } catch {
-      shadowStatus.textContent = "未能获得麦克风权限，仍可正常使用「听示范朗读」。";
+      stream?.getTracks().forEach((t) => t.stop());
+      if (mySeq === shadowSeq) {
+        shadowRec = undefined;
+        shadowRecordBtn.textContent = "录一句对照";
+        shadowStatus.textContent = "未能获得麦克风权限，仍可正常使用「听示范朗读」。";
+      }
     } finally {
       shadowBusy = false;
     }
@@ -335,6 +376,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     settings.hidden = !client;
     settings.disabled = running;
     emptyState.hidden = Boolean(log.childElementCount);
+    if (emptyState.hidden && shadowRec) stopShadowRecorder(true);
     setup.hidden = Boolean(client);
     const emptyText = client ? "按住说话或输入英文，开始和 Lena 练习。" : "配置供应商后即可与 Lena 练习英文。";
     if (emptyNote.textContent !== emptyText) emptyNote.textContent = emptyText;
@@ -364,6 +406,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
 
   function clearConversation(): void {
     stopPlayback();
+    stopShadowRecorder(true);
     conversation.clear();
     hint.value = "";
     log.replaceChildren();
@@ -412,8 +455,11 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     const recorder = current.recorder;
     if (!recorder) return;
     recorder.onstop = recorder.ondataavailable = recorder.onerror = null;
-    if (recorder.state !== "inactive") recorder.stop();
-    for (const track of recorder.stream.getTracks()) track.stop();
+    try {
+      if (recorder.state !== "inactive") recorder.stop();
+    } catch { /* noop */ } finally {
+      for (const track of recorder.stream.getTracks()) track.stop();
+    }
   }
 
   function cancelRecording(message: string): void {
@@ -431,6 +477,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       return;
     }
     stopPlayback();
+    stopShadowRecorder(true);
     const current: RecordingCapture = {};
     capture = current;
     status.textContent = "正在请求麦克风权限…";
@@ -503,8 +550,14 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     current.released = true;
     clearHold();
     window.clearTimeout(current.timer);
-    current.recorder.stop();
-    for (const track of current.recorder.stream.getTracks()) track.stop();
+    try {
+      current.recorder.stop();
+    } catch {
+      cancelRecording("录音已中断，请重试。");
+      return;
+    } finally {
+      for (const track of current.recorder.stream.getTracks()) track.stop();
+    }
     status.textContent = "正在结束录音…";
     update();
   }
@@ -562,6 +615,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     const providerClient = client;
     await perform("正在准备回复语音…", async () => {
       stopPlayback();
+    stopShadowRecorder(true);
       const clip = await cache.get(text, () => providerClient.speech(text, requests.signal));
       if (disposed) return;
       audioUrl = URL.createObjectURL(clip);
@@ -708,17 +762,29 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       status.textContent = conversation.full ? `已完成 ${voiceTurnLimit} 轮。点击「新对话」继续练习。` : "收到回复。";
     }).then(() => { if (!disposed && !draft.disabled) draft.focus(); });
   });
+  const onVisibilityOrHide = () => {
+    if (document.hidden) {
+      if (capture && !capture.released) cancelRecording("页面切入后台，已停止录音。");
+      stopShadowRecorder(true);
+    }
+  };
+  const onPageHide = () => {
+    releaseRecording();
+    stopShadowRecorder(true);
+  };
+  document.addEventListener("visibilitychange", onVisibilityOrHide);
+  window.addEventListener("pagehide", onPageHide);
   window.addEventListener("route:before", () => {
     disposed = true;
+    document.removeEventListener("visibilitychange", onVisibilityOrHide);
+    window.removeEventListener("pagehide", onPageHide);
     requests.abort();
     resetProviderTest();
     releaseRecording();
-    if (shadowRec) {
-      shadowRec.onstop = null;
-      if (shadowRec.state === "recording") shadowRec.stop();
-      shadowRec.stream.getTracks().forEach((t) => t.stop());
-      shadowRec = undefined;
-    }
+    stopShadowRecorder(true);
+    shadowAudio.pause();
+    shadowAudio.removeAttribute("src");
+    shadowAudio.load();
     if (shadowAudioUrl) {
       URL.revokeObjectURL(shadowAudioUrl);
       shadowAudioUrl = undefined;
@@ -746,6 +812,9 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   );
   return shell({
     title: "英语口语", tab: "chat", body, action: settings, flush: true, due: dueCount(ctx),
-    onOpenDrawer: () => { if (capture && !capture.released) cancelRecording("已取消录音。"); },
+    onOpenDrawer: () => {
+      if (capture && !capture.released) cancelRecording("已取消录音。");
+      stopShadowRecorder(true);
+    },
   });
 }

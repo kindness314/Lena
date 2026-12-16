@@ -40,15 +40,22 @@ object SrsEngine {
         return BOX_DAYS[s.box.coerceIn(0, BOX_DAYS.lastIndex)]
     }
 
+    private const val MAX_COUNT = 1_000_000
+    private const val MAX_EPOCH_MS = 4_102_444_800_000L // 2100-01-01T00:00:00Z
+
+    private fun safeInc(v: Int): Int = (v.toLong() + 1L).coerceIn(0L, MAX_COUNT.toLong()).toInt()
+    private fun safeAddMs(base: Long, delta: Long): Long =
+        if (base >= MAX_EPOCH_MS - delta) MAX_EPOCH_MS else (base + delta).coerceAtLeast(0L)
+
     private fun deriveDifficulty(s: WordState): Double {
         val stored = s.d
         if (stored != null && stored.isFinite()) return clamp(stored, 1.0, 10.0)
-        val total = s.seen + s.wrong
-        if (total == 0) return 5.0
-        return clamp(round1(4.5 + (s.wrong.toDouble() / total) * 4.5), 1.0, 10.0)
+        val total = s.seen.toLong() + s.wrong.toLong()
+        if (total <= 0L) return 5.0
+        return clamp(round1(4.5 + (s.wrong.toDouble() / total.toDouble()) * 4.5), 1.0, 10.0)
     }
 
-    fun isTouched(s: WordState?): Boolean = s != null && (s.seen + s.wrong > 0)
+    fun isTouched(s: WordState?): Boolean = s != null && (s.seen.toLong() + s.wrong.toLong() > 0L)
 
     fun stageOf(s: WordState?): WordStage {
         if (!isTouched(s) || s == null) return WordStage.NEW
@@ -61,42 +68,43 @@ object SrsEngine {
 
     fun isLeech(s: WordState?): Boolean {
         if (s == null || s.wrong < 3) return false
-        val total = s.seen + s.wrong
-        return total > 0 && s.seen.toDouble() / total < 0.5
+        val total = s.seen.toLong() + s.wrong.toLong()
+        return total > 0L && s.seen.toDouble() / total.toDouble() < 0.5
     }
 
     fun answerBox(s: WordState, correct: Boolean, now: Long): WordState {
+        val safeBox = s.box.coerceIn(0, INTERVALS.lastIndex)
         val prevS = deriveStability(s)
         val prevD = deriveDifficulty(s)
         val lapses = s.lapses ?: 0
 
         if (!correct) {
             val box = when {
-                s.box >= 5 -> 2
-                s.box >= 3 -> 1
+                safeBox >= 5 -> 2
+                safeBox >= 3 -> 1
                 else -> 0
             }
             val nextS = if (box == 0) 1.0 else clamp(round1(prevS * 0.35), 1.5, 6.0)
             return WordState(
                 box = box,
-                due = now + 12 * HOUR_MS,
+                due = safeAddMs(now, 12 * HOUR_MS),
                 seen = s.seen,
-                wrong = s.wrong + 1,
+                wrong = safeInc(s.wrong),
                 s = nextS,
                 d = clamp(round1(prevD + 0.8), 1.0, 10.0),
-                lapses = lapses + 1,
+                lapses = safeInc(lapses),
                 last = now,
             )
         }
 
-        val nextBox = min(s.box + 1, INTERVALS.lastIndex)
-        if (s.box >= INTERVALS.lastIndex) {
+        val nextBox = min(safeBox + 1, INTERVALS.lastIndex)
+        if (safeBox >= INTERVALS.lastIndex) {
             val factor = clamp(2.1 - (prevD - 5.0) * 0.08, 1.4, 2.3)
             val nextS = clamp(jsRound(max(30.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
             return WordState(
                 box = nextBox,
-                due = now + (nextS * DAY_MS).roundToLong(),
-                seen = s.seen + 1,
+                due = safeAddMs(now, (nextS * DAY_MS).roundToLong()),
+                seen = safeInc(s.seen),
                 wrong = s.wrong,
                 s = nextS,
                 d = clamp(round1(prevD - 0.15), 1.0, 10.0),
@@ -108,8 +116,8 @@ object SrsEngine {
         val baseDays = BOX_DAYS[nextBox]
         return WordState(
             box = nextBox,
-            due = now + INTERVALS[nextBox],
-            seen = s.seen + 1,
+            due = safeAddMs(now, INTERVALS[nextBox]),
+            seen = safeInc(s.seen),
             wrong = s.wrong,
             s = max(baseDays, jsRound(prevS * 1.4)),
             d = clamp(round1(prevD - 0.15), 1.0, 10.0),
@@ -130,33 +138,34 @@ object SrsEngine {
         early: Boolean? = null,
         softLapse: Boolean = false,
     ): WordState {
+        val safeBox = s.box.coerceIn(0, INTERVALS.lastIndex)
         val prevS = deriveStability(s)
         val prevD = deriveDifficulty(s)
         val lapses = s.lapses ?: 0
-        val isEarly = early ?: (s.seen + s.wrong > 0 && s.due > now)
+        val isEarly = early ?: (s.seen.toLong() + s.wrong.toLong() > 0L && s.due > now)
 
         if (rating == RecallRating.AGAIN) {
-            val box = if (softLapse) max(0, s.box - 1)
+            val box = if (softLapse) max(0, safeBox - 1)
             else when {
-                s.box >= 5 -> 2
-                s.box >= 3 -> 1
+                safeBox >= 5 -> 2
+                safeBox >= 3 -> 1
                 else -> 0
             }
             val nextS = if (box == 0) 0.5 else clamp(round1(prevS * 0.35), 1.0, 5.0)
             return WordState(
                 box = box,
-                due = now + 12 * HOUR_MS,
+                due = safeAddMs(now, 12 * HOUR_MS),
                 seen = s.seen,
-                wrong = s.wrong + 1,
+                wrong = safeInc(s.wrong),
                 s = nextS,
                 d = clamp(round1(prevD + 1.0), 1.0, 10.0),
-                lapses = lapses + 1,
+                lapses = safeInc(lapses),
                 last = now,
             )
         }
 
         if (isEarly) {
-            val keepDue = max(s.due, now + 18 * HOUR_MS)
+            val keepDue = max(s.due.coerceAtMost(MAX_EPOCH_MS), safeAddMs(now, 18 * HOUR_MS))
             val bonusMs = when (rating) {
                 RecallRating.EASY -> 12 * HOUR_MS
                 RecallRating.GOOD -> 4 * HOUR_MS
@@ -169,7 +178,7 @@ object SrsEngine {
             }
             return WordState(
                 box = s.box,
-                due = keepDue + bonusMs,
+                due = safeAddMs(keepDue, bonusMs),
                 seen = s.seen,
                 wrong = s.wrong,
                 s = clamp(round1(prevS + if (rating == RecallRating.EASY) 0.5 else 0.2), 0.5, MAX_STABILITY_DAYS),
@@ -184,8 +193,8 @@ object SrsEngine {
             val interval = if (box == 0) 18 * HOUR_MS else max(DAY_MS, (INTERVALS[box] * 0.7).roundToLong())
             return WordState(
                 box = box,
-                due = now + interval,
-                seen = s.seen + 1,
+                due = safeAddMs(now, interval),
+                seen = safeInc(s.seen),
                 wrong = s.wrong,
                 s = clamp(round1(interval.toDouble() / DAY_MS), 0.75, MAX_STABILITY_DAYS),
                 d = clamp(round1(prevD + 0.3), 1.0, 10.0),
@@ -199,9 +208,9 @@ object SrsEngine {
         }
 
         val goodNext = answerBox(s, true, now)
-        val box = min(s.box + 2, INTERVALS.lastIndex)
+        val box = min(safeBox + 2, INTERVALS.lastIndex)
         var interval = INTERVALS[box]
-        if (s.box >= INTERVALS.lastIndex - 1) {
+        if (safeBox >= INTERVALS.lastIndex - 1) {
             val factor = clamp(2.6 - (prevD - 5.0) * 0.08, 1.8, 2.8)
             val days = clamp(jsRound(max(15.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
             interval = max(interval, (days * DAY_MS).roundToLong())
@@ -209,8 +218,8 @@ object SrsEngine {
         interval = max(interval, goodNext.due - now + DAY_MS)
         return WordState(
             box = box,
-            due = now + interval,
-            seen = s.seen + 1,
+            due = safeAddMs(now, interval),
+            seen = safeInc(s.seen),
             wrong = s.wrong,
             s = clamp(jsRound(interval.toDouble() / DAY_MS), 2.0, MAX_STABILITY_DAYS),
             d = clamp(round1(prevD - 0.4), 1.0, 10.0),
@@ -242,8 +251,8 @@ object SrsEngine {
             WordStage.FAMILIAR -> "熟悉"
             else -> "学习中"
         }
-        val total = s.seen + s.wrong
-        val acc = if (total > 0) " · 正确率 ${(s.seen * 100) / total}%" else ""
+        val total = s.seen.toLong() + s.wrong.toLong()
+        val acc = if (total > 0L) " · 正确率 ${(s.seen.toLong() * 100L) / total}%" else ""
         return "$label · 对 ${s.seen} 次 / 错 ${s.wrong} 次$acc"
     }
 

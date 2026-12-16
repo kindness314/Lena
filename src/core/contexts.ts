@@ -27,7 +27,10 @@ function sanitizeEntry(raw: unknown): SavedWordContext | null {
   if (sentence.length < 6) return null;
   if (r.sourceType !== "read" && r.sourceType !== "feed" && r.sourceType !== "story") return null;
   if (typeof r.sourceId !== "string" || !r.sourceId.trim() || r.sourceId.length > 96) return null;
-  const addedAt = typeof r.addedAt === "number" && Number.isFinite(r.addedAt) && r.addedAt >= 0 ? Math.trunc(r.addedAt) : 0;
+  const addedAt =
+    typeof r.addedAt === "number" && Number.isFinite(r.addedAt) && r.addedAt >= 0
+      ? Math.min(4_102_444_800_000, Math.trunc(r.addedAt))
+      : 0;
   const out: SavedWordContext = {
     sentence,
     sourceType: r.sourceType,

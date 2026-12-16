@@ -348,7 +348,10 @@ class TtsManager(
                 val setCode = engine.setVoice(chosenVoice)
                 val activeVoice = engine.voice
                 if (strictOffline) {
-                    setCode == TextToSpeech.SUCCESS && (activeVoice == null || !activeVoice.isNetworkConnectionRequired)
+                    setCode == TextToSpeech.SUCCESS &&
+                        !chosenVoice.isNetworkConnectionRequired &&
+                        activeVoice != null &&
+                        !activeVoice.isNetworkConnectionRequired
                 } else {
                     true
                 }
@@ -371,7 +374,7 @@ class TtsManager(
         kokoroEnabled: Boolean = true,
         kokoroSpeakerId: Int = -1,
     ): CompletableDeferred<Boolean> {
-        val clean = text.trim().replace(Regex("\\s+"), " ")
+        val clean = text.trim().replace(Regex("\\s+"), " ").take(600)
         if (!enabled || clean.isEmpty()) return CompletableDeferred(false)
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
         val preset = VoicePresetCatalog.find(presetId)
@@ -386,8 +389,8 @@ class TtsManager(
                 return@launch
             }
 
-            // 1) 若启用了全局自定义语音供应商（且非强制离线文档），优先走供应商 /audio/speech + 本地缓存
-            if (!forceOffline && providerTts != null && providerTts.config.isConfigured()) {
+            // 1) 若启用了全局自定义语音供应商（且非严格离线模式），优先走供应商 /audio/speech + 本地缓存
+            if (!strictOffline && providerTts != null && providerTts.config.isConfigured()) {
                 val providerCacheKey = "provider:${providerTts.config.baseUrl}:${providerTts.config.ttsModel}:${providerTts.voiceName}:$clean"
                 val providerFile = cacheFileForKey(providerCacheKey, "mp3")
                 val ready = if (providerFile.exists() && providerFile.length() >= 256L) {
@@ -522,21 +525,22 @@ class TtsManager(
                 completeGen(gen, false)
                 return@launch
             }
-            val tmpFile = File(cacheDir, "voice_reply_play.mp3")
+            val tmpFile = File(cacheDir, "voice_reply_${UUID.randomUUID()}.mp3")
             val written = runCatching {
                 tmpFile.writeBytes(bytes)
                 true
             }.getOrDefault(false)
             if (!written || currentGen() != gen) {
+                runCatching { tmpFile.delete() }
                 completeGen(gen, false)
                 return@launch
             }
-            playTempOnly(tmpFile, safeRate, gen)
+            playTempOnly(tmpFile, safeRate, gen, deleteAfter = true)
         }
         return deferred
     }
 
-    private fun playTempOnly(file: File, rate: Float, gen: Long) {
+    private fun playTempOnly(file: File, rate: Float, gen: Long, deleteAfter: Boolean = false) {
         var localMp: MediaPlayer? = null
         val ok = try {
             val mp = MediaPlayer()
@@ -550,6 +554,7 @@ class TtsManager(
                     }
                 }
                 runCatching { finished.release() }
+                if (deleteAfter) runCatching { file.delete() }
                 completeGen(gen, true)
             }
             mp.setOnErrorListener { errored, _, _ ->
@@ -559,6 +564,7 @@ class TtsManager(
                     }
                 }
                 runCatching { errored.release() }
+                if (deleteAfter) runCatching { file.delete() }
                 completeGen(gen, false)
                 true
             }
@@ -582,12 +588,14 @@ class TtsManager(
             }
             if (!committed) {
                 runCatching { mp.release() }
+                if (deleteAfter) runCatching { file.delete() }
                 completeGen(gen, false)
                 return
             }
             true
         } catch (_: Throwable) {
             runCatching { localMp?.release() }
+            if (deleteAfter) runCatching { file.delete() }
             abandonFocusIfCurrent(gen)
             false
         }
@@ -644,6 +652,7 @@ class TtsManager(
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 2500
                 readTimeout = 3500
+                instanceFollowRedirects = false
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LenaStudy/2.3")
             }

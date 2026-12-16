@@ -210,6 +210,7 @@ fun LenaNavHost(
                     sourceType = req.sourceType,
                     sourceId = req.sourceId,
                     sourceTitle = req.sourceTitle,
+                    isUserImported = req.isUserImported,
                 )
             }
         }
@@ -226,6 +227,36 @@ fun LenaNavHost(
                 vm.enqueueWordToGame(it)
             },
             onDismiss = { vm.closeWordModal() },
+        )
+    }
+
+    ui.pendingShareImport?.let { shared ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissShareImport() },
+            title = { Text("确认导入外部分享文本？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (shared.title.isNotBlank()) {
+                        Text("标题：${shared.title}", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Text(
+                        text = "共 ${shared.rawBody.length} 字 · 预览：${shared.rawBody.take(120)}${if (shared.rawBody.length > 120) "…" else ""}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "导入后仅保存于本机并强制离线朗读，不会上传云端。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { vm.confirmShareImport() }) { Text("导入并阅读") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.dismissShareImport() }) { Text("取消") }
+            },
         )
     }
 

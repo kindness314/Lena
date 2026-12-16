@@ -44,12 +44,15 @@ interface EarthArticle {
 let snapshot: LiveFeed | undefined;
 let pending: Promise<{ failed: number }> | undefined;
 
+const MAX_BACKOFF_SECONDS = 3600;
+
 export function onlineFeed(): LiveFeed {
   if (snapshot) return snapshot;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<LiveFeed> | null;
-    if (saved && Array.isArray(saved.entries) && typeof saved.refreshAfter === "number") {
-      return snapshot = { entries: saved.entries.filter(isCachedEntry).slice(0, LIMIT), refreshAfter: saved.refreshAfter };
+    if (saved && Array.isArray(saved.entries) && typeof saved.refreshAfter === "number" && Number.isFinite(saved.refreshAfter)) {
+      const clampedAfter = Math.max(0, Math.min(saved.refreshAfter, Date.now() + MAX_BACKOFF_SECONDS * 1000));
+      return snapshot = { entries: saved.entries.filter(isCachedEntry).slice(0, LIMIT), refreshAfter: clampedAfter };
     }
   } catch {
     // Storage may be disabled, or the optional local cache may be damaged.
@@ -107,8 +110,8 @@ function parseQuestion(raw: unknown): FeedEntry | undefined {
       typeof question.score !== "number" || typeof question.creation_date !== "number" || !Number.isFinite(question.creation_date) ||
       question.creation_date <= 0 || question.creation_date > Date.now() / 1000 || question.content_license !== "CC BY-SA 4.0" ||
       typeof question.owner?.display_name !== "string") return undefined;
-  const title = safeText(question.title).join(" ");
-  const author = safeText(question.owner.display_name).join(" ");
+  const title = safeText(question.title).join(" ").slice(0, 300);
+  const author = safeText(question.owner.display_name).join(" ").slice(0, 100);
   const paragraphs = safeText(question.body);
   const body = paragraphs.join(" ");
   if (!title || !author || body.split(/\s+/).length < 65 || !allowsCookingQuestion({
@@ -132,7 +135,7 @@ function parseEarth(raw: unknown): FeedEntry | undefined {
       article.content.rendered.length > 80_000 ||
       typeof article.author !== "number" || !Array.isArray(article.categories)) return undefined;
   const date = article.date.slice(0, 10);
-  const title = safeText(article.title.rendered).join(" ");
+  const title = safeText(article.title.rendered).join(" ").slice(0, 300);
   const prose = safeText(article.content.rendered, "p.wp-block-paragraph");
   if (!title || !DATE.test(date) || !allowsEarthArticle({ author: article.author, categories: article.categories }, title, prose)) return undefined;
   const paragraphs = prose.filter((paragraph) => !MEDIA_CREDIT.test(paragraph));
@@ -145,8 +148,13 @@ async function fetchPublicJson(url: string): Promise<unknown> {
   const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
     ? AbortSignal.timeout(12_000)
     : undefined;
-  const response = await fetch(url, { credentials: "omit", redirect: "error", ...(signal ? { signal } : {}) });
-  if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("application/json")) {
+  const response = await fetch(url, {
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok || !response.body || !response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
     throw new Error(`来源返回 HTTP ${response.status}`);
   }
   const reader = response.body.getReader();
@@ -181,8 +189,9 @@ export function refreshOnlineFeed(): Promise<{ failed: number }> {
     let nextRefresh = refreshAfter;
     let failed = 0;
     const forumData = forum.status === "fulfilled" ? forum.value as { backoff?: unknown; items?: unknown } | null : null;
-    if (typeof forumData?.backoff === "number" && Number.isFinite(forumData.backoff)) {
-      nextRefresh = Math.max(refreshAfter, Date.now() + forumData.backoff * 1000);
+    if (typeof forumData?.backoff === "number" && Number.isFinite(forumData.backoff) && forumData.backoff > 0) {
+      const safeBackoffMs = Math.min(forumData.backoff, MAX_BACKOFF_SECONDS) * 1000;
+      nextRefresh = Math.max(refreshAfter, Date.now() + safeBackoffMs);
     }
     const append = (rows: unknown, parse: (raw: unknown) => FeedEntry | undefined) => {
       if (!Array.isArray(rows)) { failed++; return; }

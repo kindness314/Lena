@@ -5,6 +5,7 @@ import { annotate, normalizeForm, resolveWord } from "../core/annotate";
 import type { ArticleSummary } from "../core/articles";
 import { articleCoverFile } from "../core/covers";
 import type { FeedMatch } from "../core/feed";
+import { isImportedArticleId } from "../core/imports";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueWord } from "../core/session";
@@ -549,7 +550,7 @@ export function reader(
       safeExternalUrl(article.url)
         ? h("a", { class: "plain", text: "原文链接", attrs: { href: safeExternalUrl(article.url)!, target: "_blank", rel: "noreferrer" } })
         : null,
-      from === "read" && id.startsWith("own")
+      from === "read" && isImportedArticleId(id)
         ? (() => {
             let armed = false;
             const del = h("button", {
@@ -682,7 +683,7 @@ function importer(ctx: Ctx): HTMLElement {
 
 function bookKeyOf(article: Article | ArticleSummary): string {
   if (article.bookKey) return article.bookKey;
-  if (article.id.startsWith("own")) return `own:${article.id}`;
+  if (isImportedArticleId(article.id)) return `own:${article.id}`;
   const m = /ebooks\/(\d+)/.exec(article.url ?? "");
   return m ? `pg${m[1]}` : `id:${article.id}`;
 }
@@ -810,7 +811,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
     const full = [...imported, ...ctx.articles].find((a) => a.id === param);
     if (full) {
       const bk = bookKeyOf(full);
-      const siblings = !full.id.startsWith("own") ? all.filter((a) => bookKeyOf(a) === bk).length : 0;
+      const siblings = !isImportedArticleId(full.id) ? all.filter((a) => bookKeyOf(a) === bk).length : 0;
       const returnTo = siblings > 1 ? `#/read/book:${bk}` : "#/read";
       return reader(ctx, full, "read", returnTo);
     }
@@ -1109,7 +1110,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
     // 随时代与聚合模式动态刷新分类计数
     const eraPool = all.filter((a) => {
       if (activeEra === "现代") return a.era === "现代";
-      if (activeEra === "经典") return a.era !== "现代" && !a.id.startsWith("own");
+      if (activeEra === "经典") return a.era !== "现代" && !isImportedArticleId(a.id);
       return true;
     });
     const catCounts = new Map<string, number>();
@@ -1263,7 +1264,7 @@ export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSumma
     const pool = all.filter((article) => {
       if (activeFilter !== ALL && article.category !== activeFilter) return false;
       if (activeEra === "现代" && article.era !== "现代") return false;
-      if (activeEra === "经典" && (article.era === "现代" || article.id.startsWith("own"))) return false;
+      if (activeEra === "经典" && (article.era === "现代" || isImportedArticleId(article.id))) return false;
       if (activeLevel !== ALL && article.level !== activeLevel) return false;
       const wc = wordCount(article);
       if (activeLength === "short" && wc >= 550) return false;
@@ -1388,7 +1389,7 @@ function shelfGroup(pct?: number): number {
 
 function shelfBookGroupCard(group: WebBookGroup): HTMLElement {
   const first = group.chapters[0]!;
-  const isSingleOwn = group.chapters.length === 1 && first.id.startsWith("own");
+  const isSingleOwn = group.chapters.length === 1 && isImportedArticleId(first.id);
   const href = isSingleOwn ? `#/read/${first.id}` : `#/read/book:${group.bookKey}`;
   const cover = bookCover(first);
   if (group.era === "现代") cover.append(h("em", { class: "book-badge era", text: "现代" }));

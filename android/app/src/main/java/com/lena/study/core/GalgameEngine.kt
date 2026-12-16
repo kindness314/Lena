@@ -165,7 +165,7 @@ object GalgameEngine {
 
     private val SPEECH_VERBS = "(?:said|asked|replied|answered|whispered|murmured|called|added|told|laughed|sighed|noted|warned|offered|suggested|promised|explained|read)"
     private val SPEAKER_BEFORE = Regex("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
-    private val SPEAKER_AFTER = Regex("(?:[”’\"]\\s*,?\\s*)(?:$SPEECH_VERBS\\s+)?([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
+    private val SPEAKER_AFTER = Regex("[”’\"](?:\\s*,\\s*|\\s+)(?:$SPEECH_VERBS\\s+)?([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+$SPEECH_VERBS\\b")
     private val SPEAKER_INVERTED = Regex("\\b$SPEECH_VERBS\\s+([A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\b")
     private val EN_SENTENCE_SPLIT = Regex("(?<!\\b(?:Mr|Ms|Mrs|Dr|St)\\.)(?<=[.!?][”’\"]?)\\s+(?=[A-Z“‘\"])")
     private val ZH_SENTENCE_SPLIT = Regex("(?<=[。！？])(?![”’\"」』])|(?<=[。！？][”’\"」』])(?!(?:[她他我]|[\\u4e00-\\u9fa5]{1,3})(?:说|问|答|道|笑|喊|叫|叹|回|接|补|低声|轻声|笑着|点点头|摇摇头)[，。：])")

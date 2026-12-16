@@ -451,12 +451,12 @@ object StoryCgCatalog {
         return Regex("\\b${escaped.joinToString("[\\s-]+")}\\b")
     }
 
-    private fun compileEntries(entries: List<StoryCgEntry>): List<CompiledEntry> = entries.map { e ->
+    private fun compileEntries(entries: List<StoryCgEntry>): List<CompiledEntry> = entries.take(200).map { e ->
         val ascii = mutableListOf<Regex>()
         val cjk = mutableListOf<String>()
         val seen = HashSet<String>()
-        for (kw in e.keywords) {
-            val clean = kw.trim().lowercase()
+        for (kw in e.keywords.take(24)) {
+            val clean = kw.trim().lowercase().take(40)
             if (clean.isEmpty() || !seen.add(clean)) continue
             if (isAsciiText(clean)) {
                 if (!clean.contains(' ') && !clean.contains('-')) {

@@ -2,10 +2,9 @@
 <network-security-config>
     <!-- 默认禁止明文 HTTP，防止 Bearer 令牌与下载包在公网明文传输 -->
     <base-config cleartextTrafficPermitted="false" />
-    <!-- 仅对本机回环与模拟器宿主机放行明文 HTTP -->
+    <!-- 仅对本机回环放行明文 HTTP（模拟器宿主机 10.0.2.2 仅在 debug 构建放行） -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>
         <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
 </network-security-config>

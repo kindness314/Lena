@@ -1,6 +1,7 @@
 package com.lena.study.core
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
@@ -10,24 +11,35 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyStore
 import java.util.UUID
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 使用 Android Keystore (AES-256-GCM) 在本机加密保存语音供应商令牌。
+ * 使用 Android Keystore (AES-256-GCM + AAD) 在本机加密保存语音供应商令牌。
  * 密文文件位于私有目录并已从学习备份 JSON 与系统云备份/换机迁移中排除。
  */
 class VoiceSecretStore(context: Context) {
     private val secretFile = File(context.applicationContext.filesDir, SECRET_FILE_NAME)
+
+    init {
+        runCatching {
+            secretFile.parentFile?.listFiles { f ->
+                f.isFile && f.name.startsWith("$SECRET_FILE_NAME.") && f.name.endsWith(".tmp")
+            }?.forEach { runCatching { it.delete() } }
+        }
+    }
 
     companion object {
         const val SECRET_FILE_NAME = "lena_voice_secret_v1.bin"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "lena_voice_token_aes_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val FORMAT_VERSION: Byte = 1
+        private const val FORMAT_VERSION_V1: Byte = 1
+        private const val FORMAT_VERSION_V2: Byte = 2
+        private val V2_AAD = "lena.voice.token.v2".toByteArray(Charsets.UTF_8)
         private const val GCM_TAG_BITS = 128
     }
 
@@ -45,11 +57,12 @@ class VoiceSecretStore(context: Context) {
             val key = getOrCreateKey()
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(V2_AAD)
             val iv = cipher.iv
             require(iv.size in 1..64) { "Invalid IV size" }
             val encrypted = cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
             val payload = ByteArray(2 + iv.size + encrypted.size)
-            payload[0] = FORMAT_VERSION
+            payload[0] = FORMAT_VERSION_V2
             payload[1] = iv.size.toByte()
             System.arraycopy(iv, 0, payload, 2, iv.size)
             System.arraycopy(encrypted, 0, payload, 2 + iv.size, encrypted.size)
@@ -61,9 +74,10 @@ class VoiceSecretStore(context: Context) {
     @Synchronized
     fun loadToken(): String? {
         if (!secretFile.exists()) return null
-        return runCatching {
+        return try {
             val raw = secretFile.readBytes()
-            if (raw.size < 18 || raw[0] != FORMAT_VERSION) {
+            val ver = raw.getOrNull(0)
+            if (raw.size < 18 || (ver != FORMAT_VERSION_V1 && ver != FORMAT_VERSION_V2)) {
                 clearToken()
                 return null
             }
@@ -74,15 +88,18 @@ class VoiceSecretStore(context: Context) {
             }
             val iv = raw.copyOfRange(2, 2 + ivLen)
             val ciphertext = raw.copyOfRange(2 + ivLen, raw.size)
-            val key = getExistingKey() ?: run {
-                clearToken()
-                return null
-            }
+            val key = getExistingKey() ?: return null
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            if (ver == FORMAT_VERSION_V2) {
+                cipher.updateAAD(V2_AAD)
+            }
             String(cipher.doFinal(ciphertext), Charsets.UTF_8).trim().ifEmpty { null }
-        }.getOrElse {
+        } catch (_: AEADBadTagException) {
+            // 仅在认证标签明确损坏/密钥轮换不匹配时清理密文，避免瞬时 Keystore 服务异常误删用户令牌
             clearToken()
+            null
+        } catch (_: Throwable) {
             null
         }
     }
@@ -91,6 +108,10 @@ class VoiceSecretStore(context: Context) {
     fun clearToken() {
         runCatching {
             if (secretFile.exists()) secretFile.delete()
+        }
+        runCatching {
+            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
         }
     }
 
@@ -102,7 +123,7 @@ class VoiceSecretStore(context: Context) {
     private fun getOrCreateKey(): SecretKey {
         getExistingKey()?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-        val spec = KeyGenParameterSpec.Builder(
+        val builder = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
@@ -110,8 +131,10 @@ class VoiceSecretStore(context: Context) {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
-            .build()
-        gen.init(spec)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            builder.setUnlockedDeviceRequired(true)
+        }
+        gen.init(builder.build())
         return gen.generateKey()
     }
 

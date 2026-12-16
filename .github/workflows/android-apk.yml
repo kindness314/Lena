@@ -31,6 +31,8 @@ on:
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
+permissions: {}
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -43,10 +45,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -57,20 +61,20 @@ jobs:
           npm run android:assets
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle 8.11.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: "8.11.1"
           gradle-home-cache-cleanup: true
 
       - name: Cache Sherpa-ONNX Android AAR (v2.0.4)
         id: cache-sherpa
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: android/app/libs/sherpa-onnx-2.0.4.aar
           key: sherpa-onnx-aar-v2.0.4
@@ -88,59 +92,99 @@ jobs:
         run: |
           echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  android/app/libs/sherpa-onnx-2.0.4.aar" | sha256sum -c -
 
-      - name: Prepare Android release signing keystore
-        id: signing
-        if: ${{ github.event_name != 'pull_request' }}
+      - name: Run Kotlin unit tests & assemble unsigned Release APK (R8 minified, zero signing secrets)
+        working-directory: android
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Upload unsigned Release APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lena-android-unsigned-apk
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-release-apk:
+    needs: build-android
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: android-release
+    permissions: {}
+
+    steps:
+      - name: Download unsigned Release APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: lena-android-unsigned-apk
+          path: unsigned
+
+      - name: Sign & verify Release APK (V2/V3 only, isolated from tests & build scripts)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
+          EXPECTED_CERT_SHA256: ${{ vars.EXPECTED_RELEASE_CERT_SHA256 }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
-              echo "::error::KEYSTORE_BASE64 is required on main to produce a signed Release APK."
-              exit 1
-            fi
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "KEYSTORE_BASE64 not set on non-main branch; assembling unsigned release APK."
-            exit 0
-          fi
-          if [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
-            echo "::error::KEYSTORE_BASE64 is set, but KEYSTORE_PASS or KEY_ALIAS is missing."
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Signing secrets (KEYSTORE_BASE64, KEYSTORE_PASS, KEY_ALIAS) are required on main."
             exit 1
           fi
           KEYSTORE_PATH="$RUNNER_TEMP/lena-release.keystore"
           printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
-          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Run Kotlin unit tests & assemble native Release APK (R8 minified)
-        working-directory: android
-        env:
-          LENA_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
-          LENA_KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          LENA_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          LENA_KEY_PASS: ${{ secrets.KEY_PASS }}
-        run: gradle testDebugUnitTest assembleRelease --no-daemon
+          BUILD_TOOLS_DIR="$(ls -1d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
 
-      - name: Verify signed Release APK signature
-        if: ${{ steps.signing.outputs.signed == 'true' }}
-        run: |
-          APK="android/app/build/outputs/apk/release/app-release.apk"
-          test -f "$APK"
-          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --print-certs "$APK"
+          UNSIGNED_APK="unsigned/app-release-unsigned.apk"
+          ALIGNED_APK="$RUNNER_TEMP/app-release-aligned.apk"
+          SIGNED_APK="signed/app-release.apk"
+          mkdir -p signed
 
-      - name: Clean up temporary signing keystore
+          if "$ZIPALIGN" -c -p 4 "$UNSIGNED_APK" >/dev/null 2>&1; then
+            cp "$UNSIGNED_APK" "$ALIGNED_APK"
+          else
+            "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          fi
+
+          KEY_PASS_VAR="KEYSTORE_PASS"
+          if [ -n "${KEY_PASS:-}" ]; then
+            KEY_PASS_VAR="KEY_PASS"
+          fi
+
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-pass "env:KEYSTORE_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "env:${KEY_PASS_VAR}" \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+
+          CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$SIGNED_APK")"
+          echo "$CERT_INFO"
+          if [ -n "${EXPECTED_CERT_SHA256:-}" ]; then
+            ACTUAL_SHA="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/certificate SHA-256 digest:/ {print tolower($2); exit}')"
+            EXPECTED_LOW="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ' :')"
+            if [ "$ACTUAL_SHA" != "$EXPECTED_LOW" ]; then
+              echo "::error::Signed APK certificate SHA-256 ($ACTUAL_SHA) does not match expected ($EXPECTED_LOW)!"
+              exit 1
+            fi
+          fi
+
+      - name: Clean up temporary signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/lena-release.keystore"
+        run: rm -f "$RUNNER_TEMP/lena-release.keystore" "$RUNNER_TEMP/app-release-aligned.apk"
 
-      - name: Upload native Android Release APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload signed Release APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: lena-android-release-apk
-          path: ${{ steps.signing.outputs.signed == 'true' && 'android/app/build/outputs/apk/release/app-release.apk' || 'android/app/build/outputs/apk/release/app-release-unsigned.apk' }}
+          path: signed/app-release.apk
           if-no-files-found: error
           retention-days: 30

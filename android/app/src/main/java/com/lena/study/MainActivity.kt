@@ -151,8 +151,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        val name = queryDisplayName(uri) ?: "live2d-model.zip"
-        vm.importLive2dModelZip(uri, name)
+        lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { queryDisplayName(uri) } ?: "live2d-model.zip"
+            vm.importLive2dModelZip(uri, name)
+        }
     }
 
     private val importLive2dCoreLauncher = registerForActivityResult(
@@ -211,13 +213,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent == null) return
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        if (intent.action != Intent.ACTION_SEND) return
         if (intent.type?.startsWith("text/") != true) return
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val extracted = runCatching {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty().take(60_000)
+            val title = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty().take(80)
+            title to text
+        }.getOrNull() ?: return
+        val (title, sharedText) = extracted
         if (sharedText.isEmpty()) return
-        val title = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-        vm.importUserArticle(title = title, rawBody = sharedText, openReaderTab = true)
-        intent.removeExtra(Intent.EXTRA_TEXT)
+        vm.prepareShareImport(title = title, rawBody = sharedText)
+        runCatching {
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intent.removeExtra(Intent.EXTRA_SUBJECT)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -228,6 +239,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingStoryPackBook = savedInstanceState?.getString("pending_story_pack_book")
+        window.decorView.filterTouchesWhenObscured = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { window.setHideOverlayWindows(true) }
+        }
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             handleShareIntent(intent)

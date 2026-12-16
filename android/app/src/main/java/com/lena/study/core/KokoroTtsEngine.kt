@@ -33,6 +33,7 @@ const val KOKORO_OFFICIAL_SHA256 =
 const val KOKORO_MODEL_ESTIMATED_MB = 126
 private const val KOKORO_MAX_DOWNLOAD_BYTES = 256L * 1024L * 1024L
 private const val KOKORO_MAX_EXTRACTED_BYTES = 512L * 1024L * 1024L
+private const val KOKORO_MAX_TAR_ENTRIES = 256
 
 sealed class KokoroInstallState {
     data object NotInstalled : KokoroInstallState()
@@ -176,9 +177,7 @@ class KokoroTtsEngine(context: Context) {
     ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanUrl = urlStr.trim().ifEmpty { KOKORO_OFFICIAL_URL }
-            require(cleanUrl.startsWith("https://")) {
-                "模型下载地址必须使用 https:// 协议"
-            }
+            validatePublicHttpsDownloadUrl(cleanUrl, "模型下载地址")
             if (downloadTmp.exists()) downloadTmp.delete()
             onProgress(KokoroInstallState.Downloading(0L, KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L, "正在连接模型下载源…"))
 
@@ -189,6 +188,7 @@ class KokoroTtsEngine(context: Context) {
                 while (true) {
                     coroutineContext.ensureActive()
                     conn?.disconnect()
+                    validatePublicHttpsDownloadUrl(currentUrl, "模型下载地址")
                     val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 20_000
                         readTimeout = 45_000
@@ -202,7 +202,7 @@ class KokoroTtsEngine(context: Context) {
                         val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
                         if (++hops > 6) error("重定向次数过多")
                         val nextUrl = URL(URL(currentUrl), loc).toString()
-                        require(nextUrl.startsWith("https://")) { "模型下载重定向目标必须使用 https:// 协议" }
+                        validatePublicHttpsDownloadUrl(nextUrl, "模型下载重定向地址")
                         currentUrl = nextUrl
                         continue
                     }
@@ -263,17 +263,46 @@ class KokoroTtsEngine(context: Context) {
         }
     }
 
-    /** 从用户本机已下载的 kokoro-int8-multi-lang-v1_0.tar.bz2 文件直接导入解压。 */
+    /** 从用户本机已下载的 kokoro-int8-multi-lang-v1_0.tar.bz2 文件直接导入解压（强制校验官方 SHA-256 与体积上限）。 */
     suspend fun installFromTarBz2Stream(
         inputStream: InputStream,
         onProgress: (KokoroInstallState) -> Unit,
     ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
-        runCatching {
-            extractAndCommitTarBz2(inputStream, onProgress)
-            KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
-        }.onFailure { err ->
-            runCatching { stagingDir.deleteRecursively() }
-            if (err is CancellationException) throw err
+        val localTmp = File(appContext.cacheDir, "kokoro_local_${UUID.randomUUID()}.tar.bz2.tmp")
+        try {
+            runCatching {
+                onProgress(KokoroInstallState.Extracting("正在校验本机模型包完整性…"))
+                val sha256 = MessageDigest.getInstance("SHA-256")
+                var totalRead = 0L
+                FileOutputStream(localTmp).use { fos ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val n = inputStream.read(buf)
+                        if (n <= 0) break
+                        totalRead += n
+                        if (totalRead > KOKORO_MAX_DOWNLOAD_BYTES) {
+                            error("本机模型包超过 256 MB 安全上限，已中止导入。")
+                        }
+                        fos.write(buf, 0, n)
+                        sha256.update(buf, 0, n)
+                    }
+                    fos.flush()
+                }
+                val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
+                if (!actualHex.equals(KOKORO_OFFICIAL_SHA256, ignoreCase = true)) {
+                    error("本机模型包 SHA-256 校验未通过，请确认导入的是官方原版 kokoro-int8-multi-lang-v1_0.tar.bz2。")
+                }
+                FileInputStream(localTmp).use { fis ->
+                    extractAndCommitTarBz2(fis, onProgress)
+                }
+                KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
+            }.onFailure { err ->
+                runCatching { stagingDir.deleteRecursively() }
+                if (err is CancellationException) throw err
+            }
+        } finally {
+            runCatching { localTmp.delete() }
         }
     }
 
@@ -285,14 +314,28 @@ class KokoroTtsEngine(context: Context) {
         stagingDir.mkdirs()
 
         onProgress(KokoroInstallState.Extracting("正在解析模型压缩包…"))
-        BufferedInputStream(rawStream, 64 * 1024).use { bis ->
-            BZip2CompressorInputStream(bis, true).use { bzIn ->
-                TarArchiveInputStream(bzIn).use { tarIn ->
+        val boundedCompressed = BoundedInputStream(
+            BufferedInputStream(rawStream, 64 * 1024),
+            KOKORO_MAX_DOWNLOAD_BYTES,
+            "模型压缩包体积超过 256 MB 安全上限，已中止安装。",
+        )
+        boundedCompressed.use { bis ->
+            BZip2CompressorInputStream(bis, false).use { rawBzIn ->
+                val boundedDecompressed = BoundedInputStream(
+                    rawBzIn,
+                    KOKORO_MAX_EXTRACTED_BYTES,
+                    "模型包解压体积超过 512 MB 安全上限，已中止安装。",
+                )
+                TarArchiveInputStream(boundedDecompressed).use { tarIn ->
                     val buf = ByteArray(32 * 1024)
                     var extractedTotal = 0L
+                    var entryCount = 0
                     while (true) {
                         coroutineContext.ensureActive()
                         val entry = tarIn.nextEntry ?: break
+                        if (++entryCount > KOKORO_MAX_TAR_ENTRIES) {
+                            error("模型包条目数超过 $KOKORO_MAX_TAR_ENTRIES 上限，已中止安装。")
+                        }
                         if (entry.isDirectory || !entry.isFile) continue
                         val baseName = entry.name.substringAfterLast('/').substringAfterLast('\\')
                         if (baseName !in ALLOWED_BASENAMES) continue

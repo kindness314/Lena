@@ -11,11 +11,13 @@ export function voiceSlideCancels(startY: number, currentY: number): boolean {
 }
 
 export function isVoiceSessionRoute(hash: string): boolean {
-  const [name] = hash.replace(/^#\/?/, "").split("/");
+  const [name] = hash.replace(/^#\/?/, "").split(/[/?]/);
   return !name || name === "chat" || name === "voice";
 }
 const replyLimit = 4096;
 const audioByteLimit = 8 * 1024 * 1024;
+const jsonByteLimit = 2 * 1024 * 1024;
+const defaultRequestTimeoutMs = 45_000;
 
 type Message = Readonly<{ role: "system" | "user" | "assistant"; content: string }>;
 
@@ -160,44 +162,118 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
   const authorization = token.trim();
   if (/[^\x21-\x7e]/.test(authorization)) throw new Error("访问令牌不能包含空格或特殊字符。");
 
-  async function post(path: string, payload: FormData | object, signal?: AbortSignal): Promise<Response> {
+  async function postAndConsume<T>(
+    path: string,
+    payload: FormData | object,
+    signal: AbortSignal | undefined,
+    consume: (response: Response) => Promise<T>,
+  ): Promise<T> {
     const multipart = payload instanceof FormData;
     const headers = new Headers();
     if (!multipart) headers.set("Content-Type", "application/json");
     if (authorization) headers.set("Authorization", `Bearer ${authorization}`);
-    let response: Response;
+    const timeoutController = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      timeoutController.abort();
+    }, defaultRequestTimeoutMs);
+    const onExternalAbort = () => timeoutController.abort();
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        timeoutController.abort();
+      } else {
+        signal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
     try {
-      response = await request(`${base}/${path}`, {
-        method: "POST",
-        headers,
-        body: multipart ? payload : JSON.stringify(payload),
-        mode: "cors",
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        signal,
-      });
-    } catch (error) {
-      if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+      let response: Response;
+      try {
+        response = await request(`${base}/${path}`, {
+          method: "POST",
+          headers,
+          body: multipart ? payload : JSON.stringify(payload),
+          mode: "cors",
+          credentials: "omit",
+          redirect: "error",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+          signal: timeoutController.signal,
+        });
+      } catch (error) {
+        if (timedOut) {
+          throw new Error("供应商请求超时，请检查网络或稍后重试。");
+        }
+        if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+          throw error;
+        }
+        throw new Error("无法连接供应商。请检查网络和 API 基础地址，并确认该地址允许浏览器跨域访问（CORS）且无需跳转。");
+      }
+      if (!response.ok) throw requestError(response.status);
+      try {
+        return await consume(response);
+      } catch (error) {
+        if (timedOut) {
+          throw new Error("供应商响应读取超时，请检查网络或稍后重试。");
+        }
+        if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+          throw error;
+        }
         throw error;
       }
-      throw new Error("无法连接供应商。请检查网络和 API 基础地址，并确认该地址允许浏览器跨域访问（CORS）且无需跳转。");
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onExternalAbort);
     }
-    if (!response.ok) throw requestError(response.status);
-    return response;
   }
 
   async function json(response: Response) {
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    if (contentType && !contentType.includes("json")) {
+      throw new Error("供应商未返回有效的 JSON。");
+    }
+    const declared = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > jsonByteLimit) {
+      throw new Error("供应商返回的 JSON 响应过大。");
+    }
     try {
-      return await response.json();
-    } catch {
+      if (response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let text = "";
+        let total = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > jsonByteLimit) {
+              await reader.cancel().catch(() => undefined);
+              throw new Error("供应商返回的 JSON 响应过大。");
+            }
+            text += decoder.decode(value, { stream: true });
+          }
+          text += decoder.decode();
+          return JSON.parse(text);
+        } finally {
+          reader.releaseLock();
+        }
+      }
+      const text = await response.text();
+      if (new TextEncoder().encode(text).byteLength > jsonByteLimit) {
+        throw new Error("供应商返回的 JSON 响应过大。");
+      }
+      return JSON.parse(text);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
+      if (err instanceof Error && (err.message.includes("过大") || err.message.includes("超时"))) throw err;
       throw new Error("供应商未返回有效的 JSON。");
     }
   }
 
   async function chat(messages: readonly Message[], signal?: AbortSignal) {
-    const data = await json(await post("chat/completions", { model: chatModel, messages }, signal));
+    const data = await postAndConsume("chat/completions", { model: chatModel, messages }, signal, json);
     const usage = data?.usage;
     const count = usage?.prompt_tokens_details?.cached_tokens ?? usage?.cached_tokens;
     return {
@@ -223,34 +299,35 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
       form.set("language", "en");
       const prompt = hint?.replace(/\s+/g, " ").trim().slice(0, voiceHintLimit);
       if (prompt) form.set("prompt", prompt);
-      const data = await json(await post("audio/transcriptions", form, signal));
+      const data = await postAndConsume("audio/transcriptions", form, signal, json);
       return responseText(data?.text, voiceDraftLimit);
     },
     async speech(input: string, signal?: AbortSignal) {
-      const response = await post("audio/speech", { model: ttsModel, voice, input, response_format: "mp3" }, signal);
-      const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-      if (!response.body || !type || (!type.startsWith("audio/") && type !== "application/octet-stream")) {
-        throw new Error("供应商未返回音频。");
-      }
-      const reader = response.body.getReader();
-      const chunks: Uint8Array<ArrayBuffer>[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > audioByteLimit) {
-            await reader.cancel();
-            throw new Error("供应商返回的音频超过大小上限。");
-          }
-          chunks.push(value);
+      return postAndConsume("audio/speech", { model: ttsModel, voice, input, response_format: "mp3" }, signal, async (response) => {
+        const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+        if (!response.body || !type || (!type.startsWith("audio/") && type !== "application/octet-stream")) {
+          throw new Error("供应商未返回音频。");
         }
-      } finally {
-        reader.releaseLock();
-      }
-      if (!size) throw new Error("供应商返回了空音频。");
-      return new Blob(chunks, { type: type === "application/octet-stream" ? "audio/mpeg" : type });
+        const reader = response.body.getReader();
+        const chunks: Uint8Array<ArrayBuffer>[] = [];
+        let size = 0;
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > audioByteLimit) {
+              await reader.cancel().catch(() => undefined);
+              throw new Error("供应商返回的音频超过大小上限。");
+            }
+            chunks.push(value);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        if (!size) throw new Error("供应商返回了空音频。");
+        return new Blob(chunks, { type: type === "application/octet-stream" ? "audio/mpeg" : type });
+      });
     },
   };
 }

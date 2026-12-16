@@ -17,6 +17,13 @@ __pycache__/
 !public/data/
 !public/data/**
 
+# Signing keys & local APK/staging outputs
+*.keystore
+*.jks
+*.p12
+*.apk
+android/app/src/main/assets.staging/
+
 # Android build artifacts & generated single-source assets
 android/.gradle/
 android/build/

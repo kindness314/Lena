@@ -1275,7 +1275,12 @@ class Live2dModelManager internal constructor(private val rootDir: File) {
 
         try {
             val canonicalRoot = staging.canonicalFile
-            ZipInputStream(input.buffered()).use { zis ->
+            val boundedCompressed = BoundedInputStream(
+                input.buffered(),
+                MAX_MODEL_ZIP_BYTES,
+                "Live2D 模型包压缩流超过 80 MB 上限",
+            )
+            ZipInputStream(boundedCompressed).use { zis ->
                 val buf = ByteArray(16_384)
                 fun drainEntry(out: FileOutputStream?) {
                     while (true) {

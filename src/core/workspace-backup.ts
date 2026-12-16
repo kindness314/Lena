@@ -63,7 +63,7 @@ export type WorkspaceBackup = {
 );
 
 export function parseWorkspaceBackup(raw: string, current?: BookCampaign): WorkspaceBackup {
-  if (raw.length > MAX_BACKUP_BYTES) throw new Error("备份文件过大（超过 6 MB）");
+  if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) throw new Error("备份文件过大（超过 6 MB）");
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

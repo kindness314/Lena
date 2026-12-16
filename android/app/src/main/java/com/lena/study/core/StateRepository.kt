@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -61,7 +62,19 @@ class StateRepository(private val filesDir: File) {
     private val preImportStateFile = File(filesDir, "lena_state_pre_import.json")
     private val preImportCampaignFile = File(filesDir, "lena_campaign_pre_import.json")
     private val preImportPrefsFile = File(filesDir, "lena_prefs_pre_import.json")
+    private val preImportImportsFile = File(filesDir, "lena_imports_pre_import.json")
+    private val preImportContextsFile = File(filesDir, "lena_contexts_pre_import.json")
     private val voiceConfigFile = File(filesDir, "lena_voice_config_v1.json")
+
+    init {
+        runOnIo {
+            runCatching {
+                filesDir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") }?.forEach { stale ->
+                    runCatching { stale.delete() }
+                }
+            }
+        }
+    }
 
     private fun bakFileOf(file: File): File = File(file.parentFile, "${file.name}.bak")
 
@@ -175,7 +188,11 @@ class StateRepository(private val filesDir: File) {
             }
         }
         val future = ioExecutor.submit<Unit> {
-            if (forceUnprotect) writeProtectedFiles.remove(file.name)
+            if (forceUnprotect) {
+                writeProtectedFiles.remove(file.name)
+            } else if (writeProtectedFiles.contains(file.name)) {
+                throw IllegalStateException("存档处于损坏保护锁定状态，已拒绝覆盖")
+            }
             writeAtomic(file, encode(), rotateBak = !forceUnprotect)
         }
         future.get()
@@ -314,6 +331,7 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveDailyWordle(record: DailyWordleRecord) {
+        writeProtectedFiles.remove(wordleFile.name)
         enqueueWrite(wordleFile, "每日猜词记录") { json.encodeToString(record) }
     }
 
@@ -323,6 +341,7 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveNativePrefs(prefs: NativePrefs) {
+        writeProtectedFiles.remove(prefsFile.name)
         enqueueWrite(prefsFile, "本地偏好") { json.encodeToString(prefs) }
     }
 
@@ -334,7 +353,7 @@ class StateRepository(private val filesDir: File) {
         validateRaw = { raw ->
             require(json.parseToJsonElement(raw) is JsonArray) { "自导入文章列表格式损坏" }
         },
-        sanitize = { list -> list.take(MAX_IMPORT_ARTICLES) },
+        sanitize = { list -> sanitizeImportedArticlesList(list) },
     )
 
     fun loadImportedArticles(): List<ImportedArticle> = when (val res = loadImportedArticlesResult()) {
@@ -343,8 +362,12 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveImportedArticles(articles: List<ImportedArticle>) {
+        writeProtectedFiles.remove(importedFile.name)
         enqueueWrite(importedFile, "自导入文章") { json.encodeToString(articles) }
     }
+
+    fun saveImportedArticlesSync(articles: List<ImportedArticle>, forceUnprotect: Boolean = false): Result<Unit> =
+        writeSync(importedFile, { json.encodeToString(articles) }, forceUnprotect = forceUnprotect)
 
     /** 语音供应商配置独立持久化，绝不写入学习记录备份与云备份，也不包含明文令牌。 */
     fun loadVoiceConfig(): VoiceConfig = when (val res = loadWithRecovery<VoiceConfig>(voiceConfigFile)) {
@@ -359,13 +382,33 @@ class StateRepository(private val filesDir: File) {
 
     fun hasPreImportSnapshot(): Boolean = preImportStateFile.exists()
 
-    fun savePreImportSnapshot(state: AppState, campaign: BookCampaign, nativePrefs: NativePrefs): Result<Unit> = runCatching {
+    data class PreImportSnapshot(
+        val state: AppState,
+        val campaign: BookCampaign?,
+        val nativePrefs: NativePrefs?,
+        val importedArticles: List<ImportedArticle>?,
+        val wordContexts: Map<String, List<SavedWordContext>>?,
+    )
+
+    fun savePreImportSnapshot(
+        state: AppState,
+        campaign: BookCampaign,
+        nativePrefs: NativePrefs,
+        importedArticles: List<ImportedArticle>? = null,
+        wordContexts: Map<String, List<SavedWordContext>>? = null,
+    ): Result<Unit> = runCatching {
         writeSync(preImportStateFile, { json.encodeToString(state) }, forceUnprotect = true).getOrThrow()
         writeSync(preImportCampaignFile, { json.encodeToString(campaign) }, forceUnprotect = true).getOrThrow()
         writeSync(preImportPrefsFile, { json.encodeToString(nativePrefs) }, forceUnprotect = true).getOrThrow()
+        if (importedArticles != null) {
+            writeSync(preImportImportsFile, { json.encodeToString(importedArticles) }, forceUnprotect = true).getOrThrow()
+        }
+        if (wordContexts != null) {
+            writeSync(preImportContextsFile, { json.encodeToString(wordContexts) }, forceUnprotect = true).getOrThrow()
+        }
     }
 
-    fun loadPreImportSnapshot(): Result<Triple<AppState, BookCampaign?, NativePrefs?>> = runCatching {
+    fun loadPreImportSnapshotFull(): Result<PreImportSnapshot> = runCatching {
         require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
         val st = sanitizeAppState(json.decodeFromString<AppState>(preImportStateFile.readText(Charsets.UTF_8))).first
         val camp = if (preImportCampaignFile.exists()) {
@@ -374,10 +417,19 @@ class StateRepository(private val filesDir: File) {
         val prefs = if (preImportPrefsFile.exists()) {
             runCatching { json.decodeFromString<NativePrefs>(preImportPrefsFile.readText(Charsets.UTF_8)) }.getOrNull()
         } else null
-        Triple(st, camp, prefs)
+        val imports = if (preImportImportsFile.exists()) {
+            runCatching { sanitizeImportedArticlesList(json.decodeFromString<List<ImportedArticle>>(preImportImportsFile.readText(Charsets.UTF_8))) }.getOrNull()
+        } else null
+        val contexts = if (preImportContextsFile.exists()) {
+            runCatching { sanitizeWordContexts(json.decodeFromString<Map<String, List<SavedWordContext>>>(preImportContextsFile.readText(Charsets.UTF_8))) }.getOrNull()
+        } else null
+        PreImportSnapshot(st, camp, prefs, imports, contexts)
     }
 
-    /** 事务式提交三份状态（学习记录、剧情、偏好），任一落盘失败自动用导入前快照回滚磁盘。 */
+    fun loadPreImportSnapshot(): Result<Triple<AppState, BookCampaign?, NativePrefs?>> =
+        loadPreImportSnapshotFull().map { Triple(it.state, it.campaign, it.nativePrefs) }
+
+    /** 事务式提交工作区状态（学习记录、剧情、偏好及可选的自导入文章与阅读原句），任一落盘失败自动回滚磁盘。 */
     fun commitWorkspaceTransaction(
         state: AppState,
         campaign: BookCampaign?,
@@ -385,15 +437,23 @@ class StateRepository(private val filesDir: File) {
         rollbackState: AppState,
         rollbackCampaign: BookCampaign,
         rollbackPrefs: NativePrefs,
+        importedArticles: List<ImportedArticle>? = null,
+        wordContexts: Map<String, List<SavedWordContext>>? = null,
+        rollbackImports: List<ImportedArticle>? = null,
+        rollbackContexts: Map<String, List<SavedWordContext>>? = null,
     ): Result<Unit> = runCatching {
         try {
             saveStateSync(state, forceUnprotect = true).getOrThrow()
             if (campaign != null) saveCampaignSync(campaign, forceUnprotect = true).getOrThrow()
             saveNativePrefsSync(nativePrefs, forceUnprotect = true).getOrThrow()
+            if (importedArticles != null) saveImportedArticlesSync(importedArticles, forceUnprotect = true).getOrThrow()
+            if (wordContexts != null) saveWordContextsSync(wordContexts, forceUnprotect = true).getOrThrow()
         } catch (err: Throwable) {
             runCatching { saveStateSync(rollbackState, forceUnprotect = true) }
             runCatching { saveCampaignSync(rollbackCampaign, forceUnprotect = true) }
             runCatching { saveNativePrefsSync(rollbackPrefs, forceUnprotect = true) }
+            if (rollbackImports != null) runCatching { saveImportedArticlesSync(rollbackImports, forceUnprotect = true) }
+            if (rollbackContexts != null) runCatching { saveWordContextsSync(rollbackContexts, forceUnprotect = true) }
             throw err
         }
     }
@@ -410,6 +470,7 @@ class StateRepository(private val filesDir: File) {
 
     fun saveWordContexts(contexts: Map<String, List<SavedWordContext>>) {
         val clean = sanitizeWordContexts(contexts)
+        writeProtectedFiles.remove(wordContextsFile.name)
         enqueueWrite(wordContextsFile, "阅读原句收藏") { json.encodeToString(clean) }
     }
 
@@ -474,14 +535,13 @@ class StateRepository(private val filesDir: File) {
     )
 
     fun parseBackupFull(raw: String, currentCampaign: BookCampaign = BookCampaign()): ParsedBackup {
-        val (state, camp, warnings) = parseBackupStrict(raw, currentCampaign)
-        val backup = sharedJson.decodeFromString<WorkspaceBackup>(raw)
-        val cleanImports = backup.imports?.mapNotNull { art ->
-            val id = art.id.trim()
-            val paras = art.paragraphs.map { it.trim() }.filter { it.isNotEmpty() }
-            if (id.isEmpty() || paras.isEmpty()) null
-            else art.copy(id = id, title = art.title.trim().ifEmpty { "导入文章" }, paragraphs = paras)
-        }?.take(MAX_IMPORT_ARTICLES)
+        val bytes = raw.toByteArray(Charsets.UTF_8).size
+        require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+
+        val root = validateCoreStateJson(raw)
+        val backup = sharedJson.decodeFromJsonElement<WorkspaceBackup>(root)
+        val (state, camp, warnings) = sanitizeParsedWorkspaceBackup(root, backup, currentCampaign)
+        val cleanImports = backup.imports?.let { sanitizeImportedArticlesList(it) }
         val cleanContexts = backup.contexts?.let { sanitizeWordContexts(it) }
         return ParsedBackup(state, camp, cleanImports, cleanContexts, warnings)
     }
@@ -499,7 +559,93 @@ class StateRepository(private val filesDir: File) {
             encodeDefaults = true
         }
         private val ISO_DAY_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+        private val PRIVATE_IMPORT_ID_RE = Regex("^(?:user_|own)[A-Za-z0-9_-]{0,58}$")
         private val MAX_BRANCH_PER_DEPTH = intArrayOf(1, 4, 2, 1, 3)
+        private const val MAX_EPOCH_MS = 4_102_444_800_000L // 2100-01-01T00:00:00Z
+        private const val MAX_COUNTER = 1_000_000
+        private const val MAX_WORDS = 30_000
+        private const val MAX_READS = 5_000
+        private const val MAX_TASKS = 5_000
+        private const val MAX_CHAT_MSGS = 200
+        private const val MAX_MSG_OPTS = 8
+        private const val MAX_JOURNAL_ENTRIES = 30_000
+        private const val MAX_JSON_DEPTH = 6
+        private const val MAX_JSON_NODES = 600
+        private const val MAX_JSON_BYTES = 64 * 1024
+        private const val MAX_IMPORT_ARTICLE_CHARS = 60_000
+        private const val MAX_IMPORT_ARTICLE_PARAS = 220
+
+        /**
+         * 迭代式校验与裁剪任意 JsonElement（用于 story/prefs），严防深层嵌套触发 JVM/ART StackOverflowError
+         * 或过大嵌套结构放大磁盘写盘体积。超出深度/节点/体积预算的脏子树安全丢弃为 null。
+         */
+        fun sanitizeBoundedJsonElement(root: JsonElement?): JsonElement? {
+            if (root == null) return null
+            val stack = ArrayDeque<Pair<JsonElement, Int>>()
+            stack.addLast(root to 0)
+            var nodes = 0
+            var estBytes = 0
+            while (stack.isNotEmpty()) {
+                val (cur, depth) = stack.removeLast()
+                if (depth > MAX_JSON_DEPTH) return null
+                if (++nodes > MAX_JSON_NODES) return null
+                when (cur) {
+                    is JsonPrimitive -> {
+                        estBytes += cur.content.length + 4
+                        if (estBytes > MAX_JSON_BYTES) return null
+                    }
+                    is JsonArray -> {
+                        estBytes += 2
+                        if (estBytes > MAX_JSON_BYTES) return null
+                        for (child in cur) stack.addLast(child to (depth + 1))
+                    }
+                    is JsonObject -> {
+                        estBytes += 2
+                        if (estBytes > MAX_JSON_BYTES) return null
+                        for ((k, v) in cur) {
+                            estBytes += k.length + 4
+                            if (estBytes > MAX_JSON_BYTES) return null
+                            stack.addLast(v to (depth + 1))
+                        }
+                    }
+                }
+            }
+            return root
+        }
+
+        fun sanitizeImportedArticlesList(raw: List<ImportedArticle>): List<ImportedArticle> {
+            val seenIds = HashSet<String>()
+            val out = mutableListOf<ImportedArticle>()
+            for ((idx, art) in raw.withIndex()) {
+                if (out.size >= MAX_IMPORT_ARTICLES) break
+                val rawId = art.id.trim()
+                val safeId = if (PRIVATE_IMPORT_ID_RE.matches(rawId)) rawId else "user_imp_$idx"
+                if (!seenIds.add(safeId)) continue
+                val cleanTitle = art.title.trim().replace(Regex("\\s+"), " ").take(80).ifEmpty { "导入文章" }
+                val paras = mutableListOf<String>()
+                var totalChars = 0
+                for (p in art.paragraphs) {
+                    if (paras.size >= MAX_IMPORT_ARTICLE_PARAS) break
+                    val t = p.trim()
+                    if (t.isEmpty()) continue
+                    val remain = MAX_IMPORT_ARTICLE_CHARS - totalChars
+                    if (remain <= 0) break
+                    val clipped = t.take(remain)
+                    paras.add(clipped)
+                    totalChars += clipped.length
+                }
+                if (paras.isEmpty()) continue
+                out.add(
+                    art.copy(
+                        id = safeId,
+                        title = cleanTitle,
+                        createdAt = art.createdAt.coerceIn(0L, MAX_EPOCH_MS),
+                        paragraphs = paras,
+                    ),
+                )
+            }
+            return out
+        }
 
         // 与 Web src/core/book-campaign.ts:22 完全一致的旧版 v1 剧情选择 ID 映射表
         private val LEGACY_V1_CHOICES = listOf(
@@ -535,15 +681,11 @@ class StateRepository(private val filesDir: File) {
             return root
         }
 
-        fun parseBackupStrict(
-            raw: String,
-            currentCampaign: BookCampaign = BookCampaign(),
+        private fun sanitizeParsedWorkspaceBackup(
+            root: JsonObject,
+            backup: WorkspaceBackup,
+            currentCampaign: BookCampaign,
         ): Triple<AppState, BookCampaign?, List<String>> {
-            val bytes = raw.toByteArray(Charsets.UTF_8).size
-            require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
-
-            val root = validateCoreStateJson(raw)
-            val backup = sharedJson.decodeFromString<WorkspaceBackup>(raw)
             val rawState = AppState(
                 v = 1,
                 words = backup.words,
@@ -588,35 +730,52 @@ class StateRepository(private val filesDir: File) {
             return Triple(cleanState, camp, mutableWarnings)
         }
 
+        fun parseBackupStrict(
+            raw: String,
+            currentCampaign: BookCampaign = BookCampaign(),
+        ): Triple<AppState, BookCampaign?, List<String>> {
+            val bytes = raw.toByteArray(Charsets.UTF_8).size
+            require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+
+            val root = validateCoreStateJson(raw)
+            val backup = sharedJson.decodeFromJsonElement<WorkspaceBackup>(root)
+            return sanitizeParsedWorkspaceBackup(root, backup, currentCampaign)
+        }
+
         fun sanitizeWordState(ws: WordState): WordState {
             val cleanBox = ws.box.coerceIn(0, SrsEngine.INTERVALS.lastIndex)
             val cleanS = ws.s?.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(0.5, 240.0)
             val cleanD = ws.d?.takeIf { it.isFinite() }?.coerceIn(1.0, 10.0)
             return WordState(
                 box = cleanBox,
-                due = ws.due.coerceAtLeast(0L),
-                seen = ws.seen.coerceAtLeast(0),
-                wrong = ws.wrong.coerceAtLeast(0),
+                due = ws.due.coerceIn(0L, MAX_EPOCH_MS),
+                seen = ws.seen.coerceIn(0, MAX_COUNTER),
+                wrong = ws.wrong.coerceIn(0, MAX_COUNTER),
                 s = cleanS,
                 d = cleanD,
-                lapses = ws.lapses?.coerceAtLeast(0),
-                last = ws.last?.coerceAtLeast(0L),
+                lapses = ws.lapses?.coerceIn(0, MAX_COUNTER),
+                last = ws.last?.coerceIn(0L, MAX_EPOCH_MS),
             )
         }
 
         fun sanitizeChatSession(session: ChatSession): ChatSession {
-            val usedIds = mutableSetOf<String>()
+            val usedIds = HashSet<String>()
+            val nextSuffix = HashMap<String, Int>()
             val cleanMsgs = mutableListOf<ChatMsg>()
-            session.msgs.forEachIndexed { idx, msg ->
-                val w = msg.w.trim()
-                val opts = msg.opts.map { it.trim() }.filter { it.isNotEmpty() }
-                if (w.isEmpty() || opts.size < 2) return@forEachIndexed
-                val baseId = msg.id.trim().ifEmpty { "msg_${idx}_$w" }
+            for ((idx, msg) in session.msgs.withIndex()) {
+                if (cleanMsgs.size >= MAX_CHAT_MSGS) break
+                val w = msg.w.trim().take(80)
+                val opts = msg.opts.take(MAX_MSG_OPTS).map { it.trim().take(200) }.filter { it.isNotEmpty() }
+                if (w.isEmpty() || opts.size < 2) continue
+                val baseId = msg.id.trim().take(120).ifEmpty { "msg_${idx}_$w" }
                 var uniqueId = baseId
-                var suffix = 1
-                while (!usedIds.add(uniqueId)) {
+                if (!usedIds.add(uniqueId)) {
+                    var suffix = nextSuffix[baseId] ?: 1
+                    while (!usedIds.add("${baseId}_$suffix")) {
+                        suffix++
+                    }
                     uniqueId = "${baseId}_$suffix"
-                    suffix++
+                    nextSuffix[baseId] = suffix + 1
                 }
                 val cleanCorrect = msg.correct.coerceIn(0, opts.lastIndex)
                 val cleanPicked = msg.picked?.takeIf { it in opts.indices }
@@ -624,6 +783,9 @@ class StateRepository(private val filesDir: File) {
                     msg.copy(
                         id = uniqueId,
                         w = w,
+                        en = msg.en.trim().take(500),
+                        zh = msg.zh.trim().take(300),
+                        exampleZh = msg.exampleZh?.trim()?.take(500),
                         opts = opts,
                         correct = cleanCorrect,
                         picked = cleanPicked,
@@ -637,9 +799,13 @@ class StateRepository(private val filesDir: File) {
 
         fun sanitizeAppState(st: AppState): Pair<AppState, List<String>> {
             val warnings = mutableListOf<String>()
-            val cleanWords = st.words
-                .filterKeys { it.isNotBlank() }
-                .mapValues { (_, v) -> sanitizeWordState(v) }
+            val cleanWords = LinkedHashMap<String, WordState>()
+            for ((k, v) in st.words) {
+                if (cleanWords.size >= MAX_WORDS) break
+                val key = k.trim()
+                if (key.isEmpty() || key.length > 80) continue
+                cleanWords[key] = sanitizeWordState(v)
+            }
 
             val cleanChat = sanitizeChatSession(st.chat)
             val cleanBookChats = st.bookChats
@@ -665,14 +831,23 @@ class StateRepository(private val filesDir: File) {
 
             val cleanGoals = st.goals
                 .filter { it.name.isNotBlank() && ISO_DAY_RE.matches(it.date.take(10)) }
+                .map { g -> g.copy(id = g.id.trim().take(64), name = g.name.trim().take(80), date = g.date.take(10)) }
                 .distinctBy { it.id.ifBlank { "${it.name}:${it.date}" } }
                 .take(50)
 
-            val cleanReads = st.reads
-                .filterKeys { it.isNotBlank() }
-                .mapValues { (_, v) -> v.coerceAtLeast(0) }
+            val cleanReads = LinkedHashMap<String, Int>()
+            for ((k, v) in st.reads) {
+                if (cleanReads.size >= MAX_READS) break
+                val key = k.trim()
+                if (key.isEmpty() || key.length > 96) continue
+                cleanReads[key] = v.coerceIn(0, MAX_COUNTER)
+            }
 
-            val cleanTasks = st.tasks.filterKeys { ISO_DAY_RE.matches(it) }
+            val cleanTasks = LinkedHashMap<String, Boolean>()
+            for ((k, v) in st.tasks) {
+                if (cleanTasks.size >= MAX_TASKS) break
+                if (ISO_DAY_RE.matches(k)) cleanTasks[k] = v
+            }
             val cleanVisitDays = st.visitDays
                 .filter { ISO_DAY_RE.matches(it) }
                 .distinct()
@@ -690,7 +865,7 @@ class StateRepository(private val filesDir: File) {
                 val ts = p1.longOrNull ?: return@mapNotNull null
                 val rating = p2.intOrNull ?: return@mapNotNull null
                 val intervalDays = p3.content.toDoubleOrNull() ?: return@mapNotNull null
-                if (w.isEmpty() || w.length > 80 || ts < 0L || rating !in 0..3 || !intervalDays.isFinite() || intervalDays < 0.0) {
+                if (w.isEmpty() || w.length > 80 || ts < 0L || ts > MAX_EPOCH_MS || rating !in 0..3 || !intervalDays.isFinite() || intervalDays < 0.0) {
                     return@mapNotNull null
                 }
                 val safeDays = (kotlin.math.round(intervalDays * 10.0) / 10.0).coerceIn(0.0, 3650.0)
@@ -699,16 +874,25 @@ class StateRepository(private val filesDir: File) {
 
             val cleanQueue = st.gameQueue
                 .map { it.trim() }
-                .filter { it.isNotEmpty() }
+                .filter { it.isNotEmpty() && it.length <= 80 }
                 .distinct()
                 .takeLast(200)
+
+            val safeStory = sanitizeBoundedJsonElement(st.story)
+            val safePrefs = sanitizeBoundedJsonElement(st.prefs)
+            if (st.story != null && safeStory == null) {
+                warnings.add("备份中的番外进度结构异常，已自动忽略")
+            }
+            if (st.prefs != null && safePrefs == null) {
+                warnings.add("备份中的扩展偏好结构异常，已自动忽略")
+            }
 
             val cleaned = AppState(
                 v = 1,
                 words = cleanWords,
                 chat = cleanChat,
-                storySeen = st.storySeen.coerceAtLeast(0),
-                storySceneId = st.storySceneId,
+                storySeen = st.storySeen.coerceIn(0, MAX_COUNTER),
+                storySceneId = st.storySceneId.trim().take(120),
                 bookChats = cleanBookChats,
                 gameQueue = cleanQueue,
                 goals = cleanGoals,
@@ -724,8 +908,8 @@ class StateRepository(private val filesDir: File) {
                 tasks = cleanTasks,
                 visitDays = cleanVisitDays,
                 log = cleanLog,
-                story = st.story,
-                prefs = st.prefs,
+                story = safeStory,
+                prefs = safePrefs,
             )
             return cleaned to warnings
         }
@@ -782,20 +966,29 @@ class StateRepository(private val filesDir: File) {
          */
         fun sanitizeJournal(raw: List<List<JsonPrimitive>>): List<List<JsonPrimitive>> {
             val agg = LinkedHashMap<String, Pair<Long, Long>>()
+            val cap = MAX_COUNTER.toLong()
+            fun satAdd(a: Long, b: Long): Long = if (a >= cap - b) cap else (a + b).coerceIn(0L, cap)
             for (row in raw) {
                 if (row.size != 3) continue
                 val id = row[0].content.trim()
-                if (id.isEmpty()) continue
+                if (id.isEmpty() || id.length > 80) continue
+                if (!agg.containsKey(id) && agg.size >= MAX_JOURNAL_ENTRIES) continue
                 val n1 = row[1].longOrNull ?: continue
                 val n2 = row[2].longOrNull ?: continue
                 if (n2 >= 1_000_000_000_000L && (n1 == 0L || n1 == 1L)) {
                     val prev = agg[id] ?: (0L to 0L)
-                    agg[id] = (prev.first + 1L) to (prev.second + n1)
+                    agg[id] = satAdd(prev.first, 1L) to satAdd(prev.second, n1)
                 } else {
                     if (n1 < 1L || n2 < 0L || n2 > n1) continue
+                    val clamped1 = n1.coerceAtMost(cap)
+                    val clamped2 = n2.coerceAtMost(clamped1)
                     val prev = agg[id]
-                    if (prev == null) agg[id] = n1 to n2
-                    else agg[id] = (prev.first + n1) to (prev.second + n2)
+                    if (prev == null) agg[id] = clamped1 to clamped2
+                    else {
+                        val nextA = satAdd(prev.first, clamped1)
+                        val nextC = satAdd(prev.second, clamped2).coerceAtMost(nextA)
+                        agg[id] = nextA to nextC
+                    }
                 }
             }
             return agg.entries.map { (id, pair) ->
@@ -825,7 +1018,11 @@ class StateRepository(private val filesDir: File) {
                             sourceType = srcType,
                             sourceId = srcId,
                             sourceTitle = item.sourceTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
-                            addedAt = item.addedAt.coerceAtLeast(0L),
+                            addedAt = item.addedAt.coerceIn(0L, MAX_EPOCH_MS),
+                            isUserImported = item.isUserImported ||
+                                item.sourceType == "imported" ||
+                                srcId.startsWith("user_") ||
+                                srcId.startsWith("own"),
                         ),
                     )
                 }
@@ -856,13 +1053,14 @@ class StateRepository(private val filesDir: File) {
             base["galAnimeHideSprite"] = JsonPrimitive(np.galAnimeHideSprite)
             base["galShowZh"] = JsonPrimitive(np.galShowZh)
             base["galBoxOpacity"] = JsonPrimitive(np.galBoxOpacity.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f)
-            base["readerFontSize"] = JsonPrimitive(np.readerFontSize)
-            base["readerLineScale"] = JsonPrimitive(np.readerLineScale)
+            val safeLineScale = np.readerLineScale.takeIf { it.isFinite() }?.coerceIn(1.4f, 2.2f) ?: 1.6f
+            base["readerFontSize"] = JsonPrimitive(np.readerFontSize.coerceIn(15, 24))
+            base["readerLineScale"] = JsonPrimitive(safeLineScale)
             // 同步写入 Web 标准 prefs 键名，保障 Android → Web 备份还原偏好互通
             base["readerPrefs"] = JsonObject(
                 mapOf(
                     "size" to JsonPrimitive(np.readerFontSize.coerceIn(15, 24)),
-                    "leading" to JsonPrimitive(np.readerLineScale.coerceIn(1.4f, 2.2f)),
+                    "leading" to JsonPrimitive(safeLineScale),
                 ),
             )
             base["galSprite"] = JsonPrimitive(!np.galHideSprite)
@@ -876,9 +1074,12 @@ class StateRepository(private val filesDir: File) {
 
         fun applyWebPrefsToNative(webPrefs: JsonElement?, current: NativePrefs): NativePrefs {
             val obj = webPrefs as? JsonObject ?: return current
-            val bestMap = (obj["arcadeBest"] as? JsonObject)?.mapNotNull { (k, v) ->
+            val bestMap = (obj["arcadeBest"] as? JsonObject)?.entries?.take(200)?.mapNotNull { (k, v) ->
+                val cleanKey = k.trim()
                 val score = runCatching { v.jsonPrimitive.intOrNull }.getOrNull()
-                if (score != null && score >= 0) k to score else null
+                if (cleanKey.isNotEmpty() && cleanKey.length <= 48 && score != null && score >= 0) {
+                    cleanKey to score.coerceAtMost(MAX_COUNTER)
+                } else null
             }?.toMap()
             val readerPrefsObj = obj["readerPrefs"] as? JsonObject
             val webFontSize = runCatching { readerPrefsObj?.get("size")?.jsonPrimitive?.intOrNull }.getOrNull()
@@ -895,7 +1096,7 @@ class StateRepository(private val filesDir: File) {
                 galCastMode = runCatching { obj["galCastMode"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "auto" || it == "lena" } ?: current.galCastMode,
                 galPinnedOutfit = runCatching { obj["galOutfit"]?.jsonPrimitive?.content }.getOrNull()
-                    ?.takeIf { it.isNotBlank() } ?: current.galPinnedOutfit,
+                    ?.trim()?.takeIf { it.isNotBlank() && it.length <= 64 } ?: current.galPinnedOutfit,
                 galHideSprite = runCatching { obj["galHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
                     ?: webHideClassic
                     ?: current.galHideSprite,
@@ -913,7 +1114,7 @@ class StateRepository(private val filesDir: File) {
                 readerFontSize = (runCatching { obj["readerFontSize"]?.jsonPrimitive?.intOrNull }.getOrNull() ?: webFontSize)
                     ?.coerceIn(15, 24) ?: current.readerFontSize,
                 readerLineScale = (runCatching { obj["readerLineScale"]?.jsonPrimitive?.floatOrNull }.getOrNull() ?: webLineScale)
-                    ?.coerceIn(1.4f, 2.0f) ?: current.readerLineScale,
+                    ?.takeIf { it.isFinite() }?.coerceIn(1.4f, 2.0f) ?: current.readerLineScale,
                 arcadeBest = if (bestMap != null) current.arcadeBest + bestMap else current.arcadeBest,
             )
         }

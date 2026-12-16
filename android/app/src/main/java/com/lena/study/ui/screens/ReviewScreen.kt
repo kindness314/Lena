@@ -424,10 +424,16 @@ fun ReviewScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
+                                    val isPrivateCtx = currentSavedCtx.isUserImported ||
+                                        currentSavedCtx.sourceType == "imported" ||
+                                        currentSavedCtx.sourceId.startsWith("user_") ||
+                                        currentSavedCtx.sourceId.startsWith("own")
                                     Text(
                                         text = if (revealed) currentSavedCtx.sentence else currentCloze.masked,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif),
-                                        modifier = Modifier.clickable(enabled = revealed) { vm.speak(currentSavedCtx.sentence) },
+                                        modifier = Modifier.clickable(enabled = revealed) {
+                                            vm.speak(currentSavedCtx.sentence, forceOffline = isPrivateCtx)
+                                        },
                                     )
                                     if (!revealed) {
                                         Row(

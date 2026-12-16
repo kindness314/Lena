@@ -75,13 +75,20 @@ class StoryArtPackManager(context: Context) {
 
     companion object {
         private val ALLOWED_EXTS = setOf("webp", "png", "jpg", "jpeg", "json")
+        private val VALID_PACK_KEYS = setOf("zk", "gk", "cet4", "cet6", "ielts", "toefl", "shared")
         private const val MAX_PACK_FILES = 1200
         private const val MAX_SINGLE_FILE_BYTES = 12L * 1024L * 1024L
+        private const val MAX_MANIFEST_BYTES = 512L * 1024L
+        private const val MAX_MANIFEST_CGS = 200
+        private const val MAX_MANIFEST_KEYWORDS = 24
+        private const val MAX_MANIFEST_KEYWORD_LEN = 40
         private const val MAX_TOTAL_PACK_BYTES = 128L * 1024L * 1024L
     }
 
-    private fun normalizedPackKey(book: String): String =
-        book.lowercase().let { if (it == "cet6_full") "cet6" else it }
+    private fun normalizedPackKey(book: String): String {
+        val key = book.lowercase().let { if (it == "cet6_full") "cet6" else it }
+        return if (key in VALID_PACK_KEYS) key else "cet6"
+    }
 
     fun packUrlForBook(book: String): String = "$STORY_PACK_RELEASE_BASE/lena-story-pack-${normalizedPackKey(book)}.zip"
 
@@ -91,12 +98,20 @@ class StoryArtPackManager(context: Context) {
      * 优先从已下载的本地图包解析图片文件；未命中时无缝回退到 APK 内置 assets/art/story/。
      */
     fun resolveStoryArtModel(book: String, relativePath: String): Any {
-        val clean = relativePath.trimStart('/')
-        if (clean.contains("..")) return "file:///android_asset/art/story/$clean"
-        val bookFile = File(bookDir(book), clean)
-        if (bookFile.exists() && bookFile.isFile) return bookFile
-        val sharedFile = File(bookDir("shared"), clean)
-        if (sharedFile.exists() && sharedFile.isFile) return sharedFile
+        val clean = relativePath.replace('\\', '/').trimStart('/')
+        if (clean.isEmpty() || clean.contains("..") || clean.any { it.code < 0x20 }) {
+            return "file:///android_asset/art/story/lena-avatar.webp"
+        }
+        val bDir = bookDir(book).canonicalFile
+        val bookFile = File(bDir, clean).canonicalFile
+        if (bookFile.path.startsWith(bDir.path + File.separator) && bookFile.exists() && bookFile.isFile) {
+            return bookFile
+        }
+        val sDir = bookDir("shared").canonicalFile
+        val sharedFile = File(sDir, clean).canonicalFile
+        if (sharedFile.path.startsWith(sDir.path + File.separator) && sharedFile.exists() && sharedFile.isFile) {
+            return sharedFile
+        }
         return "file:///android_asset/art/story/$clean"
     }
 
@@ -112,11 +127,24 @@ class StoryArtPackManager(context: Context) {
 
     fun loadDownloadedManifest(book: String): StoryPackManifest? {
         val file = File(bookDir(book), "cg_manifest.json")
-        if (!file.exists()) return null
+        if (!file.exists() || !file.isFile || file.length() > MAX_MANIFEST_BYTES) return null
         return runCatching {
-            json.decodeFromString<StoryPackManifest>(file.readText(Charsets.UTF_8))
+            sanitizeManifest(json.decodeFromString<StoryPackManifest>(file.readText(Charsets.UTF_8)))
         }.getOrNull()
     }
+
+    private fun sanitizeManifest(raw: StoryPackManifest): StoryPackManifest = raw.copy(
+        cgs = raw.cgs.take(MAX_MANIFEST_CGS).map { item ->
+            item.copy(
+                keywords = item.keywords
+                    .map { it.trim().take(MAX_MANIFEST_KEYWORD_LEN) }
+                    .filter { it.isNotEmpty() }
+                    .take(MAX_MANIFEST_KEYWORDS),
+                speakers = item.speakers.map { it.trim().take(32) }.filter { it.isNotEmpty() }.take(12),
+                moods = item.moods.map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(12),
+            )
+        },
+    )
 
     fun deletePack(book: String): Boolean {
         return runCatching {
@@ -130,13 +158,12 @@ class StoryArtPackManager(context: Context) {
         customUrl: String,
         onProgress: (StoryPackInstallState) -> Unit,
     ): Result<StoryPackInstallState.Ready> = withContext(Dispatchers.IO) {
-        val tmpZip = File(appContext.cacheDir, "story_pack_${book}_${UUID.randomUUID()}.zip.tmp")
+        val safeKey = normalizedPackKey(book)
+        val tmpZip = File(appContext.cacheDir, "story_pack_${safeKey}_${UUID.randomUUID()}.zip.tmp")
         try {
             runCatching {
-                val cleanUrl = customUrl.trim().ifEmpty { packUrlForBook(book) }
-                require(cleanUrl.startsWith("https://")) {
-                    "图包下载地址必须使用 https:// 协议"
-                }
+                val cleanUrl = customUrl.trim().ifEmpty { packUrlForBook(safeKey) }
+                validatePublicHttpsDownloadUrl(cleanUrl, "图包下载地址")
                 onProgress(StoryPackInstallState.Downloading(0L, 0L))
                 var currentUrl = cleanUrl
                 var hops = 0
@@ -145,6 +172,7 @@ class StoryArtPackManager(context: Context) {
                     while (true) {
                         coroutineContext.ensureActive()
                         conn?.disconnect()
+                        validatePublicHttpsDownloadUrl(currentUrl, "图包下载地址")
                         val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                             connectTimeout = 20_000
                             readTimeout = 45_000
@@ -158,7 +186,7 @@ class StoryArtPackManager(context: Context) {
                             val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
                             if (++hops > 6) error("重定向次数过多")
                             val nextUrl = URL(URL(currentUrl), loc).toString()
-                            require(nextUrl.startsWith("https://")) { "图包下载重定向目标必须使用 https:// 协议" }
+                            validatePublicHttpsDownloadUrl(nextUrl, "图包下载重定向地址")
                             currentUrl = nextUrl
                             continue
                         }
@@ -200,9 +228,8 @@ class StoryArtPackManager(context: Context) {
                         }
                         fos.flush()
                     }
-                    val packKey = book.lowercase().let { if (it == "cet6_full") "cet6" else it }
-                    val expectedSha = STORY_PACK_OFFICIAL_SHA256[packKey]
-                        ?: error("未找到该词书的官方 SHA-256 校验清单（$packKey），已中止安装。")
+                    val expectedSha = STORY_PACK_OFFICIAL_SHA256[safeKey]
+                        ?: error("未找到该词书的官方 SHA-256 校验清单（$safeKey），已中止安装。")
                     val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
                     if (!actualHex.equals(expectedSha, ignoreCase = true)) {
                         error("图包 SHA-256 校验失败，已中止安装（文件可能损坏或镜像内容不一致）。")
@@ -239,7 +266,8 @@ class StoryArtPackManager(context: Context) {
         rawStream: InputStream,
         onProgress: (StoryPackInstallState) -> Unit,
     ): StoryPackInstallState.Ready {
-        val staging = File(rootDir, "${book.lowercase()}_staging_${UUID.randomUUID()}")
+        val safeKey = normalizedPackKey(book)
+        val staging = File(rootDir, "${safeKey}_staging_${UUID.randomUUID()}")
         staging.mkdirs()
         try {
             val canonicalStaging = staging.canonicalFile
@@ -248,17 +276,50 @@ class StoryArtPackManager(context: Context) {
             var totalBytes = 0L
 
             onProgress(StoryPackInstallState.Extracting("正在解析图包…"))
-            ZipInputStream(BufferedInputStream(rawStream, 64 * 1024)).use { zis ->
+            val boundedRaw = BoundedInputStream(
+                BufferedInputStream(rawStream, 64 * 1024),
+                MAX_TOTAL_PACK_BYTES,
+                "图包压缩流超过 128 MB 安全上限，已中止安装",
+            )
+            ZipInputStream(boundedRaw).use { zis ->
                 val buf = ByteArray(32 * 1024)
+                suspend fun drainEntry(out: FileOutputStream?, singleLimit: Long) {
+                    var fileBytes = 0L
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val n = zis.read(buf)
+                        if (n <= 0) break
+                        fileBytes += n
+                        if (out != null && fileBytes > singleLimit) error("单个文件体积超过上限，已中断解压")
+                        totalBytes += n
+                        if (totalBytes > MAX_TOTAL_PACK_BYTES) {
+                            error("图包解压总体积超过 128 MB 安全上限，已中止安装")
+                        }
+                        out?.write(buf, 0, n)
+                    }
+                }
                 while (true) {
                     coroutineContext.ensureActive()
                     val entry = zis.nextEntry ?: break
-                    if (entry.isDirectory) continue
+                    // 所有条目（含目录与被忽略条目）均计入条目数与解压总字节预算，杜绝 ZIP 炸弹绕过
+                    if (++totalFiles > MAX_PACK_FILES) error("图包内条目数超过上限（$MAX_PACK_FILES）")
+                    if (entry.isDirectory) {
+                        drainEntry(null, MAX_SINGLE_FILE_BYTES)
+                        zis.closeEntry()
+                        continue
+                    }
                     val norm = entry.name.replace('\\', '/').trimStart('/')
-                    if (norm.isEmpty() || norm.contains("..") || norm.startsWith("__MACOSX/")) continue
+                    if (norm.isEmpty() || norm.contains("..") || norm.startsWith("__MACOSX/")) {
+                        drainEntry(null, MAX_SINGLE_FILE_BYTES)
+                        zis.closeEntry()
+                        continue
+                    }
                     val ext = norm.substringAfterLast('.', "").lowercase()
-                    if (ext !in ALLOWED_EXTS) continue
-                    if (++totalFiles > MAX_PACK_FILES) error("图包内文件数超过上限（$MAX_PACK_FILES）")
+                    if (ext !in ALLOWED_EXTS) {
+                        drainEntry(null, MAX_SINGLE_FILE_BYTES)
+                        zis.closeEntry()
+                        continue
+                    }
 
                     val target = File(staging, norm).canonicalFile
                     if (!target.path.startsWith(canonicalStaging.path + File.separator)) {
@@ -266,42 +327,38 @@ class StoryArtPackManager(context: Context) {
                     }
                     target.parentFile?.mkdirs()
                     onProgress(StoryPackInstallState.Extracting("正在解压 ${target.name} …"))
-                    var fileBytes = 0L
+                    val singleLimit = if (ext == "json") MAX_MANIFEST_BYTES else MAX_SINGLE_FILE_BYTES
                     FileOutputStream(target).use { fos ->
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val n = zis.read(buf)
-                            if (n <= 0) break
-                            fileBytes += n
-                            if (fileBytes > MAX_SINGLE_FILE_BYTES) error("单张图片过大，已中断解压")
-                            totalBytes += n
-                            if (totalBytes > MAX_TOTAL_PACK_BYTES) {
-                                error("图包解压总体积超过 128 MB 安全上限，已中止安装")
-                            }
-                            fos.write(buf, 0, n)
-                        }
+                        drainEntry(fos, singleLimit)
                         fos.flush()
                     }
                     if (ext != "json") extractedImages++
+                    zis.closeEntry()
                 }
             }
             if (extractedImages == 0) {
                 error("压缩包中未发现有效图片资源（支持 .webp / .png / .jpg）")
             }
 
-            // 替换正式目录前先校验 cg_manifest.json 完整性与词书归属，防止错书安装或坏清单覆盖旧包
+            // 替换正式目录前先校验 cg_manifest.json 完整性、规模与词书归属，防止错书安装或坏清单覆盖旧包
             val manifestFile = File(staging, "cg_manifest.json")
             if (manifestFile.exists()) {
-                val parsed = runCatching {
+                if (manifestFile.length() > MAX_MANIFEST_BYTES) {
+                    error("图包清单 cg_manifest.json 超过 512 KB 上限，已中止安装")
+                }
+                val rawParsed = runCatching {
                     json.decodeFromString<StoryPackManifest>(manifestFile.readText(Charsets.UTF_8))
                 }.getOrElse { error("图包清单 cg_manifest.json 格式损坏，已中止安装") }
-                val normalizedTarget = if (book.equals("cet6_full", ignoreCase = true)) "cet6" else book.lowercase()
-                val manifestBook = parsed.book.trim().lowercase()
+                if (rawParsed.cgs.size > MAX_MANIFEST_CGS) {
+                    error("图包清单条目超过 $MAX_MANIFEST_CGS 上限，已中止安装")
+                }
+                val parsed = sanitizeManifest(rawParsed)
+                val manifestBook = parsed.book.trim().lowercase().let { if (it == "cet6_full") "cet6" else it }
                 if (manifestBook.isEmpty()) {
                     error("图包清单缺少词书归属标识，已中止安装")
                 }
-                if (manifestBook != normalizedTarget && manifestBook != book.lowercase()) {
-                    val expectedLabel = BOOK_LABELS[normalizedTarget] ?: normalizedTarget
+                if (manifestBook != safeKey) {
+                    val expectedLabel = BOOK_LABELS[safeKey] ?: safeKey
                     val actualLabel = BOOK_LABELS[manifestBook] ?: manifestBook
                     error("图包归属不匹配：当前词书为「$expectedLabel」，所选图包属于「$actualLabel」")
                 }
@@ -316,8 +373,8 @@ class StoryArtPackManager(context: Context) {
                 }
             }
 
-            val dest = bookDir(book)
-            val backup = File(rootDir, "${book.lowercase()}_old_${UUID.randomUUID()}")
+            val dest = bookDir(safeKey)
+            val backup = File(rootDir, "${safeKey}_old_${UUID.randomUUID()}")
             val hadExisting = dest.exists()
             if (hadExisting && !dest.renameTo(backup)) {
                 error("无法备份当前图包目录，已保留原图包未覆盖")

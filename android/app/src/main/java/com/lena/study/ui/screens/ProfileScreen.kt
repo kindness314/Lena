@@ -142,9 +142,10 @@ private fun ProgressPane(
                 }
             }
         }
-        val totalSeen = st.words.values.sumOf { it.seen }
-        val totalWrong = st.words.values.sumOf { it.wrong }
-        val accPct = if (totalSeen + totalWrong > 0) (totalSeen * 100) / (totalSeen + totalWrong) else null
+        val totalSeen = st.words.values.sumOf { it.seen.toLong().coerceAtLeast(0L) }
+        val totalWrong = st.words.values.sumOf { it.wrong.toLong().coerceAtLeast(0L) }
+        val totalAnswers = totalSeen + totalWrong
+        val accPct = if (totalAnswers > 0L) ((totalSeen * 100L) / totalAnswers).toInt() else null
         listOf(totalInBook, touched, learning, familiar, mastered, due, accPct ?: -1)
     }
     val totalInBook = summary[0]

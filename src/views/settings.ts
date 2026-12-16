@@ -9,6 +9,7 @@ import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
 import { STORAGE_KEY } from "../core/state";
+import { hasBlockedStateLoad } from "../core/storage";
 import { evictRegenerableCache, STORAGE_KEYS } from "../core/storage-keys";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource, type ThemeMode } from "../core/types";
 import { activeBookId, BOOK_LABELS, DEFAULT_BOOK, type BookId } from "../core/wordbooks";
@@ -94,11 +95,23 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     const cache = await caches.open(cacheName);
     const urls = files.map(dataUrl);
     for (const url of urls) {
-      // 先清除旧缓存条目，防止 SWR 拦截 fetch 时把旧缓存副本重新写回 CacheStorage
-      await cache.delete(url);
-      const res = await fetch(url, { cache: "reload" });
+      const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(30_000)
+        : undefined;
+      // 先网络拉取并校验为合法 JSON，再原子覆盖 CacheStorage，杜绝断网删旧缓存或强制门户 HTML 投毒
+      const res = await fetch(url, { cache: "reload", redirect: "error", ...(signal ? { signal } : {}) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      await cache.put(url, res.clone());
+      const ct = res.headers.get("content-type")?.toLowerCase() ?? "";
+      if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
+        throw new Error("离线资源返回了非 JSON 响应（可能遇到网络登录门户）");
+      }
+      const text = await res.clone().text();
+      try {
+        JSON.parse(text);
+      } catch {
+        throw new Error("离线资源内容不是有效的 JSON，已保留原有缓存");
+      }
+      await cache.put(url, res);
     }
     return verifyCachedUrls(urls);
   }
@@ -440,6 +453,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     attrs: { type: "button" },
     on: {
       click: () => {
+        if (hasBlockedStateLoad()) {
+          backupStatus.textContent = "当前本地存档处于损坏保护态，暂不可导出空白进度，请先导入历史备份或重置后再导出。";
+          return;
+        }
         const blob = new Blob([exportWorkspaceBackup(st, readBookCampaign())], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);

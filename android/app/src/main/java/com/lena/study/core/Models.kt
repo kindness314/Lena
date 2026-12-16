@@ -177,6 +177,7 @@ data class SavedWordContext(
     val sourceId: String = "",
     val sourceTitle: String? = null,
     val addedAt: Long = 0L,
+    val isUserImported: Boolean = false,
 )
 
 @Serializable

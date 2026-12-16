@@ -147,17 +147,23 @@ function readPath(value: unknown): BookPath {
   return path;
 }
 
+const MAX_JOURNAL_ENTRIES = 30_000;
+const MAX_JOURNAL_COUNT = 1_000_000;
+
 export function sanitizeJournal(raw: unknown): JournalResult[] {
   if (!Array.isArray(raw)) return [];
   const journal: JournalResult[] = [];
   const ids = new Set<string>();
   for (const row of raw) {
+    if (journal.length >= MAX_JOURNAL_ENTRIES) break;
     if (!Array.isArray(row) || row.length !== 3) continue;
     const [id, attempts, correct] = row;
-    if (typeof id !== "string" || !id.trim() || ids.has(id)) continue;
+    if (typeof id !== "string" || !id.trim() || id.length > 80 || ids.has(id)) continue;
     if (!Number.isSafeInteger(attempts) || attempts < 1 || !Number.isSafeInteger(correct) || correct < 0 || correct > attempts) continue;
+    const clampedAttempts = Math.min(MAX_JOURNAL_COUNT, attempts);
+    const clampedCorrect = Math.min(clampedAttempts, correct);
     ids.add(id);
-    journal.push([id, attempts, correct]);
+    journal.push([id, clampedAttempts, clampedCorrect]);
   }
   return journal;
 }

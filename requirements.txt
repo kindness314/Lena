@@ -1,2 +1,2 @@
 # Python dependencies for Lena data / art build scripts (Python 3.11+)
-Pillow>=10.0.0,<12.0.0
+Pillow>=10.4.0,<12.0.0

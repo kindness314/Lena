@@ -42,6 +42,11 @@ fun importedArticleContentHash(title: String, paragraphs: List<String>): String 
         .joinToString("") { "%02x".format(it) }
 }
 
+data class PendingShareImport(
+    val title: String,
+    val rawBody: String,
+)
+
 data class WordSheetRequest(
     val word: String,
     val surface: String? = null,
@@ -83,6 +88,7 @@ data class LenaUiState(
     val corruptedState: Boolean = false,
     val corruptedCampaign: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
+    val pendingShareImport: PendingShareImport? = null,
     val hasPreImportSnapshot: Boolean = false,
     val bookSwitching: Boolean = false,
     val storyError: String? = null,
@@ -118,6 +124,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val shareLock = Any()
     private val pendingColdShares = mutableListOf<Triple<String, String, Boolean>>()
+    private val voiceSecretMutex = Mutex()
+    private var live2dImportJob: Job? = null
     private var bootFinished = false
     private val stateTransitionLock = Mutex()
     private var bookSwitchJob: Job? = null
@@ -253,12 +261,38 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     var mergedImported = loadedImported
                     var openTabAfterShare: MainTab? = null
                     var shareToast: String? = null
+                    val existingHashes = mergedImported.map { importedArticleContentHash(it.title, it.paragraphs) }.toMutableSet()
                     for ((sTitle, sBody, openTab) in queuedShares) {
                         val built = buildImportedArticle(sTitle, sBody)
                         if (built != null) {
-                            mergedImported = (listOf(built.first) + mergedImported).take(MAX_IMPORT_ARTICLES)
+                            val h = importedArticleContentHash(built.first.title, built.first.paragraphs)
+                            if (existingHashes.add(h)) {
+                                mergedImported = (listOf(built.first) + mergedImported).take(MAX_IMPORT_ARTICLES)
+                            }
                             if (openTab) openTabAfterShare = MainTab.READ
                             shareToast = built.second
+                        }
+                    }
+                    // 启动时清理异常退出残留的录音与临时播放文件
+                    viewModelScope.launch(Dispatchers.IO) {
+                        runCatching {
+                            app.cacheDir.listFiles()?.forEach { f ->
+                                if (f.isFile && (
+                                        f.name.startsWith("voice_upload_") ||
+                                        f.name == "lena_voice_turn.m4a" ||
+                                        f.name == "lena_voice_warmup.m4a" ||
+                                        f.name == "lena_shadow_rec.m4a" ||
+                                        f.name == "voice_reply_play.mp3"
+                                    )
+                                ) {
+                                    runCatching { f.delete() }
+                                }
+                            }
+                            java.io.File(app.cacheDir, "audio").listFiles()?.forEach { f ->
+                                if (f.isFile && f.name.startsWith("voice_reply_") && f.name.endsWith(".mp3")) {
+                                    runCatching { f.delete() }
+                                }
+                            }
                         }
                     }
                     if (mergedImported != loadedImported) {
@@ -800,6 +834,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun verifyVoiceProviderChat(rawConfig: VoiceConfig, rawTokenInput: String): Result<String> = runCatching {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            throw VoiceProviderException("已开启离线隐私模式，禁止连接外部语音供应商。")
+        }
         val normalizedUrl = normalizeVoiceBaseUrl(rawConfig.baseUrl)
         val effectiveToken = if (rawTokenInput.trim().isNotEmpty()) {
             validateVoiceBearerToken(rawTokenInput)
@@ -841,15 +878,18 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         voiceTokenInMemory = effectiveToken
         voiceClient = client
 
-        if (cleanConfig.persistToken) {
-            if (effectiveToken.isNotEmpty()) {
-                val saved = voiceSecrets.saveToken(effectiveToken)
-                if (!saved) showToast("本机加密保存令牌失败，本次仅保留在内存中")
-            } else {
-                voiceSecrets.clearToken()
+        val shouldPersist = cleanConfig.persistToken && effectiveToken.isNotEmpty()
+        viewModelScope.launch(Dispatchers.IO) {
+            voiceSecretMutex.withLock {
+                if (shouldPersist) {
+                    val saved = voiceSecrets.saveToken(effectiveToken)
+                    if (!saved) showToast("本机加密保存令牌失败，本次仅保留在内存中")
+                    _ui.update { it.copy(voiceHasSavedToken = voiceSecrets.hasSavedToken()) }
+                } else {
+                    voiceSecrets.clearToken()
+                    _ui.update { it.copy(voiceHasSavedToken = false) }
+                }
             }
-        } else {
-            voiceSecrets.clearToken()
         }
         stateRepo.saveVoiceConfig(cleanConfig)
 
@@ -861,13 +901,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             val stats = voiceAudioCache.stats()
             _ui.update { it.copy(voiceAudioStats = stats) }
         }
-        val savedOnDisk = cleanConfig.persistToken && voiceSecrets.hasSavedToken()
         val msg = if (sameEndpoint) "已更新语音供应商设置（保留当前对话）" else "已应用语音供应商 · ${client.origin}"
         _ui.update {
             it.copy(
                 voiceConfig = cleanConfig,
                 voiceHasTokenInMemory = effectiveToken.isNotEmpty(),
-                voiceHasSavedToken = savedOnDisk,
+                voiceHasSavedToken = shouldPersist,
                 voiceChatVerified = chatVerified,
                 voiceTurns = voiceConversation.turns(),
                 voiceCachedTokens = if (sameEndpoint) it.voiceCachedTokens else null,
@@ -878,7 +917,6 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearSavedVoiceToken() {
-        voiceSecrets.clearToken()
         voiceTokenInMemory = ""
         val cfg = _ui.value.voiceConfig
         voiceClient = if (cfg.isConfigured()) runCatching { VoiceClient(cfg, "") }.getOrNull() else null
@@ -889,6 +927,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 voiceChatVerified = false,
                 voiceStatusText = "已清除本机加密保存的访问令牌",
             )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            voiceSecretMutex.withLock {
+                voiceSecrets.clearToken()
+            }
         }
         showToast("已清除已保存的访问令牌")
     }
@@ -965,6 +1008,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendVoiceChat(userText: String, autoPlayReply: Boolean = true, onSent: () -> Unit = {}) {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            showToast("已开启离线隐私模式，禁止向外部语音供应商发送对话")
+            return
+        }
         val client = voiceClient ?: run {
             showToast("请先配置语音供应商")
             return
@@ -1052,7 +1099,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importLive2dModelZip(uri: android.net.Uri, displayName: String) {
-        viewModelScope.launch {
+        if (live2dImportJob?.isActive == true) {
+            showToast("Live2D 模型正在导入中，请稍候")
+            return
+        }
+        live2dImportJob = viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     app.contentResolver.openInputStream(uri)?.use { stream ->
@@ -1075,7 +1126,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importLive2dCoreJs(uri: android.net.Uri) {
-        viewModelScope.launch {
+        if (live2dImportJob?.isActive == true) {
+            showToast("Live2D 资源正在导入中，请稍候")
+            return
+        }
+        live2dImportJob = viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     app.contentResolver.openInputStream(uri)?.use { stream ->
@@ -1158,6 +1213,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         sourceType: String = "read",
         sourceId: String = "",
         sourceTitle: String? = null,
+        isUserImported: Boolean = false,
     ) {
         val cleanWord = word.trim()
         val cleanSent = sentence.trim().replace(Regex("\\s+"), " ").take(280)
@@ -1170,6 +1226,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             sourceId = cleanId,
             sourceTitle = sourceTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
             addedAt = System.currentTimeMillis(),
+            isUserImported = isUserImported || sourceType == "imported" || cleanId.startsWith("user_") || cleanId.startsWith("own"),
         )
         _ui.update { cur ->
             val map = cur.wordContexts.toMutableMap()
@@ -1203,6 +1260,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateState(updateWidget: Boolean = false, transform: (AppState) -> AppState) {
+        if (stateTransitionLock.isLocked) return
         _ui.update { cur -> cur.copy(state = transform(cur.state)) }
         val snapshot = _ui.value.state
         stateRepo.saveStateDebounced(snapshot)
@@ -1776,6 +1834,23 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return article to note
     }
 
+    fun prepareShareImport(title: String, rawBody: String) {
+        val cleanBody = rawBody.trim().take(60_000)
+        if (cleanBody.isEmpty()) return
+        val cleanTitle = title.trim().take(80)
+        _ui.update { it.copy(pendingShareImport = PendingShareImport(cleanTitle, cleanBody)) }
+    }
+
+    fun dismissShareImport() {
+        _ui.update { it.copy(pendingShareImport = null) }
+    }
+
+    fun confirmShareImport() {
+        val pending = _ui.value.pendingShareImport ?: return
+        _ui.update { it.copy(pendingShareImport = null) }
+        importUserArticle(title = pending.title, rawBody = pending.rawBody, openReaderTab = true)
+    }
+
     fun importUserArticle(title: String, rawBody: String, openReaderTab: Boolean = false): ImportedArticle? {
         synchronized(shareLock) {
             if (!bootFinished) {
@@ -1828,12 +1903,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val existingIdx = normalized.indexOfFirst { it.firstOrNull()?.content.equals(word, ignoreCase = true) }
         if (existingIdx >= 0) {
             val prev = normalized[existingIdx]
-            val prevAttempts = prev.getOrNull(1)?.longOrNull ?: 0L
-            val prevCorrect = prev.getOrNull(2)?.longOrNull ?: 0L
+            val prevAttempts = (prev.getOrNull(1)?.longOrNull ?: 0L).coerceIn(0L, 1_000_000L)
+            val prevCorrect = (prev.getOrNull(2)?.longOrNull ?: 0L).coerceIn(0L, prevAttempts)
+            val nextAttempts = (prevAttempts + 1L).coerceAtMost(1_000_000L)
+            val nextCorrect = (prevCorrect + if (ok) 1L else 0L).coerceAtMost(nextAttempts)
             normalized[existingIdx] = listOf(
                 JsonPrimitive(word),
-                JsonPrimitive(prevAttempts + 1L),
-                JsonPrimitive(prevCorrect + if (ok) 1L else 0L),
+                JsonPrimitive(nextAttempts),
+                JsonPrimitive(nextCorrect),
             )
         } else {
             normalized.add(
@@ -1936,7 +2013,13 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val curSnap = _ui.value
                     val parsed = withContext(Dispatchers.IO) {
-                        stateRepo.savePreImportSnapshot(curSnap.state, curSnap.campaign, curSnap.nativePrefs).getOrThrow()
+                        stateRepo.savePreImportSnapshot(
+                            state = curSnap.state,
+                            campaign = curSnap.campaign,
+                            nativePrefs = curSnap.nativePrefs,
+                            importedArticles = curSnap.importedArticles,
+                            wordContexts = curSnap.wordContexts,
+                        ).getOrThrow()
                         stateRepo.parseBackupFull(pending.rawJson, curSnap.campaign)
                     }
                     val restoredState = parsed.state
@@ -1959,13 +2042,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             rollbackState = curSnap.state,
                             rollbackCampaign = curSnap.campaign,
                             rollbackPrefs = curSnap.nativePrefs,
+                            importedArticles = parsed.imports,
+                            wordContexts = parsed.contexts,
+                            rollbackImports = if (parsed.imports != null) curSnap.importedArticles else null,
+                            rollbackContexts = if (parsed.contexts != null) curSnap.wordContexts else null,
                         ).getOrThrow()
-                        if (parsed.imports != null) {
-                            stateRepo.saveImportedArticles(nextImports)
-                        }
-                        if (parsed.contexts != null) {
-                            stateRepo.saveWordContextsSync(nextContexts, forceUnprotect = true).getOrThrow()
-                        }
                     }
                     _ui.update {
                         it.copy(
@@ -2002,9 +2083,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             stateTransitionLock.withLock {
                 runCatching {
                     val curSnap = _ui.value
-                    val (prevState, prevCamp, prevPrefs) = withContext(Dispatchers.IO) {
-                        stateRepo.loadPreImportSnapshot().getOrThrow()
+                    val snap = withContext(Dispatchers.IO) {
+                        stateRepo.loadPreImportSnapshotFull().getOrThrow()
                     }
+                    val prevState = snap.state
+                    val prevCamp = snap.campaign
+                    val prevPrefs = snap.nativePrefs
                     val active = prevState.settings.book.takeIf { it in BOOK_IDS } ?: "cet6"
                     val words = dataRepo.wordsForBook(active)
                     val sentences = dataRepo.loadSentences(active)
@@ -2012,6 +2096,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     val prepared = ensureTodayChat(prevState, words, sentences, chatEx)
                     val nextCamp = prevCamp ?: curSnap.campaign
                     val nextPrefs = prevPrefs ?: curSnap.nativePrefs
+                    val nextImports = snap.importedArticles ?: curSnap.importedArticles
+                    val nextContexts = snap.wordContexts ?: curSnap.wordContexts
                     withContext(Dispatchers.IO) {
                         stateRepo.commitWorkspaceTransaction(
                             state = prepared,
@@ -2020,6 +2106,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             rollbackState = curSnap.state,
                             rollbackCampaign = curSnap.campaign,
                             rollbackPrefs = curSnap.nativePrefs,
+                            importedArticles = snap.importedArticles,
+                            wordContexts = snap.wordContexts,
+                            rollbackImports = if (snap.importedArticles != null) curSnap.importedArticles else null,
+                            rollbackContexts = if (snap.wordContexts != null) curSnap.wordContexts else null,
                         ).getOrThrow()
                     }
                     _ui.update {
@@ -2027,6 +2117,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             state = prepared,
                             campaign = nextCamp,
                             nativePrefs = nextPrefs,
+                            importedArticles = nextImports,
+                            wordContexts = nextContexts,
                             words = words,
                             targets = words.map { w -> w.id }.toSet(),
                             sentences = sentences,

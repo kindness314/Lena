@@ -40,30 +40,38 @@ function numberIn(value: unknown, min: number, max: number, fallback: number): n
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
+const MAX_CHAT_MSGS = 200;
+const MAX_MSG_OPTS = 8;
+const MAX_EPOCH_MS = 4_102_444_800_000; // 2100-01-01T00:00:00Z
+const MAX_COUNTER = 1_000_000;
+
 function sanitizeMsg(value: unknown, index: number): Msg | null {
   if (!isRecord(value) || typeof value.w !== "string" || !value.w.trim()) return null;
   if (!Array.isArray(value.opts) || value.opts.length < 2) return null;
-  if (!value.opts.every((opt) => typeof opt === "string")) return null;
+  const rawOpts = value.opts.slice(0, MAX_MSG_OPTS);
+  if (!rawOpts.every((opt) => typeof opt === "string")) return null;
   if (typeof value.zh !== "string" || !value.zh) return null;
   if (
     typeof value.correct !== "number" ||
     !Number.isInteger(value.correct) ||
     value.correct < 0 ||
-    value.correct >= value.opts.length
+    value.correct >= rawOpts.length
   ) {
     return null;
   }
+  const opts = rawOpts.map((opt) => (opt as string).slice(0, 200));
   const correct = value.correct;
+  const w = value.w.trim().slice(0, 80);
   const msg: Msg = {
-    id: typeof value.id === "string" && value.id ? value.id : `${value.w}:import:${index}`,
-    w: value.w,
-    en: typeof value.en === "string" ? value.en : "",
-    zh: value.zh,
-    opts: value.opts as string[],
+    id: typeof value.id === "string" && value.id ? value.id.slice(0, 120) : `${w}:import:${index}`,
+    w,
+    en: typeof value.en === "string" ? value.en.slice(0, 500) : "",
+    zh: value.zh.slice(0, 300),
+    opts,
     correct,
   };
-  if (typeof value.ph === "string") msg.ph = value.ph;
-  if (msg.en && typeof value.exampleZh === "string" && value.exampleZh.trim()) msg.exampleZh = value.exampleZh;
+  if (typeof value.ph === "string") msg.ph = value.ph.slice(0, 80);
+  if (msg.en && typeof value.exampleZh === "string" && value.exampleZh.trim()) msg.exampleZh = value.exampleZh.slice(0, 500);
   if (typeof value.picked === "number" && Number.isInteger(value.picked) && value.picked >= 0 && value.picked < msg.opts.length) {
     msg.picked = value.picked;
   }
@@ -83,9 +91,9 @@ function sanitizeWordState(value: unknown): WordState | null {
   if (typeof value.due !== "number" || !Number.isFinite(value.due)) return null;
   const out: WordState = {
     box: numberIn(value.box, 0, 5, 0),
-    due: Math.max(0, Math.trunc(value.due)),
-    seen: numberIn(value.seen, 0, Number.MAX_SAFE_INTEGER, 0),
-    wrong: numberIn(value.wrong, 0, Number.MAX_SAFE_INTEGER, 0),
+    due: Math.min(MAX_EPOCH_MS, Math.max(0, Math.trunc(value.due))),
+    seen: numberIn(value.seen, 0, MAX_COUNTER, 0),
+    wrong: numberIn(value.wrong, 0, MAX_COUNTER, 0),
   };
   if (typeof value.s === "number" && Number.isFinite(value.s) && value.s > 0) {
     out.s = Math.min(365, Math.round(value.s * 10) / 10);
@@ -94,10 +102,10 @@ function sanitizeWordState(value: unknown): WordState | null {
     out.d = Math.min(10, Math.max(1, Math.round(value.d * 10) / 10));
   }
   if (typeof value.lapses === "number" && Number.isFinite(value.lapses) && value.lapses >= 0) {
-    out.lapses = Math.trunc(value.lapses);
+    out.lapses = Math.min(MAX_COUNTER, Math.trunc(value.lapses));
   }
   if (typeof value.last === "number" && Number.isFinite(value.last) && value.last >= 0) {
-    out.last = Math.trunc(value.last);
+    out.last = Math.min(MAX_EPOCH_MS, Math.trunc(value.last));
   }
   return out;
 }
@@ -105,18 +113,18 @@ function sanitizeWordState(value: unknown): WordState | null {
 function sanitizeGoal(value: unknown, index: number): Goal | null {
   if (!isRecord(value)) return null;
   if (typeof value.name !== "string" || !value.name.trim()) return null;
-  if (typeof value.date !== "string" || Number.isNaN(+new Date(value.date))) return null;
+  if (typeof value.date !== "string" || value.date.length > 32 || Number.isNaN(+new Date(value.date))) return null;
   return {
-    id: typeof value.id === "string" && value.id ? value.id : `goal:${index}`,
-    name: value.name.trim(),
-    date: value.date,
+    id: typeof value.id === "string" && value.id ? value.id.slice(0, 64) : `goal:${index}`,
+    name: value.name.trim().slice(0, 80),
+    date: value.date.slice(0, 32),
   };
 }
 
 function sanitizeChat(chat: Record<string, unknown> & { msgs: unknown[] }, fallbackDay: string): State["chat"] {
-  const msgs = chat.msgs.map(sanitizeMsg).filter((msg): msg is Msg => msg !== null);
+  const msgs = chat.msgs.slice(0, MAX_CHAT_MSGS).map(sanitizeMsg).filter((msg): msg is Msg => msg !== null);
   return {
-    day: typeof chat.day === "string" ? chat.day : fallbackDay,
+    day: typeof chat.day === "string" ? chat.day.slice(0, 32) : fallbackDay,
     msgs,
     idx: numberIn(chat.idx, 0, msgs.length, 0),
   };
@@ -191,7 +199,7 @@ export function sanitizeStateWithReport(
         continue;
       }
       if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
-        reads[key] = Math.trunc(raw);
+        reads[key] = Math.min(MAX_COUNTER, Math.trunc(raw));
         readCount++;
       } else {
         dropped.reads++;
@@ -305,7 +313,7 @@ export function sanitizeStateWithReport(
         dropped.log++;
         continue;
       }
-      valid.push([w, Math.trunc(ts), rating, Math.min(3650, Math.round(intervalDays * 10) / 10)]);
+      valid.push([w, Math.min(MAX_EPOCH_MS, Math.trunc(ts)), rating, Math.min(3650, Math.round(intervalDays * 10) / 10)]);
     }
     if (valid.length > MAX_REVIEW_LOG) {
       dropped.log += valid.length - MAX_REVIEW_LOG;
@@ -322,7 +330,7 @@ export function sanitizeStateWithReport(
       chat,
       ...(Object.keys(bookChats).length > 0 ? { bookChats } : {}),
       storySeen: numberIn(value.storySeen, 0, chat.msgs.length, 0),
-      storySceneId: typeof value.storySceneId === "string" ? value.storySceneId : "",
+      storySceneId: typeof value.storySceneId === "string" ? value.storySceneId.slice(0, 120) : "",
       story: sanitizeStory(value.story),
       goals,
       settings,
@@ -354,7 +362,7 @@ export function exportJson(state: State): string {
 }
 
 export function importJson(raw: string): State {
-  if (raw.length > 6 * 1024 * 1024) throw new Error("备份文件过大（超过 6 MB）");
+  if (new TextEncoder().encode(raw).byteLength > 6 * 1024 * 1024) throw new Error("备份文件过大（超过 6 MB）");
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

@@ -21,7 +21,12 @@ import android.util.LruCache
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -1250,6 +1255,40 @@ fun Live2dCubismWebViewHost(
                     )
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(cm: ConsoleMessage?): Boolean = true
+                        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                            result?.cancel()
+                            return true
+                        }
+                        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                            result?.cancel()
+                            return true
+                        }
+                        override fun onJsPrompt(
+                            view: WebView?,
+                            url: String?,
+                            message: String?,
+                            defaultValue: String?,
+                            result: JsPromptResult?,
+                        ): Boolean {
+                            result?.cancel()
+                            return true
+                        }
+                        override fun onJsBeforeUnload(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                            result?.cancel()
+                            return true
+                        }
+                        override fun onPermissionRequest(request: PermissionRequest?) {
+                            request?.deny()
+                        }
+                    }
+                    runCatching {
+                        ServiceWorkerController.getInstance().setServiceWorkerClient(
+                            object : ServiceWorkerClient() {
+                                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse {
+                                    return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+                                }
+                            },
+                        )
                     }
                     webViewClient = object : WebViewClient() {
                         override fun onRenderProcessGone(
@@ -1282,7 +1321,8 @@ fun Live2dCubismWebViewHost(
                                 return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
                             }
                             val cspHeaders = mapOf(
-                                "Content-Security-Policy" to "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; script-src https://live2d.local 'unsafe-inline' 'wasm-unsafe-eval'; connect-src https://live2d.local; img-src https://live2d.local; style-src 'unsafe-inline'",
+                                "Content-Security-Policy" to "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; script-src https://live2d.local/core/live2dcubismcore.min.js 'unsafe-inline' 'wasm-unsafe-eval'; connect-src https://live2d.local; img-src https://live2d.local; style-src 'unsafe-inline'",
+                                "X-Content-Type-Options" to "nosniff",
                             )
                             val path = uri.path.orEmpty()
                             return runCatching {
@@ -1292,12 +1332,12 @@ fun Live2dCubismWebViewHost(
                                     }
                                     path == "/config.json" -> {
                                         val cfg = JSONObject().put("modelJsonRelPath", entry.modelJsonRelPath.replace('\\', '/')).toString()
-                                        WebResourceResponse("application/json", "utf-8", 200, "OK", emptyMap(), cfg.byteInputStream(Charsets.UTF_8))
+                                        WebResourceResponse("application/json", "utf-8", 200, "OK", cspHeaders, cfg.byteInputStream(Charsets.UTF_8))
                                     }
                                     path == "/core/live2dcubismcore.min.js" -> {
                                         val f = coreJsFile.takeIf { it.exists() && it.isFile }
                                             ?: return@runCatching WebResourceResponse("text/plain", "utf-8", 404, "Missing Core", emptyMap(), "".byteInputStream())
-                                        WebResourceResponse("application/javascript", "utf-8", FileInputStream(f))
+                                        WebResourceResponse("application/javascript", "utf-8", 200, "OK", cspHeaders, FileInputStream(f))
                                     }
                                     path.startsWith("/model/") -> {
                                         val rootDir = modelDir
@@ -1314,7 +1354,7 @@ fun Live2dCubismWebViewHost(
                                             rel.endsWith(".jpg", true) || rel.endsWith(".jpeg", true) -> "image/jpeg"
                                             else -> "application/octet-stream"
                                         }
-                                        WebResourceResponse(mime, null, FileInputStream(target))
+                                        WebResourceResponse(mime, null, 200, "OK", cspHeaders, FileInputStream(target))
                                     }
                                     else -> WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
                                 }
@@ -1342,6 +1382,13 @@ private val CUBISM_HOST_HTML: String = """
 html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;}
 canvas{width:100%;height:100%;display:block;pointer-events:none;}
 </style>
+<script>
+(function(){
+  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource']) {
+    try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch(e){}
+  }
+})();
+</script>
 <script src="https://live2d.local/core/live2dcubismcore.min.js"></script>
 </head>
 <body>

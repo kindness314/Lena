@@ -1088,480 +1088,6 @@ const SANDBOX_BOOT_TIMEOUT_MS = 8_000;
 let sharedCubismCoreText: string | null = null;
 let sharedCubismModel: SharedCubismModelPayload | null = null;
 
-/**
- * 隔离沙盒 HTML（运行在 `<iframe sandbox="allow-scripts">` 不透明 null origin 中）：
- * - 严格隔离主站 origin（零父页面 DOM / localStorage / Cookie 权限），并施加 `base-uri/form-action/object-src/frame-src 'none'` 与 `'wasm-unsafe-eval'` CSP；
- * - 仅允许导入官方 Live2D Cubism SDK 发布的 `live2dcubismcore.min.js`，每个沙盒实例仅接受单次初始化；
- * - 严格校验 `e.source === window.parent` 与 `gen` 代际号，杜绝异步竞态；
- * - 正确读取 `Live2DCubismCore.Utils` / `0x01/0x02/0x04/0x08` 标志位、使用 `blendFuncSeparate` 保护透明画布 Alpha；
- * - 连续 Alpha Mask FBO 裁剪（支持正向/反向遮罩与遮罩透明度）、`model.canvasinfo` 自适应缩放、支持隐藏时暂停 rAF。
- */
-const SANDBOX_CUBISM_HTML = `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; img-src blob:; connect-src blob:; style-src 'unsafe-inline';" />
-<style>
-html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;}
-canvas{width:100%;height:100%;display:block;}
-</style>
-</head>
-<body>
-<canvas id="c"></canvas>
-<script>
-(function(){
-  let activeGen = 0;
-  let initAccepted = false;
-  let failed = false;
-  let paused = false;
-  let gl = null;
-  let model = null;
-  let moc = null;
-  let textures = [];
-  let uniqueTextures = [];
-  let uvBufs = [];
-  let idxBufs = [];
-  let prog = null, vs = null, fs = null, posBuf = null;
-  let dummyMaskTex = null, maskFbo = null, maskTex = null, maskW = 0, maskH = 0, maskSupported = false;
-  let rafId = 0;
-  let renderFn = null;
-  let nextBlink = 2.4, blinkStart = -1;
-  const state = { mood: 'neutral', speaking: false, px: 0, py: 0, tapTime: -10 };
-
-  const notify = (type, gen, detail) => {
-    try { window.parent.postMessage({ source: 'lena-live2d-sandbox', type, gen, detail }, '*'); } catch(e){}
-  };
-  const cleanup = () => {
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    renderFn = null;
-    if (gl) {
-      for (const t of uniqueTextures) { try { gl.deleteTexture(t); } catch(e){} }
-      uniqueTextures = [];
-      textures = [];
-      for (const b of uvBufs) { if (b) { try { gl.deleteBuffer(b); } catch(e){} } }
-      uvBufs = [];
-      for (const b of idxBufs) { if (b) { try { gl.deleteBuffer(b); } catch(e){} } }
-      idxBufs = [];
-      if (posBuf) { gl.deleteBuffer(posBuf); posBuf = null; }
-      if (maskFbo) { gl.deleteFramebuffer(maskFbo); maskFbo = null; }
-      if (maskTex) { gl.deleteTexture(maskTex); maskTex = null; }
-      if (dummyMaskTex) { gl.deleteTexture(dummyMaskTex); dummyMaskTex = null; }
-      maskW = 0; maskH = 0; maskSupported = false;
-      if (prog) { gl.deleteProgram(prog); prog = null; }
-      if (vs) { gl.deleteShader(vs); vs = null; }
-      if (fs) { gl.deleteShader(fs); fs = null; }
-    }
-    try { model && model.release && model.release(); } catch(e){}
-    try { moc && moc.release && moc.release(); } catch(e){}
-    model = null; moc = null;
-  };
-  const fail = (gen, msg) => {
-    if (gen !== activeGen || failed) return;
-    failed = true;
-    cleanup();
-    notify('error', gen, String(msg || 'unknown'));
-  };
-
-  async function boot(payload, gen) {
-    activeGen = gen;
-    failed = false;
-    cleanup();
-    try {
-      if (!window.Live2DCubismCore) {
-        const blob = new Blob([payload.coreText], { type: 'application/javascript' });
-        const url = URL.createObjectURL(blob);
-        try {
-          await new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = url;
-            s.onload = () => resolve();
-            s.onerror = () => reject(new Error('core load failed'));
-            document.head.appendChild(s);
-          });
-        } finally { URL.revokeObjectURL(url); }
-      }
-      if (gen !== activeGen) return;
-      if (!window.Live2DCubismCore) { fail(gen, 'No Live2DCubismCore'); return; }
-
-      const canvas = document.getElementById('c');
-      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail(gen, 'webglcontextlost'); }, { once: true });
-      gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true })
-        || canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
-      if (!gl) { fail(gen, 'No WebGL'); return; }
-      while (gl.getError() !== gl.NO_ERROR) {}
-
-      moc = window.Live2DCubismCore.Moc.fromArrayBuffer(payload.mocBytes);
-      if (!moc) { fail(gen, 'moc parse failed'); return; }
-      model = window.Live2DCubismCore.Model.fromMoc(moc);
-      if (!model) { fail(gen, 'model create failed'); return; }
-
-      const MAX_TEX_DIM = 4096;
-      const MAX_TOTAL_PIXELS = 32000000;
-      let totalPixels = 0;
-      uniqueTextures = [];
-      for (const texItem of payload.textures) {
-        if (gen !== activeGen) { cleanup(); return; }
-        const b = new Blob([texItem.bytes], { type: texItem.mime || 'image/png' });
-        const u = URL.createObjectURL(b);
-        try {
-          const img = await new Promise((resolve, reject) => {
-            const el = new Image();
-            el.onload = () => resolve(el);
-            el.onerror = () => reject(new Error('texture decode failed'));
-            el.src = u;
-          });
-          if (gen !== activeGen) { cleanup(); return; }
-          const nw = img.naturalWidth || 0;
-          const nh = img.naturalHeight || 0;
-          if (nw <= 0 || nh <= 0 || nw > MAX_TEX_DIM || nh > MAX_TEX_DIM) {
-            fail(gen, 'texture dimension out of bounds'); return;
-          }
-          totalPixels += nw * nh;
-          if (totalPixels > MAX_TOTAL_PIXELS) {
-            fail(gen, 'texture pixel budget exceeded'); return;
-          }
-          const tex = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          uniqueTextures.push(tex);
-        } finally { URL.revokeObjectURL(u); }
-      }
-      if (gen !== activeGen) { cleanup(); return; }
-      const slots = Array.isArray(payload.textureSlots) ? payload.textureSlots : uniqueTextures.map((_, idx) => idx);
-      textures = slots.map((idx) => uniqueTextures[idx] || null);
-
-      const compileShader = (type, src) => {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader compile failed');
-        return s;
-      };
-      vs = compileShader(gl.VERTEX_SHADER,
-        'attribute vec2 aPos; attribute vec2 aUv; uniform vec2 uScale; uniform vec2 uOffset; varying vec2 vUv;' +
-        'void main(){ vUv = aUv; gl_Position = vec4(aPos * uScale + uOffset, 0.0, 1.0); }');
-      fs = compileShader(gl.FRAGMENT_SHADER,
-        'precision mediump float; uniform sampler2D uTex; uniform sampler2D uMaskTex; uniform float uAlpha;' +
-        'uniform int uUseMask; uniform int uInvertMask; uniform vec2 uViewport; varying vec2 vUv;' +
-        'void main(){ vec4 c = texture2D(uTex, vUv) * uAlpha;' +
-        'if (uUseMask == 1) { float m = texture2D(uMaskTex, gl_FragCoord.xy / uViewport).a; float k = (uInvertMask == 1) ? (1.0 - m) : m; c *= k; }' +
-        'gl_FragColor = c; }');
-      prog = gl.createProgram();
-      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { fail(gen, 'program link failed'); return; }
-      gl.useProgram(prog);
-
-      const aPos = gl.getAttribLocation(prog, 'aPos');
-      const aUv = gl.getAttribLocation(prog, 'aUv');
-      const uTexLoc = gl.getUniformLocation(prog, 'uTex');
-      const uMaskTexLoc = gl.getUniformLocation(prog, 'uMaskTex');
-      const uScale = gl.getUniformLocation(prog, 'uScale');
-      const uOffset = gl.getUniformLocation(prog, 'uOffset');
-      const uAlpha = gl.getUniformLocation(prog, 'uAlpha');
-      const uUseMask = gl.getUniformLocation(prog, 'uUseMask');
-      const uInvertMask = gl.getUniformLocation(prog, 'uInvertMask');
-      const uViewport = gl.getUniformLocation(prog, 'uViewport');
-      gl.uniform1i(uTexLoc, 0);
-      gl.uniform1i(uMaskTexLoc, 1);
-
-      const drawables = model.drawables;
-      posBuf = gl.createBuffer();
-      uvBufs = new Array(drawables.count);
-      idxBufs = new Array(drawables.count);
-      for (let i = 0; i < drawables.count; i++) {
-        const vUv = drawables.vertexUvs[i];
-        const indices = drawables.indices[i];
-        if (vUv && vUv.length) {
-          const b = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, b);
-          gl.bufferData(gl.ARRAY_BUFFER, vUv, gl.STATIC_DRAW);
-          uvBufs[i] = b;
-        }
-        if (indices && indices.length) {
-          const ib = gl.createBuffer();
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
-          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-          idxBufs[i] = ib;
-        }
-      }
-
-      dummyMaskTex = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, dummyMaskTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.activeTexture(gl.TEXTURE0);
-      if (gl.getError() !== gl.NO_ERROR) { fail(gen, 'gl init resource error'); return; }
-
-      const ensureMaskFbo = (w, h) => {
-        const tw = Math.max(1, Math.min(w, 1024));
-        const th = Math.max(1, Math.min(h, 1024));
-        if (maskFbo && maskW === tw && maskH === th) return;
-        if (maskFbo) gl.deleteFramebuffer(maskFbo);
-        if (maskTex) gl.deleteTexture(maskTex);
-        maskTex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, maskTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, tw, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.bindTexture(gl.TEXTURE_2D, dummyMaskTex);
-        maskFbo = gl.createFramebuffer();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, maskTex, 0);
-        maskSupported = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.activeTexture(gl.TEXTURE0);
-        maskW = tw; maskH = th;
-      };
-
-      const ci = model.canvasinfo || {};
-      const ppu = Number(ci.PixelsPerUnit) > 0 ? Number(ci.PixelsPerUnit) : 1;
-      let modelW = (Number(ci.CanvasWidth) || 0) / ppu;
-      let modelH = (Number(ci.CanvasHeight) || 0) / ppu;
-      let modelCx = modelW * 0.5 - (Number(ci.CanvasOriginX) || 0) / ppu;
-      let modelCy = (Number(ci.CanvasOriginY) || 0) / ppu - modelH * 0.5;
-      if (!(modelW > 0.05 && modelH > 0.05)) {
-        model.update();
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        for (let i = 0; i < drawables.count; i++) {
-          const vp = drawables.vertexPositions[i];
-          if (!vp) continue;
-          for (let j = 0; j < vp.length; j += 2) {
-            if (vp[j] < minX) minX = vp[j];
-            if (vp[j] > maxX) maxX = vp[j];
-            if (vp[j + 1] < minY) minY = vp[j + 1];
-            if (vp[j + 1] > maxY) maxY = vp[j + 1];
-          }
-        }
-        if (isFinite(minX) && maxX > minX && maxY > minY) {
-          modelW = maxX - minX;
-          modelH = maxY - minY;
-          modelCx = (minX + maxX) * 0.5;
-          modelCy = (minY + maxY) * 0.5;
-        } else {
-          modelW = 1.6; modelH = 1.6; modelCx = 0; modelCy = 0.08;
-        }
-      }
-
-      const coreUtils = window.Live2DCubismCore.Utils || {};
-      const isAdditive = (cf) => coreUtils.hasBlendAdditiveBit ? coreUtils.hasBlendAdditiveBit(cf) : ((cf & 0x01) !== 0);
-      const isMultiplicative = (cf) => coreUtils.hasBlendMultiplicativeBit ? coreUtils.hasBlendMultiplicativeBit(cf) : ((cf & 0x02) !== 0);
-      const isInvertedMask = (cf) => coreUtils.hasIsInvertedMaskBit ? coreUtils.hasIsInvertedMaskBit(cf) : ((cf & 0x08) !== 0);
-
-      const paramIdx = new Map();
-      const params = model.parameters;
-      for (let i = 0; i < params.count; i++) paramIdx.set(params.ids[i], i);
-      const setParam = (id, v) => {
-        const idx = paramIdx.get(id);
-        if (idx === undefined) return;
-        params.values[idx] = Math.max(params.minimumValues[idx], Math.min(params.maximumValues[idx], v));
-      };
-      const orderIdx = Array.from({ length: drawables.count }, (_, i) => i);
-
-      const drawOne = (i) => {
-        const indices = drawables.indices[i];
-        // 合法的空几何 drawable（0 三角形）显式跳过，不与残缺资源混淆
-        if (!indices || !indices.length) return 'skip';
-        const tex = textures[drawables.textureIndices[i]];
-        const vPos = drawables.vertexPositions[i];
-        const uvb = uvBufs[i];
-        const idxb = idxBufs[i];
-        if (!tex || !vPos || !uvb || !idxb) return 'err';
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.uniform1f(uAlpha, drawables.opacities[i]);
-        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, vPos, gl.DYNAMIC_DRAW);
-        gl.enableVertexAttribArray(aPos);
-        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, uvb);
-        gl.enableVertexAttribArray(aUv);
-        gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxb);
-        gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
-        return 'ok';
-      };
-
-      let notifiedReady = false;
-      const frame = (nowMs) => {
-        rafId = 0;
-        if (gen !== activeGen || failed || !gl || !model) return;
-        try {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const w = Math.max(1, Math.floor((canvas.clientWidth || 300) * dpr));
-          const h = Math.max(1, Math.floor((canvas.clientHeight || 400) * dpr));
-          if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-          ensureMaskFbo(w, h);
-
-          const t = nowMs / 1000;
-          const tapDt = t - state.tapTime;
-          const tapNod = tapDt >= 0 && tapDt < 0.45 ? Math.sin(tapDt * Math.PI * 2.2) * (1 - tapDt / 0.45) : 0;
-          if (blinkStart < 0 && t >= nextBlink) blinkStart = t;
-          let eyeOpen = 1.0;
-          if (blinkStart >= 0) {
-            const bp = (t - blinkStart) / 0.14;
-            if (bp >= 1) { blinkStart = -1; nextBlink = t + 2.6 + Math.random() * 2.8; }
-            else eyeOpen = 1.0 - Math.sin(bp * Math.PI);
-          }
-          const mouthOpen = state.speaking ? Math.abs(Math.sin(t * 11.5) * 0.65 + Math.sin(t * 17.2) * 0.35) * 0.85 : 0.0;
-          const mouthForm = state.mood === 'smile' || state.mood === 'smile-blush' ? 1.0 : (state.mood === 'sad' || state.mood === 'angry' ? -0.6 : 0.15);
-
-          setParam('ParamBreath', 0.5 + 0.5 * Math.sin(t * 1.65));
-          setParam('ParamAngleX', state.px * 22 + Math.sin(t * 0.8) * 4);
-          setParam('ParamAngleY', -state.py * 16 + tapNod * 18);
-          setParam('ParamAngleZ', Math.sin(t * 0.65) * 5 - state.px * 6);
-          setParam('ParamBodyAngleX', state.px * 6 + Math.sin(t * 0.7) * 2.5);
-          setParam('ParamEyeLOpen', eyeOpen);
-          setParam('ParamEyeROpen', eyeOpen);
-          setParam('ParamEyeBallX', state.px * 0.85);
-          setParam('ParamEyeBallY', -state.py * 0.7);
-          setParam('ParamMouthOpenY', mouthOpen);
-          setParam('ParamMouthForm', mouthForm);
-          model.update();
-
-          const aspect = w / Math.max(1, h);
-          const unitScale = Math.min(1.92 / modelH, (1.92 * aspect) / modelW);
-          const sx = unitScale / aspect;
-          const sy = unitScale;
-          gl.uniform2f(uScale, sx, sy);
-          gl.uniform2f(uOffset, -modelCx * sx, -modelCy * sy);
-
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.viewport(0, 0, w, h);
-          gl.clearColor(0, 0, 0, 0);
-          gl.clear(gl.COLOR_BUFFER_BIT);
-          gl.enable(gl.BLEND);
-          gl.disable(gl.CULL_FACE);
-
-          const cFlags = drawables.constantFlags || [];
-          const maskCounts = drawables.maskCounts || [];
-          const masks = drawables.masks || [];
-          orderIdx.sort((a, b) => drawables.renderOrders[a] - drawables.renderOrders[b]);
-          let drewMain = 0;
-          for (let k = 0; k < orderIdx.length; k++) {
-            const i = orderIdx[k];
-            const op = drawables.opacities[i];
-            if (op <= 0.004 || !(drawables.dynamicFlags[i] & 1)) continue;
-            const cf = cFlags[i] || 0;
-            const mc = maskCounts[i] || 0;
-            if (mc > 0) {
-              const maskList = masks[i];
-              if (!maskList || maskList.length < mc || !maskSupported || !maskFbo) {
-                fail(gen, 'mask resources or framebuffer invalid');
-                return;
-              }
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindTexture(gl.TEXTURE_2D, dummyMaskTex);
-              gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo);
-              gl.viewport(0, 0, maskW, maskH);
-              gl.clearColor(0, 0, 0, 0);
-              gl.clear(gl.COLOR_BUFFER_BIT);
-              gl.uniform1i(uUseMask, 0);
-              gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-              for (let m = 0; m < mc; m++) {
-                const mi = maskList[m];
-                if (mi < 0 || mi >= drawables.count || drawOne(mi) !== 'ok') {
-                  fail(gen, 'mask drawable invalid: ' + mi);
-                  return;
-                }
-              }
-
-              gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-              gl.viewport(0, 0, w, h);
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindTexture(gl.TEXTURE_2D, maskTex);
-              gl.uniform1i(uUseMask, 1);
-              gl.uniform1i(uInvertMask, isInvertedMask(cf) ? 1 : 0);
-              gl.uniform2f(uViewport, w, h);
-            } else {
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindTexture(gl.TEXTURE_2D, dummyMaskTex);
-              gl.uniform1i(uUseMask, 0);
-            }
-            if (isAdditive(cf)) {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-            } else if (isMultiplicative(cf)) {
-              gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-            } else {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            }
-            const mainRes = drawOne(i);
-            if (mainRes === 'err') {
-              fail(gen, 'main drawable missing texture or buffer: ' + i);
-              return;
-            }
-            if (mainRes === 'ok') drewMain++;
-          }
-
-          if (!notifiedReady) {
-            const glErr = gl.getError();
-            if (drewMain <= 0 || glErr !== gl.NO_ERROR) {
-              fail(gen, 'first frame invalid: drew=' + drewMain + ' glErr=' + glErr);
-              return;
-            }
-            notifiedReady = true;
-            notify('ready', gen, 'ok');
-          }
-          if (!paused) {
-            rafId = requestAnimationFrame(frame);
-          }
-        } catch (err) {
-          fail(gen, err && err.message ? err.message : String(err));
-        }
-      };
-      renderFn = frame;
-      rafId = requestAnimationFrame(frame);
-    } catch (err) {
-      fail(gen, err && err.message ? err.message : String(err));
-    }
-  }
-
-  window.addEventListener('message', (e) => {
-    if (e.source !== window.parent) return;
-    const d = e.data;
-    if (!d || typeof d !== 'object') return;
-    if (d.type === 'init' && d.payload && typeof d.gen === 'number') {
-      if (initAccepted) return;
-      initAccepted = true;
-      paused = false;
-      void boot(d.payload, d.gen);
-    } else if (d.type === 'state') {
-      state.mood = typeof d.mood === 'string' ? d.mood : 'neutral';
-      state.speaking = !!d.speaking;
-      state.px = Number(d.px) || 0;
-      state.py = Number(d.py) || 0;
-    } else if (d.type === 'tap') {
-      state.tapTime = performance.now() / 1000;
-    } else if (d.type === 'pause') {
-      paused = !!d.paused;
-      if (paused && rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      } else if (!paused && !failed && renderFn && !rafId) {
-        rafId = requestAnimationFrame(renderFn);
-      }
-    } else if (d.type === 'dispose') {
-      activeGen++;
-      paused = true;
-      cleanup();
-    }
-  });
-  notify('loaded', 0, 'ok');
-})();
-</script>
-</body>
-</html>`;
-
 export interface Live2dProState {
   enabled: boolean;
   spriteSrc: string | null;
@@ -1638,6 +1164,7 @@ export class WebLive2dProController {
   private mouthLevel = 0;
 
   private sandboxIframe: HTMLIFrameElement | null = null;
+  private sandboxPort: MessagePort | null = null;
   private nextGen = 0;
   private liveSandboxGen = 0;
   private importEpoch = 0;
@@ -1703,26 +1230,10 @@ export class WebLive2dProController {
 
     this.onMessageBound = (e: MessageEvent) => {
       if (this.destroyed || !this.sandboxIframe || e.source !== this.sandboxIframe.contentWindow) return;
+      if (e.origin !== "null") return;
       const d = e.data as { source?: string; type?: string; gen?: number } | null;
       if (!d || d.source !== "lena-live2d-sandbox") return;
-      if (d.type === "loaded") {
-        // 单次握手保护：每个沙盒实例仅接受一次 loaded 并推送初始化载荷，防止重复触发 init
-        if (this.sandboxLoaded) return;
-        this.sandboxLoaded = true;
-        this.pushModelToSandbox();
-      } else if (d.type === "ready" && d.gen === this.liveSandboxGen) {
-        this.clearBootTimer();
-        this.sandboxFailed = false;
-        this.sandboxReady = true;
-        this.pushStateToSandbox();
-        this.syncLayerVisibility();
-      } else if (d.type === "error" && d.gen === this.liveSandboxGen) {
-        this.clearBootTimer();
-        this.sandboxFailed = true;
-        this.sandboxReady = false;
-        this.teardownSandboxIframe();
-        this.syncLayerVisibility();
-      }
+      this.handleSandboxMessage(d);
     };
     window.addEventListener("message", this.onMessageBound);
     this.reducedMotionQuery = typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -1893,8 +1404,15 @@ export class WebLive2dProController {
       FileReferences?: { Moc?: string; Textures?: string[] };
     };
     const refs = meta.FileReferences;
-    if (!refs?.Moc || !Array.isArray(refs.Textures) || !refs.Textures.length) {
-      throw new Error(".model3.json 缺少 FileReferences.Moc 或 Textures");
+    if (
+      !refs ||
+      typeof refs.Moc !== "string" ||
+      !refs.Moc.trim() ||
+      !Array.isArray(refs.Textures) ||
+      !refs.Textures.length ||
+      !refs.Textures.every((t) => typeof t === "string" && t.trim().length > 0)
+    ) {
+      throw new Error(".model3.json 缺少有效的 FileReferences.Moc 或 Textures");
     }
     if (refs.Textures.length > MAX_MODEL_TEXTURES) {
       throw new Error(`模型贴图数量超过 ${MAX_MODEL_TEXTURES} 张上限`);
@@ -1934,7 +1452,16 @@ export class WebLive2dProController {
       }
       const bytes = await tf.arrayBuffer();
       assertStillCurrent();
-      const mime = tf.type || (texRel.toLowerCase().endsWith(".webp") ? "image/webp" : "image/png");
+      const lowerTex = texRel.toLowerCase();
+      const rawMime = (tf.type || "").toLowerCase();
+      const mime =
+        rawMime === "image/png" || rawMime === "image/webp" || rawMime === "image/jpeg"
+          ? rawMime
+          : lowerTex.endsWith(".webp")
+            ? "image/webp"
+            : lowerTex.endsWith(".jpg") || lowerTex.endsWith(".jpeg")
+              ? "image/jpeg"
+              : "image/png";
       const slot = textures.length;
       textures.push({ mime, bytes });
       uniqueTexMap.set(tf, slot);
@@ -1978,19 +1505,39 @@ export class WebLive2dProController {
       this.isStaging = true;
       let settled = false;
       let sentInit = false;
+      let stagePort: MessagePort | null = null;
+      let stageLoads = 0;
+      const onStageLoad = () => {
+        stageLoads += 1;
+        if (stageLoads > 1 && !settled) {
+          settled = true;
+          cleanupStaging(true);
+          reject(new Error("检测到沙盒异常导航，已中止模型导入"));
+        }
+      };
 
       const cleanupStaging = (removeFromDom: boolean) => {
         window.removeEventListener("message", onStageMsg);
+        stagingIframe.removeEventListener("load", onStageLoad);
         window.clearTimeout(timer);
         this.isStaging = false;
         if (this.activeStagingCleanup === cancelActive) this.activeStagingCleanup = null;
         if (removeFromDom) {
-          stagingIframe.contentWindow?.postMessage({ type: "dispose" }, "*");
-          stagingIframe.removeAttribute("srcdoc");
+          if (stagePort) {
+            try { stagePort.postMessage({ type: "dispose" }); } catch { /* noop */ }
+            stagePort.onmessage = null;
+            stagePort.close();
+            stagePort = null;
+          } else {
+            stagingIframe.contentWindow?.postMessage({ type: "dispose" }, "*");
+          }
+          stagingIframe.removeAttribute("src");
           stagingIframe.remove();
           this.syncLayerVisibility();
         }
       };
+
+      stagingIframe.addEventListener("load", onStageLoad);
 
       const cancelActive = () => {
         if (settled) return;
@@ -2007,20 +1554,25 @@ export class WebLive2dProController {
         reject(new Error("Live2D 模型初始化超时（8 秒），已保持原有模型"));
       }, SANDBOX_BOOT_TIMEOUT_MS);
 
-      const onStageMsg = (e: MessageEvent) => {
-        if (settled || e.source !== stagingIframe.contentWindow) return;
-        const d = e.data as { source?: string; type?: string; gen?: number; detail?: string } | null;
-        if (!d || d.source !== "lena-live2d-sandbox") return;
+      const handleStageData = (d: { source?: string; type?: string; gen?: number; detail?: string } | null) => {
+        if (settled || !d || d.source !== "lena-live2d-sandbox") return;
         if (d.type === "loaded") {
           if (sentInit) return;
           sentInit = true;
-          this.sendInitMessage(stagingIframe, coreText, candidate, stageGen);
+          stagePort = this.sendInitMessage(stagingIframe, coreText, candidate, stageGen, (portData) => {
+            handleStageData(portData as { source?: string; type?: string; gen?: number; detail?: string } | null);
+          });
         } else if (d.type === "ready" && d.gen === stageGen) {
           settled = true;
           cleanupStaging(false);
           if (this.destroyed || expectedEpoch !== this.importEpoch || expectedCoreVersion !== this.coreVersion) {
-            stagingIframe.contentWindow?.postMessage({ type: "dispose" }, "*");
-            stagingIframe.removeAttribute("srcdoc");
+            if (stagePort) {
+              try { stagePort.postMessage({ type: "dispose" }); } catch { /* noop */ }
+              stagePort.onmessage = null;
+              stagePort.close();
+              stagePort = null;
+            }
+            stagingIframe.removeAttribute("src");
             stagingIframe.remove();
             this.syncLayerVisibility();
             reject(new Error("模型导入已被更新的操作取消"));
@@ -2033,6 +1585,16 @@ export class WebLive2dProController {
           stagingIframe.style.position = "";
           stagingIframe.style.inset = "";
           this.sandboxIframe = stagingIframe;
+          this.sandboxPort = stagePort;
+          if (this.sandboxPort) {
+            this.sandboxPort.onmessage = (pe) => {
+              if (this.destroyed) return;
+              const pd = pe.data as { source?: string; type?: string; gen?: number } | null;
+              if (!pd || pd.source !== "lena-live2d-sandbox") return;
+              this.handleSandboxMessage(pd);
+            };
+          }
+          this.attachLiveNavGuard(stagingIframe, stageLoads);
           this.liveSandboxGen = stageGen;
           this.sandboxLoaded = true;
           this.sandboxReady = true;
@@ -2049,6 +1611,11 @@ export class WebLive2dProController {
         }
       };
 
+      const onStageMsg = (e: MessageEvent) => {
+        if (settled || e.source !== stagingIframe.contentWindow || e.origin !== "null") return;
+        handleStageData(e.data as { source?: string; type?: string; gen?: number; detail?: string } | null);
+      };
+
       window.addEventListener("message", onStageMsg);
       // 保持宿主非 display:none（仅对试跑 iframe 设 opacity:0），防止 Firefox 等浏览器挂起隐藏 iframe 的 rAF
       this.cubismFrame.hidden = false;
@@ -2062,8 +1629,51 @@ export class WebLive2dProController {
     iframe.setAttribute("sandbox", "allow-scripts");
     iframe.setAttribute("aria-hidden", "true");
     iframe.setAttribute("title", "Live2D Pro Model Stage");
-    iframe.srcdoc = SANDBOX_CUBISM_HTML;
+    // 独立静态 HTML 文档（不继承父页 index.html 的 script-src 'self'，由其自身独立 <meta> CSP 隔离，且无 allow-same-origin 保持 null origin）
+    const base = typeof import.meta !== "undefined" && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : "/";
+    iframe.src = `${base}live2d-sandbox.html`;
     return iframe;
+  }
+
+  private handleSandboxMessage(d: { source?: string; type?: string; gen?: number }): void {
+    if (d.type === "loaded") {
+      // 单次握手保护：每个沙盒实例仅接受一次 loaded 并推送初始化载荷，防止重复触发 init
+      if (this.sandboxLoaded) return;
+      this.sandboxLoaded = true;
+      this.pushModelToSandbox();
+    } else if (d.type === "ready" && d.gen === this.liveSandboxGen) {
+      this.clearBootTimer();
+      this.sandboxFailed = false;
+      this.sandboxReady = true;
+      this.pushStateToSandbox();
+      this.syncLayerVisibility();
+    } else if (d.type === "error" && d.gen === this.liveSandboxGen) {
+      this.clearBootTimer();
+      this.sandboxFailed = true;
+      this.sandboxReady = false;
+      this.teardownSandboxIframe();
+      this.syncLayerVisibility();
+    }
+  }
+
+  private attachLiveNavGuard(iframe: HTMLIFrameElement, initialLoads: number): void {
+    let loads = initialLoads;
+    iframe.addEventListener("load", () => {
+      loads += 1;
+      if (loads > 1 && this.sandboxIframe === iframe) {
+        this.sandboxFailed = true;
+        this.teardownSandboxIframe();
+        this.syncLayerVisibility();
+      }
+    });
+  }
+
+  private postToSandbox(msg: unknown): void {
+    if (this.sandboxPort) {
+      try { this.sandboxPort.postMessage(msg); } catch { /* noop */ }
+    } else {
+      this.sandboxIframe?.contentWindow?.postMessage(msg, "*");
+    }
   }
 
   private sendInitMessage(
@@ -2071,11 +1681,21 @@ export class WebLive2dProController {
     coreText: string,
     model: SharedCubismModelPayload,
     gen: number,
-  ): void {
-    // 拷贝独立 ArrayBuffer 并通过 transfer list 零拷贝转移给沙盒，避免长期双份驻留且不清空父级缓存
+    onPortMessage?: (data: unknown) => void,
+  ): MessagePort | null {
+    // 拷贝独立 ArrayBuffer 并通过 transfer list 零拷贝转移给沙盒，同时建立私有 MessageChannel 取代后续 postMessage(..., "*")
     const mocCopy = model.mocBytes.slice(0);
     const texCopies = model.textures.map((t) => ({ mime: t.mime, bytes: t.bytes.slice(0) }));
     const transferables: Transferable[] = [mocCopy, ...texCopies.map((t) => t.bytes)];
+    let hostPort: MessagePort | null = null;
+    if (typeof MessageChannel !== "undefined") {
+      const ch = new MessageChannel();
+      hostPort = ch.port1;
+      if (onPortMessage) {
+        hostPort.onmessage = (ev) => onPortMessage(ev.data);
+      }
+      transferables.push(ch.port2);
+    }
     iframe.contentWindow?.postMessage(
       {
         type: "init",
@@ -2091,6 +1711,7 @@ export class WebLive2dProController {
       "*",
       transferables,
     );
+    return hostPort;
   }
 
   setPointer(nx: number, ny: number): void {
@@ -2102,7 +1723,7 @@ export class WebLive2dProController {
   triggerTap(clientX?: number, clientY?: number): void {
     if (this.destroyed) return;
     if (!this.cubismFrame.hidden && this.sandboxReady) {
-      this.sandboxIframe?.contentWindow?.postMessage({ type: "tap" }, "*");
+      this.postToSandbox({ type: "tap" });
     }
     if (clientX !== undefined && clientY !== undefined && this.activeRig && this.lastLayoutBounds.scale > 0.001) {
       const rect = this.rigCanvas.getBoundingClientRect();
@@ -2301,16 +1922,23 @@ export class WebLive2dProController {
       const shouldPause = !showCubism || document.hidden || this.reducedMotion;
       if (shouldPause !== this.sandboxPaused) {
         this.sandboxPaused = shouldPause;
-        this.sandboxIframe.contentWindow?.postMessage({ type: "pause", paused: shouldPause }, "*");
+        this.postToSandbox({ type: "pause", paused: shouldPause });
       }
     }
   }
 
   private teardownSandboxIframe(): void {
     this.clearBootTimer();
-    if (this.sandboxIframe) {
+    if (this.sandboxPort) {
+      try { this.sandboxPort.postMessage({ type: "dispose" }); } catch { /* noop */ }
+      this.sandboxPort.onmessage = null;
+      this.sandboxPort.close();
+      this.sandboxPort = null;
+    } else if (this.sandboxIframe) {
       this.sandboxIframe.contentWindow?.postMessage({ type: "dispose" }, "*");
-      this.sandboxIframe.removeAttribute("srcdoc");
+    }
+    if (this.sandboxIframe) {
+      this.sandboxIframe.removeAttribute("src");
       this.sandboxIframe.remove();
       this.sandboxIframe = null;
     }
@@ -2336,6 +1964,7 @@ export class WebLive2dProController {
       const bootGen = ++this.nextGen;
       this.liveSandboxGen = bootGen;
       this.sandboxIframe = iframe;
+      this.attachLiveNavGuard(iframe, 0);
       // 使用 append() 挂载正式 iframe，绝不 replaceChildren 误删正在试跑的候选 iframe
       this.cubismFrame.append(iframe);
       this.armLiveBootTimer(bootGen);
@@ -2357,21 +1986,30 @@ export class WebLive2dProController {
     this.sandboxReady = false;
     this.sandboxBootedModelName = sharedCubismModel.name;
     // 复用 ensureSandboxMounted 已分配并绑定超时器的 liveSandboxGen，确保 8s 超时严格生效
-    this.sendInitMessage(this.sandboxIframe, sharedCubismCoreText, sharedCubismModel, this.liveSandboxGen);
+    this.sandboxPort?.close();
+    this.sandboxPort = this.sendInitMessage(
+      this.sandboxIframe,
+      sharedCubismCoreText,
+      sharedCubismModel,
+      this.liveSandboxGen,
+      (portData) => {
+        if (this.destroyed) return;
+        const pd = portData as { source?: string; type?: string; gen?: number } | null;
+        if (!pd || pd.source !== "lena-live2d-sandbox") return;
+        this.handleSandboxMessage(pd);
+      },
+    );
   }
 
   private pushStateToSandbox(): void {
     if (this.destroyed || !this.sandboxLoaded || !this.sandboxReady || this.sandboxFailed || this.sandboxPaused) return;
-    this.sandboxIframe?.contentWindow?.postMessage(
-      {
-        type: "state",
-        mood: this.state.mood,
-        speaking: this.state.speaking,
-        px: this.px,
-        py: this.py,
-      },
-      "*",
-    );
+    this.postToSandbox({
+      type: "state",
+      mood: this.state.mood,
+      speaking: this.state.speaking,
+      px: this.px,
+      py: this.py,
+    });
   }
 
   private initMeshWebGl(): void {

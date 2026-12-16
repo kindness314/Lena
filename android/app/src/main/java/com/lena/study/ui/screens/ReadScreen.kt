@@ -1436,7 +1436,7 @@ private fun ArticleReaderView(
     val lineScale = ui.nativePrefs.readerLineScale.coerceIn(1.4f, 2.0f)
     val hasMetaHeader = article.author.isNotBlank() || article.source.isNotBlank()
     val headerOffset = if (hasMetaHeader) 1 else 0
-    val isUserImported = sourceType == "imported" || article.id.startsWith("user_")
+    val isUserImported = sourceType == "imported" || article.id.startsWith("user_") || article.id.startsWith("own")
 
     // 仅从本机结构化 readerPositions 恢复位置，绝不猜测 Web scrollY 像素单位
     val savedNativePos = remember(article.id) { ui.nativePrefs.readerPositions[article.id] }

@@ -8,6 +8,10 @@ export const MAX_IMPORTS = 30;
 export const MAX_IMPORT_CHARS = 50_000;
 export const MAX_IMPORTS_TOTAL_CHARS = 900_000;
 
+export function isImportedArticleId(id: string): boolean {
+  return id.startsWith("own") || id.startsWith("user_");
+}
+
 export function sanitizeImportedArticle(raw: unknown, fallbackId: string): Article | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const a = raw as Partial<Article>;
@@ -15,7 +19,8 @@ export function sanitizeImportedArticle(raw: unknown, fallbackId: string): Artic
   const paragraphs = a.paragraphs.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
   if (paragraphs.length === 0) return null;
   if (paragraphs.join("\n").length > MAX_IMPORT_CHARS) return null;
-  const id = typeof a.id === "string" && a.id.startsWith("own") && a.id.length <= 64 ? a.id : fallbackId;
+  const safeImportId = typeof a.id === "string" && /^(?:own|user_)[A-Za-z0-9_-]{0,58}$/.test(a.id);
+  const id = safeImportId ? a.id! : fallbackId;
   return {
     id,
     title: a.title.trim().slice(0, 120) || "我导入的文章",
