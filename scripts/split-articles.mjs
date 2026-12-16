@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const DATA_DIR = new URL("../public/data/", import.meta.url);
 const OUT_DIR = new URL("articles/", DATA_DIR);
@@ -37,6 +37,9 @@ for (const art of articles) {
 writeFileSync(new URL("articles-index.json", DATA_DIR), JSON.stringify(index));
 for (const [slug, list] of bySlug) {
   writeFileSync(new URL(`${slug}.json`, OUT_DIR), JSON.stringify(list));
+}
+if (!process.argv.includes("--keep-monolith")) {
+  rmSync(new URL("articles.json", DATA_DIR), { force: true });
 }
 
 console.log(

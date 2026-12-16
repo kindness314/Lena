@@ -31,12 +31,12 @@
     "data:stories:cet6-full": "node scripts/build-cet6-full-story.mjs",
     "data:feed": "node scripts/acquire-feed.mjs && python -B scripts/build_feed.py",
     "data:translate": "node scripts/translate-articles.mjs",
-    "data:chat-examples": "node --experimental-strip-types scripts/build-chat-examples.ts",
+    "data:chat-examples": "node scripts/run-ts.mjs scripts/build-chat-examples.ts",
     "data:articles-split": "node scripts/split-articles.mjs",
     "data:book-sentences": "node scripts/finalize-book-sentences.mjs prepare && python -B scripts/build_book_sentences.py && node scripts/finalize-book-sentences.mjs finalize",
     "art:covers": "python -B scripts/fetch-covers.py",
     "art:sprites": "python -B scripts/build-sprites.py",
-    "data": "npm run data:verify && npm run data:sources && npm run data:extract && npm run data:build && npm run data:wordbooks:split && node scripts/check-data.mjs && node scripts/check-wordbooks.mjs"
+    "data": "npm run data:verify && npm run data:sources && npm run data:extract && npm run data:build && npm run data:articles-split && npm run data:wordbooks:split && node scripts/check-data.mjs && node scripts/check-wordbooks.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

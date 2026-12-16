@@ -18,8 +18,8 @@ if (!existsSync(INDEX_HTML) || !existsSync(ASSETS)) {
 const html = readFileSync(INDEX_HTML, "utf8");
 const failures = [];
 
-// 1. 首屏禁止 modulepreload 任何懒视图 chunk，防止回退到冷启动全量拉取
-const preloads = [...html.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="([^"]+)"/g)].map((m) => m[1]);
+  // 1. 首屏禁止 modulepreload 任何懒视图 chunk，防止回退到冷启动全量拉取（不依赖属性顺序）
+const preloads = [...html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/gi)].map((m) => m[0]);
 if (preloads.length > 0) {
   failures.push(`index.html unexpectedly modulepreloads chunks: ${preloads.join(", ")}`);
 }
@@ -51,17 +51,25 @@ if (!entryCss) {
   }
 }
 
-// 4. Workbox precache 总体积预算（从 dist/sw.js 解析预缓存清单）
+// 4. Workbox precache 总体积预算与隔离断言（从 dist/sw.js 解析预缓存清单，缺失或 0 匹配均直接失败）
 let precacheKb = 0;
-if (existsSync(SW_JS)) {
+if (!existsSync(SW_JS)) {
+  failures.push("dist/sw.js missing; PWA service worker was not generated");
+} else {
   const sw = readFileSync(SW_JS, "utf8");
-  const urls = [...sw.matchAll(/url:"([^"]+)"/g)].map((m) => m[1]);
+  const urls = [...sw.matchAll(/url\s*:\s*["']([^"']+)["']/g)].map((m) => m[1]);
   const seen = new Set();
   for (const rel of urls) {
     if (seen.has(rel)) continue;
     seen.add(rel);
+    if (/^assets\/live2d-stage-.+\.js$/.test(rel)) {
+      failures.push(`live2d-stage lazy chunk must not be precached: ${rel}`);
+    }
     const full = path.join(DIST, rel);
     if (existsSync(full)) precacheKb += statSync(full).size / 1024;
+  }
+  if (seen.size === 0) {
+    failures.push("parsed 0 precache entries from dist/sw.js; check Workbox output format");
   }
   if (precacheKb > MAX_PRECACHE_KB) {
     failures.push(`PWA precache is ${precacheKb.toFixed(1)} KB (budget <= ${MAX_PRECACHE_KB} KB)`);

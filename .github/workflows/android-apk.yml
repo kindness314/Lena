@@ -2,7 +2,7 @@ name: Build Native Android APK
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "fix/**", "chore/**", "refactor/**"]
     paths:
       - "android/**"
       - "public/**"
@@ -30,6 +30,10 @@ on:
       - "package*.json"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:
@@ -94,8 +98,12 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
+            if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
+              echo "::error::KEYSTORE_BASE64 is required on main to produce a signed Release APK."
+              exit 1
+            fi
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "KEYSTORE_BASE64 not set; assembling unsigned release APK."
+            echo "KEYSTORE_BASE64 not set on non-main branch; assembling unsigned release APK."
             exit 0
           fi
           if [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then

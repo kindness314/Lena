@@ -127,6 +127,24 @@ class GoldenParityTest {
             assertEquals(expectedCamp.journal[i][1].int, actual.journal[i][1].int)
             assertEquals(expectedCamp.journal[i][2].int, actual.journal[i][2].int)
         }
+
+        // 同步校验 advancedAndRewound 与 legacyMigration 两组向量，避免测试覆盖盲区
+        val advRew = root["advancedAndRewound"]!!.jsonObject
+        val afterAdv = json.decodeFromJsonElement<BookCampaign>(advRew["afterAdvance"]!!)
+        val afterRew = json.decodeFromJsonElement<BookCampaign>(advRew["afterRewind"]!!)
+        assertEquals(afterAdv.books["cet6"]!!.completed, StateRepository.sanitizeBookCampaign(afterAdv).books["cet6"]!!.completed)
+        assertEquals(afterRew.books["cet6"]!!.path, StateRepository.sanitizeBookCampaign(afterRew).books["cet6"]!!.path)
+        assertEquals(afterRew.books["cet6"]!!.completed, StateRepository.sanitizeBookCampaign(afterRew).books["cet6"]!!.completed)
+
+        val legMig = root["legacyMigration"]!!.jsonObject
+        val legBase = json.decodeFromJsonElement<BookCampaign>(legMig["base"]!!)
+        val legExpected = json.decodeFromJsonElement<BookCampaign>(legMig["expected"]!!)
+        val legRawBackup = """{"v":1,"words":{},"chat":{"day":"2026-01-01","msgs":[],"idx":0},"goals":[],"settings":{"quota":12,"newCap":8,"sound":true},"campaign":${legMig["legacy"]}}"""
+        val (_, migratedCamp, _) = StateRepository.parseBackupStrict(legRawBackup, legBase)
+        assertNotNull(migratedCamp)
+        assertEquals(legExpected.books["cet6"]!!.path, migratedCamp!!.books["cet6"]!!.path)
+        assertEquals(legExpected.books["cet6"]!!.completed, migratedCamp.books["cet6"]!!.completed)
+        assertEquals(legExpected.books["toefl"]!!.path, migratedCamp.books["toefl"]!!.path)
     }
 
     @Test

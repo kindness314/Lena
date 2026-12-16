@@ -80,9 +80,12 @@ class StoryArtPackManager(context: Context) {
         private const val MAX_TOTAL_PACK_BYTES = 128L * 1024L * 1024L
     }
 
-    fun packUrlForBook(book: String): String = "$STORY_PACK_RELEASE_BASE/lena-story-pack-${book.lowercase()}.zip"
+    private fun normalizedPackKey(book: String): String =
+        book.lowercase().let { if (it == "cet6_full") "cet6" else it }
 
-    private fun bookDir(book: String): File = File(rootDir, book.lowercase())
+    fun packUrlForBook(book: String): String = "$STORY_PACK_RELEASE_BASE/lena-story-pack-${normalizedPackKey(book)}.zip"
+
+    private fun bookDir(book: String): File = File(rootDir, normalizedPackKey(book))
 
     /**
      * 优先从已下载的本地图包解析图片文件；未命中时无缝回退到 APK 内置 assets/art/story/。

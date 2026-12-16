@@ -93,6 +93,7 @@ async function main() {
     logLevel: "silent",
   });
   const mod = await import(pathToFileURL(".tmp/build-cet6-full-bundle.mjs").href + "?t=" + Date.now());
+  fs.rmSync(".tmp/build-cet6-full-bundle.mjs", { force: true });
 
   const legacy = JSON.parse(fs.readFileSync("public/data/words.json", "utf8"));
   const wb = JSON.parse(fs.readFileSync("public/data/wordbooks.json", "utf8"));
@@ -191,7 +192,7 @@ async function main() {
     }
   }
 
-  // Fallback sentence map from our newly created cet6_full story passages (for the ~400 words not in other sentence pools)
+  // Fallback sentence map from our newly created cet6_full story passages (for words not in other sentence pools)
   const storyFallback = new Map();
   for (const ch of chapters) {
     for (const [en, zh] of ch) {
@@ -204,16 +205,18 @@ async function main() {
           if (chosenIdx < 0) chosenIdx = 0;
           const sentEn = enSents[chosenIdx].trim();
           const sentZh = (zhSents[Math.min(chosenIdx, zhSents.length - 1)] || zh).trim();
-          storyFallback.set(id, [[sentEn, sentZh, "tatoeba"]]);
+          storyFallback.set(id, [[sentEn, sentZh, "story"]]);
         }
       }
     }
   }
 
+  // 与其余 5 册保持一致：仅输出 base sentences.json 之外的增补词条，避免重复打包 2,484 词
   const outSents = {};
   let fromPool = 0;
   let fromStory = 0;
   for (const w of fullWords) {
+    if (Object.hasOwn(baseSents, w.id)) continue;
     if (mergedPool.has(w.id)) {
       outSents[w.id] = mergedPool.get(w.id);
       fromPool++;

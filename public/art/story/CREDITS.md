@@ -42,8 +42,7 @@
 | 文件 | 原作 |
 | --- | --- |
 | `salt-station-rain.webp` | [駅前 駅名看板無しver](https://gakaisozai.seesaa.net/article/201402article_3.html)的傍晚雨景 |
-| `salt-coast-dusk.webp`、`salt-coast-night.webp` | [海](https://gakaisozai.seesaa.net/article/200806article_11.html)的傍晚和夜间版本 |
-| `salt-hearing.webp` | [記者会見場](https://gakaisozai.seesaa.net/article/201407article_3.html)的使用例 |
+| `salt-coast-dusk.webp` | [海](https://gakaisozai.seesaa.net/article/200806article_11.html)的傍晚版本 |
 | `moon-school.webp` | [学校 校門](https://gakaisozai.seesaa.net/article/200806article_16.html)的白天版本 |
 | `bell-river.webp` | [川 全画面](https://gakaisozai.seesaa.net/article/200806article_8.html)的白天版本 |
 | `salt-upper-road.webp` | [通学路](https://gakaisozai.seesaa.net/article/200905article_1.html)的阴天版本 |
@@ -86,9 +85,10 @@
 
 | 目录 / 来源 | 数量 | 内容说明 | 生成工具与条款 |
 | --- | ---: | --- | --- |
+| `bg_cet6_dispatch_office.webp`、`bg_cet6_harbor_mist.webp`、`bg_home_kitchen_warm.webp`、`bg_letters_entry_day.webp`、`bg_letters_entry_night.webp` | 5 张 | 根目录内置二次元场景与《雨夜来信》底图 | 待维护者补充生成工具、模型与适用条款（2026-12） |
 | `anime_bgs/*.webp` | 25 张 | 二次元画风无人物剧情场景底图 | 待维护者补充生成工具、模型与适用条款（2026-12） |
 | `anime_sprites/*.webp` | 16 张 | 二次元画风透明底角色立绘（已人工去白边与统一比例） | 待维护者补充生成工具、模型与适用条款（2026-12） |
-| `cg/*.webp` | 10 张 | 9:16 二次元剧情高潮 CG | 待维护者补充生成工具、模型与适用条款（2026-12） |
+| `cg/*.webp` | 10 张 | 8 张 9:16 二次元剧情高潮 CG + 2 张早期保留人物图（`char_lena_*`） | 待维护者补充生成工具、模型与适用条款（2026-12） |
 | `live2d_rigs/*/` | 16 套 | 2.5D 多层分件立绘贴图、眨眼/口型贴片与 `rig.json` 骨骼配置 | 基于上述立绘人工分件与参数调校；原图工具与条款待维护者补充（2026-12） |
 | GitHub Release `story-art-packs`（外部按需图包） | 610 张 | 覆盖 6 册词书的 9:16 二次元剧情场景扩展图包（不随仓库源码提交） | 待维护者补充生成工具、模型与适用条款（2026-12） |
 
