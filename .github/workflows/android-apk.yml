@@ -169,7 +169,7 @@ jobs:
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$SIGNED_APK")"
           echo "$CERT_INFO"
           if [ -n "${EXPECTED_CERT_SHA256:-}" ]; then
-            ACTUAL_SHA="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/certificate SHA-256 digest:/ {print tolower($2); exit}')"
+            ACTUAL_SHA="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ' \r\n')"
             EXPECTED_LOW="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ' :')"
             if [ "$ACTUAL_SHA" != "$EXPECTED_LOW" ]; then
               echo "::error::Signed APK certificate SHA-256 ($ACTUAL_SHA) does not match expected ($EXPECTED_LOW)!"
