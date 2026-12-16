@@ -62,11 +62,21 @@ export default defineConfig({
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/art\/story\/(?:.+)\.(?:webp|md|json)$/.test(url.pathname),
+              sameOrigin && /\/art\/story\/(?:.+)\.(?:json|md)$/.test(url.pathname),
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "lena-art-meta-v1",
+              expiration: { maxEntries: 96, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /\/art\/story\/(?:.+)\.webp$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
               cacheName: "lena-art-v2",
-              expiration: { maxEntries: 360, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 460, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

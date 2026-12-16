@@ -63,20 +63,28 @@ export function mergeSingleWordbook(target: Wordbooks, id: ExtraBookId, pack: Si
   }
 }
 
+const WORDBOOK_TIMEOUT_MS = 12_000;
+
 export async function loadWordbookIndex(): Promise<WordbookIndex> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/index.json`);
+  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/index.json`, {
+    signal: AbortSignal.timeout(WORDBOOK_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`加载 wordbooks/index.json 失败 (${res.status})`);
   return (await res.json()) as WordbookIndex;
 }
 
 export async function loadSingleWordbook(id: ExtraBookId): Promise<SingleWordbook> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/${id}.json`);
+  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/${id}.json`, {
+    signal: AbortSignal.timeout(WORDBOOK_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`加载 wordbooks/${id}.json 失败 (${res.status})`);
   return (await res.json()) as SingleWordbook;
 }
 
 export async function loadWordbooks(): Promise<Wordbooks> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks.json`);
+  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks.json`, {
+    signal: AbortSignal.timeout(WORDBOOK_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`加载 wordbooks.json 失败 (${res.status})`);
   return (await res.json()) as Wordbooks;
 }

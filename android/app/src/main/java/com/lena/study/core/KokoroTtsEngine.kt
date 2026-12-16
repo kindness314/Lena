@@ -31,6 +31,8 @@ const val KOKORO_OFFICIAL_SHA256 =
     "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"
 
 const val KOKORO_MODEL_ESTIMATED_MB = 126
+private const val KOKORO_MAX_DOWNLOAD_BYTES = 256L * 1024L * 1024L
+private const val KOKORO_MAX_EXTRACTED_BYTES = 512L * 1024L * 1024L
 
 sealed class KokoroInstallState {
     data object NotInstalled : KokoroInstallState()
@@ -210,7 +212,11 @@ class KokoroTtsEngine(context: Context) {
                     break
                 }
                 val activeConn = conn!!
-                val total = activeConn.contentLengthLong.takeIf { it > 0L } ?: (KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L)
+                val declaredLen = activeConn.contentLengthLong
+                if (declaredLen > KOKORO_MAX_DOWNLOAD_BYTES) {
+                    error("模型包体积超过 256 MB 安全上限，已中止下载。")
+                }
+                val total = declaredLen.takeIf { it > 0L } ?: (KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L)
                 var downloaded = 0L
                 var lastEmitAt = 0L
                 val sha256 = MessageDigest.getInstance("SHA-256")
@@ -221,9 +227,12 @@ class KokoroTtsEngine(context: Context) {
                             coroutineContext.ensureActive()
                             val n = ins.read(buf)
                             if (n <= 0) break
+                            downloaded += n
+                            if (downloaded > KOKORO_MAX_DOWNLOAD_BYTES) {
+                                error("模型包体积超过 256 MB 安全上限，已中止下载。")
+                            }
                             fos.write(buf, 0, n)
                             sha256.update(buf, 0, n)
-                            downloaded += n
                             val now = System.currentTimeMillis()
                             if (now - lastEmitAt >= 200L) {
                                 lastEmitAt = now
@@ -280,10 +289,11 @@ class KokoroTtsEngine(context: Context) {
             BZip2CompressorInputStream(bis, true).use { bzIn ->
                 TarArchiveInputStream(bzIn).use { tarIn ->
                     val buf = ByteArray(32 * 1024)
+                    var extractedTotal = 0L
                     while (true) {
                         coroutineContext.ensureActive()
                         val entry = tarIn.nextEntry ?: break
-                        if (entry.isDirectory) continue
+                        if (entry.isDirectory || !entry.isFile) continue
                         val baseName = entry.name.substringAfterLast('/').substringAfterLast('\\')
                         if (baseName !in ALLOWED_BASENAMES) continue
                         onProgress(KokoroInstallState.Extracting("正在解压 $baseName …"))
@@ -293,6 +303,10 @@ class KokoroTtsEngine(context: Context) {
                                 coroutineContext.ensureActive()
                                 val n = tarIn.read(buf)
                                 if (n <= 0) break
+                                extractedTotal += n
+                                if (extractedTotal > KOKORO_MAX_EXTRACTED_BYTES) {
+                                    error("模型包解压体积超过 512 MB 安全上限，已中止安装。")
+                                }
                                 fos.write(buf, 0, n)
                             }
                             fos.flush()

@@ -998,6 +998,7 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
       if (document.querySelector("dialog[open]")) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((tag === "BUTTON" || tag === "A" || tag === "SUMMARY") && (e.key === " " || e.key === "Enter")) return;
       if (activeAnswerHandler && ["1", "2", "3", "4"].includes(e.key)) {
         const idxPick = Number(e.key) - 1;
         const buttons = quickShelf.querySelectorAll<HTMLButtonElement>(".choice");

@@ -1040,17 +1040,21 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       const info = sectionInfo(script, beatIdx);
       const bookSelect = h("select", { attrs: { "aria-label": "切换全局学习词书" } }, ...ctx.books.map(({ id, label }) =>
         h("option", { text: label, attrs: { value: id, ...(id === book ? { selected: "" } : {}) } })));
+      let bookSwitchSeq = 0;
       bookSelect.addEventListener("change", () => {
         if (!isBookId(bookSelect.value)) return;
         const targetBook = bookSelect.value;
+        const token = ++bookSwitchSeq;
         closeDialog(menuDialog);
         void (async () => {
           try {
             await ctx.ensureBook?.(targetBook);
           } catch {
+            if (token !== bookSwitchSeq || events.signal.aborted || !stageSlot.isConnected) return;
             status.textContent = "当前离线且未缓存该词书，请联网后再切换。";
             return;
           }
+          if (token !== bookSwitchSeq || events.signal.aborted || !stageSlot.isConnected) return;
           ctx.selectBook(targetBook);
           renderRoute();
         })();
@@ -1724,8 +1728,8 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     if (transitioning) return;
     const current = readBookCampaign();
     snapshot = current;
-    const next = sameBookPath(expected, bookPath(current, book)) ? update(current) : current;
-    const targetDepth = bookPath(next, book).length;
+    const previewNext = sameBookPath(expected, bookPath(current, book)) ? update(current) : current;
+    const targetDepth = bookPath(previewNext, book).length;
     if (!hasLoadedBookChapters(book, [targetDepth])) {
       transitioning = true;
       status.textContent = `正在加载第 ${targetDepth + 1} 章…`;
@@ -1740,7 +1744,11 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       status.textContent = "";
       if (events.signal.aborted || !stageSlot.isConnected) return;
     }
-    if (next !== current) persist(next);
+    // 加载完成后基于最新存档重算更新，避免覆盖等待期间的中译开关或已读标记变更
+    const latest = readBookCampaign();
+    snapshot = latest;
+    const next = sameBookPath(expected, bookPath(latest, book)) ? update(latest) : latest;
+    if (next !== latest) persist(next);
     renderChapter(true);
   }
 

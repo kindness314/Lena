@@ -45,16 +45,10 @@ function sanitizeEntry(raw: unknown): SavedWordContext | null {
 
 export function sanitizeWordContexts(raw: unknown): { map: WordContextMap; dropped: number } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { map: {}, dropped: 0 };
-  const map: WordContextMap = {};
   let dropped = 0;
-  let wordCount = 0;
-  const entries = Object.entries(raw as Record<string, unknown>);
-  for (let i = 0; i < entries.length; i++) {
-    const [rawWord, list] = entries[i]!;
-    if (wordCount >= MAX_CONTEXT_WORDS) {
-      dropped += entries.length - i;
-      break;
-    }
+  const collected: { word: string; list: SavedWordContext[]; newestAt: number }[] = [];
+  const byLower = new Map<string, number>();
+  for (const [rawWord, list] of Object.entries(raw as Record<string, unknown>)) {
     const word = rawWord.trim();
     if (!word || word.length > 80 || FORBIDDEN_KEYS.has(word) || !Array.isArray(list)) {
       dropped++;
@@ -76,10 +70,41 @@ export function sanitizeWordContexts(raw: unknown): { map: WordContextMap; dropp
       seenSentences.add(key);
       clean.push(entry);
     }
-    if (clean.length > 0) {
-      map[word] = clean;
-      wordCount++;
+    if (clean.length === 0) continue;
+    const lower = word.toLowerCase();
+    const existingIdx = byLower.get(lower);
+    if (existingIdx !== undefined) {
+      const target = collected[existingIdx]!;
+      const merged = [...target.list, ...clean]
+        .sort((a, b) => b.addedAt - a.addedAt);
+      const deduped: SavedWordContext[] = [];
+      const seen = new Set<string>();
+      for (const e of merged) {
+        const k = e.sentence.toLowerCase();
+        if (seen.has(k) || deduped.length >= MAX_CONTEXTS_PER_WORD) {
+          dropped++;
+          continue;
+        }
+        seen.add(k);
+        deduped.push(e);
+      }
+      target.list = deduped;
+      target.newestAt = deduped.reduce((m, e) => Math.max(m, e.addedAt), 0);
+    } else {
+      const newestAt = clean.reduce((m, e) => Math.max(m, e.addedAt), 0);
+      byLower.set(lower, collected.length);
+      collected.push({ word, list: clean, newestAt });
     }
+  }
+  // 超过上限时按最近收藏时间淘汰最旧词条，而非截断尾部丢弃新收藏
+  if (collected.length > MAX_CONTEXT_WORDS) {
+    collected.sort((a, b) => b.newestAt - a.newestAt);
+    dropped += collected.length - MAX_CONTEXT_WORDS;
+    collected.length = MAX_CONTEXT_WORDS;
+  }
+  const map: WordContextMap = {};
+  for (const item of collected) {
+    map[item.word] = item.list;
   }
   return { map, dropped };
 }
@@ -127,6 +152,9 @@ export function getWordContexts(word: string): SavedWordContext[] {
   if (Object.hasOwn(all, word)) return all[word]!;
   const lower = word.toLowerCase();
   if (Object.hasOwn(all, lower)) return all[lower]!;
+  for (const [k, list] of Object.entries(all)) {
+    if (k.toLowerCase() === lower) return list;
+  }
   return [];
 }
 
@@ -135,13 +163,17 @@ export function saveWordContext(word: string, entry: SavedWordContext): boolean 
   const key = word.trim();
   if (!cleanEntry || !key || key.length > 80 || FORBIDDEN_KEYS.has(key)) return false;
   const all = readWordContexts();
-  const prev = Object.hasOwn(all, key) ? all[key]! : [];
+  const lower = key.toLowerCase();
+  const existingKey = Object.hasOwn(all, key)
+    ? key
+    : Object.keys(all).find((k) => k.toLowerCase() === lower) ?? key;
+  const prev = Object.hasOwn(all, existingKey) ? all[existingKey]! : [];
   const normNew = cleanEntry.sentence.toLowerCase();
   const nextList = [cleanEntry, ...prev.filter((item) => item.sentence.toLowerCase() !== normNew)].slice(
     0,
     MAX_CONTEXTS_PER_WORD,
   );
-  all[key] = nextList;
+  all[existingKey] = nextList;
   return writeWordContexts(all);
 }
 
@@ -155,31 +187,40 @@ export interface ClozePrompt {
   hint: string;
 }
 
-/** 从阅读原句构造挖空填空题，优先匹配文中实际词形，其次匹配词目原形。 */
+/** 从阅读原句构造挖空填空题，优先匹配文中实际词形，其次匹配词目原形；同句出现多次或连字符/撇号误切时跳过防剧透。 */
 export function buildClozeFromContext(sentence: string, headword: string, surface?: string): ClozePrompt | null {
   const candidates = [surface?.trim(), headword.trim()].filter((x): x is string => Boolean(x));
   for (const cand of candidates) {
-    const rx = new RegExp(`(?<![A-Za-z])${escapeRegExp(cand)}(?![A-Za-z])`, "i");
-    const m = rx.exec(sentence);
-    if (!m) continue;
+    const rx = new RegExp(`(?<![\\p{L}'’-])${escapeRegExp(cand)}(?![\\p{L}'’-])`, "giu");
+    const matches = [...sentence.matchAll(rx)];
+    if (matches.length !== 1) continue;
+    const m = matches[0]!;
+    if (m.index === undefined) continue;
     const answer = m[0];
     const masked = `${sentence.slice(0, m.index)}____${sentence.slice(m.index + answer.length)}`;
+    const lettersOnly = answer.replace(/[^A-Za-z]/g, "");
+    const len = lettersOnly.length || answer.length;
     const first = answer[0] ?? "";
-    const hint = answer.length <= 2 ? `${answer.length} 个字母` : `${first}${"_".repeat(Math.min(6, answer.length - 1))}（${answer.length} 字母）`;
+    const hint = len <= 2 ? `${len} 个字母` : `${first}${"_".repeat(Math.min(6, len - 1))}（${len} 字母）`;
     return { masked, answer, hint };
   }
   return null;
 }
 
 export function scoreClozeAnswer(input: string, answer: string, headword: string): boolean {
-  const norm = (s: string) => s.trim().toLowerCase().replace(/[\s'-]+/g, "");
+  const norm = (s: string) => s.trim().toLowerCase().replace(/[\s'’-]+/g, "");
   const clean = norm(input);
   if (!clean) return false;
   return clean === norm(answer) || clean === norm(headword);
 }
 
+const RESERVED_READ_IDS = new Set(["import"]);
+const RESERVED_FEED_IDS = new Set(["all", "news", "forum"]);
+
 export function contextHref(entry: SavedWordContext): string {
-  if (entry.sourceType === "feed") return `#/feed/${entry.sourceId}`;
-  if (entry.sourceType === "read") return `#/read/${entry.sourceId}`;
+  const id = entry.sourceId.trim();
+  if (!id || /[/?#]/.test(id)) return entry.sourceType === "feed" ? "#/feed" : entry.sourceType === "read" ? "#/read" : "#/story";
+  if (entry.sourceType === "feed") return RESERVED_FEED_IDS.has(id) ? "#/feed" : `#/feed/${encodeURIComponent(id)}`;
+  if (entry.sourceType === "read") return RESERVED_READ_IDS.has(id) ? "#/read" : `#/read/${encodeURIComponent(id)}`;
   return "#/story";
 }

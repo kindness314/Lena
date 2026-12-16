@@ -411,7 +411,7 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
                             Text(
                                 text = ch,
                                 fontWeight = FontWeight.Bold,
-                                color = if (solved) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (solved) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }

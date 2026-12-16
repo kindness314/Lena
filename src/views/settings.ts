@@ -94,8 +94,9 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     const cache = await caches.open(cacheName);
     const urls = files.map(dataUrl);
     for (const url of urls) {
-      // 强制绕过浏览器 HTTP/SWR 过期缓存，拿到新鲜副本再写入 CacheStorage
-      const res = await fetch(url, { cache: "no-cache" });
+      // 先清除旧缓存条目，防止 SWR 拦截 fetch 时把旧缓存副本重新写回 CacheStorage
+      await cache.delete(url);
+      const res = await fetch(url, { cache: "reload" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await cache.put(url, res.clone());
     }

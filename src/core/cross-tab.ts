@@ -24,6 +24,9 @@ function markStale(key: string | null): void {
 }
 
 function handleStorageEvent(event: StorageEvent): void {
+  if (typeof window !== "undefined" && event.storageArea && event.storageArea !== window.localStorage) {
+    return;
+  }
   if (event.key === null || CROSS_TAB_GUARD_KEYS.has(event.key)) {
     markStale(event.key);
   }

@@ -915,23 +915,35 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         voiceOpJob?.cancel()
+        // 先将录音文件原子移交给本次上传任务专属临时文件，避免界面退出 onDispose 提前删除造成竞态
+        val ownedUploadFile = java.io.File(app.cacheDir, "voice_upload_${java.util.UUID.randomUUID()}.m4a")
+        val targetFile = if (audioFile.exists() && audioFile.renameTo(ownedUploadFile)) {
+            ownedUploadFile
+        } else {
+            runCatching { audioFile.copyTo(ownedUploadFile, overwrite = true) }.getOrNull() ?: audioFile
+        }
+        val shouldCleanupOwned = targetFile == ownedUploadFile
         _ui.update { it.copy(voiceBusyLabel = "正在转写英文录音…", voiceStatusText = "正在上传并转写录音…") }
         voiceOpJob = viewModelScope.launch {
-            runCatching {
-                client.transcribeFile(audioFile, promptHint)
-            }.onSuccess { text ->
-                _ui.update {
-                    it.copy(
-                        voiceBusyLabel = null,
-                        voiceStatusText = "转写完成，可修改草稿后发送",
-                    )
+            try {
+                runCatching {
+                    client.transcribeFile(targetFile, promptHint)
+                }.onSuccess { text ->
+                    _ui.update {
+                        it.copy(
+                            voiceBusyLabel = null,
+                            voiceStatusText = "转写完成，可修改草稿后发送",
+                        )
+                    }
+                    onTranscribed(text)
+                }.onFailure { err ->
+                    if (err is kotlinx.coroutines.CancellationException) throw err
+                    val msg = err.message ?: "转写失败，请重试或手动输入英文"
+                    _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
+                    showToast(msg)
                 }
-                onTranscribed(text)
-            }.onFailure { err ->
-                if (err is kotlinx.coroutines.CancellationException) throw err
-                val msg = err.message ?: "转写失败，请重试或手动输入英文"
-                _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
-                showToast(msg)
+            } finally {
+                if (shouldCleanupOwned) runCatching { ownedUploadFile.delete() }
             }
         }
     }

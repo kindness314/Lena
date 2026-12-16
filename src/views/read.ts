@@ -156,14 +156,25 @@ function fitScore(ctx: Ctx, article: Article | ArticleSummary): { unseen: number
   return { unseen, due, score: due * 3 + unseen };
 }
 
-function contextSentence(article: Article, surface: string): string | null {
+function extractSentenceFromParagraph(paragraph: string, surface: string, hit: RegExp): string | null {
+  if (!paragraph.toLowerCase().includes(surface.toLowerCase())) return null;
+  // 按句末标点切分，跳过常见缩写如 Mr./Dr./Mrs./U.S.
+  const sentences = paragraph.split(/(?<=[.!?]["'”’)]?)\s+(?=[A-Z“"'(])/).map((s) => s.trim()).filter(Boolean);
+  const candidates = sentences.length > 0 ? sentences : [paragraph.trim()];
+  const found = candidates.find((part) => hit.test(part));
+  return found ?? null;
+}
+
+function contextSentence(article: Article, surface: string, preferredParagraph?: string | null): string | null {
   const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const hit = new RegExp(`(^|[^A-Za-z])${escaped}(?![A-Za-z])`, "i");
+  if (preferredParagraph) {
+    const fromCurrent = extractSentenceFromParagraph(preferredParagraph, surface, hit);
+    if (fromCurrent) return fromCurrent;
+  }
   for (const paragraph of article.paragraphs) {
-    if (!paragraph.toLowerCase().includes(surface.toLowerCase())) continue;
-    const sentences = paragraph.match(/[^.!?]+[.!?]+["'”’)]?|[^.!?]+$/g) ?? [paragraph];
-    const sentence = sentences.find((part) => hit.test(part));
-    if (sentence) return sentence.trim();
+    const sentence = extractSentenceFromParagraph(paragraph, surface, hit);
+    if (sentence) return sentence;
   }
   return null;
 }
@@ -235,10 +246,11 @@ export function reader(
     ? new Set([...baseHighlight].filter((w) => stageOf(Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined) !== "mastered"))
     : baseHighlight;
   const open = (word: string, surface: string, trigger: HTMLElement | null) => {
+    const preferredParagraph = trigger?.closest("p")?.textContent ?? null;
     openWordModal(ctx, {
       word,
       surface,
-      contextEn: contextSentence(article, surface) ?? undefined,
+      contextEn: contextSentence(article, surface, preferredParagraph) ?? undefined,
       sourceType: from,
       sourceId: id,
       sourceTitle: article.title,
@@ -551,10 +563,14 @@ export function reader(
                     del.textContent = "再次点击确认删除";
                     return;
                   }
+                  if (!removeImported(id)) {
+                    del.textContent = "暂时无法删除，请刷新后重试";
+                    armed = false;
+                    return;
+                  }
                   // 先停用保存回调再跳转，防止 route:before 的 savePos() 复活已删除文章的阅读记录
                   positioned = false;
                   ac.abort();
-                  removeImported(id);
                   delete ctx.state.reads[id];
                   clearProgress(id);
                   ctx.save();

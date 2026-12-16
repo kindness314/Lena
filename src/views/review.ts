@@ -350,6 +350,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       if (document.querySelector("dialog[open]")) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((tag === "BUTTON" || tag === "A" || tag === "SUMMARY") && (e.key === " " || e.key === "Enter")) return;
       keyHandler?.(e);
     },
     { signal: ac.signal },
@@ -511,11 +512,18 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       h("div", { class: "review-card-top-right" }, undoBtn, speakBtn),
     );
 
-    const isBlind = audioOnlyMode && style === "flashcard" && canSpeak;
+    const savedCtx = style === "flashcard" ? getWordContexts(msg.w)[0] : undefined;
+    const cloze = savedCtx ? buildClozeFromContext(savedCtx.sentence, msg.w, savedCtx.surface) : null;
+    const hasCloze = Boolean(cloze && savedCtx);
+    const isBlind = audioOnlyMode && style === "flashcard" && canSpeak && !hasCloze;
     const wordEl = h("div", {
       class: isBlind ? "word is-blind" : "word",
-      text: isBlind ? "先听发音回忆拼写与意思（点击显示词形）" : msg.w,
-      attrs: { tabindex: "-1", lang: isBlind ? "zh-CN" : "en" },
+      text: hasCloze
+        ? `阅读原句填空 · ${cloze!.hint}`
+        : isBlind
+          ? "先听发音回忆拼写与意思（点击显示词形）"
+          : msg.w,
+      attrs: { tabindex: "-1", lang: hasCloze || isBlind ? "zh-CN" : "en" },
       on: isBlind
         ? {
             click: () => {
@@ -528,6 +536,9 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
     });
     if (isBlind) speakText(msg.w);
 
+    const phEl = msg.ph ? h("span", { class: "word-ph", text: `/${msg.ph}/` }) : null;
+    if (phEl && hasCloze) phEl.hidden = true;
+
     const card = h(
       "section",
       { class: "card review-card" },
@@ -536,53 +547,50 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
         "div",
         { class: "word-line" },
         wordEl,
-        msg.ph ? h("span", { class: "word-ph", text: `/${msg.ph}/` }) : null,
+        phEl,
       ),
     );
 
-    // 顽固词（Leech）无压破冰提示：直接给高频短语或词形钩子，帮用户打破“只背中文老忘”的僵局
+    // 顽固词（Leech）无压破冰提示：原句填空未揭晓前不展示搭配提示以免直接剧透答案
+    let deferredHookBox: HTMLElement | null = null;
     if (isLeech(wordState)) {
       const hook = pickAdvancedHook(wordInfo);
-      card.append(
-        h(
-          "div",
-          { class: "review-leech-box" },
-          h("strong", { text: "换个角度记：" }),
-          hook
-            ? `试试结合搭配「${hook.text}」来回想，不必死背单个中文义。`
-            : "这个词多见了几次，试着念出声并想象一个生活画面。",
-        ),
+      const box = h(
+        "div",
+        { class: "review-leech-box" },
+        h("strong", { text: "换个角度记：" }),
+        hook
+          ? `试试结合搭配「${hook.text}」来回想，不必死背单个中文义。`
+          : "这个词多见了几次，试着念出声并想象一个生活画面。",
       );
+      if (hasCloze) deferredHookBox = box;
+      else card.append(box);
     } else if (wordState && wordState.box >= 2 && style === "flashcard") {
       // 熟词进阶考法：提醒回忆高频搭配或第二义项
       const adv = pickAdvancedHook(wordInfo);
       if (adv) {
-        card.append(
-          h(
-            "div",
-            { class: "review-adv-hook" },
-            h("strong", { text: adv.kind === "phrase" ? "进阶抽查 · 常见搭配：" : "进阶抽查 · 多义延伸：" }),
-            adv.kind === "phrase" ? `还能想起「${adv.text}」怎么用吗？` : `除了第一义，还记得它的 ${adv.text} 释义吗？`,
-          ),
+        const box = h(
+          "div",
+          { class: "review-adv-hook" },
+          h("strong", { text: adv.kind === "phrase" ? "进阶抽查 · 常见搭配：" : "进阶抽查 · 多义延伸：" }),
+          adv.kind === "phrase" ? `还能想起「${adv.text}」怎么用吗？` : `除了第一义，还记得它的 ${adv.text} 释义吗？`,
         );
+        if (hasCloze) deferredHookBox = box;
+        else card.append(box);
       }
     }
 
     const chatHint = inChat ? h("p", { class: "muted review-hint", text: "这个词也在今天的聊天里，复习完会自动从聊天队列移除。" }) : null;
 
     if (style === "flashcard") {
-      const savedCtx = getWordContexts(msg.w)[0];
-      const cloze = savedCtx ? buildClozeFromContext(savedCtx.sentence, msg.w, savedCtx.surface) : null;
       const sentKey = resolveEntryKey(ctx.sentences, msg.w);
       const corpusHint = msg.en || (sentKey ? ctx.sentences[sentKey]?.[0]?.[0] : undefined);
       let clueFold: HTMLDetailsElement | null = null;
       let clozeFeedbackEl: HTMLElement | null = null;
+      let clozeInputEl: HTMLInputElement | null = null;
+      let clozeSubmitBtn: HTMLButtonElement | null = null;
 
       if (cloze && savedCtx) {
-        // 原句填空模式：先隐藏裸词，展示挖空后的阅读原句与首字母提示
-        wordEl.classList.add("is-blind");
-        wordEl.textContent = `阅读原句填空 · ${cloze.hint}`;
-        wordEl.setAttribute("lang", "zh-CN");
         const clozeInput = h("input", {
           class: "review-cloze-input",
           attrs: {
@@ -594,8 +602,11 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
             "aria-label": "输入挖空的英文单词",
           },
         }) as HTMLInputElement;
+        clozeInputEl = clozeInput;
+        clozeSubmitBtn = h("button", { class: "chip", text: "核对", attrs: { type: "submit" } }) as HTMLButtonElement;
         clozeFeedbackEl = h("div", { class: "review-cloze-feedback muted tiny", attrs: { role: "status" } });
         const checkCloze = () => {
+          if (revealed) return;
           const val = clozeInput.value.trim();
           if (!val) {
             reveal();
@@ -603,6 +614,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
           }
           const ok = scoreClozeAnswer(val, cloze.answer, msg.w);
           clozeInput.disabled = true;
+          if (clozeSubmitBtn) clozeSubmitBtn.disabled = true;
           clozeFeedbackEl!.textContent = ok
             ? `拼对了！原文词形：${cloze.answer}`
             : `差一点，原文是「${cloze.answer}」（词目：${msg.w}）`;
@@ -621,7 +633,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
             },
           },
           clozeInput,
-          h("button", { class: "chip", text: "核对", attrs: { type: "submit" } }),
+          clozeSubmitBtn,
         );
         card.append(
           h(
@@ -650,12 +662,16 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       const reveal = (focusRating: RecallRating = "good") => {
         if (revealed) return;
         revealed = true;
-        if (wordEl.classList.contains("is-blind")) {
+        if (clozeInputEl) clozeInputEl.disabled = true;
+        if (clozeSubmitBtn) clozeSubmitBtn.disabled = true;
+        if (phEl) phEl.hidden = false;
+        if (hasCloze || wordEl.classList.contains("is-blind")) {
           wordEl.classList.remove("is-blind");
           wordEl.textContent = msg.w;
           wordEl.setAttribute("lang", "en");
         }
         const evalNow = Date.now();
+        if (deferredHookBox) card.append(deferredHookBox);
         card.append(renderStructuredBreakdown(ctx, msg));
         if (savedCtx) {
           card.append(

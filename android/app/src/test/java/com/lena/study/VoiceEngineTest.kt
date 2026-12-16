@@ -31,6 +31,8 @@ class VoiceEngineTest {
         val invalid = listOf(
             "",
             "http://provider.example/v1",
+            "http://fc2.com/v1",
+            "http://fdic.gov/v1",
             "http://8.8.8.8:8000/v1",
             "http://172.32.0.1/v1",
             "ftp://provider.example/v1",
@@ -248,6 +250,19 @@ class VoiceEngineTest {
         cache.clear()
         pending.await()
         assertEquals(0, cache.stats().entries)
+
+        // Cancelled loader must evict inflight key so subsequent callers do not deadlock
+        val cancelled = async {
+            cache.get("cancel-key") {
+                delay(500)
+                VoiceAudioClip("zz".toByteArray())
+            }
+        }
+        delay(15)
+        cancelled.cancel()
+        runCatching { cancelled.await() }
+        val recovered = cache.get("cancel-key") { VoiceAudioClip("ok".toByteArray()) }
+        assertArrayEquals("ok".toByteArray(), recovered.bytes)
     }
 
     @Test

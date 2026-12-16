@@ -9,6 +9,7 @@ export function renderWordbooks(ctx: Ctx): HTMLElement {
   const status = h("p", { class: "muted", attrs: { role: "status" } });
   const learnedTotal = Object.values(ctx.state.words).filter(isTouched).length;
   const options = h("div", { class: "card source-card", attrs: { role: "radiogroup", "aria-label": "当前词书" } });
+  let switchSeq = 0;
 
   function paintOptions(): void {
     const active = activeBookId(ctx.state);
@@ -25,17 +26,20 @@ export function renderWordbooks(ctx: Ctx): HTMLElement {
             attrs: { type: "radio", name: "active-wordbook", value: id, ...(checked ? { checked: "" } : {}) },
             on: {
               change: () => {
+                const token = ++switchSeq;
                 void (async () => {
                   if (ctx.ensureBook) {
                     status.textContent = `正在加载${label}词书…`;
                     try {
                       await ctx.ensureBook(id);
                     } catch {
+                      if (token !== switchSeq || !options.isConnected) return;
                       status.textContent = `暂时无法加载${label}词书，请检查网络或先到设置下载离线包。`;
                       paintOptions();
                       return;
                     }
                   }
+                  if (token !== switchSeq || !options.isConnected) return;
                   ctx.selectBook(id);
                   const due = dueCount(ctx);
                   updateReviewBadge(due);

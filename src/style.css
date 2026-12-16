@@ -9,6 +9,7 @@
   --accent-soft: #f3dfe4;
   --bubble: #f1e9e2;
   --ok: #266b4c;
+  --ok-fg: #fff;
   --bad: #b43232;
   --warn: #8a5300;
   --shadow: 0 2px 10px rgba(36, 31, 42, 0.045);
@@ -28,6 +29,7 @@
     --accent-soft: #2a1d2a;
     --bubble: #211c29;
     --ok: #7cd4a6;
+    --ok-fg: #0c1f15;
     --bad: #f28484;
     --warn: #f0b85b;
     --shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
@@ -46,6 +48,7 @@
   --accent-soft: #2a1d2a;
   --bubble: #211c29;
   --ok: #7cd4a6;
+  --ok-fg: #0c1f15;
   --bad: #f28484;
   --warn: #f0b85b;
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
@@ -412,7 +415,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .book-dir-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .book-dir-status { flex: none; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--line); color: var(--muted); }
 .book-dir-status.s-0 { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
-.book-dir-status.s-2 { background: color-mix(in srgb, #2e7d32 16%, transparent); color: #2e7d32; }
+.book-dir-status.s-2 { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 .shelf-book { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-decoration: none; color: inherit; }
 .shelf-book .book-cover { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 9px; }
 .shelf-book .book-cover span { font-size: clamp(20px, 6.4vw, 26px); }

@@ -1,10 +1,14 @@
 package com.lena.study.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -86,7 +90,7 @@ class VoiceProviderException(message: String, val httpStatus: Int? = null) : Run
 fun isPrivateOrLoopbackHost(host: String): Boolean {
     val clean = host.trim().lowercase().removePrefix("[").removeSuffix("]")
     if (clean == "localhost" || clean.endsWith(".local") || clean == "::1") return true
-    if (clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("fe80:")) return true
+    if (clean.contains(':') && (clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("fe80:"))) return true
     val parts = clean.split('.')
     if (parts.size == 4) {
         val nums = parts.map { it.toIntOrNull() ?: return false }
@@ -251,8 +255,10 @@ class VoiceAudioCache(
             owned.complete(clip)
             clip
         } catch (err: Throwable) {
-            mutex.withLock {
-                if (inflight[key] === owned) inflight.remove(key)
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    if (inflight[key] === owned) inflight.remove(key)
+                }
             }
             owned.completeExceptionally(err)
             throw err
@@ -352,8 +358,16 @@ class HttpVoiceTransport : VoiceTransport {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val bytes = if (stream != null) readBounded(stream, request.maxResponseBytes) else ByteArray(0)
             VoiceHttpResponse(code, ct, bytes)
+        } catch (err: CancellationException) {
+            throw err
         } catch (err: VoiceProviderException) {
             throw err
+        } catch (err: java.net.UnknownServiceException) {
+            val detail = err.message.orEmpty()
+            if (detail.contains("CLEARTEXT", ignoreCase = true)) {
+                throw VoiceProviderException("Android 系统安全策略禁止非本机明文 HTTP，局域网服务请启用 HTTPS（仅本机 127.0.0.1 / 10.0.2.2 允许明文调试）。")
+            }
+            throw VoiceProviderException("无法连接供应商：${detail.ifBlank { "请检查网络或 API 地址" }}")
         } catch (err: java.net.SocketTimeoutException) {
             throw VoiceProviderException("连接供应商超时，请检查网络、地址或稍后重试。")
         } catch (err: Throwable) {
@@ -363,12 +377,13 @@ class HttpVoiceTransport : VoiceTransport {
         }
     }
 
-    private fun readBounded(stream: java.io.InputStream, maxBytes: Int): ByteArray {
+    private suspend fun readBounded(stream: java.io.InputStream, maxBytes: Int): ByteArray {
         val baos = ByteArrayOutputStream()
         stream.use { ins ->
             val buf = ByteArray(8192)
             var total = 0
             while (true) {
+                coroutineContext.ensureActive()
                 val r = ins.read(buf)
                 if (r <= 0) break
                 total += r

@@ -5,7 +5,9 @@ import {
   buildClozeFromContext,
   contextHref,
   getWordContexts,
+  MAX_CONTEXT_WORDS,
   MAX_CONTEXTS_PER_WORD,
+  sanitizeWordContexts,
   saveWordContext,
   scoreClozeAnswer,
 } from "../src/core/contexts";
@@ -84,5 +86,26 @@ describe("N2 reading-to-memory word contexts and cloze", () => {
     const parsed = parseWorkspaceBackup(raw);
     expect(parsed.contexts?.perch).toHaveLength(1);
     expect(parsed.contexts?.perch?.[0]?.sourceId).toBe("11");
+  });
+
+  it("evicts oldest words past MAX_CONTEXT_WORDS and avoids spoilers / bad boundaries", () => {
+    const raw: Record<string, unknown> = {};
+    for (let i = 0; i < MAX_CONTEXT_WORDS + 5; i++) {
+      raw[`word${i}`] = [{ sentence: `Sentence for word${i} here.`, sourceType: "read", sourceId: "1", addedAt: i + 1 }];
+    }
+    const { map, dropped } = sanitizeWordContexts(raw);
+    expect(Object.keys(map)).toHaveLength(MAX_CONTEXT_WORDS);
+    expect(dropped).toBe(5);
+    expect(map[`word${MAX_CONTEXT_WORDS + 4}`]).toBeDefined();
+    expect(map.word0).toBeUndefined();
+
+    // Multi-occurrence sentences skip cloze to avoid spoiling the answer
+    expect(buildClozeFromContext("To deteriorate slowly is still to deteriorate.", "deteriorate")).toBeNull();
+    // Hyphenated compounds & contractions must not be sliced mid-token
+    expect(buildClozeFromContext("She is a well-known author.", "well")).toBeNull();
+    expect(buildClozeFromContext("We can't leave now.", "can")).toBeNull();
+    // Unsafe/reserved sourceIds fall back safely
+    expect(contextHref({ sentence: "Hi.", sourceType: "read", sourceId: "import", addedAt: 1 })).toBe("#/read");
+    expect(contextHref({ sentence: "Hi.", sourceType: "feed", sourceId: "a/b?x=1", addedAt: 1 })).toBe("#/feed");
   });
 });

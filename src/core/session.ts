@@ -16,7 +16,7 @@ const TAP_GUARD_MS = 400;
 let lastAnswerTap = 0;
 
 export function answerTapAllowed(now = Date.now()): boolean {
-  if (now - lastAnswerTap < TAP_GUARD_MS) return false;
+  if (now >= lastAnswerTap && now - lastAnswerTap < TAP_GUARD_MS) return false;
   lastAnswerTap = now;
   return true;
 }
