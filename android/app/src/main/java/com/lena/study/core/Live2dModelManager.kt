@@ -1349,10 +1349,20 @@ class Live2dModelManager internal constructor(
                         }
 
                         outFile.parentFile?.mkdirs()
+                        val entryStartBytes = totalBytes
                         FileOutputStream(outFile).use { fos ->
                             drainEntry(fos)
                         }
+                        val entrySize = totalBytes - entryStartBytes
+                        if (lower.endsWith(".json")) {
+                            require(entrySize <= MAX_SINGLE_JSON_BYTES) { "模型 JSON 文件超过 2 MB 上限：$rawName" }
+                        } else if (lower.endsWith(".moc3")) {
+                            require(entrySize <= MAX_SINGLE_MOC3_BYTES) { "模型骨骼文件超过 20 MB 上限：$rawName" }
+                        } else {
+                            require(entrySize <= MAX_SINGLE_IMAGE_BYTES) { "单张模型贴图超过 16 MB 上限：$rawName" }
+                        }
                         if (lower.endsWith(".model3.json") && modelJsonRel == null) {
+                            StateRepository.validateJsonStructureBounds(outFile.readText(Charsets.UTF_8))
                             modelJsonRel = outFile.path
                                 .removePrefix(canonicalRoot.path + File.separator)
                                 .replace(File.separatorChar, '/')
@@ -1383,7 +1393,11 @@ class Live2dModelManager internal constructor(
                 check(!target.exists()) { "模型目录冲突，请重试导入" }
                 target.parentFile?.mkdirs()
                 if (!staging.renameTo(target)) {
-                    staging.copyRecursively(target, overwrite = false)
+                    val copied = staging.copyRecursively(target, overwrite = false)
+                    if (!copied) {
+                        target.deleteRecursively()
+                        error("无法落盘模型目录，请检查存储空间")
+                    }
                     staging.deleteRecursively()
                 }
                 val prevModels = _models.value
@@ -1607,6 +1621,9 @@ class Live2dModelManager internal constructor(
 
     companion object {
         private const val MAX_MODEL_ZIP_BYTES = 80L * 1024L * 1024L
+        private const val MAX_SINGLE_JSON_BYTES = 2L * 1024L * 1024L
+        private const val MAX_SINGLE_MOC3_BYTES = 20L * 1024L * 1024L
+        private const val MAX_SINGLE_IMAGE_BYTES = 16L * 1024L * 1024L
         private const val MAX_ZIP_ENTRIES = 600
         private const val MIN_CORE_JS_BYTES = 10_000
         private const val MAX_CORE_JS_BYTES = 3 * 1024 * 1024

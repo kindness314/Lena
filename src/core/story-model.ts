@@ -19,17 +19,18 @@ export function currentStory(progress: StoryProgress): {
   choices?: readonly StoryChoice[];
   ending?: StoryEnding;
 } {
-  const scene = STORY[progress.scene];
-  const line = scene.lines[progress.page];
+  const scene = Object.hasOwn(STORY, progress.scene) ? STORY[progress.scene] : STORY[STORY_START];
+  const safePage = Number.isInteger(progress.page) && progress.page >= 0 && progress.page < scene.lines.length ? progress.page : 0;
+  const line = scene.lines[safePage];
   let expression: StoryExpression | null = null;
-  for (let i = progress.page; i >= 0; i--) {
+  for (let i = safePage; i >= 0; i--) {
     const specified = scene.lines[i][2];
     if (specified !== undefined) {
       expression = specified;
       break;
     }
   }
-  if (progress.page < scene.lines.length - 1) return { scene, line, expression };
+  if (safePage < scene.lines.length - 1) return { scene, line, expression };
   const choices = scene.choices?.filter(({ requires }) =>
     !requires || requires.every((choice) => progress.decisions.includes(choice)),
   );

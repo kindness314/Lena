@@ -1,5 +1,6 @@
 import type { Ctx } from "../app";
 import { annotate, normalizeForm, resolveWord } from "../core/annotate";
+import { isCrossTabStale } from "../core/cross-tab";
 import {
   advanceBook,
   bookPath,
@@ -88,6 +89,7 @@ function readArtStylePref(): GalArtStyle {
 }
 
 function writeArtStylePref(style: GalArtStyle): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(ART_STYLE_KEY, style);
   } catch {
@@ -106,6 +108,7 @@ function readBoxOpacityPref(): number {
 }
 
 function writeBoxOpacityPref(alpha: number): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(BOX_OPACITY_KEY, Math.max(0.15, Math.min(0.9, alpha)).toFixed(2));
   } catch {
@@ -122,6 +125,7 @@ function readAnimeSpritePref(): boolean {
 }
 
 function writeAnimeSpritePref(enabled: boolean): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(ANIME_SPRITE_PREF_KEY, enabled ? "1" : "0");
   } catch {
@@ -138,6 +142,7 @@ function readAnimeCastPref(): "auto" | "lena" {
 }
 
 function writeAnimeCastPref(cast: "auto" | "lena"): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(ANIME_CAST_PREF_KEY, cast);
   } catch {
@@ -154,6 +159,7 @@ function readSpritePref(): boolean {
 }
 
 function writeSpritePref(enabled: boolean): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(SPRITE_PREF_KEY, enabled ? "1" : "0");
   } catch {
@@ -184,6 +190,7 @@ function readWardrobePrefs(): SpritePrefs {
 }
 
 function writeWardrobePrefs(prefs: SpritePrefs): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(SPRITE_WARDROBE_KEY, JSON.stringify(prefs));
   } catch {
@@ -1139,11 +1146,16 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         if (!file) return;
         try {
           const ctrl = await ensureLive2d();
+          if (stageDisposed || !live2dStatusEl.isConnected) return;
           if (!ctrl) throw new Error("Live2D 引擎未就绪");
           await ctrl.loadCubismCoreFile(file);
+          if (stageDisposed || !live2dStatusEl.isConnected) return;
           live2dStatusEl.textContent = "已导入 live2dcubismcore.min.js（请确保来自官方 SDK），现在可导入 .model3.json + .moc3 文件";
         } catch (err) {
+          if (stageDisposed || !live2dStatusEl.isConnected) return;
           live2dStatusEl.textContent = `导入失败：${err instanceof Error ? err.message : String(err)}`;
+        } finally {
+          coreInput.value = "";
         }
       });
       const modelInput = h("input", { attrs: { type: "file", multiple: "", webkitdirectory: "", hidden: "" } }) as HTMLInputElement;
@@ -1151,8 +1163,10 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         if (!modelInput.files?.length) return;
         try {
           const ctrl = await ensureLive2d();
+          if (stageDisposed || !live2dStatusEl.isConnected) return;
           if (!ctrl) throw new Error("Live2D 引擎未就绪");
           const name = await ctrl.loadCubismModelFiles(modelInput.files);
+          if (stageDisposed || !live2dStatusEl.isConnected) return;
           artStyle = "live2d";
           writeArtStylePref(artStyle);
           styleBtn.textContent = galArtStyleShortLabel(artStyle);
@@ -1160,7 +1174,10 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           live2dStatusEl.textContent = `已启用 .moc3 模型：${name}`;
           paintBeat(false);
         } catch (err) {
+          if (stageDisposed || !live2dStatusEl.isConnected) return;
           live2dStatusEl.textContent = `模型导入失败：${err instanceof Error ? err.message : String(err)}`;
+        } finally {
+          modelInput.value = "";
         }
       });
       const currentCubismRole = live2d?.getCubismRole() ?? "lena";

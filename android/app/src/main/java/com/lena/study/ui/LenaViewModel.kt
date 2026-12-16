@@ -127,11 +127,13 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private val voiceSecretMutex = Mutex()
     private val voiceSecretOpSeq = AtomicLong(0L)
     private var live2dImportJob: Job? = null
+    private var bootJob: Job? = null
     private var bootFinished = false
     private val stateTransitionLock = Mutex()
     private var bookSwitchJob: Job? = null
     private var pendingBookTarget: String? = null
     private val bookSwitchSeq = AtomicLong(0L)
+    private val backupPreviewSeq = AtomicLong(0L)
     private var storyLoadJob: Job? = null
 
     private val voiceConversation = VoiceConversation()
@@ -146,8 +148,29 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private val WS_COLLAPSE_RE = Regex("\\s+")
         private val PARA_SPLIT_RE = Regex("\\n\\s*\\n+")
+        private val ISO_DAY_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+        private val CTRL_BIDI_RE = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
+        private val TITLE_CTRL_BIDI_RE = Regex("[\\u0000-\\u001F\\u007F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]")
         private const val MAX_CHAT_MSGS = 200
         private const val MAX_JOURNAL_ROWS = 30_000
+    }
+
+    private fun safeUserError(err: Throwable?, fallback: String): String {
+        val raw = err?.message?.trim().orEmpty()
+        if (raw.isEmpty()) return fallback
+        if (
+            raw.contains("/data/") ||
+            raw.contains("/storage/") ||
+            raw.contains("Exception") ||
+            raw.contains("java.") ||
+            raw.contains("kotlin.") ||
+            raw.contains("kotlinx.") ||
+            raw.contains("android.") ||
+            raw.contains("javax.")
+        ) {
+            return fallback
+        }
+        return raw.replace(TITLE_CTRL_BIDI_RE, " ").replace(WS_COLLAPSE_RE, " ").trim().take(100).ifEmpty { fallback }
     }
 
     init {
@@ -157,12 +180,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryBoot() {
+        bootJob?.cancel()
         _ui.update { it.copy(loading = true, error = null) }
         boot()
     }
 
     private fun boot() {
-        viewModelScope.launch {
+        bootJob?.cancel()
+        bootJob = viewModelScope.launch {
             runCatching {
                 val bootSnap = withContext(Dispatchers.IO) {
                     live2dModels.refreshFromDisk()
@@ -262,12 +287,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         stateRepo.saveState(preparedState)
                     }
 
-                    // 所有 suspend 加载完成后再无挂起地一次性消费冷启动分享并开放实时导入
+                    // 先取出已排队的冷启动分享，保持 bootFinished = false 直到 _ui 发布后再开放实时导入并补放晚到分享
                     val queuedShares = synchronized(shareLock) {
-                        bootFinished = true
                         pendingColdShares.toList().also { pendingColdShares.clear() }
                     }
                     var mergedImported = loadedImported
+                    var bootState = preparedState
+                    var bootPrefs = nativePrefs
+                    var bootWordContexts = loadedWordContexts
                     var openTabAfterShare: MainTab? = null
                     var shareToast: String? = null
                     if (queuedShares.isNotEmpty()) {
@@ -292,6 +319,28 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         mergedImported = nextImported
                         openTabAfterShare = nextOpenTab
                         shareToast = nextToast
+                        val keptIds = mergedImported.mapTo(HashSet()) { it.id }
+                        val evictedIds = loadedImported.map { it.id }.filterTo(HashSet()) { it !in keptIds }
+                        if (evictedIds.isNotEmpty()) {
+                            val cleanedCtx = pruneWordContextsBySourceIds(bootWordContexts, evictedIds)
+                            if (cleanedCtx !== bootWordContexts) {
+                                bootWordContexts = cleanedCtx
+                                stateRepo.saveWordContexts(bootWordContexts)
+                            }
+                            if (evictedIds.any { it == bootPrefs.readerLastId || bootPrefs.readerPositions.containsKey(it) }) {
+                                bootPrefs = bootPrefs.copy(
+                                    readerLastId = if (bootPrefs.readerLastId in evictedIds) "" else bootPrefs.readerLastId,
+                                    readerLastSource = if (bootPrefs.readerLastId in evictedIds) "" else bootPrefs.readerLastSource,
+                                    readerLastTitle = if (bootPrefs.readerLastId in evictedIds) "" else bootPrefs.readerLastTitle,
+                                    readerPositions = bootPrefs.readerPositions - evictedIds,
+                                )
+                                stateRepo.saveNativePrefs(bootPrefs)
+                            }
+                            if (evictedIds.any { bootState.reads.containsKey(it) }) {
+                                bootState = bootState.copy(reads = bootState.reads - evictedIds)
+                                if (corruptionMsg == null) stateRepo.saveState(bootState)
+                            }
+                        }
                     }
                     // 启动时清理异常退出残留的录音与临时播放文件
                     viewModelScope.launch(Dispatchers.IO) {
@@ -322,12 +371,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     _ui.update {
                         it.copy(
                             loading = false,
-                            state = preparedState,
+                            state = bootState,
                             campaign = savedCampaign,
                             dailyWordle = dailyWordle,
-                            nativePrefs = nativePrefs,
+                            nativePrefs = bootPrefs,
                             importedArticles = mergedImported,
-                            wordContexts = loadedWordContexts,
+                            wordContexts = bootWordContexts,
                             words = words,
                             targets = words.map { w -> w.id }.toSet(),
                             bookCounts = counts,
@@ -350,7 +399,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             storyPackManifests = loadedPackManifests,
                         )
                     }
-                    LenaWidgetProvider.requestUpdate(app, snapshot = preparedState)
+                    val lateShares = synchronized(shareLock) {
+                        bootFinished = true
+                        pendingColdShares.toList().also { pendingColdShares.clear() }
+                    }
+                    for ((sTitle, sBody, openTab) in lateShares) {
+                        importUserArticle(sTitle, sBody, openTab)
+                    }
+                    LenaWidgetProvider.requestUpdate(app, snapshot = bootState)
                     // 后台异步扫描其余词书扩展图包，不阻塞冷启动首帧
                     viewModelScope.launch(Dispatchers.IO) {
                         val activePackKey = if (activeBook == "cet6_full") "cet6" else activeBook
@@ -365,14 +421,15 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     // 模型已安装时在后台静默预热 Kokoro，避免首次点击试听冷加载等待
-                    if (loadedKokoroState is KokoroInstallState.Ready && nativePrefs.kokoroEnabled) {
+                    if (loadedKokoroState is KokoroInstallState.Ready && bootPrefs.kokoroEnabled) {
                         viewModelScope.launch(Dispatchers.IO) {
                             kokoro.warmup()
                         }
                     }
                 }
             }.onFailure { err ->
-                _ui.update { it.copy(loading = false, error = err.message ?: "数据加载失败") }
+                if (err is CancellationException) throw err
+                _ui.update { it.copy(loading = false, error = safeUserError(err, "数据加载失败")) }
             }
         }
     }
@@ -394,52 +451,65 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun confirmResetCorruptedState() {
-        val snap = _ui.value
-        val resetState = snap.corruptedState || !snap.corruptedCampaign
-        val resetCampaign = snap.corruptedCampaign
         viewModelScope.launch {
-            var nextState = snap.state
-            var nextCampaign = snap.campaign
-            val failed = withContext(Dispatchers.IO) {
-                if (resetState) {
-                    val fresh = ensureTodayChat(AppState(), snap.words, snap.sentences, snap.chatExamples)
-                    if (stateRepo.saveStateSync(fresh, forceUnprotect = true).isFailure) return@withContext "无法重置学习记录"
-                    nextState = fresh
+            stateTransitionLock.withLock {
+                _ui.update { it.copy(stateTransitionBusy = true) }
+                try {
+                    bookSwitchSeq.incrementAndGet()
+                    bookSwitchJob?.cancel()
+                    storyLoadJob?.cancel()
+                    pendingBookTarget = null
+                    val snap = _ui.value
+                    val resetState = snap.corruptedState || !snap.corruptedCampaign
+                    val resetCampaign = snap.corruptedCampaign
+                    var nextState = snap.state
+                    var nextCampaign = snap.campaign
+                    val failed = withContext(Dispatchers.IO) {
+                        if (resetState) {
+                            val fresh = ensureTodayChat(AppState(), snap.words, snap.sentences, snap.chatExamples)
+                            if (stateRepo.saveStateSync(fresh, forceUnprotect = true).isFailure) return@withContext "无法重置学习记录"
+                            nextState = fresh
+                        }
+                        if (resetCampaign) {
+                            val freshCamp = BookCampaign()
+                            if (stateRepo.saveCampaignSync(freshCamp, forceUnprotect = true).isFailure) return@withContext "无法重置剧情存档"
+                            nextCampaign = freshCamp
+                        }
+                        null
+                    }
+                    if (failed != null) {
+                        showToast("$failed，请检查设备存储空间后重试")
+                        return@withLock
+                    }
+                    val msg = when {
+                        resetState && resetCampaign -> "已重置损坏的学习记录与主线剧情（原损坏副本仍保留在应用目录）"
+                        resetCampaign -> "已重置主线剧情存档，你的背词进度完整保留（原损坏副本已留存）"
+                        else -> "已重置为全新学习记录（原损坏副本仍保留在应用目录）"
+                    }
+                    _ui.update {
+                        it.copy(
+                            state = nextState,
+                            campaign = nextCampaign,
+                            corruptedNotice = null,
+                            corruptedState = false,
+                            corruptedCampaign = false,
+                            bookSwitching = false,
+                            toastMessage = msg,
+                        )
+                    }
+                    if (resetState) LenaWidgetProvider.requestUpdate(app, snapshot = nextState)
+                } finally {
+                    _ui.update { it.copy(stateTransitionBusy = false) }
                 }
-                if (resetCampaign) {
-                    val freshCamp = BookCampaign()
-                    if (stateRepo.saveCampaignSync(freshCamp, forceUnprotect = true).isFailure) return@withContext "无法重置剧情存档"
-                    nextCampaign = freshCamp
-                }
-                null
             }
-            if (failed != null) {
-                showToast("$failed，请检查设备存储空间后重试")
-                return@launch
-            }
-            val msg = when {
-                resetState && resetCampaign -> "已重置损坏的学习记录与主线剧情（原损坏副本仍保留在应用目录）"
-                resetCampaign -> "已重置主线剧情存档，你的背词进度完整保留（原损坏副本已留存）"
-                else -> "已重置为全新学习记录（原损坏副本仍保留在应用目录）"
-            }
-            _ui.update {
-                it.copy(
-                    state = nextState,
-                    campaign = nextCampaign,
-                    corruptedNotice = null,
-                    corruptedState = false,
-                    corruptedCampaign = false,
-                    toastMessage = msg,
-                )
-            }
-            if (resetState) LenaWidgetProvider.requestUpdate(app, snapshot = nextState)
         }
     }
 
     /** 跨日回到前台时自动切到新一天词单，并把昨天进度归档。 */
     fun checkOvernightRollover() {
+        if (isStateTransitioning()) return
         val snap = _ui.value
-        if (snap.loading || snap.words.isEmpty()) return
+        if (snap.loading || snap.corruptedState || snap.words.isEmpty()) return
         val today = SrsEngine.localDay()
         if (snap.state.chat.day == today && snap.state.chat.msgs.isNotEmpty()) return
         val prepared = ensureTodayChat(snap.state, snap.words, snap.sentences, snap.chatExamples)
@@ -643,7 +713,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("Kokoro 离线神经语音包已就绪（${ready.speakerCount} 种真神经音色）")
                 launch(Dispatchers.IO) { kokoro.warmup() }
             }.onFailure { err ->
-                val msg = err.message ?: "下载或解压失败"
+                if (err is CancellationException) throw err
+                val msg = safeUserError(err, "下载或解压失败")
                 _ui.update { it.copy(kokoroState = KokoroInstallState.Failed(msg)) }
                 showToast("模型安装失败：$msg")
             }
@@ -652,8 +723,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelKokoroDownload() {
         val prev = kokoroJob
-        kokoroJob = null
-        viewModelScope.launch {
+        kokoroJob = viewModelScope.launch {
             prev?.cancel()
             prev?.join()
             val st = withContext(Dispatchers.IO) { kokoro.currentInstallState() }
@@ -684,7 +754,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("离线神经语音包导入成功（${ready.speakerCount} 种真神经音色）")
                 launch(Dispatchers.IO) { kokoro.warmup() }
             }.onFailure { err ->
-                val msg = err.message ?: "导入失败"
+                if (err is CancellationException) throw err
+                val msg = safeUserError(err, "导入失败")
                 _ui.update { it.copy(kokoroState = KokoroInstallState.Failed(msg)) }
                 showToast("导入失败：$msg")
             }
@@ -693,9 +764,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteKokoroModel() {
         val prev = kokoroJob
-        kokoroJob = null
         tts.stop()
-        viewModelScope.launch(Dispatchers.IO) {
+        kokoroJob = viewModelScope.launch(Dispatchers.IO) {
             prev?.cancel()
             prev?.join()
             kokoro.deleteModel()
@@ -737,7 +807,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("已安装 ${BOOK_LABELS[key] ?: key} 扩展图包（${ready.imageCount} 张高清图）")
             }.onFailure { err ->
                 if (err is kotlinx.coroutines.CancellationException) throw err
-                val msg = err.message ?: "图包下载失败"
+                val msg = safeUserError(err, "图包下载失败")
                 val diskState = withContext(Dispatchers.IO) { storyArtPacks.currentPackState(key) }
                 val uiState = if (diskState is StoryPackInstallState.Ready) diskState else StoryPackInstallState.Failed(msg)
                 _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to uiState)) }
@@ -795,7 +865,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("本地导入成功（${ready.imageCount} 张高清图）")
             }.onFailure { err ->
                 if (err is kotlinx.coroutines.CancellationException) throw err
-                val msg = err.message ?: "图包导入失败"
+                val msg = safeUserError(err, "图包导入失败")
                 val diskState = withContext(Dispatchers.IO) { storyArtPacks.currentPackState(key) }
                 val uiState = if (diskState is StoryPackInstallState.Ready) diskState else StoryPackInstallState.Failed(msg)
                 _ui.update { it.copy(storyPackStates = it.storyPackStates + (key to uiState)) }
@@ -1028,7 +1098,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     onTranscribed(text)
                 }.onFailure { err ->
                     if (err is kotlinx.coroutines.CancellationException) throw err
-                    val msg = err.message ?: "转写失败，请重试或手动输入英文"
+                    val msg = safeUserError(err, "转写失败，请重试或手动输入英文")
                     _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
                     showToast(msg)
                 }
@@ -1039,12 +1109,30 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateVoiceModePrefs(transform: (VoiceConfig) -> VoiceConfig) {
-        val next = transform(_ui.value.voiceConfig)
+        val prev = _ui.value.voiceConfig
+        val next = transform(prev)
         stateRepo.saveVoiceConfig(next)
-        if (next.isConfigured()) {
-            voiceClient = runCatching { VoiceClient(next, voiceTokenInMemory) }.getOrNull()
+        voiceClient = if (next.isConfigured()) {
+            runCatching { VoiceClient(next, voiceTokenInMemory) }.getOrNull()
+        } else {
+            null
         }
-        _ui.update { it.copy(voiceConfig = next) }
+        val clearedPersist = prev.persistToken && !next.persistToken
+        if (clearedPersist) {
+            val secretOpSeq = voiceSecretOpSeq.incrementAndGet()
+            viewModelScope.launch(Dispatchers.IO) {
+                voiceSecretMutex.withLock {
+                    if (voiceSecretOpSeq.get() != secretOpSeq) return@withLock
+                    voiceSecrets.clearToken()
+                }
+            }
+        }
+        _ui.update {
+            it.copy(
+                voiceConfig = next,
+                voiceHasSavedToken = if (!next.persistToken) false else it.voiceHasSavedToken,
+            )
+        }
     }
 
     fun sendVoiceChat(userText: String, autoPlayReply: Boolean = true, onSent: () -> Unit = {}) {
@@ -1093,7 +1181,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onFailure { err ->
                 if (err is kotlinx.coroutines.CancellationException) throw err
-                val msg = err.message ?: "发送失败，请检查网络或配置"
+                val msg = safeUserError(err, "发送失败，请检查网络或配置")
                 _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = msg) }
                 showToast(msg)
             }
@@ -1126,7 +1214,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 tts.playAudioBytes(clip.bytes, rate = rate).await()
             }.onFailure { err ->
                 if (err is kotlinx.coroutines.CancellationException) throw err
-                val msg = err.message ?: "供应商语音合成失败"
+                val msg = safeUserError(err, "供应商语音合成失败")
                 _ui.update { it.copy(voiceBusyLabel = null, voiceStatusText = "$msg，已改用本机朗读") }
                 showToast("$msg，已回退本机朗读")
                 speak(replyText)
@@ -1160,7 +1248,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 showToast(coreTip)
             }.onFailure { err ->
-                showToast("导入 Live2D 模型失败：${err.message ?: "格式错误"}")
+                if (err is CancellationException) throw err
+                showToast("导入 Live2D 模型失败：${safeUserError(err, "格式错误")}")
             }
         }
     }
@@ -1181,7 +1270,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             res.onSuccess {
                 showToast("已导入 Live2D Cubism Core，.moc3 模型现已就绪")
             }.onFailure { err ->
-                showToast("导入 Cubism Core 失败：${err.message ?: "文件无效"}")
+                if (err is CancellationException) throw err
+                showToast("导入 Cubism Core 失败：${safeUserError(err, "文件无效")}")
             }
         }
     }
@@ -1189,14 +1279,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     fun selectLive2dModel(modelId: String?) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { live2dModels.setActiveModel(modelId) }
-            res.onFailure { err -> showToast("切换 Live2D 模型失败：${err.message ?: "存储异常"}") }
+            res.onFailure { err -> showToast("切换 Live2D 模型失败：${safeUserError(err, "存储异常")}") }
         }
     }
 
     fun setLive2dModelRole(modelId: String, targetRole: String) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { live2dModels.updateTargetRole(modelId, targetRole) }
-            res.onFailure { err -> showToast("更新模型作用范围失败：${err.message ?: "存储异常"}") }
+            res.onFailure { err -> showToast("更新模型作用范围失败：${safeUserError(err, "存储异常")}") }
         }
     }
 
@@ -1204,7 +1294,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { live2dModels.deleteModel(modelId) }
             res.onSuccess { showToast("已删除该 Live2D 模型") }
-                .onFailure { err -> showToast("删除模型失败：${err.message ?: "存储异常"}") }
+                .onFailure { err -> showToast("删除模型失败：${safeUserError(err, "存储异常")}") }
         }
     }
 
@@ -1259,16 +1349,16 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             showToast("正在切换或恢复存档，请稍候")
             return
         }
-        val cleanWord = word.trim().take(64)
-        val cleanSent = sentence.trim().replace(WS_COLLAPSE_RE, " ").take(280)
-        val cleanId = sourceId.trim().take(120)
+        val cleanWord = word.replace(TITLE_CTRL_BIDI_RE, "").trim().take(64)
+        val cleanSent = sentence.replace(TITLE_CTRL_BIDI_RE, " ").trim().replace(WS_COLLAPSE_RE, " ").take(280)
+        val cleanId = sourceId.replace(TITLE_CTRL_BIDI_RE, "").trim().take(96)
         if (cleanWord.isEmpty() || cleanSent.length < 4 || cleanId.isEmpty()) return
         val entry = SavedWordContext(
             sentence = cleanSent,
-            surface = surface?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+            surface = surface?.replace(TITLE_CTRL_BIDI_RE, "")?.trim()?.takeIf { it.isNotEmpty() }?.take(64),
             sourceType = sourceType.trim().ifEmpty { "read" }.take(24),
             sourceId = cleanId,
-            sourceTitle = sourceTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+            sourceTitle = sourceTitle?.replace(TITLE_CTRL_BIDI_RE, " ")?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
             addedAt = System.currentTimeMillis(),
             isUserImported = isUserImported || sourceType == "imported" || cleanId.startsWith("user_") || cleanId.startsWith("own"),
         )
@@ -1279,10 +1369,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             val prev = map[existingKey].orEmpty()
             val nextList = (listOf(entry) + prev.filterNot { it.sentence.equals(cleanSent, ignoreCase = true) }).take(3)
             map[existingKey] = nextList
-            // 单次增量裁剪仅在超上限时移除最旧键，避免主线程全量 sanitizeWordContexts
-            if (map.size > 1200) {
+            // 单次增量裁剪与 StateRepository.sanitizeWordContexts 保持 1000 词上限一致
+            if (map.size > 1_000) {
                 val iter = map.keys.iterator()
-                while (map.size > 1200 && iter.hasNext()) {
+                while (map.size > 1_000 && iter.hasNext()) {
                     val k = iter.next()
                     if (k != existingKey) iter.remove()
                 }
@@ -1735,7 +1825,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun markDailyWordleDone(key: String) {
-        val next = DailyWordleRecord(_ui.value.dailyWordle.completedKeys + key)
+        if (isStateTransitioning()) return
+        val cleanKey = key.replace(TITLE_CTRL_BIDI_RE, "").trim().take(48)
+        if (cleanKey.isEmpty()) return
+        val nextKeys = (_ui.value.dailyWordle.completedKeys + cleanKey).toList().takeLast(400).toSet()
+        val next = DailyWordleRecord(nextKeys)
         stateRepo.saveDailyWordle(next)
         _ui.update { it.copy(dailyWordle = next) }
     }
@@ -1801,7 +1895,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         if (bookSwitchSeq.get() == seq) {
                             pendingBookTarget = null
                             _ui.update { it.copy(bookSwitching = false) }
-                            showToast("切换词书失败：${err.message ?: "请稍后重试"}")
+                            showToast("切换词书失败：${safeUserError(err, "请稍后重试")}")
                         }
                     }
                 } finally {
@@ -1822,13 +1916,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addGoal(name: String, dateIso: String) {
-        val clean = name.trim()
-        if (clean.isEmpty()) return
+        val clean = name.replace(TITLE_CTRL_BIDI_RE, " ").trim().replace(WS_COLLAPSE_RE, " ").take(80)
+        val cleanDate = dateIso.trim().take(10)
+        if (clean.isEmpty() || !ISO_DAY_RE.matches(cleanDate)) return
         if (_ui.value.state.goals.size >= 50) {
             showToast("目标提醒已达 50 个上限，请先删除旧目标")
             return
         }
-        val goal = Goal(id = "g_${System.currentTimeMillis()}", name = clean, date = dateIso)
+        val goal = Goal(id = "g_${System.currentTimeMillis()}", name = clean, date = cleanDate)
         updateState { st -> st.copy(goals = st.goals + goal) }
     }
 
@@ -1982,9 +2077,9 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun prepareShareImport(title: String, rawBody: String) {
-        val cleanBody = rawBody.trim().take(60_000)
+        val cleanBody = rawBody.replace(CTRL_BIDI_RE, "").trim().take(60_000)
         if (cleanBody.isEmpty()) return
-        val cleanTitle = title.trim().take(80)
+        val cleanTitle = title.replace(TITLE_CTRL_BIDI_RE, " ").trim().replace(WS_COLLAPSE_RE, " ").take(80)
         _ui.update { it.copy(pendingShareImport = PendingShareImport(cleanTitle, cleanBody)) }
     }
 
@@ -2108,19 +2203,19 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return ok
     }
 
-    /** 持久化《雨夜来信》番外进度到 state.story，切 Tab/重启不丢前置选项与已收集结局。 */
+    /** 持久化《雨夜来信》番外进度到 state.story（对齐 Web 规范 `{ scene, page, decisions, endings }`）。 */
     fun saveStoryLettersProgress(
         sceneId: String,
         lineIdx: Int,
-        visited: Set<String>,
+        decisions: List<String>,
         endings: Set<String> = emptySet(),
     ) {
         val payload = JsonObject(
             mapOf(
-                "sceneId" to JsonPrimitive(sceneId),
-                "lineIdx" to JsonPrimitive(lineIdx.coerceAtLeast(0)),
-                "visited" to JsonArray(visited.map { JsonPrimitive(it) }),
-                "endings" to JsonArray(endings.map { JsonPrimitive(it) }),
+                "scene" to JsonPrimitive(sceneId),
+                "page" to JsonPrimitive(lineIdx.coerceAtLeast(0)),
+                "decisions" to JsonArray(decisions.take(32).map { JsonPrimitive(it) }),
+                "endings" to JsonArray(endings.take(16).map { JsonPrimitive(it) }),
             ),
         )
         updateState { st -> st.copy(story = payload) }
@@ -2157,16 +2252,18 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             showToast("正在切换或恢复存档，请稍候")
             return
         }
+        if (book !in BOOK_IDS) return
+        val safePath = StateRepository.sanitizePath(targetPath)
         val camp = _ui.value.campaign
         val current = camp.books[book] ?: BookRouteSave()
-        val nextCamp = camp.copy(books = camp.books + (book to current.copy(path = targetPath)))
+        val nextCamp = camp.copy(books = camp.books + (book to current.copy(path = safePath)))
         stateRepo.saveCampaign(nextCamp)
-        val readKey = "gal:$book:${targetPath.joinToString(".")}"
+        val readKey = "gal:$book:${safePath.joinToString(".")}"
         updateState { st -> st.copy(reads = st.reads - readKey) }
         _ui.update { it.copy(campaign = nextCamp) }
     }
 
-    fun exportBackupJson(): String {
+    fun exportBackupJson(includePrivateImports: Boolean = true): String {
         val snap = _ui.value
         return stateRepo.exportBackupJson(
             state = snap.state,
@@ -2174,33 +2271,78 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             nativePrefs = snap.nativePrefs,
             importedArticles = snap.importedArticles,
             wordContexts = snap.wordContexts,
+            dailyWordle = snap.dailyWordle,
+            includePrivateImports = includePrivateImports,
         )
+    }
+
+    /** 在 viewModelScope 中流式导出备份到 SAF Uri，避免配置变更/旋转中断 Activity lifecycleScope 造成文件截断。 */
+    fun exportBackupToUri(
+        uri: android.net.Uri,
+        includePrivateImports: Boolean = true,
+        onDone: (Result<Unit>) -> Unit = {},
+    ) {
+        if (_ui.value.loading || isStateTransitioning()) {
+            val err = IllegalStateException("数据尚未加载完成或正在切换存档，请稍后再导出")
+            showToast(err.message ?: "请稍后再导出")
+            onDone(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = exportBackupJson(includePrivateImports = includePrivateImports)
+                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                        java.io.BufferedWriter(java.io.OutputStreamWriter(out, Charsets.UTF_8), 32 * 1024).use { writer ->
+                            writer.write(payload)
+                            writer.flush()
+                        }
+                    } ?: error("无法写入目标文件")
+                }
+            }
+            res.onSuccess {
+                showToast("备份已导出成功")
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                showToast("导出失败：${safeUserError(err, "写入目标文件失败")}")
+            }
+            onDone(res)
+        }
     }
 
     /** 第一步：在后台单次解析并校验 JSON 结构、生成预览摘要，缓存解析结果避免二次 6 MB 解析。 */
     fun prepareBackupImport(raw: String) {
+        val seq = backupPreviewSeq.incrementAndGet()
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { stateRepo.inspectAndParseBackup(raw, _ui.value.campaign) }
+            if (backupPreviewSeq.get() != seq) return@launch
             res.onSuccess { (preview, parsed) ->
                 _ui.update { it.copy(pendingBackupImport = PendingBackupImport(parsed = parsed, preview = preview)) }
             }.onFailure { err ->
-                showToast("备份校验失败：${err.message ?: "格式不支持"}")
+                if (err is CancellationException) throw err
+                showToast("备份校验失败：${safeUserError(err, "格式不支持")}")
             }
         }
     }
 
     fun dismissBackupImport() {
+        backupPreviewSeq.incrementAndGet()
         _ui.update { it.copy(pendingBackupImport = null) }
     }
 
     /** 第二步：与切书共用互斥锁；先落盘三份导入前快照，再事务式提交，任意失败自动回滚磁盘。 */
     fun confirmBackupImport() {
         val pending = _ui.value.pendingBackupImport ?: return
+        backupPreviewSeq.incrementAndGet()
         _ui.update { it.copy(pendingBackupImport = null) }
         viewModelScope.launch {
             stateTransitionLock.withLock {
                 _ui.update { it.copy(stateTransitionBusy = true) }
                 try {
+                    bookSwitchSeq.incrementAndGet()
+                    bookSwitchJob?.cancel()
+                    storyLoadJob?.cancel()
+                    pendingBookTarget = null
                     runCatching {
                         val curSnap = _ui.value
                         withContext(Dispatchers.IO) {
@@ -2221,9 +2363,31 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                         val chatEx = dataRepo.loadChatExamples(active)
                         val preparedState = ensureTodayChat(restoredState, words, sentences, chatEx)
                         val nextCamp = restoredCamp ?: curSnap.campaign
-                        val mergedNativePrefs = StateRepository.applyWebPrefsToNative(preparedState.prefs, curSnap.nativePrefs)
                         val nextImports = parsed.imports ?: curSnap.importedArticles
                         val nextContexts = parsed.contexts ?: curSnap.wordContexts
+                        val importedWordleKeys = StateRepository.extractWordleDailyKeys(preparedState.prefs)
+                        val nextDailyWordle = if (importedWordleKeys.isNotEmpty()) {
+                            DailyWordleRecord((curSnap.dailyWordle.completedKeys + importedWordleKeys).toList().takeLast(400).toSet())
+                        } else curSnap.dailyWordle
+                        var mergedNativePrefs = StateRepository.applyWebPrefsToNative(preparedState.prefs, curSnap.nativePrefs)
+                        if (parsed.imports != null) {
+                            val keptImportIds = nextImports.mapTo(HashSet()) { it.id }
+                            val staleImportPosKeys = mergedNativePrefs.readerPositions.keys.filter { k ->
+                                (k.startsWith("user_") || k.startsWith("own")) && k !in keptImportIds
+                            }.toSet()
+                            val lastIsStaleImport = (mergedNativePrefs.readerLastSource == "imported" ||
+                                mergedNativePrefs.readerLastId.startsWith("user_") ||
+                                mergedNativePrefs.readerLastId.startsWith("own")) &&
+                                mergedNativePrefs.readerLastId !in keptImportIds
+                            if (staleImportPosKeys.isNotEmpty() || lastIsStaleImport) {
+                                mergedNativePrefs = mergedNativePrefs.copy(
+                                    readerLastId = if (lastIsStaleImport) "" else mergedNativePrefs.readerLastId,
+                                    readerLastSource = if (lastIsStaleImport) "" else mergedNativePrefs.readerLastSource,
+                                    readerLastTitle = if (lastIsStaleImport) "" else mergedNativePrefs.readerLastTitle,
+                                    readerPositions = mergedNativePrefs.readerPositions - staleImportPosKeys,
+                                )
+                            }
+                        }
 
                         withContext(Dispatchers.IO) {
                             stateRepo.commitWorkspaceTransaction(
@@ -2239,10 +2403,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                                 rollbackContexts = if (parsed.contexts != null) curSnap.wordContexts else null,
                             ).getOrThrow()
                         }
+                        if (nextDailyWordle != curSnap.dailyWordle) {
+                            stateRepo.saveDailyWordle(nextDailyWordle)
+                        }
                         _ui.update {
                             it.copy(
                                 state = preparedState,
                                 campaign = nextCamp,
+                                dailyWordle = nextDailyWordle,
                                 nativePrefs = mergedNativePrefs,
                                 importedArticles = nextImports,
                                 wordContexts = nextContexts,
@@ -2252,6 +2420,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                                 chatExamples = chatEx,
                                 story = null,
                                 storyError = null,
+                                bookSwitching = false,
                                 corruptedNotice = null,
                                 corruptedState = false,
                                 corruptedCampaign = false,
@@ -2263,7 +2432,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }.onSuccess { msg ->
                         showToast(msg)
                     }.onFailure { err ->
-                        showToast("恢复失败，已回滚原数据：${err.message ?: "未知错误"}")
+                        if (err is CancellationException) throw err
+                        showToast("恢复失败，已回滚原数据：${safeUserError(err, "写入异常")}")
                     }
                 } finally {
                     _ui.update { it.copy(stateTransitionBusy = false) }
@@ -2277,6 +2447,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             stateTransitionLock.withLock {
                 _ui.update { it.copy(stateTransitionBusy = true) }
                 try {
+                    bookSwitchSeq.incrementAndGet()
+                    bookSwitchJob?.cancel()
+                    storyLoadJob?.cancel()
+                    pendingBookTarget = null
                     runCatching {
                         val curSnap = _ui.value
                         val snap = withContext(Dispatchers.IO) {
@@ -2321,6 +2495,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                                 chatExamples = chatEx,
                                 story = null,
                                 storyError = null,
+                                bookSwitching = false,
                             )
                         }
                         LenaWidgetProvider.requestUpdate(app, snapshot = prepared)
@@ -2328,7 +2503,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }.onSuccess { msg ->
                         showToast(msg)
                     }.onFailure { err ->
-                        showToast("回退失败：${err.message}")
+                        if (err is CancellationException) throw err
+                        showToast("回退失败：${safeUserError(err, "无法读取快照")}")
                     }
                 } finally {
                     _ui.update { it.copy(stateTransitionBusy = false) }

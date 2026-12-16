@@ -260,4 +260,109 @@ class SecurityHardeningTest {
         assertTrue(hasValidAudioMagic(byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0x00)))
         assertFalse(hasValidAudioMagic("<html>error</html>".toByteArray(Charsets.UTF_8)))
     }
+
+    @Test
+    fun parseBackupGracefullyHandlesFutureCampaignVersionAndPartialDirtyChatMsgs() {
+        val raw = """
+            {
+              "v": 1,
+              "words": { "anchor": { "box": 2, "due": 1750000000000, "seen": 3, "wrong": 0 } },
+              "chat": {
+                "day": "2026-12-16",
+                "idx": 0,
+                "msgs": [
+                  12345,
+                  { "id": "ok1", "w": "anchor", "zh": "锚", "opts": ["锚", "船"], "correct": 0 }
+                ]
+              },
+              "goals": [],
+              "settings": { "quota": 12, "newCap": 8, "sound": true, "book": "cet6" },
+              "campaign": { "version": 3, "books": { "cet6": "future-schema" } }
+            }
+        """.trimIndent()
+        val (st, camp, warnings) = StateRepository.parseBackupStrict(raw)
+        assertEquals(1, st.words.size)
+        assertEquals(1, st.chat.msgs.size)
+        assertEquals("anchor", st.chat.msgs[0].w)
+        assertNull(camp)
+        assertTrue(warnings.any { it.contains("v3") })
+    }
+
+    @Test
+    fun voiceGuardsRejectEncodedDotSegmentsAndMetadataAddresses() {
+        for (bad in listOf(
+            "https://api.example.com/v1/.%2e/admin",
+            "https://api.example.com/v1/%2e./admin",
+            "https://api.example.com/v1/%252e%252e/admin",
+            "https://[fe80::1]/v1",
+            "https://[fd00:ec2::254]/v1",
+            "https://[::ffff:169.254.169.254]/v1",
+            "http://2852039166/latest/meta-data",
+        )) {
+            try {
+                normalizeVoiceBaseUrl(bad)
+                fail("Expected voice URL rejection: $bad")
+            } catch (_: VoiceProviderException) {
+                // expected
+            }
+        }
+        assertTrue(isMetadataOrForbiddenVoiceAddress(InetAddress.getByName("169.254.169.254")))
+        assertTrue(isMetadataOrForbiddenVoiceAddress(InetAddress.getByName("0.0.0.0")))
+        assertTrue(isMetadataOrForbiddenVoiceAddress(InetAddress.getByName("fe80::1")))
+        assertTrue(isMetadataOrForbiddenVoiceAddress(InetAddress.getByName("fd00:ec2::254")))
+        assertFalse(isMetadataOrForbiddenVoiceAddress(InetAddress.getByName("127.0.0.1")))
+        assertFalse(isMetadataOrForbiddenVoiceAddress(InetAddress.getByName("192.168.1.10")))
+    }
+
+    @Test
+    fun exportBackupSupportsPrivacyExclusionAndPreservesWordleAndWardrobeNull() {
+        val dir = Files.createTempDirectory("lena-sec-priv").toFile()
+        try {
+            val repo = StateRepository(dir)
+            val prefsWithNull = JsonObject(
+                mapOf(
+                    "galWardrobe" to JsonObject(
+                        mapOf(
+                            "cast" to JsonPrimitive("auto"),
+                            "pinnedId" to kotlinx.serialization.json.JsonNull,
+                        ),
+                    ),
+                ),
+            )
+            val cleanedPrefs = StateRepository.sanitizeWebPrefsJson(prefsWithNull)
+            assertNotNull(cleanedPrefs)
+            val gw = cleanedPrefs!!["galWardrobe"] as JsonObject
+            assertTrue(gw["pinnedId"] is kotlinx.serialization.json.JsonNull)
+
+            val rawPrivate = repo.exportBackupJson(
+                state = AppState(reads = mapOf("a1" to 1, "user_secret" to 1)),
+                campaign = BookCampaign(),
+                nativePrefs = NativePrefs(arcadeBest = mapOf("sprint" to 42)),
+                importedArticles = listOf(ImportedArticle(id = "user_secret", title = "Secret", paragraphs = listOf("Private body."))),
+                wordContexts = mapOf(
+                    "anchor" to listOf(
+                        SavedWordContext(sentence = "Private context sentence.", sourceType = "read", sourceId = "user_secret", isUserImported = true),
+                        SavedWordContext(sentence = "Public context sentence.", sourceType = "read", sourceId = "a1", isUserImported = false),
+                    ),
+                ),
+                dailyWordle = DailyWordleRecord(setOf("2026-12-16")),
+                includePrivateImports = false,
+            )
+            val parsed = repo.parseBackupFull(rawPrivate)
+            assertNull(parsed.imports)
+            assertFalse(parsed.state.reads.containsKey("user_secret"))
+            assertTrue(parsed.state.reads.containsKey("a1"))
+            assertEquals(1, parsed.contexts?.get("anchor")?.size)
+            assertEquals("a1", parsed.contexts?.get("anchor")?.first()?.sourceId)
+            assertTrue("2026-12-16" in StateRepository.extractWordleDailyKeys(parsed.state.prefs))
+
+            val merged = StateRepository.applyWebPrefsToNative(
+                JsonObject(mapOf("arcadeBest" to JsonObject(mapOf("sprint" to JsonPrimitive(10))))),
+                NativePrefs(arcadeBest = mapOf("sprint" to 42)),
+            )
+            assertEquals(42, merged.arcadeBest["sprint"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

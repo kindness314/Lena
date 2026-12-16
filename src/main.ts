@@ -6,6 +6,7 @@ import { bookPath, readBookCampaign } from "./core/book-campaign";
 import { cachedBookStory, hasLoadedBookChapters, loadBookChapters } from "./core/book-story";
 import { unpackChatContexts, type ChatContextExample, type PackedChatExamples } from "./core/chat-context";
 import { h } from "./core/dom";
+import { isSafeDictKey } from "./core/json-guard";
 import { refreshPendingChatExamples } from "./core/messages";
 import { applyTheme } from "./core/prefs";
 import { localDay } from "./core/random";
@@ -62,6 +63,14 @@ let themeListenerBound = false;
 let currentStateRef: Ctx["state"] | null = null;
 
 if (typeof window !== "undefined") {
+  // 静态站点无法下发 HTTP frame-ancestors，补齐顶层窗口校验防点击劫持嵌套
+  if (window.top && window.top !== window.self) {
+    try {
+      window.top.location.replace(window.location.href);
+    } catch {
+      document.documentElement.style.display = "none";
+    }
+  }
   window.addEventListener("online", () => {
     fullLookupCooldownUntil = 0;
     coreFormsCooldownUntil = 0;
@@ -88,14 +97,19 @@ if (typeof window !== "undefined") {
       }
       swUpdatePending = true;
     });
+    const isHashRoute = (hash: string, target: "voice" | "chat"): boolean => {
+      const cleaned = hash.replace(/^#\/?/, "").split("?", 1)[0] ?? "";
+      const seg = cleaned.split("/")[0] ?? "";
+      if (target === "chat") return seg === "" || seg === "chat";
+      return seg === "voice";
+    };
     let prevRouteHash = location.hash;
     // 延迟至安全路由切换边界刷新一次，不打断正在进行的口语内存会话（含 #/voice <-> #/chat 往返）
     window.addEventListener("route:before", () => {
       const nextHash = location.hash;
       const inVoiceOrReturningToChat =
-        nextHash.startsWith("#/voice") ||
-        (prevRouteHash.startsWith("#/voice") &&
-          (nextHash === "" || nextHash === "#" || nextHash === "#/" || nextHash.startsWith("#/chat")));
+        isHashRoute(nextHash, "voice") ||
+        (isHashRoute(prevRouteHash, "voice") && isHashRoute(nextHash, "chat"));
       prevRouteHash = nextHash;
       if (!swUpdatePending || swReloading) return;
       if (inVoiceOrReturningToChat) return;
@@ -128,7 +142,7 @@ function ensureCoreSentences(ctx: Ctx): Promise<void> {
   coreSentencesRequest ??= fetchJson<Sentences>("sentences.json")
     .then(data => {
       for (const word in data) {
-        if (!Object.hasOwn(data, word)) continue;
+        if (!Object.hasOwn(data, word) || !isSafeDictKey(word, 80)) continue;
         if (!Object.hasOwn(ctx.sentences, word)) ctx.sentences[word] = data[word]!;
       }
       coreSentencesLoaded = true;
@@ -190,7 +204,10 @@ function ensureWordDetails(ctx: Ctx): Promise<void> {
   if (wordDetailsLoaded || Date.now() < wordDetailsCooldownUntil) return Promise.resolve();
   wordDetailsRequest ??= fetchJson<WordDetails>("word-details.json")
     .then(data => {
-      Object.assign(ctx.details, data);
+      for (const key in data) {
+        if (!Object.hasOwn(data, key) || !isSafeDictKey(key, 80)) continue;
+        ctx.details[key] = data[key]!;
+      }
       wordDetailsLoaded = true;
     })
     .catch(() => {
@@ -209,7 +226,7 @@ function ensureBookSentences(ctx: Ctx, book: BookId): Promise<void> {
     pending = fetchJson<Sentences>(`sentences/${book}.json`)
       .then(extra => {
         for (const word in extra) {
-          if (!Object.hasOwn(extra, word)) continue;
+          if (!Object.hasOwn(extra, word) || !isSafeDictKey(word, 80)) continue;
           if (!Object.hasOwn(ctx.sentences, word)) ctx.sentences[word] = extra[word];
         }
         loadedBookSentences.add(book);
@@ -469,13 +486,45 @@ async function boot(): Promise<void> {
       active !== DEFAULT_BOOK ? loadSingleWordbook(active).catch(() => undefined) : Promise.resolve(undefined),
     ]);
     const books = createPartialWordbooks(wbIndex?.source);
+    let offlineFallbackBook: BookId | null = null;
     if (active !== DEFAULT_BOOK && activePack) {
       mergeSingleWordbook(books, active, activePack);
     } else if (active !== DEFAULT_BOOK && !activePack) {
-      // 离线冷启动时若非默认词书未缓存，不中断启动，回退至预缓存的默认词书（不改写持久化的用户词书偏好）
+      // 离线冷启动时若非默认词书未缓存，不中断启动，仅在内存中回退默认词书并在保存时还原用户的持久词书偏好
+      offlineFallbackBook = active;
       state.settings.book = DEFAULT_BOOK;
     }
     const ctx = makeCtx(state, words, {}, {}, {}, [], books, {}, wbIndex?.counts);
+    if (offlineFallbackBook) {
+      const persistedBook = offlineFallbackBook;
+      const origSave = ctx.save;
+      const origSelectBook = ctx.selectBook;
+      let userChangedBook = false;
+      ctx.selectBook = (id) => {
+        if (id === DEFAULT_BOOK) {
+          userChangedBook = true;
+          state.settings.book = DEFAULT_BOOK;
+          origSave();
+          return;
+        }
+        const before = activeBookId(state);
+        origSelectBook(id);
+        if (activeBookId(state) !== before) userChangedBook = true;
+      };
+      ctx.save = () => {
+        if (userChangedBook) {
+          origSave();
+          return;
+        }
+        const prevBook = state.settings.book;
+        state.settings.book = persistedBook;
+        try {
+          origSave();
+        } finally {
+          state.settings.book = prevBook;
+        }
+      };
+    }
     ctx.ensureBook = (id) => ensureWordbookLoaded(ctx, words, books, id);
     // 词形与核心例句后台预热，不再阻塞应用冷启动
     void ensureCoreForms(ctx, words, books);

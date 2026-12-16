@@ -1,3 +1,4 @@
+import { validateJsonStructureBounds } from "./json-guard";
 import { STORAGE_KEYS } from "./storage-keys";
 
 const instruction = "You are Lena, an English conversation partner. Reply in brief, natural English and respond to what the learner says. Ask follow-up questions when they fit the conversation. Give brief feedback only on important mistakes that affect meaning. Vary how you respond and avoid stock teacher phrases.";
@@ -69,13 +70,18 @@ export interface VoiceClient {
 const voiceConfigKey = STORAGE_KEYS.voiceProvider;
 type VoiceSettingsStorage = Pick<Storage, "getItem" | "setItem">;
 
+function isValidVoiceField(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 128 && !/[\u0000-\u001f\u007f]/.test(trimmed);
+}
+
 function providerSettings(value: Partial<VoiceConfig>): VoiceConfig | null {
   const { baseUrl, chatModel, sttModel, ttsModel, voice } = value;
   if (typeof baseUrl !== "string" || typeof chatModel !== "string" || typeof sttModel !== "string" ||
       typeof ttsModel !== "string" || typeof voice !== "string") return null;
-  if (![chatModel, sttModel, ttsModel, voice].every((field) => field.trim())) return null;
+  if (![chatModel, sttModel, ttsModel, voice].every(isValidVoiceField)) return null;
   voiceBase(baseUrl);
-  return { baseUrl, chatModel, sttModel, ttsModel, voice };
+  return { baseUrl: baseUrl.trim(), chatModel: chatModel.trim(), sttModel: sttModel.trim(), ttsModel: ttsModel.trim(), voice: voice.trim() };
 }
 
 export function loadVoiceConfig(storage?: VoiceSettingsStorage): VoiceConfig | null {
@@ -108,6 +114,17 @@ const recordingExtensions: Record<string, string> = {
   "audio/mpeg": "mp3",
 };
 
+function isBlockedMetadataHost(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (!clean) return true;
+  if (clean === "0.0.0.0" || clean === "::" || clean === "metadata.google.internal") return true;
+  if (clean.startsWith("169.254.") || clean.startsWith("0.")) return true;
+  if (clean.includes(":")) {
+    if (/^fe[89ab][0-9a-f]:/.test(clean) || clean === "fd00:ec2::254" || clean.includes("169.254.") || clean.includes("a9fe:")) return true;
+  }
+  return false;
+}
+
 export function voiceBase(value: string): string {
   const message = "请输入 HTTPS API 基础地址，地址中不可包含账号、密码、查询参数或片段。";
   const trimmed = value.trim();
@@ -119,6 +136,23 @@ export function voiceBase(value: string): string {
     throw new Error(message);
   }
   if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href)) throw new Error(message);
+  if (isBlockedMetadataHost(url.hostname)) {
+    throw new Error("出于安全限制，不允许连接元数据或无效主机地址。");
+  }
+  if (trimmed.includes("\\")) {
+    throw new Error("API 基础地址路径不能包含目录穿越或反斜杠片段。");
+  }
+  const afterScheme = trimmed.slice(trimmed.indexOf("://") + 3);
+  const firstSlash = afterScheme.search(/[\\/]/);
+  const rawPath = firstSlash >= 0 ? afterScheme.slice(firstSlash) : "";
+  const hasTraversal = (p: string): boolean =>
+    p.split(/[\\/]/).some((seg) => {
+      const low = seg.toLowerCase();
+      return low === ".." || low === "." || low.includes("%2e") || low.includes("%2f") || low.includes("%5c") || low.includes("%25");
+    });
+  if (hasTraversal(rawPath) || hasTraversal(url.pathname)) {
+    throw new Error("API 基础地址路径不能包含目录穿越或编码斜杠片段。");
+  }
   let end = url.href.length;
   while (end > 0 && url.href.charCodeAt(end - 1) === 47 /* / */) end--;
   return url.href.slice(0, end);
@@ -161,7 +195,7 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
   const base = voiceBase(config.baseUrl);
   const { chatModel, sttModel, ttsModel, voice } = config;
   for (const [value, label] of [[chatModel, "对话模型"], [sttModel, "转写模型"], [ttsModel, "语音合成模型"], [voice, "音色"]]) {
-    if (!value.trim()) throw new Error(`请填写${label}。`);
+    if (!isValidVoiceField(value)) throw new Error(`请填写有效的${label}。`);
   }
   const authorization = token.trim();
   if (/[^\x21-\x7e]/.test(authorization)) throw new Error("访问令牌不能包含空格或特殊字符。");
@@ -264,6 +298,7 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
             text += decoder.decode(value, { stream: true });
           }
           text += decoder.decode();
+          validateJsonStructureBounds(text);
           return JSON.parse(text);
         } finally {
           reader.releaseLock();
@@ -273,6 +308,7 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
       if (new TextEncoder().encode(text).byteLength > jsonByteLimit) {
         throw new Error("供应商返回的 JSON 响应过大。");
       }
+      validateJsonStructureBounds(text);
       return JSON.parse(text);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
@@ -297,6 +333,8 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
       await chat([{ role: "user", content: voiceChatTestText }], signal);
     },
     async transcribe(recording, signal, hint) {
+      if (recording.size <= 0) throw new Error("录音内容为空，请重试。");
+      if (recording.size > audioByteLimit) throw new Error("录音文件超过 8 MB 上限，请缩短单次录音时长。");
       const mime = (recording.type || "").split(";")[0].trim().toLowerCase();
       const extension = mime
         ? (Object.hasOwn(recordingExtensions, mime) ? recordingExtensions[mime] : undefined)
@@ -341,6 +379,25 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
           reader.releaseLock();
         }
         if (!size) throw new Error("供应商返回了空音频。");
+        if (type === "application/octet-stream") {
+          const head = new Uint8Array(Math.min(12, size));
+          let off = 0;
+          for (const chunk of chunks) {
+            const take = Math.min(chunk.byteLength, head.byteLength - off);
+            head.set(chunk.subarray(0, take), off);
+            off += take;
+            if (off >= head.byteLength) break;
+          }
+          const isAudioMagic =
+            (head.length >= 3 && head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) || // ID3 (MP3)
+            (head.length >= 2 && head[0] === 0xff && (head[1]! & 0xe0) === 0xe0) || // MPEG frame sync
+            (head.length >= 4 && head[0] === 0x4f && head[1] === 0x67 && head[2] === 0x67 && head[3] === 0x53) || // OggS
+            (head.length >= 4 && head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46) || // RIFF/WAV
+            (head.length >= 4 && head[0] === 0x66 && head[1] === 0x4c && head[2] === 0x61 && head[3] === 0x43) || // fLaC
+            (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) || // WebM/EBML
+            (head.length >= 8 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70); // MP4/M4A ftyp
+          if (!isAudioMagic) throw new Error("供应商返回了无法识别的非音频二进制数据。");
+        }
         return new Blob(chunks, { type: type === "application/octet-stream" ? "audio/mpeg" : type });
       });
     },

@@ -47,7 +47,11 @@ class VoiceSecretStore(context: Context) {
     }
 
     @Synchronized
-    fun hasSavedToken(): Boolean = secretFile.exists() && secretFile.length() in 18L..MAX_SECRET_BYTES
+    fun hasSavedToken(): Boolean {
+        if (!secretFile.exists() || secretFile.length() !in 18L..MAX_SECRET_BYTES) return false
+        // 若 Keystore 明确返回别名不存在则不再报假阳性；Keystore 瞬时不可达时保留 true 避免误判
+        return runCatching { getExistingKey() != null }.getOrDefault(true)
+    }
 
     @Synchronized
     fun saveToken(token: String): Boolean {
@@ -107,7 +111,12 @@ class VoiceSecretStore(context: Context) {
             }
             val iv = raw.copyOfRange(2, 2 + ivLen)
             val ciphertext = raw.copyOfRange(2 + ivLen, raw.size)
-            val key = getExistingKey() ?: return null
+            val key = getExistingKey()
+            if (key == null) {
+                // Keystore 正常响应但别名已永久丢失，清理孤立密文避免 hasSavedToken() 假阳性
+                clearToken()
+                return null
+            }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
             if (ver == FORMAT_VERSION_V2) {

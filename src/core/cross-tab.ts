@@ -1,4 +1,4 @@
-import { CROSS_TAB_GUARD_KEYS, STORAGE_KEYS } from "./storage-keys";
+import { CROSS_TAB_GUARD_KEYS, evictRegenerableCache, STORAGE_KEYS } from "./storage-keys";
 
 export const CROSS_TAB_STALE_EVENT = "lena:cross-tab-stale";
 
@@ -41,11 +41,41 @@ export function verifyAndBumpCrossTabRev(): boolean {
       return false;
     }
     const nextRev = `${tabInstanceId}:${++revCounter}`;
-    localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
-    knownRev = nextRev;
+    try {
+      localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+      knownRev = nextRev;
+    } catch {
+      if (evictRegenerableCache()) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+          knownRev = nextRev;
+        } catch {
+          /* best effort when storage completely full */
+        }
+      }
+    }
     return true;
   } catch {
     return true;
+  }
+}
+
+/** 强制推进跨标签页单调修订号（供备份导入等已校验非陈旧的全量覆盖事务完成后通知其他标签页）。 */
+export function bumpCrossTabRevForce(): void {
+  if (typeof localStorage === "undefined") return;
+  const nextRev = `${tabInstanceId}:${++revCounter}`;
+  try {
+    localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+    knownRev = nextRev;
+  } catch {
+    if (evictRegenerableCache()) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+        knownRev = nextRev;
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
 

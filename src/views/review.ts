@@ -1,6 +1,7 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { buildClozeFromContext, contextHref, getWordContexts, scoreClozeAnswer } from "../core/contexts";
+import { isCrossTabStale } from "../core/cross-tab";
 import {
   answerReview,
   dueCount,
@@ -41,6 +42,7 @@ function readStyle(): ReviewStyle {
 }
 
 function writeStyle(style: ReviewStyle): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(STYLE_KEY, style);
   } catch {

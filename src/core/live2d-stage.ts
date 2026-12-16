@@ -1,4 +1,59 @@
+import { validateJsonStructureBounds } from "./json-guard";
+
 export type Live2dWeatherKind = "none" | "rain" | "mist" | "dust" | "dusk";
+
+/** 预解析 PNG/WebP/JPEG 文件头宽高，在交给浏览器完整解码前拦截高压缩贴图解压炸弹。 */
+export function parseImageHeaderDimensions(buf: ArrayBuffer): { width: number; height: number } | null {
+  const b = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  // PNG: 8-byte signature + IHDR chunk (width @16, height @20)
+  if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 &&
+      b[12] === 0x49 && b[13] === 0x48 && b[14] === 0x44 && b[15] === 0x52) {
+    return { width: dv.getUint32(16, false), height: dv.getUint32(20, false) };
+  }
+  // WebP: RIFF....WEBP
+  if (b.length >= 30 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
+    const chunk = String.fromCharCode(b[12]!, b[13]!, b[14]!, b[15]!);
+    if (chunk === "VP8X") {
+      return {
+        width: 1 + (b[24]! | (b[25]! << 8) | (b[26]! << 16)),
+        height: 1 + (b[27]! | (b[28]! << 8) | (b[29]! << 16)),
+      };
+    }
+    if (chunk === "VP8 ") {
+      return { width: dv.getUint16(26, true) & 0x3fff, height: dv.getUint16(28, true) & 0x3fff };
+    }
+    if (chunk === "VP8L") {
+      const bits = dv.getUint32(21, true);
+      return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >>> 14) & 0x3fff) };
+    }
+  }
+  // JPEG: SOI (FF D8) -> scan markers for SOF0..SOF3/SOF5..SOF7/SOF9..SOF11/SOF13..SOF15
+  if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let off = 2;
+    while (off + 4 < b.length) {
+      if (b[off] !== 0xff) break;
+      while (off < b.length && b[off] === 0xff) off++;
+      if (off >= b.length) break;
+      const marker = b[off++]!;
+      if (marker === 0xd9 || marker === 0xda) break;
+      if (off + 2 > b.length) break;
+      const segLen = dv.getUint16(off, false);
+      if (segLen < 2 || off + segLen > b.length) break;
+      const isSof =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (isSof && off + 7 <= b.length) {
+        return { height: dv.getUint16(off + 3, false), width: dv.getUint16(off + 5, false) };
+      }
+      off += segLen;
+    }
+  }
+  return null;
+}
 
 /** 内置全角色 16 套 2.5D 多层骨骼 Live2D 立绘包白名单（含独立 body/head/可选 hair_back & eyes_gaze 与手绘眨眼/口型差分）。 */
 export const BUNDLED_LIVE2D_RIG_IDS: ReadonlySet<string> = new Set([
@@ -1369,6 +1424,13 @@ export class WebLive2dProController {
     this.syncLayerVisibility();
   }
 
+  clearCubismCore(): void {
+    this.coreLoadEpoch += 1;
+    this.coreVersion += 1;
+    sharedCubismCoreText = null;
+    this.clearCubismModel();
+  }
+
   async loadCubismCoreFile(file: File): Promise<void> {
     if (this.destroyed) return;
     if (file.size < 10_000 || file.size > 3 * 1024 * 1024) {
@@ -1447,6 +1509,7 @@ export class WebLive2dProController {
     }
     const modelJsonText = await modelJsonEntry.text();
     assertStillCurrent();
+    validateJsonStructureBounds(modelJsonText);
     const meta = JSON.parse(modelJsonText) as {
       FileReferences?: { Moc?: string; Textures?: string[] };
     };
@@ -1480,9 +1543,15 @@ export class WebLive2dProController {
 
     const mocFile = lookup(refs.Moc);
     if (!mocFile) throw new Error(`未找到骨骼文件：${refs.Moc}`);
+    if (mocFile.size > 16 * 1024 * 1024) {
+      throw new Error("骨骼文件 (.moc3) 超过 16 MB 上限");
+    }
     const mocBytes = await mocFile.arrayBuffer();
     assertStillCurrent();
 
+    const MAX_TEX_DIM = 4096;
+    const MAX_TOTAL_TEX_PIXELS = 32_000_000;
+    let totalTexPixels = 0;
     const uniqueTexMap = new Map<File, number>();
     const textures: Array<{ mime: string; bytes: ArrayBuffer }> = [];
     const textureSlots: number[] = [];
@@ -1499,6 +1568,14 @@ export class WebLive2dProController {
       }
       const bytes = await tf.arrayBuffer();
       assertStillCurrent();
+      const dims = parseImageHeaderDimensions(bytes);
+      if (!dims || dims.width <= 0 || dims.height <= 0 || dims.width > MAX_TEX_DIM || dims.height > MAX_TEX_DIM) {
+        throw new Error(`贴图 ${texRel} 格式无效或尺寸超过 ${MAX_TEX_DIM}px 安全上限`);
+      }
+      totalTexPixels += dims.width * dims.height;
+      if (totalTexPixels > MAX_TOTAL_TEX_PIXELS) {
+        throw new Error("模型贴图总像素超过安全上限，已拒绝加载");
+      }
       const lowerTex = texRel.toLowerCase();
       const rawMime = (tf.type || "").toLowerCase();
       const mime =
@@ -1694,6 +1771,7 @@ export class WebLive2dProController {
     iframe.className = "gal-live2d-cubism-iframe";
     iframe.setAttribute("sandbox", "allow-scripts");
     iframe.setAttribute("referrerpolicy", "no-referrer");
+    iframe.setAttribute("allow", "camera 'none'; microphone 'none'; geolocation 'none'; autoplay 'none'; clipboard-read 'none'; clipboard-write 'none'");
     iframe.setAttribute("aria-hidden", "true");
     iframe.setAttribute("title", "Live2D Pro Model Stage");
     // 独立静态 HTML 文档（不继承父页 index.html 的 script-src 'self'，由其自身独立 <meta> CSP 隔离，且无 allow-same-origin 保持 null origin）

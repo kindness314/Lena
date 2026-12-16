@@ -25,14 +25,29 @@ type VoiceSession = {
 
 let activeSession: VoiceSession | undefined;
 
-function clearSessionOutsideChat(): void {
-  if (isVoiceSessionRoute(location.hash) || !activeSession) return;
+function wipeActiveSession(): void {
+  if (!activeSession) return;
   activeSession.provider = undefined;
   activeSession.cachedTokens = undefined;
   activeSession.conversation.clear();
   activeSession.cache.clear();
   activeSession = undefined;
   window.removeEventListener("route:before", clearSessionOutsideChat);
+  window.removeEventListener("pagehide", wipeActiveSession);
+}
+
+function clearSessionOutsideChat(): void {
+  if (isVoiceSessionRoute(location.hash) || !activeSession) return;
+  wipeActiveSession();
+}
+
+function ensureActiveSession(): VoiceSession {
+  if (!activeSession) {
+    activeSession = { conversation: new VoiceConversation(), cache: new AudioCache() };
+    window.addEventListener("route:before", clearSessionOutsideChat);
+    window.addEventListener("pagehide", wipeActiveSession);
+  }
+  return activeSession;
 }
 
 function providerField(id: string, label: string, placeholder: string, options: { hint?: string; type?: string; required?: boolean } = {}) {
@@ -63,14 +78,10 @@ function button(text: string, action?: () => void) {
 }
 
 export function renderVoice(ctx: Ctx): HTMLElement {
-  if (!activeSession) {
-    activeSession = { conversation: new VoiceConversation(), cache: new AudioCache() };
-    window.addEventListener("route:before", clearSessionOutsideChat);
-  }
-  const session = activeSession;
-  const { conversation, cache } = session;
+  let session = ensureActiveSession();
+  let { conversation, cache } = session;
   let client = session.provider?.client;
-  const requests = new AbortController();
+  let requests = new AbortController();
   let disposed = false;
   let busy = false;
   let capture: RecordingCapture | undefined;
@@ -773,6 +784,9 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       if (!sameChatEndpoint) clearConversation();
       cache.clear();
       const origin = new URL(config.baseUrl).origin;
+      session = ensureActiveSession();
+      conversation = session.conversation;
+      cache = session.cache;
       session.provider = { client, config, origin, chatVerified, token: credential };
       syncTokenBadge();
       recipient.textContent = `接收方 · ${origin}`;
@@ -819,25 +833,50 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     }
   };
   const onPageHide = () => {
+    requests.abort();
+    requests = new AbortController();
+    resetProviderTest();
     releaseRecording();
     stopShadowRecorder(true);
-    token.input.value = "";
-    if (activeSession) {
-      activeSession.provider = undefined;
-      activeSession.cachedTokens = undefined;
-      activeSession.conversation.clear();
-      activeSession.cache.clear();
-      activeSession = undefined;
+    shadowAudio.pause();
+    shadowAudio.removeAttribute("src");
+    shadowAudio.load();
+    shadowAudio.hidden = true;
+    if (shadowAudioUrl) {
+      URL.revokeObjectURL(shadowAudioUrl);
+      shadowAudioUrl = undefined;
     }
+    clearConversation();
+    stopPlayback();
+    token.input.value = "";
+    clearTokenRequested = false;
+    wipeActiveSession();
     client = undefined;
+    recipient.textContent = "";
+    providerStatus.textContent = loadVoiceConfig()
+      ? "已填入上次保存的设置，尚未应用。请按需重新输入令牌，然后应用设置。"
+      : "尚未应用供应商设置。";
+    if (configuration.open) configuration.close();
     syncTokenBadge();
+    update();
+  };
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (!event.persisted || disposed) return;
+    session = ensureActiveSession();
+    conversation = session.conversation;
+    cache = session.cache;
+    client = session.provider?.client;
+    syncTokenBadge();
+    update();
   };
   document.addEventListener("visibilitychange", onVisibilityOrHide);
   window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
   window.addEventListener("route:before", () => {
     disposed = true;
     document.removeEventListener("visibilitychange", onVisibilityOrHide);
     window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onPageShow);
     requests.abort();
     resetProviderTest();
     releaseRecording();

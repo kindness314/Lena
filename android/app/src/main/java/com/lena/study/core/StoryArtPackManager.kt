@@ -20,6 +20,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
@@ -78,7 +79,23 @@ class StoryArtPackManager(context: Context) {
     private val rootDir = File(appContext.filesDir, "story_packs")
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val packFileIndex = ConcurrentHashMap<String, Set<String>>()
+    private val packGenerations = ConcurrentHashMap<String, AtomicLong>()
     private val packMutex = Mutex()
+
+    init {
+        runCatching {
+            if (rootDir.exists() && rootDir.isDirectory) {
+                rootDir.listFiles()?.forEach { child ->
+                    if (child.isDirectory && (child.name.contains("_staging_") || child.name.contains("_old_"))) {
+                        runCatching { child.deleteRecursively() }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun generationOf(safeKey: String): AtomicLong =
+        packGenerations.computeIfAbsent(safeKey) { AtomicLong(0L) }
 
     companion object {
         private val ALLOWED_IMAGE_EXTS = setOf("webp", "png", "jpg", "jpeg")
@@ -112,20 +129,26 @@ class StoryArtPackManager(context: Context) {
         }
     }
 
-    private fun normalizedPackKey(book: String): String {
-        val key = book.lowercase().let { if (it == "cet6_full") "cet6" else it }
-        return if (key in VALID_PACK_KEYS) key else "cet6"
+    private fun normalizedPackKeyOrNull(book: String): String? {
+        val key = book.trim().lowercase().let { if (it == "cet6_full") "cet6" else it }
+        return if (key in VALID_PACK_KEYS) key else null
     }
 
-    fun packUrlForBook(book: String): String = "$STORY_PACK_RELEASE_BASE/lena-story-pack-${normalizedPackKey(book)}.zip"
+    private fun requireValidPackKey(book: String): String =
+        normalizedPackKeyOrNull(book) ?: throw IllegalArgumentException("不支持的词书图包标识：$book")
 
-    private fun bookDir(book: String): File = File(rootDir, normalizedPackKey(book))
+    fun packUrlForBook(book: String): String = "$STORY_PACK_RELEASE_BASE/lena-story-pack-${requireValidPackKey(book)}.zip"
+
+    private fun bookDirForSafeKey(safeKey: String): File = File(rootDir, safeKey)
 
     private fun getOrBuildPackIndex(safeKey: String): Set<String> {
         packFileIndex[safeKey]?.let { return it }
-        val dir = bookDir(safeKey)
+        val genBefore = generationOf(safeKey).get()
+        val dir = bookDirForSafeKey(safeKey)
         if (!dir.exists() || !dir.isDirectory) {
-            packFileIndex[safeKey] = emptySet()
+            if (generationOf(safeKey).get() == genBefore) {
+                packFileIndex[safeKey] = emptySet()
+            }
             return emptySet()
         }
         val built = runCatching {
@@ -140,7 +163,9 @@ class StoryArtPackManager(context: Context) {
                 }
                 .toHashSet()
         }.getOrDefault(emptySet())
-        packFileIndex[safeKey] = built
+        if (generationOf(safeKey).get() == genBefore) {
+            packFileIndex[safeKey] = built
+        }
         return built
     }
 
@@ -153,22 +178,23 @@ class StoryArtPackManager(context: Context) {
         if (clean.isEmpty() || clean.contains("..") || clean.any { it.code < 0x20 }) {
             return "file:///android_asset/art/story/lena-avatar.webp"
         }
-        val safeKey = normalizedPackKey(book)
-        if (clean in getOrBuildPackIndex(safeKey)) {
-            return File(bookDir(safeKey), clean)
+        val safeKey = normalizedPackKeyOrNull(book)
+        if (safeKey != null && clean in getOrBuildPackIndex(safeKey)) {
+            return File(bookDirForSafeKey(safeKey), clean)
         }
         if (clean in getOrBuildPackIndex("shared")) {
-            return File(bookDir("shared"), clean)
+            return File(bookDirForSafeKey("shared"), clean)
         }
         return "file:///android_asset/art/story/$clean"
     }
 
     fun currentPackState(book: String): StoryPackInstallState {
-        val safeKey = normalizedPackKey(book)
+        val safeKey = normalizedPackKeyOrNull(book) ?: return StoryPackInstallState.NotInstalled
         if (!packFileIndex.containsKey("shared")) getOrBuildPackIndex("shared")
-        val dir = bookDir(safeKey)
+        val genBefore = generationOf(safeKey).get()
+        val dir = bookDirForSafeKey(safeKey)
         if (!dir.exists()) {
-            packFileIndex[safeKey] = emptySet()
+            if (generationOf(safeKey).get() == genBefore) packFileIndex[safeKey] = emptySet()
             return StoryPackInstallState.NotInstalled
         }
         val canonRoot = runCatching { dir.canonicalFile }.getOrNull()
@@ -183,7 +209,9 @@ class StoryArtPackManager(context: Context) {
                 }
             }
         }
-        packFileIndex[safeKey] = indexed
+        if (generationOf(safeKey).get() == genBefore) {
+            packFileIndex[safeKey] = indexed
+        }
         val images = files.count { it.extension.lowercase() in setOf("webp", "png", "jpg", "jpeg") }
         if (images == 0) return StoryPackInstallState.NotInstalled
         val bytes = files.sumOf { it.length() }
@@ -191,7 +219,8 @@ class StoryArtPackManager(context: Context) {
     }
 
     fun loadDownloadedManifest(book: String): StoryPackManifest? {
-        val file = File(bookDir(book), "cg_manifest.json")
+        val safeKey = normalizedPackKeyOrNull(book) ?: return null
+        val file = File(bookDirForSafeKey(safeKey), "cg_manifest.json")
         if (!file.exists() || !file.isFile || file.length() > MAX_MANIFEST_BYTES) return null
         return runCatching {
             sanitizeManifest(json.decodeFromString<StoryPackManifest>(file.readText(Charsets.UTF_8)))
@@ -222,14 +251,19 @@ class StoryArtPackManager(context: Context) {
         },
     )
 
-    fun deletePack(book: String): Boolean {
-        val safeKey = normalizedPackKey(book)
-        val ok = runCatching {
-            val dir = bookDir(safeKey)
-            if (dir.exists()) dir.deleteRecursively() else true
-        }.getOrDefault(false)
-        packFileIndex.remove(safeKey)
-        return ok
+    suspend fun deletePack(book: String): Boolean = withContext(Dispatchers.IO) {
+        val safeKey = normalizedPackKeyOrNull(book) ?: return@withContext false
+        packMutex.withLock {
+            generationOf(safeKey).incrementAndGet()
+            packFileIndex.remove(safeKey)
+            val ok = runCatching {
+                val dir = bookDirForSafeKey(safeKey)
+                if (dir.exists()) dir.deleteRecursively() else true
+            }.getOrDefault(false)
+            generationOf(safeKey).incrementAndGet()
+            packFileIndex.remove(safeKey)
+            ok
+        }
     }
 
     suspend fun downloadAndInstallPack(
@@ -238,7 +272,8 @@ class StoryArtPackManager(context: Context) {
         onProgress: (StoryPackInstallState) -> Unit,
     ): Result<StoryPackInstallState.Ready> = withContext(Dispatchers.IO) {
         packMutex.withLock {
-            val safeKey = normalizedPackKey(book)
+            val safeKey = normalizedPackKeyOrNull(book)
+                ?: return@withLock Result.failure(IllegalArgumentException("不支持的词书图包标识：$book"))
             val expectedSha = STORY_PACK_OFFICIAL_SHA256[safeKey]
                 ?: return@withLock Result.failure(
                     IllegalStateException("未找到该词书的官方 SHA-256 校验清单（$safeKey），已中止下载。"),
@@ -338,7 +373,8 @@ class StoryArtPackManager(context: Context) {
         onProgress: (StoryPackInstallState) -> Unit,
     ): Result<StoryPackInstallState.Ready> = withContext(Dispatchers.IO) {
         packMutex.withLock {
-            val safeKey = normalizedPackKey(book)
+            val safeKey = normalizedPackKeyOrNull(book)
+                ?: return@withLock Result.failure(IllegalArgumentException("不支持的词书图包标识：$book"))
             val expectedSha = STORY_PACK_OFFICIAL_SHA256[safeKey]
                 ?: return@withLock Result.failure(
                     IllegalStateException("未找到该词书的官方 SHA-256 校验清单（$safeKey），已中止导入。"),
@@ -385,7 +421,7 @@ class StoryArtPackManager(context: Context) {
         rawStream: InputStream,
         onProgress: (StoryPackInstallState) -> Unit,
     ): StoryPackInstallState.Ready {
-        val safeKey = normalizedPackKey(book)
+        val safeKey = requireValidPackKey(book)
         val staging = File(rootDir, "${safeKey}_staging_${UUID.randomUUID()}")
         staging.mkdirs()
         try {
@@ -502,9 +538,11 @@ class StoryArtPackManager(context: Context) {
                 error("图包清单中有 $missingCount 张图片缺失、非图片格式或为空，已中止安装")
             }
 
-            val dest = bookDir(safeKey)
+            val dest = bookDirForSafeKey(safeKey)
             val backup = File(rootDir, "${safeKey}_old_${UUID.randomUUID()}")
             val hadExisting = dest.exists()
+            generationOf(safeKey).incrementAndGet()
+            packFileIndex.remove(safeKey)
             if (hadExisting && !dest.renameTo(backup)) {
                 error("无法备份当前图包目录，已保留原图包未覆盖")
             }
@@ -520,6 +558,7 @@ class StoryArtPackManager(context: Context) {
             if (hadExisting) {
                 runCatching { if (backup.exists()) backup.deleteRecursively() }
             }
+            generationOf(safeKey).incrementAndGet()
             packFileIndex.remove(safeKey)
             getOrBuildPackIndex(safeKey)
             return StoryPackInstallState.Ready(imageCount = extractedImages, diskBytes = totalBytes)

@@ -24,10 +24,14 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.URI
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
 
 const val VOICE_TURN_LIMIT = 20
 const val VOICE_DRAFT_LIMIT = 1500
@@ -118,10 +122,39 @@ fun isPrivateOrLoopbackHost(host: String): Boolean {
 
 private fun isLinkLocalMetadataHost(host: String): Boolean {
     val clean = host.trim().lowercase().removePrefix("[").removeSuffix("]").trimEnd('.')
+    if (clean.isEmpty()) return true
+    if (clean == "0.0.0.0" || clean == "::" || clean == "metadata.google.internal") return true
+    if (clean.contains(':')) {
+        val noZone = clean.substringBefore('%')
+        if (noZone == "fd00:ec2::254") return true
+        val first = noZone.substringBefore(':')
+        val v = first.toIntOrNull(16)
+        if (v != null && v in 0xFE80..0xFEBF) return true
+        if (noZone.contains("169.254.") || noZone.contains("a9fe:")) return true
+        return false
+    }
+    // 拦截非规范 IPv4（单整数如 2852039166、十六进制 0xa9fea9fe、八进制 0251.0376.x.x 等）及 0/8、169.254/16
+    if (clean.all { it in '0'..'9' } || clean.startsWith("0x")) {
+        val numeric = if (clean.startsWith("0x")) clean.drop(2).toLongOrNull(16) else clean.toLongOrNull()
+        if (numeric != null && numeric in 0L..0xFFFFFFFFL) {
+            val a = ((numeric ushr 24) and 0xFFL).toInt()
+            val b = ((numeric ushr 16) and 0xFFL).toInt()
+            if (a == 0 || a >= 224 || (a == 169 && b == 254)) return true
+        }
+    }
     val parts = clean.split('.')
-    if (parts.size == 4) {
-        val nums = parts.map { it.toIntOrNull() ?: return false }
-        if (nums[0] == 169 && nums[1] == 254) return true
+    if (parts.size in 2..4 && parts.all { p -> p.isNotEmpty() && (p.all { it in '0'..'9' } || p.startsWith("0x")) }) {
+        val parsed = parts.map { p ->
+            when {
+                p.startsWith("0x") -> p.drop(2).toLongOrNull(16)
+                p.length > 1 && p.startsWith('0') -> p.toLongOrNull(8)
+                else -> p.toLongOrNull(10)
+            }
+        }
+        val a = parsed.getOrNull(0) ?: return false
+        val b = parsed.getOrNull(1) ?: 0L
+        if (a == 0L || a >= 224L) return true
+        if (a == 169L && (b == 254L || (parts.size == 2 && ((b ushr 16) and 0xFFL) == 254L))) return true
     }
     return false
 }
@@ -161,11 +194,13 @@ fun normalizeVoiceBaseUrl(raw: String): String {
         throw VoiceProviderException("API 基础地址端口无效。")
     }
     val rawPath = uri.rawPath ?: ""
-    if (rawPath.split('/').any { seg ->
-            val low = seg.lowercase()
-            low == ".." || low.contains("%2e%2e") || low.contains("%2f") || low.contains("%5c")
-        }
-    ) {
+    val decodedPath = uri.path ?: ""
+    val hasBadRawSegment = rawPath.split('/').any { seg ->
+        val low = seg.lowercase()
+        low == ".." || low == "." || low.contains("%2e") || low.contains("%2f") || low.contains("%5c") || low.contains("%25")
+    }
+    val hasBadDecodedSegment = decodedPath.split('/').any { seg -> seg == ".." || seg == "." }
+    if (hasBadRawSegment || hasBadDecodedSegment) {
         throw VoiceProviderException("API 基础地址路径不能包含目录穿越片段。")
     }
     val path = rawPath.trimEnd('/')
@@ -372,7 +407,25 @@ class HttpVoiceTransport : VoiceTransport {
             }
         }
         try {
-            val conn = (URL(request.url).openConnection() as HttpURLConnection).apply {
+            val uri = URI(request.url)
+            val scheme = uri.scheme?.lowercase() ?: throw VoiceProviderException("API 基础地址协议无效。")
+            val originalHost = uri.host?.trim()?.lowercase()?.removePrefix("[")?.removeSuffix("]")?.trimEnd('.')
+                ?: throw VoiceProviderException("API 基础地址缺少有效主机名。")
+            val resolved = InetAddress.getAllByName(originalHost)
+            if (resolved.isEmpty() || resolved.any { isMetadataOrForbiddenVoiceAddress(it) }) {
+                throw VoiceProviderException("目标地址解析到链路本地、元数据或受限网段，已拒绝连接。")
+            }
+            val pinnedAddr = resolved.first()
+            val ipLiteral = pinnedAddr.hostAddress?.substringBefore('%')
+                ?: throw VoiceProviderException("无法确定目标服务器 IP。")
+            val pinnedHost = if (pinnedAddr is Inet6Address) "[$ipLiteral]" else ipLiteral
+            val pathPart = uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
+            val filePart = if (uri.rawQuery != null) "$pathPart?${uri.rawQuery}" else pathPart
+            val pinnedUrl = URL(scheme, pinnedHost, uri.port, filePart)
+            val defaultPort = if (scheme == "https") 443 else 80
+            val hostForHeader = if (originalHost.contains(':')) "[$originalHost]" else originalHost
+            val hostHeader = if (uri.port > 0 && uri.port != defaultPort) "$hostForHeader:${uri.port}" else hostForHeader
+            val conn = (pinnedUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = request.method
                 connectTimeout = request.connectTimeoutMs
                 readTimeout = request.readTimeoutMs
@@ -380,6 +433,12 @@ class HttpVoiceTransport : VoiceTransport {
                 instanceFollowRedirects = false
                 useCaches = false
                 doInput = true
+                setRequestProperty("Host", hostHeader)
+                if (this is HttpsURLConnection) {
+                    val defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+                    sslSocketFactory = PinnedHostSniSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), originalHost)
+                    hostnameVerifier = HostnameVerifier { _, session -> defaultVerifier.verify(originalHost, session) }
+                }
                 for ((k, v) in request.headers) {
                     setRequestProperty(k, v)
                 }

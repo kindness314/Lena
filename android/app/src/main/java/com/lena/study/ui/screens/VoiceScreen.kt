@@ -57,12 +57,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.lena.study.R
 import com.lena.study.core.*
+import com.lena.study.ui.SecureDialogOverlayGuard
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.theme.*
@@ -1110,16 +1113,14 @@ private fun VoiceProviderConfigDialog(
 
     AlertDialog(
         onDismissRequest = { if (!testing) onDismiss() },
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text("配置语音对话供应商") },
         text = {
+            SecureDialogOverlayGuard()
             val dialogView = LocalView.current
             DisposableEffect(dialogView) {
                 val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
                 dlgWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    runCatching { dlgWindow?.setHideOverlayWindows(true) }
-                }
-                dialogView.filterTouchesWhenObscured = true
                 onDispose {
                     dlgWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }

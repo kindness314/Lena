@@ -26,6 +26,7 @@ import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
+import com.lena.study.ui.SecureDialogOverlayGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -845,6 +846,7 @@ private fun SettingsPane(
                 }
             },
             text = {
+                SecureDialogOverlayGuard()
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1022,11 +1024,7 @@ private fun VoicePresetsCard(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     AssistChip(
                                         onClick = { customModelUrl = KOKORO_OFFICIAL_URL },
-                                        label = { Text("GitHub 官方源", style = MaterialTheme.typography.labelSmall) },
-                                    )
-                                    AssistChip(
-                                        onClick = { customModelUrl = "https://ghfast.top/$KOKORO_OFFICIAL_URL" },
-                                        label = { Text("第三方加速镜像", style = MaterialTheme.typography.labelSmall) },
+                                        label = { Text("恢复 GitHub 官方源", style = MaterialTheme.typography.labelSmall) },
                                     )
                                 }
                             }

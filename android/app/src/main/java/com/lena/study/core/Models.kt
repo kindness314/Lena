@@ -89,13 +89,13 @@ data class WordState(
 
 @Serializable
 data class ChatMsg(
-    val id: String,
-    val w: String,
+    val id: String = "",
+    val w: String = "",
     val en: String = "",
     val exampleZh: String? = null,
-    val zh: String,
-    val opts: List<String>,
-    val correct: Int,
+    val zh: String = "",
+    val opts: List<String> = emptyList(),
+    val correct: Int = 0,
     val picked: Int? = null,
     val isReview: Boolean = false,
 )
@@ -115,9 +115,9 @@ data class BookChatSnapshot(
 
 @Serializable
 data class Goal(
-    val id: String,
-    val name: String,
-    val date: String,
+    val id: String = "",
+    val name: String = "",
+    val date: String = "",
 )
 
 @Serializable
@@ -184,7 +184,7 @@ data class SavedWordContext(
 data class WorkspaceBackup(
     val v: Int = 1,
     val words: Map<String, WordState> = emptyMap(),
-    val chat: ChatSession = ChatSession(),
+    val chat: JsonElement? = null,
     val storySeen: Int = 0,
     val storySceneId: String = "",
     val bookChats: Map<String, BookChatSnapshot> = emptyMap(),
@@ -197,9 +197,9 @@ data class WorkspaceBackup(
     val log: List<JsonElement> = emptyList(),
     val story: JsonElement? = null,
     val prefs: JsonElement? = null,
-    val campaign: BookCampaign? = null,
-    val imports: List<ImportedArticle>? = null,
-    val contexts: Map<String, List<SavedWordContext>>? = null,
+    val campaign: JsonElement? = null,
+    val imports: JsonElement? = null,
+    val contexts: JsonElement? = null,
 )
 
 @Serializable

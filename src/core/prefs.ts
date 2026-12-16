@@ -1,4 +1,4 @@
-import { isCrossTabStale } from "./cross-tab";
+import { isCrossTabStale, verifyAndBumpCrossTabRev } from "./cross-tab";
 import { isSafeDictKey } from "./json-guard";
 import { STORAGE_KEYS } from "./storage-keys";
 import type { ThemeMode } from "./types";
@@ -205,7 +205,7 @@ export function restoreWorkspacePrefsRaw(snapshot: Record<string, string | null>
 
 export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: boolean; force?: boolean }): boolean {
   if (typeof localStorage === "undefined") return false;
-  if (!opts?.force && isCrossTabStale()) return false;
+  if (!opts?.force && (isCrossTabStale() || !verifyAndBumpCrossTabRev())) return false;
   const replace = opts?.replace ?? true;
   const clean = sanitizeWorkspacePrefs(prefs);
   const previousRaw = snapshotWorkspacePrefsRaw();

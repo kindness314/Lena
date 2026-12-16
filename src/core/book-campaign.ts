@@ -1,4 +1,4 @@
-import { isCrossTabStale } from "./cross-tab";
+import { isCrossTabStale, verifyAndBumpCrossTabRev } from "./cross-tab";
 import { CAMPAIGN_CORRUPT_PREFIX, evictRegenerableCache, STORAGE_KEYS } from "./storage-keys";
 import { BOOK_IDS, type BookId } from "./wordbooks";
 
@@ -285,7 +285,7 @@ export function readBookCampaign(): BookCampaign {
 }
 
 export function writeBookCampaign(save: BookCampaign, opts?: { force?: boolean; skipUnsavedBuffer?: boolean }): boolean {
-  if (!opts?.force && (campaignLoadBlocked || isCrossTabStale())) {
+  if (!opts?.force && (campaignLoadBlocked || isCrossTabStale() || !verifyAndBumpCrossTabRev())) {
     if (!opts?.skipUnsavedBuffer) unsaved = save;
     return false;
   }

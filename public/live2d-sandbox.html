@@ -36,8 +36,52 @@ canvas{width:100%;height:100%;display:block;}
     abortUnsafeContext();
     return;
   }
-  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource','open']) {
+  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource','WebTransport','AudioContext','webkitAudioContext','speechSynthesis','open']) {
     try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch(e){}
+  }
+  try { Object.defineProperty(navigator, 'vibrate', { value: undefined, writable: false, configurable: false }); } catch(e){}
+  const nativePortPost = (typeof MessagePort !== 'undefined' && MessagePort.prototype && typeof MessagePort.prototype.postMessage === 'function')
+    ? Function.prototype.call.bind(MessagePort.prototype.postMessage)
+    : null;
+  const nativeParentPost = (window.parent && typeof window.parent.postMessage === 'function')
+    ? window.parent.postMessage.bind(window.parent)
+    : null;
+  const origCreate = Document.prototype.createElement;
+  const origCreateNs = Document.prototype.createElementNS;
+  const blockFn = function() { throw new Error('blocked'); };
+  const blockedTags = { iframe: 1, frame: 1, object: 1, embed: 1 };
+  try {
+    Object.defineProperty(Document.prototype, 'createElement', {
+      value: function(tag) {
+        if (blockedTags[String(tag || '').toLowerCase()]) throw new Error('blocked');
+        return origCreate.apply(this, arguments);
+      },
+      writable: false, configurable: false
+    });
+    Object.defineProperty(Document.prototype, 'createElementNS', {
+      value: function(ns, tag) {
+        if (blockedTags[String(tag || '').toLowerCase()]) throw new Error('blocked');
+        return origCreateNs.apply(this, arguments);
+      },
+      writable: false, configurable: false
+    });
+    for (const m of ['write', 'writeln']) {
+      Object.defineProperty(Document.prototype, m, { value: blockFn, writable: false, configurable: false });
+    }
+    for (const m of ['insertAdjacentHTML']) {
+      Object.defineProperty(Element.prototype, m, { value: blockFn, writable: false, configurable: false });
+    }
+    for (const p of ['innerHTML', 'outerHTML']) {
+      Object.defineProperty(Element.prototype, p, { get: () => '', set: blockFn, configurable: false });
+    }
+    if (typeof Range !== 'undefined' && Range.prototype) {
+      Object.defineProperty(Range.prototype, 'createContextualFragment', { value: blockFn, writable: false, configurable: false });
+    }
+  } catch(e){}
+  if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
+    for (const prop of ['contentWindow', 'contentDocument']) {
+      try { Object.defineProperty(HTMLIFrameElement.prototype, prop, { get: () => null, configurable: false }); } catch(e){}
+    }
   }
   let activeGen = 0;
   let initAccepted = false;
@@ -61,7 +105,9 @@ canvas{width:100%;height:100%;display:block;}
   const notify = (type, gen, detail) => {
     const msg = { source: 'lena-live2d-sandbox', type, gen, detail };
     try {
+      if (hostPort && nativePortPost) { nativePortPost(hostPort, msg); return; }
       if (hostPort) { hostPort.postMessage(msg); return; }
+      if (nativeParentPost) { nativeParentPost(msg, expectedOrigin); return; }
       window.parent.postMessage(msg, expectedOrigin);
     } catch(e){}
   };
@@ -218,6 +264,11 @@ canvas{width:100%;height:100%;display:block;}
       gl.uniform1i(uMaskTexLoc, 1);
 
       const drawables = model.drawables;
+      const MAX_DRAWABLES = 2048;
+      const MAX_FRAME_MASK_DRAWS = 512;
+      if (!drawables || !(drawables.count > 0) || drawables.count > MAX_DRAWABLES) {
+        fail(gen, 'drawables count out of bounds'); return;
+      }
       posBuf = gl.createBuffer();
       uvBufs = new Array(drawables.count);
       idxBufs = new Array(drawables.count);
@@ -394,6 +445,7 @@ canvas{width:100%;height:100%;display:block;}
           const masks = drawables.masks || [];
           orderIdx.sort((a, b) => drawables.renderOrders[a] - drawables.renderOrders[b]);
           let drewMain = 0;
+          let frameMaskDraws = 0;
           for (let k = 0; k < orderIdx.length; k++) {
             const i = orderIdx[k];
             const op = drawables.opacities[i];
@@ -401,6 +453,11 @@ canvas{width:100%;height:100%;display:block;}
             const cf = cFlags[i] || 0;
             const mc = maskCounts[i] || 0;
             if (mc > 0) {
+              frameMaskDraws += mc;
+              if (frameMaskDraws > MAX_FRAME_MASK_DRAWS) {
+                fail(gen, 'frame mask draw budget exceeded');
+                return;
+              }
               const maskList = masks[i];
               if (!maskList || maskList.length < mc || !maskSupported || !maskFbo) {
                 fail(gen, 'mask resources or framebuffer invalid');

@@ -1,5 +1,44 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+function writeJsonAtomic(url, data) {
+  const tmp = new URL(`${url.pathname}.tmp`, url);
+  writeFileSync(tmp, JSON.stringify(data));
+  renameSync(tmp, url);
+}
+
+async function readTextBounded(res, maxBytes = MAX_RESPONSE_BYTES) {
+  const len = Number(res.headers.get("content-length") || 0);
+  if (Number.isFinite(len) && len > maxBytes) throw new Error("response exceeds byte limit");
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error("response exceeds byte limit");
+        }
+        chunks.push(decoder.decode(value, { stream: true }));
+      }
+      chunks.push(decoder.decode());
+      return chunks.join("");
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  const text = await res.text();
+  if (Buffer.byteLength(text, "utf8") > maxBytes) throw new Error("response exceeds byte limit");
+  return text;
+}
 
 // Adds paragraph-aligned Chinese translations to the original bilingual corpus.
 //
@@ -56,10 +95,11 @@ let bingAuth = null;
 async function refreshBingAuth() {
   const res = await fetch(BING_PAGE, {
     headers: { "user-agent": USER_AGENT, "accept-language": "en-US,en;q=0.9,zh-CN;q=0.8" },
+    redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`Bing auth HTTP ${res.status}`);
-  const html = await res.text();
+  const html = await readTextBounded(res);
   const ig = html.match(/IG:"([^"]+)"/)?.[1];
   const params = html.match(/params_AbusePreventionHelper\s*=\s*\[([^\]]+)\]/)?.[1];
   if (!ig || !params) throw new Error("Bing auth tokens not found");
@@ -91,6 +131,7 @@ async function request(text) {
           token: bingAuth.token,
           key: bingAuth.key,
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(45_000),
       });
       if (res.status === 429) {
@@ -103,7 +144,7 @@ async function request(text) {
         continue;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = await res.text();
+      const raw = await readTextBounded(res);
       if (!raw.trim()) throw new Error("empty response");
       let data;
       try {
@@ -270,7 +311,7 @@ const pending = [];
 for (const article of articles) {
   if (article.paragraphsZh?.length === article.paragraphs.length && article.translation) continue;
   const hash = sourceHash(article);
-  const hit = cache[article.id];
+  const hit = Object.hasOwn(cache, article.id) ? cache[article.id] : undefined;
   if (hit?.hash === hash && hit.paragraphsZh?.length === article.paragraphs.length) {
     hit.translation = {
       provider: hit.translation?.provider ?? BING_PROVIDER,
@@ -308,7 +349,7 @@ async function worker() {
       };
       done++;
       if (done % 10 === 0 || done === pending.length) {
-        writeFileSync(CACHE, JSON.stringify(cache));
+        writeJsonAtomic(CACHE, cache);
         console.log(`translated ${done}/${pending.length}`);
       }
     } catch (err) {
@@ -318,11 +359,11 @@ async function worker() {
 }
 
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-writeFileSync(CACHE, JSON.stringify(cache));
+writeJsonAtomic(CACHE, cache);
 
 for (const article of articles) {
   if (article.paragraphsZh?.length === article.paragraphs.length && article.translation) continue;
-  const hit = cache[article.id];
+  const hit = Object.hasOwn(cache, article.id) ? cache[article.id] : undefined;
   if (!hit || hit.hash !== sourceHash(article)) continue;
   article.paragraphsZh = hit.paragraphsZh;
   article.translation = {
@@ -331,7 +372,7 @@ for (const article of articles) {
     retrieved: hit.translation.retrieved,
   };
 }
-if (!only) writeFileSync(new URL("articles.json", OUT), JSON.stringify(allArticles));
+if (!only) writeJsonAtomic(new URL("articles.json", OUT), allArticles);
 
 const translated = allArticles.filter((a) => a.paragraphsZh?.length === a.paragraphs.length).length;
 console.log(`articles with full Chinese translation: ${translated}/${allArticles.length}`);

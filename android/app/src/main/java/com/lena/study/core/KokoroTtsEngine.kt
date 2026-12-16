@@ -22,6 +22,9 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
@@ -56,7 +59,8 @@ sealed class KokoroInstallState {
  * 将 Kokoro 输出的单声道 [-1f, 1f] Float PCM 样本编码为标准 16-bit WAV 字节流（纯 Kotlin，可单测）。
  */
 fun encodeMonoPcm16Wav(samples: FloatArray, sampleRate: Int): ByteArray {
-    require(sampleRate > 0) { "Invalid sampleRate: $sampleRate" }
+    require(sampleRate in 8000..192_000) { "Invalid sampleRate: $sampleRate" }
+    require(samples.size <= 16_000_000) { "WAV sample count exceeds safety limit: ${samples.size}" }
     val dataBytes = samples.size * 2
     val totalChunkSize = 36 + dataBytes
     val out = ByteArrayOutputStream(44 + dataBytes)
@@ -165,16 +169,23 @@ class KokoroTtsEngine(context: Context) {
         }
     }
 
-    fun deleteModel(): Boolean {
-        releaseEngine()
-        runCatching {
-            appContext.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("kokoro_") && f.name.endsWith(".tmp") }
-                ?.forEach { runCatching { it.delete() } }
+    suspend fun deleteModel(): Boolean = withContext(Dispatchers.IO) {
+        installMutex.withLock {
+            engineLock.lock()
+            try {
+                releaseEngineLocked()
+                runCatching {
+                    appContext.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("kokoro_") && f.name.endsWith(".tmp") }
+                        ?.forEach { runCatching { it.delete() } }
+                }
+                runCatching { stagingRoot.deleteRecursively() }
+                runCatching {
+                    if (modelDir.exists()) modelDir.deleteRecursively() else true
+                }.getOrDefault(false)
+            } finally {
+                engineLock.unlock()
+            }
         }
-        runCatching { stagingRoot.deleteRecursively() }
-        return runCatching {
-            if (modelDir.exists()) modelDir.deleteRecursively() else true
-        }.getOrDefault(false)
     }
 
     /** 从网络 URL（官方 GitHub 或用户自定义镜像地址）下载并解压 Kokoro 离线模型包。 */
@@ -385,22 +396,26 @@ class KokoroTtsEngine(context: Context) {
             error("模型包内容不完整，请确认选择的是 kokoro-int8-multi-lang-v1_0.tar.bz2")
         }
 
-        // 先释放正在使用的旧模型实例，再原子替换目录（固定目录名便于云备份排除规则精准排除）
-        releaseEngine()
-        val oldBackup = File(appContext.filesDir, "tts_kokoro_old")
-        if (oldBackup.exists()) oldBackup.deleteRecursively()
-        if (modelDir.exists()) {
-            if (!modelDir.renameTo(oldBackup)) {
-                modelDir.deleteRecursively()
+        // 在同一 engineLock 临界区内释放旧模型并原子替换目录，彻底消除 JNI 加载/读取半替换目录的并发竞态
+        engineLock.lock()
+        try {
+            releaseEngineLocked()
+            val oldBackup = File(appContext.filesDir, "tts_kokoro_old")
+            if (oldBackup.exists()) oldBackup.deleteRecursively()
+            if (modelDir.exists()) {
+                if (!modelDir.renameTo(oldBackup)) {
+                    modelDir.deleteRecursively()
+                }
             }
+            if (!stagingDir.renameTo(modelDir)) {
+                if (oldBackup.exists()) oldBackup.renameTo(modelDir)
+                error("无法写入模型目录，请检查手机剩余存储空间")
+            }
+            runCatching { if (oldBackup.exists()) oldBackup.deleteRecursively() }
+            check(File(modelDir, stagedModel.name).exists()) { "模型目录校验失败" }
+        } finally {
+            engineLock.unlock()
         }
-        if (!stagingDir.renameTo(modelDir)) {
-            if (oldBackup.exists()) oldBackup.renameTo(modelDir)
-            error("无法写入模型目录，请检查手机剩余存储空间")
-        }
-        runCatching { if (oldBackup.exists()) oldBackup.deleteRecursively() }
-        // 确保 stagedModel 变量被使用并通过校验
-        check(File(modelDir, stagedModel.name).exists()) { "模型目录校验失败" }
     }
 
     private fun ensureLoadedLocked(): OfflineTts? {
@@ -468,7 +483,7 @@ class KokoroTtsEngine(context: Context) {
         shouldContinue: () -> Boolean,
         onChunk: (samples: FloatArray, sampleRate: Int) -> Boolean,
     ): Boolean {
-        val clean = text.trim().replace(Regex("\\s+"), " ")
+        val clean = text.trim().replace(Regex("\\s+"), " ").take(600)
         if (clean.isEmpty() || !shouldContinue()) return false
         val safeSpeed = speed.coerceIn(0.6f, 1.5f)
         var aborted = false
@@ -516,10 +531,15 @@ class KokoroTtsEngine(context: Context) {
         if (wavBytes.size < 128) return false
         val tmp = File(targetWav.parentFile, "${targetWav.name}.${UUID.randomUUID()}.tmp")
         return try {
-            tmp.writeBytes(wavBytes)
-            if (!tmp.renameTo(targetWav)) {
-                targetWav.writeBytes(wavBytes)
-                tmp.delete()
+            FileOutputStream(tmp).use { fos ->
+                fos.write(wavBytes)
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
+            try {
+                Files.move(tmp.toPath(), targetWav.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), targetWav.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
             true
         } catch (_: Throwable) {

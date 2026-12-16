@@ -63,6 +63,7 @@ function sanitizeMsg(value: unknown, index: number): Msg | null {
   const opts = rawOpts.map((opt) => (opt as string).slice(0, 200));
   const correct = value.correct;
   const w = value.w.trim().slice(0, 80);
+  if (!isSafeDictKey(w, 80)) return null;
   const msg: Msg = {
     id: typeof value.id === "string" && value.id ? value.id.slice(0, 120) : `${w}:import:${index}`,
     w,
@@ -123,8 +124,10 @@ function sanitizeGoal(value: unknown, index: number): Goal | null {
 
 function sanitizeChat(chat: Record<string, unknown> & { msgs: unknown[] }, fallbackDay: string): State["chat"] {
   const msgs = chat.msgs.slice(0, MAX_CHAT_MSGS).map(sanitizeMsg).filter((msg): msg is Msg => msg !== null);
+  const rawDay = typeof chat.day === "string" ? chat.day.trim() : "";
+  const day = rawDay === "" || /^\d{4}-\d{2}-\d{2}$/.test(rawDay) ? rawDay : fallbackDay;
   return {
-    day: typeof chat.day === "string" ? chat.day.slice(0, 32) : fallbackDay,
+    day,
     msgs,
     idx: numberIn(chat.idx, 0, msgs.length, 0),
   };
@@ -214,7 +217,7 @@ export function sanitizeStateWithReport(
         dropped.gameQueue += value.gameQueue.length - i;
         break;
       }
-      if (typeof raw !== "string" || !raw || raw.length > 80 || gameQueue.includes(raw)) {
+      if (typeof raw !== "string" || !isSafeDictKey(raw, 80) || gameQueue.includes(raw)) {
         dropped.gameQueue++;
         continue;
       }
@@ -299,8 +302,7 @@ export function sanitizeStateWithReport(
       const [w, ts, rating, intervalDays] = raw as unknown[];
       if (
         typeof w !== "string" ||
-        !w ||
-        w.length > 80 ||
+        !isSafeDictKey(w, 80) ||
         typeof ts !== "number" ||
         !Number.isFinite(ts) ||
         ts < 0 ||

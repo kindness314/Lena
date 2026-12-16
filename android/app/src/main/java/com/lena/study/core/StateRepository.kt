@@ -5,10 +5,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -69,9 +71,25 @@ class StateRepository(private val filesDir: File) {
     private val voiceConfigFile = File(filesDir, "lena_voice_config_v1.json")
 
     init {
+        val managedPrefixes = setOf(
+            stateFile.name,
+            campaignFile.name,
+            wordleFile.name,
+            prefsFile.name,
+            importedFile.name,
+            wordContextsFile.name,
+            preImportStateFile.name,
+            preImportCampaignFile.name,
+            preImportPrefsFile.name,
+            preImportImportsFile.name,
+            preImportContextsFile.name,
+            voiceConfigFile.name,
+        )
         runOnIo {
             runCatching {
-                filesDir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") }?.forEach { stale ->
+                filesDir.listFiles { f ->
+                    f.isFile && f.name.endsWith(".tmp") && managedPrefixes.any { prefix -> f.name.startsWith("$prefix.") }
+                }?.forEach { stale ->
                     runCatching { stale.delete() }
                 }
             }
@@ -515,36 +533,56 @@ class StateRepository(private val filesDir: File) {
         return writeSync(wordContextsFile, { json.encodeToString(clean) }, forceUnprotect = forceUnprotect)
     }
 
-    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份（含自导入文章与 N2 阅读原句上下文）。 */
+    /** 导出与 Web 版 Lena v2.1 互通的 JSON 备份（含自导入文章、Wordle 足迹与 N2 阅读原句上下文，支持按隐私开关排除私密导入内容）。 */
     fun exportBackupJson(
         state: AppState,
         campaign: BookCampaign,
         nativePrefs: NativePrefs = NativePrefs(),
         importedArticles: List<ImportedArticle> = emptyList(),
         wordContexts: Map<String, List<SavedWordContext>> = emptyMap(),
+        dailyWordle: DailyWordleRecord = DailyWordleRecord(),
+        includePrivateImports: Boolean = true,
     ): String {
-        val mergedPrefs = mergeNativePrefsIntoWebJson(state.prefs, nativePrefs)
-        val cleanImports = importedArticles.filter { it.id.isNotBlank() && it.paragraphs.isNotEmpty() }.take(MAX_IMPORT_ARTICLES)
-        val cleanContexts = sanitizeWordContexts(wordContexts)
+        val mergedPrefs = mergeNativePrefsIntoWebJson(state.prefs, nativePrefs, dailyWordle)
+        val cleanImports = if (includePrivateImports) {
+            importedArticles.filter { it.id.isNotBlank() && it.paragraphs.isNotEmpty() }.take(MAX_IMPORT_ARTICLES)
+        } else {
+            emptyList()
+        }
+        val filteredContexts = if (includePrivateImports) {
+            sanitizeWordContexts(wordContexts)
+        } else {
+            val out = LinkedHashMap<String, List<SavedWordContext>>()
+            for ((k, list) in sanitizeWordContexts(wordContexts)) {
+                val kept = list.filterNot { it.isUserImported || it.sourceId.startsWith("user_") || it.sourceId.startsWith("own") }
+                if (kept.isNotEmpty()) out[k] = kept
+            }
+            out
+        }
+        val safeReads = if (includePrivateImports) {
+            state.reads
+        } else {
+            state.reads.filterKeys { k -> !k.startsWith("user_") && !k.startsWith("own") }
+        }
         val backup = WorkspaceBackup(
             v = 1,
             words = state.words,
-            chat = state.chat,
+            chat = json.encodeToJsonElement(state.chat),
             storySeen = state.storySeen,
             storySceneId = state.storySceneId,
             bookChats = state.bookChats,
             gameQueue = state.gameQueue,
             goals = state.goals,
             settings = state.settings,
-            reads = state.reads,
+            reads = safeReads,
             tasks = state.tasks,
             visitDays = state.visitDays,
             log = state.log,
             story = state.story,
             prefs = mergedPrefs,
-            campaign = sanitizeBookCampaign(campaign),
-            imports = cleanImports.takeIf { it.isNotEmpty() },
-            contexts = cleanContexts.takeIf { it.isNotEmpty() },
+            campaign = json.encodeToJsonElement(sanitizeBookCampaign(campaign)),
+            imports = cleanImports.takeIf { it.isNotEmpty() }?.let { json.encodeToJsonElement(it) },
+            contexts = filteredContexts.takeIf { it.isNotEmpty() }?.let { json.encodeToJsonElement(it) },
         )
         return json.encodeToString(backup)
     }
@@ -579,9 +617,38 @@ class StateRepository(private val filesDir: File) {
 
         val root = validateCoreStateJson(raw)
         val backup = sharedJson.decodeFromJsonElement<WorkspaceBackup>(root)
-        val (state, camp, warnings) = sanitizeParsedWorkspaceBackup(root, backup, currentCampaign)
-        val cleanImports = backup.imports?.let { sanitizeImportedArticlesList(it) }
-        val cleanContexts = backup.contexts?.let { sanitizeWordContexts(it) }
+        val (state, camp, baseWarnings) = sanitizeParsedWorkspaceBackup(root, backup, currentCampaign)
+        val warnings = baseWarnings.toMutableList()
+        val rawImportsEl = root["imports"]
+        val cleanImports: List<ImportedArticle>? = if (rawImportsEl != null && rawImportsEl !is JsonNull) {
+            val arr = rawImportsEl as? JsonArray
+            if (arr == null) {
+                warnings.add("备份中的自导入文章格式异常，已保留本机自导入文章")
+                null
+            } else {
+                val decoded = arr.mapNotNull { el ->
+                    runCatching { sharedJson.decodeFromJsonElement<ImportedArticle>(el) }.getOrNull()
+                }
+                sanitizeImportedArticlesList(decoded)
+            }
+        } else null
+        val rawContextsEl = root["contexts"]
+        val cleanContexts: Map<String, List<SavedWordContext>>? = if (rawContextsEl != null && rawContextsEl !is JsonNull) {
+            val obj = rawContextsEl as? JsonObject
+            if (obj == null) {
+                warnings.add("备份中的阅读原句格式异常，已保留本机原句收藏")
+                null
+            } else {
+                val decoded = LinkedHashMap<String, List<SavedWordContext>>()
+                for ((k, v) in obj) {
+                    val items = (v as? JsonArray)?.mapNotNull { el ->
+                        runCatching { sharedJson.decodeFromJsonElement<SavedWordContext>(el) }.getOrNull()
+                    } ?: continue
+                    if (items.isNotEmpty()) decoded[k] = items
+                }
+                sanitizeWordContexts(decoded)
+            }
+        } else null
         return ParsedBackup(state, camp, cleanImports, cleanContexts, warnings)
     }
 
@@ -831,6 +898,10 @@ class StateRepository(private val filesDir: File) {
                         for ((wk, wv) in m) {
                             if (clean.size >= 32) break
                             val ck = wk.trim()
+                            if (ck == "pinnedId" && wv is JsonNull) {
+                                clean[ck] = JsonNull
+                                continue
+                            }
                             val s = (wv as? JsonPrimitive)?.takeIf { it.isString }?.content
                             if (ck.isNotEmpty() && ck.length <= 32 && s != null && s.length <= 64) {
                                 clean[ck] = JsonPrimitive(s)
@@ -921,15 +992,30 @@ class StateRepository(private val filesDir: File) {
             return root
         }
 
+        private fun decodeChatSessionTolerant(chatEl: JsonElement?): Pair<ChatSession, Int> {
+            val chatObj = chatEl as? JsonObject ?: return ChatSession() to 0
+            val day = (chatObj["day"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            val idx = runCatching { chatObj["idx"]?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
+            val rawMsgs = chatObj["msgs"] as? JsonArray ?: return ChatSession(day = day, idx = 0) to 0
+            val decodedMsgs = mutableListOf<ChatMsg>()
+            for (el in rawMsgs) {
+                if (decodedMsgs.size >= MAX_CHAT_MSGS) break
+                val msg = runCatching { sharedJson.decodeFromJsonElement<ChatMsg>(el) }.getOrNull() ?: continue
+                decodedMsgs.add(msg)
+            }
+            return ChatSession(day = day, msgs = decodedMsgs, idx = idx) to rawMsgs.size
+        }
+
         private fun sanitizeParsedWorkspaceBackup(
             root: JsonObject,
             backup: WorkspaceBackup,
             currentCampaign: BookCampaign,
         ): Triple<AppState, BookCampaign?, List<String>> {
+            val (decodedChat, rawMsgCount) = decodeChatSessionTolerant(root["chat"] ?: backup.chat)
             val rawState = AppState(
                 v = 1,
                 words = backup.words,
-                chat = backup.chat,
+                chat = decodedChat,
                 storySeen = backup.storySeen,
                 storySceneId = backup.storySceneId,
                 bookChats = backup.bookChats,
@@ -945,16 +1031,25 @@ class StateRepository(private val filesDir: File) {
             )
             val (cleanState, warnings) = sanitizeAppState(rawState)
             // 若原备份包含聊天消息，但清洗后全部失效，则拒绝该损坏备份
-            if (backup.chat.msgs.isNotEmpty() && cleanState.chat.msgs.isEmpty()) {
+            if (rawMsgCount > 0 && cleanState.chat.msgs.isEmpty()) {
                 throw IllegalArgumentException("备份中的聊天消息结构均已损坏，已拒绝导入")
             }
             val mutableWarnings = warnings.toMutableList()
 
-            val rawCampObj = root["campaign"] as? JsonObject
+            val rawCampEl = root["campaign"]
+            val rawCampObj = rawCampEl as? JsonObject
             val camp: BookCampaign? = if (rawCampObj != null) {
                 val cVer = runCatching { rawCampObj["version"]?.jsonPrimitive?.intOrNull }.getOrNull()
                 when (cVer) {
-                    2 -> backup.campaign?.let { sanitizeBookCampaign(it) }
+                    2 -> {
+                        val decodedCamp = runCatching { sharedJson.decodeFromJsonElement<BookCampaign>(rawCampObj) }.getOrNull()
+                        if (decodedCamp != null) {
+                            sanitizeBookCampaign(decodedCamp)
+                        } else {
+                            mutableWarnings.add("备份中的剧情存档格式异常，已保留本机剧情进度")
+                            null
+                        }
+                    }
                     1 -> {
                         val migrated = migrateLegacyCampaignV1(currentCampaign, rawCampObj)
                         mutableWarnings.add("检测到旧版 v1 剧情存档，已按 Web 规范迁移六级路线进度")
@@ -965,6 +1060,9 @@ class StateRepository(private val filesDir: File) {
                         null
                     }
                 }
+            } else if (rawCampEl != null && rawCampEl !is JsonNull) {
+                mutableWarnings.add("备份中的剧情存档格式异常，已保留本机剧情进度")
+                null
             } else null
 
             return Triple(cleanState, camp, mutableWarnings)
@@ -1281,7 +1379,11 @@ class StateRepository(private val filesDir: File) {
             return out
         }
 
-        fun mergeNativePrefsIntoWebJson(existing: JsonElement?, np: NativePrefs): JsonObject {
+        fun mergeNativePrefsIntoWebJson(
+            existing: JsonElement?,
+            np: NativePrefs,
+            dailyWordle: DailyWordleRecord = DailyWordleRecord(),
+        ): JsonObject {
             val base = (existing as? JsonObject)?.toMutableMap() ?: mutableMapOf()
             base["reviewStyle"] = JsonPrimitive(np.reviewStyle)
             base["galArtStyle"] = JsonPrimitive(np.galArtStyle)
@@ -1319,7 +1421,27 @@ class StateRepository(private val filesDir: File) {
             if (np.arcadeBest.isNotEmpty()) {
                 base["arcadeBest"] = JsonObject(np.arcadeBest.mapValues { (_, v) -> JsonPrimitive(v) })
             }
+            if (dailyWordle.completedKeys.isNotEmpty()) {
+                val existingWordle = (base["wordleDaily"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+                for (k in dailyWordle.completedKeys.take(800)) {
+                    val ck = k.trim()
+                    if (ck.isNotEmpty() && ck.length <= 48) existingWordle[ck] = JsonPrimitive(true)
+                }
+                if (existingWordle.isNotEmpty()) base["wordleDaily"] = JsonObject(existingWordle)
+            }
             return JsonObject(base)
+        }
+
+        fun extractWordleDailyKeys(webPrefs: JsonElement?): Set<String> {
+            val obj = (webPrefs as? JsonObject)?.get("wordleDaily") as? JsonObject ?: return emptySet()
+            val out = LinkedHashSet<String>()
+            for ((k, v) in obj) {
+                if (out.size >= 800) break
+                val ck = k.trim()
+                val flag = runCatching { v.jsonPrimitive.booleanOrNull }.getOrNull()
+                if (ck.isNotEmpty() && ck.length <= 48 && flag == true) out.add(ck)
+            }
+            return out
         }
 
         fun applyWebPrefsToNative(webPrefs: JsonElement?, current: NativePrefs): NativePrefs {
@@ -1382,7 +1504,13 @@ class StateRepository(private val filesDir: File) {
                     ?.coerceIn(15, 24) ?: current.readerFontSize,
                 readerLineScale = (runCatching { obj["readerLineScale"]?.jsonPrimitive?.floatOrNull }.getOrNull() ?: webLineScale)
                     ?.takeIf { it.isFinite() }?.coerceIn(1.4f, 2.0f) ?: current.readerLineScale,
-                arcadeBest = if (bestMap != null) current.arcadeBest + bestMap else current.arcadeBest,
+                arcadeBest = if (bestMap != null) {
+                    val merged = current.arcadeBest.toMutableMap()
+                    for ((k, v) in bestMap) {
+                        merged[k] = maxOf(merged[k] ?: 0, v)
+                    }
+                    merged
+                } else current.arcadeBest,
             )
         }
 

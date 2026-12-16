@@ -144,17 +144,19 @@ fun ChatScreen(
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             rec.setAudioSamplingRate(22050)
             rec.setAudioEncodingBitRate(48000)
+            rec.setMaxDuration(30_000)
+            rec.setMaxFileSize(512L * 1024L)
             rec.setOutputFile(recFile.absolutePath)
             rec.prepare()
             rec.start()
             recorderRef = rec
             isRecording = true
             hasRecording = false
-        }.onFailure { err ->
+        }.onFailure {
             runCatching { created?.release() }
             recorderRef = null
             isRecording = false
-            vm.showToast("无法启动录音：${err.message ?: "请检查麦克风权限"}")
+            vm.showToast("无法启动录音，请检查麦克风权限")
         }
     }
 
@@ -203,6 +205,7 @@ fun ChatScreen(
         if (!shadowBarVisible) {
             stopShadowRecorder()
             stopShadowPlayer()
+            runCatching { recFile.delete() }
             hasRecording = false
         }
     }

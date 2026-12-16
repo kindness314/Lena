@@ -55,6 +55,7 @@ import coil.compose.AsyncImage
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
+import com.lena.study.ui.SecureDialogOverlayGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1405,6 +1406,7 @@ private fun ImportedArticlesPane(
             onDismissRequest = { showPasteDialog = false },
             title = { Text("粘贴英文文章") },
             text = {
+                SecureDialogOverlayGuard()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = pasteTitle,

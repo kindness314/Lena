@@ -17,15 +17,18 @@ import {
   resetCrossTabGuardForTest,
   verifyAndBumpCrossTabRev,
 } from "../src/core/cross-tab";
-import { sanitizeImportedArticle } from "../src/core/imports";
+import { sanitizeImportedArticle, writeImportedArticles } from "../src/core/imports";
 import { isSafeDictKey, validateJsonStructureBounds } from "../src/core/json-guard";
-import { sanitizeWorkspacePrefs } from "../src/core/prefs";
-import { dueCount, dueWords } from "../src/core/review";
+import { parseImageHeaderDimensions } from "../src/core/live2d-stage";
+import { sanitizeWorkspacePrefs, writeWorkspacePrefs } from "../src/core/prefs";
+import { dueCount, dueWords, recordWordOutcome } from "../src/core/review";
 import { defaultState, exportJson, importJson, sanitizeState } from "../src/core/state";
+import { currentStory } from "../src/core/story-model";
 import { STORAGE_KEYS } from "../src/core/storage-keys";
 import { safeExternalUrl } from "../src/core/url";
 import { createVoiceClient, isVoiceSessionRoute, voiceBase } from "../src/core/voice";
 import { exportWorkspaceBackup, parseWorkspaceBackup } from "../src/core/workspace-backup";
+import { render, route } from "../src/router";
 import type { Ctx } from "../src/app";
 
 describe("security hardening regressions", () => {
@@ -303,5 +306,103 @@ describe("security hardening regressions", () => {
     expect(safeExternalUrl("https://example.com/\u0007bad")).toBeNull();
     expect(voiceBase("https://api.example.com/v1///")).toBe("https://api.example.com/v1");
     expect(() => voiceBase("https://api.example.com/" + "a".repeat(2100))).toThrow();
+    expect(() => voiceBase("https://169.254.169.254/v1")).toThrow();
+    expect(() => voiceBase("https://[fe81::1]/v1")).toThrow();
+    expect(() => voiceBase("https://api.example.com/v1/.%2e/admin")).toThrow();
+    expect(() => voiceBase("https://api.example.com\\v1\\..\\admin")).toThrow();
+  });
+
+  it("blocks prototype keys in chat msgs, gameQueue, log, and recordWordOutcome while allowing real word 'prototype' (M-6)", () => {
+    expect(isSafeDictKey("prototype", 80)).toBe(true);
+    const cleaned = sanitizeState({
+      ...defaultState(),
+      chat: {
+        day: "not-a-date",
+        msgs: [
+          { id: "bad", w: "__proto__", en: "e", zh: "坏", opts: ["坏", "好"], correct: 0 },
+          { id: "ok", w: "prototype", en: "A working prototype.", zh: "原型", opts: ["原型", "船"], correct: 0 },
+        ],
+        idx: 0,
+      },
+      gameQueue: ["__proto__", "constructor", "prototype"],
+      log: [["__proto__", 1_750_000_000_000, 2, 1], ["prototype", 1_750_000_000_000, 2, 1]],
+    });
+    expect(cleaned.chat.day).toBe("");
+    expect(cleaned.chat.msgs.map((m) => m.w)).toEqual(["prototype"]);
+    expect(cleaned.gameQueue).toEqual(["prototype"]);
+    expect(cleaned.log?.map((r) => r[0])).toEqual(["prototype"]);
+
+    const st = defaultState();
+    let saved = false;
+    const fakeCtx = { state: st, save: () => { saved = true; } } as unknown as Ctx;
+    recordWordOutcome(fakeCtx, "__proto__", true, 1_750_000_000_000);
+    expect(saved).toBe(false);
+    expect(Object.getPrototypeOf(st.words)).toBe(Object.prototype);
+    expect(Object.keys(st.words)).toEqual([]);
+
+    recordWordOutcome(fakeCtx, "prototype", true, 1_750_000_000_000);
+    expect(saved).toBe(true);
+    expect(st.words.prototype?.seen).toBe(1);
+
+    // story-model currentStory guards unknown/prototype scene keys
+    expect(currentStory({ scene: "__proto__" as unknown as "opening", page: 0, decisions: [], endings: [] }).scene).toBeDefined();
+  });
+
+  it("enforces cross-tab revision checks across campaign, imports, contexts, and prefs writers (M-7)", () => {
+    resetBookCampaignMemoryForTest();
+    resetCrossTabGuardForTest();
+    localStorage.removeItem(STORAGE_KEYS.syncRev);
+    initCrossTabGuard();
+    expect(writeWorkspacePrefs({ reviewStyle: "quiz" })).toBe(true);
+    // Simulate another tab bumping syncRev before storage event fires
+    localStorage.setItem(STORAGE_KEYS.syncRev, "other-tab:777");
+    expect(writeImportedArticles([])).toBe(false);
+    expect(isCrossTabStale()).toBe(true);
+    expect(writeWordContexts({})).toBe(false);
+    expect(writeWorkspacePrefs({ reviewStyle: "flashcard" })).toBe(false);
+    resetCrossTabGuardForTest();
+    localStorage.removeItem(STORAGE_KEYS.syncRev);
+  });
+
+  it("splits hash query before path segments in router without double-decoding HPP (L-4)", () => {
+    const app = document.createElement("div");
+    app.id = "app";
+    document.body.replaceChildren(app);
+    let capturedReadParam: string | undefined = "unset";
+    let capturedFeedParam: string | undefined = "unset";
+    route("read", (p) => {
+      capturedReadParam = p;
+      return document.createElement("div");
+    });
+    route("feed", (p) => {
+      capturedFeedParam = p;
+      return document.createElement("div");
+    });
+    location.hash = "#/read?x=/import";
+    render();
+    expect(capturedReadParam).toBeUndefined();
+
+    location.hash = "#/feed/all?q=a%26b=1";
+    render();
+    expect(capturedFeedParam).toBe("all?q=a%26b=1");
+    const qs = new URLSearchParams(capturedFeedParam!.split("?", 2)[1]);
+    expect(qs.get("q")).toBe("a&b=1");
+    expect(qs.get("b")).toBeNull();
+  });
+
+  it("parses PNG/JPEG/WebP header dimensions before decode and hardens live2d-sandbox.html (M-1, L-5)", () => {
+    // Minimal PNG IHDR header for 8192x8192 bomb
+    const png = new Uint8Array(24);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const dv = new DataView(png.buffer);
+    dv.setUint32(16, 8192, false);
+    dv.setUint32(20, 8192, false);
+    expect(parseImageHeaderDimensions(png.buffer)).toEqual({ width: 8192, height: 8192 });
+
+    const html = readFileSync(resolve(process.cwd(), "public/live2d-sandbox.html"), "utf8");
+    expect(html).toContain("nativePortPost");
+    expect(html).toContain("MAX_DRAWABLES = 2048");
+    expect(html).toContain("MAX_FRAME_MASK_DRAWS = 512");
+    expect(html).toContain("AudioContext");
   });
 });

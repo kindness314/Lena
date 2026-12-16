@@ -1409,24 +1409,29 @@ fun Live2dCubismWebViewHost(
                             if (uri.scheme != "https" || uri.host != "live2d.local" || uri.port != -1 || !uri.userInfo.isNullOrEmpty()) {
                                 return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
                             }
-                            val cspHeaders = mapOf(
-                                "Content-Security-Policy" to "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; script-src https://live2d.local/core/live2dcubismcore.min.js 'nonce-$cspNonce' 'wasm-unsafe-eval'; connect-src https://live2d.local; img-src https://live2d.local; style-src 'unsafe-inline'",
+                            val htmlHeaders = mapOf(
+                                "Content-Security-Policy" to "sandbox allow-scripts; default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; script-src https://live2d.local/core/live2dcubismcore.min.js 'nonce-$cspNonce' 'wasm-unsafe-eval'; connect-src https://live2d.local; img-src https://live2d.local; style-src 'unsafe-inline'",
+                                "X-Content-Type-Options" to "nosniff",
+                            )
+                            val assetHeaders = mapOf(
+                                "Content-Security-Policy" to "default-src 'none'",
+                                "Access-Control-Allow-Origin" to "*",
                                 "X-Content-Type-Options" to "nosniff",
                             )
                             val path = uri.path.orEmpty()
                             return runCatching {
                                 when {
                                     path == "/index.html" || path == "/" -> {
-                                        WebResourceResponse("text/html", "utf-8", 200, "OK", cspHeaders, hostHtmlBytes.inputStream())
+                                        WebResourceResponse("text/html", "utf-8", 200, "OK", htmlHeaders, hostHtmlBytes.inputStream())
                                     }
                                     path == "/config.json" -> {
                                         val cfg = JSONObject().put("modelJsonRelPath", entry.modelJsonRelPath.replace('\\', '/')).toString()
-                                        WebResourceResponse("application/json", "utf-8", 200, "OK", cspHeaders, cfg.byteInputStream(Charsets.UTF_8))
+                                        WebResourceResponse("application/json", "utf-8", 200, "OK", assetHeaders, cfg.byteInputStream(Charsets.UTF_8))
                                     }
                                     path == "/core/live2dcubismcore.min.js" -> {
                                         val f = coreJsFile.takeIf { it.exists() && it.isFile }
                                             ?: return@runCatching WebResourceResponse("text/plain", "utf-8", 404, "Missing Core", emptyMap(), "".byteInputStream())
-                                        WebResourceResponse("application/javascript", "utf-8", 200, "OK", cspHeaders, FileInputStream(f))
+                                        WebResourceResponse("application/javascript", "utf-8", 200, "OK", assetHeaders, FileInputStream(f))
                                     }
                                     path.startsWith("/model/") -> {
                                         val rootDir = modelDir
@@ -1443,7 +1448,7 @@ fun Live2dCubismWebViewHost(
                                             rel.endsWith(".jpg", true) || rel.endsWith(".jpeg", true) -> "image/jpeg"
                                             else -> "application/octet-stream"
                                         }
-                                        WebResourceResponse(mime, null, 200, "OK", cspHeaders, FileInputStream(target))
+                                        WebResourceResponse(mime, null, 200, "OK", assetHeaders, FileInputStream(target))
                                     }
                                     else -> WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
                                 }
@@ -1476,12 +1481,14 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
 </style>
 <script nonce="$cspNonce">
 (function(){
-  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource','open']) {
+  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource','WebTransport','AudioContext','webkitAudioContext','speechSynthesis','open']) {
     try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch(e){}
   }
+  try { Object.defineProperty(navigator, 'vibrate', { value: undefined, writable: false, configurable: false }); } catch(e){}
   const blockedTags = { iframe: 1, frame: 1, object: 1, embed: 1, script: 1 };
   const origCreate = Document.prototype.createElement;
   const origCreateNs = Document.prototype.createElementNS;
+  const blockFn = function() { throw new Error('blocked'); };
   try {
     Object.defineProperty(Document.prototype, 'createElement', {
       value: function(tag) {
@@ -1497,6 +1504,18 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
       },
       writable: false, configurable: false
     });
+    for (const m of ['write', 'writeln']) {
+      Object.defineProperty(Document.prototype, m, { value: blockFn, writable: false, configurable: false });
+    }
+    for (const m of ['insertAdjacentHTML']) {
+      Object.defineProperty(Element.prototype, m, { value: blockFn, writable: false, configurable: false });
+    }
+    for (const p of ['innerHTML', 'outerHTML']) {
+      Object.defineProperty(Element.prototype, p, { get: () => '', set: blockFn, configurable: false });
+    }
+    if (typeof Range !== 'undefined' && Range.prototype) {
+      Object.defineProperty(Range.prototype, 'createContextualFragment', { value: blockFn, writable: false, configurable: false });
+    }
   } catch(e){}
   if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
     for (const prop of ['contentWindow', 'contentDocument']) {
@@ -1505,7 +1524,7 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
   }
 })();
 </script>
-<script src="https://live2d.local/core/live2dcubismcore.min.js"></script>
+<script src="https://live2d.local/core/live2dcubismcore.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -1564,6 +1583,7 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
       }
       const img = await new Promise((resolve, reject) => {
         const el = new Image();
+        el.crossOrigin = 'anonymous';
         el.onload = () => resolve(el);
         el.onerror = () => reject(new Error('texture load error'));
         el.src = texUrl;
@@ -1625,6 +1645,11 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
     gl.uniform1i(uMaskTexLoc, 1);
 
     const drawables = model.drawables;
+    const MAX_DRAWABLES = 2048;
+    const MAX_FRAME_MASK_DRAWS = 512;
+    if (!drawables || !(drawables.count > 0) || drawables.count > MAX_DRAWABLES) {
+      fail('drawables count out of bounds'); return;
+    }
     const posBuf = gl.createBuffer();
     const uvBufs = new Array(drawables.count);
     const idxBufs = new Array(drawables.count);
@@ -1830,6 +1855,7 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
         const masks = drawables.masks || [];
         orderIdx.sort((a, b) => drawables.renderOrders[a] - drawables.renderOrders[b]);
         let drewMain = 0;
+        let frameMaskDraws = 0;
         for (let k = 0; k < orderIdx.length; k++) {
           const i = orderIdx[k];
           const op = drawables.opacities[i];
@@ -1838,6 +1864,11 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
           const cf = cFlags[i] || 0;
           const mc = maskCounts[i] || 0;
           if (mc > 0) {
+            frameMaskDraws += mc;
+            if (frameMaskDraws > MAX_FRAME_MASK_DRAWS) {
+              fail('frame mask draw budget exceeded');
+              return;
+            }
             const maskList = masks[i];
             if (!maskList || maskList.length < mc || !maskSupported || !maskFbo) {
               fail('mask resources or framebuffer invalid');

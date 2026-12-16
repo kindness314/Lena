@@ -2,6 +2,7 @@ import type { Ctx } from "../app";
 import { resolveWord } from "../core/annotate";
 import { saveWordContext, type ContextSourceType } from "../core/contexts";
 import { h } from "../core/dom";
+import { isImportedArticleId } from "../core/imports";
 import { describeProgress } from "../core/progress";
 import { enqueueGame, enqueueWord } from "../core/session";
 import { isLeech } from "../core/srs";
@@ -20,10 +21,17 @@ export interface WordModalOptions {
   opener?: HTMLElement | null;
 }
 
-function speak(text: string): void {
+function speak(text: string, localOnly = false): void {
   if (typeof speechSynthesis === "undefined") return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
+  const voices = typeof speechSynthesis.getVoices === "function" ? speechSynthesis.getVoices() : [];
+  const localEn = voices.find((v) => v.localService && /^en([-_]|$)/i.test(v.lang));
+  if (localEn) {
+    u.voice = localEn;
+  } else if (localOnly && typeof speechSynthesis.getVoices === "function") {
+    return;
+  }
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
@@ -60,12 +68,13 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
     on: { click: () => dlg.close() },
   });
 
+  const isPrivateImported = Boolean(opts.sourceId && isImportedArticleId(opts.sourceId));
   const speakBtn = canSpeak
     ? h("button", {
         class: "chip quiet word-modal-speak",
         text: "发音",
         attrs: { type: "button", "aria-label": `朗读 ${headword}` },
-        on: { click: () => speak(headword) },
+        on: { click: () => speak(headword, isPrivateImported) },
       })
     : null;
 
@@ -141,7 +150,7 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
                 class: "word-modal-phrase-btn",
                 text: en,
                 attrs: { type: "button", lang: "en", title: canSpeak ? `朗读 ${en}` : en },
-                on: { click: () => { if (canSpeak) speak(en); } },
+                on: { click: () => { if (canSpeak) speak(en, isPrivateImported); } },
               }),
               h("span", { class: "muted", text: zh }),
             ),

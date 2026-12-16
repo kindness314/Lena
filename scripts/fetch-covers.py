@@ -7,11 +7,29 @@ import json
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from PIL import Image, ImageFilter, ImageStat
+
+Image.MAX_IMAGE_PIXELS = 25_000_000
+MAX_COVER_BYTES = 10 * 1024 * 1024
+ALLOWED_COVER_HOSTS = {"www.gutenberg.org", "gutenberg.org"}
+
+
+class _SafeGutenbergRedirectHandler(urllib.request.HTTPRedirectHandler):
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlparse(newurl)
+        if parsed.scheme != "https" or (parsed.hostname or "").lower() not in ALLOWED_COVER_HOSTS:
+            raise ValueError(f"blocked redirect target: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_SafeGutenbergRedirectHandler())
 
 ROOT = Path(__file__).resolve().parent.parent
 ARTICLES_PATH = ROOT / "public" / "data" / "articles.json"
@@ -21,15 +39,30 @@ MANIFEST_PATH = ROOT / "public" / "art" / "covers" / "manifest.json"
 
 
 def fetch_bytes(url: str, retries: int = 4) -> bytes | None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or (parsed.hostname or "").lower() not in ALLOWED_COVER_HOSTS:
+        raise ValueError(f"blocked cover url: {url}")
     for attempt in range(retries):
         try:
             req = urllib.request.Request(
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Connection": "close"},
             )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                if resp.status == 200:
-                    return resp.read()
+            with _OPENER.open(req, timeout=20) as resp:
+                if resp.status != 200:
+                    continue
+                ct = (resp.headers.get("Content-Type") or "").lower()
+                if not ct.startswith("image/"):
+                    continue
+                buf = bytearray()
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+                    if len(buf) > MAX_COVER_BYTES:
+                        raise ValueError("cover exceeds 10 MB limit")
+                return bytes(buf)
         except Exception:
             if attempt == retries - 1:
                 return None
@@ -153,7 +186,9 @@ def main() -> None:
     if miss:
         print("Missing:", [(r["gid"], r["status"], r["title"]) for r in miss])
 
-    MANIFEST_PATH.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_manifest = MANIFEST_PATH.with_suffix(".json.tmp")
+    tmp_manifest.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp_manifest, MANIFEST_PATH)
 
 
 if __name__ == "__main__":

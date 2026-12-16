@@ -50,13 +50,18 @@ export function feedbackText(msg: Msg): string {
   return `这个词是${answer}。你选的「${msg.opts[msg.picked] ?? "?"}」是别的意思。`;
 }
 
+const MAX_CHAT_MSGS = 200;
+
 export function addMore(ctx: Ctx, count = 5): number {
   const st = ctx.state;
+  const room = Math.max(0, MAX_CHAT_MSGS - st.chat.msgs.length);
+  if (room === 0) return 0;
+  const limit = Math.min(count, room);
   const seen = new Set(st.chat.msgs.map((m) => m.w));
   const pool = activeBookId(st) === DEFAULT_BOOK ? new Set(sceneForState(st, st.chat.day).theme) : undefined;
   let added = 0;
   for (const word of ctx.words) {
-    if (added >= count) break;
+    if (added >= limit) break;
     if (Object.hasOwn(st.words, word.w) || seen.has(word.w) || (pool && !pool.has(word.w))) continue;
     st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:more:${word.w}`));
     added++;
@@ -69,10 +74,13 @@ export function enqueueWords(ctx: Ctx, words: readonly Word[], forceAnyPool = fa
   if (words.length === 0) return 0;
   const st = ctx.state;
   if (st.chat.day !== localDay(Date.now())) ctx.regen();
+  const room = Math.max(0, MAX_CHAT_MSGS - st.chat.msgs.length);
+  if (room === 0) return 0;
   const existing = new Set(st.chat.msgs.map((m) => m.w));
   const isDefaultBook = activeBookId(st) === DEFAULT_BOOK;
   let added = 0;
   for (const word of words) {
+    if (added >= room) break;
     if (!ctx.targets.has(word.id)) continue;
     if (!forceAnyPool && isDefaultBook && wordHome(word.w) !== "story") continue;
     if (existing.has(word.w)) continue;

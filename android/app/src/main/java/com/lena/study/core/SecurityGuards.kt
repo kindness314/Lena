@@ -1,5 +1,7 @@
 package com.lena.study.core
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -140,6 +142,55 @@ internal fun isNonPublicAddress(addr: InetAddress): Boolean {
     return false
 }
 
+/**
+ * 校验语音供应商目标 IP：允许合法公网与用户主动配置的本机/局域网私网（127/8、10/8、172.16/12、192.168/16、::1、ULA），
+ * 但严格拦截云元数据与链路本地/未指定/组播/弃用兼容段（0.0.0.0/8、169.254.0.0/16、fe80::/10、fd00:ec2::254、组播及 NAT64/SIIT 内嵌元数据段）。
+ */
+internal fun isMetadataOrForbiddenVoiceAddress(addr: InetAddress): Boolean {
+    if (addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) return true
+    val bytes = addr.address
+    if (addr is Inet4Address && bytes.size == 4) {
+        val a = bytes[0].toInt() and 0xFF
+        val b = bytes[1].toInt() and 0xFF
+        if (a == 0 || a >= 224) return true
+        if (a == 169 && b == 254) return true
+        return false
+    } else if (addr is Inet6Address && bytes.size == 16) {
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        // fe80::/10 (Link-Local)
+        if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true
+        // AWS EC2 IPv6 IMDS: fd00:ec2::254
+        if (b0 == 0xFD && b1 == 0x00 && b2 == 0x0E && b3 == 0xC2 &&
+            (4..13).all { bytes[it] == 0.toByte() } &&
+            (bytes[14].toInt() and 0xFF) == 0x02 && (bytes[15].toInt() and 0xFF) == 0x54
+        ) return true
+        // ::/96 (deprecated IPv4-compatible) 与 ::ffff:0:0/96 (SIIT / IPv4-mapped)
+        val first8Zero = (0..7).all { bytes[it] == 0.toByte() }
+        if (first8Zero) {
+            val midZero = bytes[8] == 0.toByte() && bytes[9] == 0.toByte() && bytes[10] == 0.toByte() && bytes[11] == 0.toByte()
+            val isLoopback = midZero && bytes[12] == 0.toByte() && bytes[13] == 0.toByte() && bytes[14] == 0.toByte() && bytes[15] == 1.toByte()
+            if (midZero && !isLoopback) return true
+            val isSiitOrMapped = ((bytes[8].toInt() and 0xFF) == 0xFF && (bytes[9].toInt() and 0xFF) == 0xFF && bytes[10] == 0.toByte() && bytes[11] == 0.toByte()) ||
+                (bytes[8] == 0.toByte() && bytes[9] == 0.toByte() && (bytes[10].toInt() and 0xFF) == 0xFF && (bytes[11].toInt() and 0xFF) == 0xFF)
+            if (isSiitOrMapped) {
+                val a = bytes[12].toInt() and 0xFF
+                val b = bytes[13].toInt() and 0xFF
+                if (a == 0 || a >= 224 || (a == 169 && b == 254)) return true
+            }
+        }
+        // 64:ff9b::/32 NAT64 内嵌 0/8、169.254/16 或组播
+        if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B) {
+            val a = bytes[12].toInt() and 0xFF
+            val b = bytes[13].toInt() and 0xFF
+            if (a == 0 || a >= 224 || (a == 169 && b == 254)) return true
+        }
+    }
+    return false
+}
+
 private fun isDnsDomainName(host: String): Boolean =
     host.any { it in 'a'..'z' || it in 'A'..'Z' } && !host.contains(':')
 
@@ -165,10 +216,23 @@ private class PinnedSniSSLSocket(
     override fun getSSLParameters(): SSLParameters = delegate.sslParameters
     override fun setSSLParameters(params: SSLParameters) {
         if (isDnsDomainName(sniHost)) {
-            params.serverNames = listOf(SNIHostName(sniHost))
+            val prevNames = params.serverNames
+            try {
+                params.serverNames = listOf(SNIHostName(sniHost))
+                delegate.sslParameters = params
+            } finally {
+                params.serverNames = prevNames
+            }
+        } else {
+            delegate.sslParameters = params
         }
-        delegate.sslParameters = params
     }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    override fun getApplicationProtocol(): String? = delegate.applicationProtocol
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    override fun getHandshakeApplicationProtocol(): String? = delegate.handshakeApplicationProtocol
 
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
     override fun getEnabledCipherSuites(): Array<String> = delegate.enabledCipherSuites
@@ -231,7 +295,7 @@ private class PinnedSniSSLSocket(
     override fun isOutputShutdown(): Boolean = delegate.isOutputShutdown
 }
 
-private class PinnedHostSniSocketFactory(
+internal class PinnedHostSniSocketFactory(
     private val delegate: SSLSocketFactory,
     private val sniHost: String,
 ) : SSLSocketFactory() {

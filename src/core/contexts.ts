@@ -1,4 +1,4 @@
-import { isCrossTabStale } from "./cross-tab";
+import { isCrossTabStale, verifyAndBumpCrossTabRev } from "./cross-tab";
 import { isSafeDictKey } from "./json-guard";
 import { evictRegenerableCache, STORAGE_KEYS } from "./storage-keys";
 
@@ -164,7 +164,7 @@ export function readWordContexts(): WordContextMap {
 
 export function writeWordContexts(map: WordContextMap, opts?: { force?: boolean }): boolean {
   if (typeof localStorage === "undefined") return false;
-  if (!opts?.force && isCrossTabStale()) return false;
+  if (!opts?.force && (isCrossTabStale() || !verifyAndBumpCrossTabRev())) return false;
   const clean = sanitizeWordContexts(map).map;
   const serialized = Object.keys(clean).length === 0 ? null : JSON.stringify(clean);
   const persist = (): void => {

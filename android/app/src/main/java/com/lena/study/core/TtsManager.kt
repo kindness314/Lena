@@ -94,6 +94,7 @@ class TtsManager(
     private var pendingOffline: PendingUtterance? = null
 
     private var mediaPlayer: MediaPlayer? = null
+    private var mediaPlayerTempFile: File? = null
     private var streamingTrack: AudioTrack? = null
 
     private val speechAttributes: AudioAttributes = AudioAttributes.Builder()
@@ -119,47 +120,45 @@ class TtsManager(
             dropped?.let { completeGen(it.gen, false) }
             return
         }
-        val engine = synchronized(playerLock) {
-            if (isShutdown) return
-            initState = InitState.READY
-            tts
-        } ?: return
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
-                drv.markStarted(System.nanoTime())
-                startSystemTimelineDriver(gen, drv)
-            }
-
-            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
-                val nowNs = System.nanoTime()
-                if (drv.onWordBoundary(start, end, nowNs)) {
-                    publishSpeechMouth(gen, drv.sample(nowNs))
-                }
-            }
-
-            override fun onDone(utteranceId: String?) {
-                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                completeGen(gen, true)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                completeGen(gen, false)
-            }
-
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
-                completeGen(gen, false)
-            }
-        })
-        applySystemVoice("us", preset = null, strictOffline = false, explicitVoiceName = "")
         val pending = synchronized(playerLock) {
-            if (isShutdown) null else pendingOffline.also { pendingOffline = null }
+            if (isShutdown) return
+            val engine = tts ?: return
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                    val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
+                    drv.markStarted(System.nanoTime())
+                    startSystemTimelineDriver(gen, drv)
+                }
+
+                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                    val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                    val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
+                    val nowNs = System.nanoTime()
+                    if (drv.onWordBoundary(start, end, nowNs)) {
+                        publishSpeechMouth(gen, drv.sample(nowNs))
+                    }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                    completeGen(gen, true)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                    completeGen(gen, false)
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
+                    completeGen(gen, false)
+                }
+            })
+            applySystemVoice("us", preset = null, strictOffline = false, explicitVoiceName = "")
+            initState = InitState.READY
+            pendingOffline.also { pendingOffline = null }
         }
         if (pending != null && currentGen() == pending.gen) {
             speakSystem(
@@ -210,42 +209,48 @@ class TtsManager(
     }
 
     private fun extractWavRmsEnvelope(file: File, stepMs: Int = 40): FloatArray? = runCatching {
+        if (!file.exists() || file.length() !in 44L..(16L * 1024L * 1024L)) return null
         val bytes = file.readBytes()
         if (bytes.size < 44) return null
         if (bytes[0] != 'R'.code.toByte() || bytes[1] != 'I'.code.toByte() || bytes[2] != 'F'.code.toByte() || bytes[3] != 'F'.code.toByte()) {
             return null
         }
         fun le16(off: Int): Int = (bytes[off].toInt() and 0xFF) or ((bytes[off + 1].toInt() and 0xFF) shl 8)
-        fun le32(off: Int): Int = (bytes[off].toInt() and 0xFF) or
-            ((bytes[off + 1].toInt() and 0xFF) shl 8) or
-            ((bytes[off + 2].toInt() and 0xFF) shl 16) or
-            ((bytes[off + 3].toInt() and 0xFF) shl 24)
+        fun le32U(off: Int): Long = (bytes[off].toLong() and 0xFFL) or
+            ((bytes[off + 1].toLong() and 0xFFL) shl 8) or
+            ((bytes[off + 2].toLong() and 0xFFL) shl 16) or
+            ((bytes[off + 3].toLong() and 0xFFL) shl 24)
         var channels = 1
         var sampleRate = 24000
         var bitsPerSample = 16
         var dataOffset = -1
         var dataSize = 0
-        var pos = 12
-        while (pos + 8 <= bytes.size) {
-            val id = String(bytes, pos, 4, Charsets.US_ASCII)
-            val chunkSize = le32(pos + 4).coerceAtLeast(0)
-            val body = pos + 8
-            if (id == "fmt " && body + 16 <= bytes.size) {
-                channels = le16(body + 2).coerceAtLeast(1)
-                sampleRate = le32(body + 4).coerceAtLeast(8000)
-                bitsPerSample = le16(body + 14)
+        var pos = 12L
+        val totalLen = bytes.size.toLong()
+        while (pos + 8L <= totalLen) {
+            val posInt = pos.toInt()
+            val id = String(bytes, posInt, 4, Charsets.US_ASCII)
+            val chunkSize = le32U(posInt + 4)
+            val body = pos + 8L
+            if (id == "fmt " && body + 16L <= totalLen) {
+                val bodyInt = body.toInt()
+                channels = le16(bodyInt + 2).coerceIn(1, 8)
+                sampleRate = le32U(bodyInt + 4).coerceIn(8000L, 192_000L).toInt()
+                bitsPerSample = le16(bodyInt + 14)
             } else if (id == "data") {
-                dataOffset = body
-                dataSize = chunkSize.coerceAtMost(bytes.size - body)
+                dataOffset = body.toInt()
+                dataSize = minOf(chunkSize, totalLen - body).toInt()
                 break
             }
-            pos = body + chunkSize + (chunkSize and 1)
+            val padded = chunkSize + (chunkSize and 1L)
+            if (padded < 0L || body + padded <= pos || body + padded > totalLen) break
+            pos = body + padded
         }
         if (dataOffset < 0 || bitsPerSample != 16 || dataSize < 4) return null
         val frameBytes = channels * 2
         val totalFrames = dataSize / frameBytes
-        val stepFrames = (sampleRate * stepMs / 1000).coerceAtLeast(64)
-        val numSteps = ((totalFrames + stepFrames - 1) / stepFrames).coerceAtLeast(1)
+        val stepFrames = ((sampleRate.toLong() * stepMs.toLong()) / 1000L).coerceAtLeast(64L).toInt()
+        val numSteps = ((totalFrames + stepFrames - 1) / stepFrames).coerceIn(1, 60_000)
         val env = FloatArray(numSteps)
         for (idx in 0 until numSteps) {
             val fStart = idx * stepFrames
@@ -389,9 +394,7 @@ class TtsManager(
         if (!enabled || clean.isEmpty()) return CompletableDeferred(false)
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
         val preset = VoicePresetCatalog.find(presetId)
-        val gen = beginPlaybackSession(speaking = true)
-        val deferred = CompletableDeferred<Boolean>()
-        completions[gen] = deferred
+        val (gen, deferred) = beginPlaybackSessionWithHandle(speaking = true) ?: return CompletableDeferred(false)
         val strictOffline = forceOffline || !onlineAudio
 
         scope.launch {
@@ -527,9 +530,7 @@ class TtsManager(
     /** 播放内存中的音频字节（供「语音对话」播放供应商合成回复，复用统一音频焦点与打断机制）。 */
     fun playAudioBytes(bytes: ByteArray, rate: Float = 1.0f): CompletableDeferred<Boolean> {
         if (bytes.isEmpty()) return CompletableDeferred(false)
-        val gen = beginPlaybackSession(speaking = true)
-        val deferred = CompletableDeferred<Boolean>()
-        completions[gen] = deferred
+        val (gen, deferred) = beginPlaybackSessionWithHandle(speaking = true) ?: return CompletableDeferred(false)
         val safeRate = rate.coerceIn(MIN_SPEECH_RATE, MAX_SPEECH_RATE)
         scope.launch {
             if (currentGen() != gen) {
@@ -559,23 +560,25 @@ class TtsManager(
             mp.setAudioAttributes(speechAttributes)
             mp.setDataSource(file.absolutePath)
             mp.setOnCompletionListener { finished ->
-                synchronized(playerLock) {
+                val tempToDelete = synchronized(playerLock) {
                     if (mediaPlayer === finished) {
                         mediaPlayer = null
-                    }
+                        mediaPlayerTempFile.also { mediaPlayerTempFile = null }
+                    } else null
                 }
                 runCatching { finished.release() }
-                if (deleteAfter) runCatching { file.delete() }
+                if (deleteAfter) runCatching { (tempToDelete ?: file).delete() }
                 completeGen(gen, true)
             }
             mp.setOnErrorListener { errored, _, _ ->
-                synchronized(playerLock) {
+                val tempToDelete = synchronized(playerLock) {
                     if (mediaPlayer === errored) {
                         mediaPlayer = null
-                    }
+                        mediaPlayerTempFile.also { mediaPlayerTempFile = null }
+                    } else null
                 }
                 runCatching { errored.release() }
-                if (deleteAfter) runCatching { file.delete() }
+                if (deleteAfter) runCatching { (tempToDelete ?: file).delete() }
                 completeGen(gen, false)
                 true
             }
@@ -595,7 +598,9 @@ class TtsManager(
                             prev.release()
                         }
                     }
+                    mediaPlayerTempFile?.let { staleTmp -> runCatching { staleTmp.delete() } }
                     mediaPlayer = mp
+                    mediaPlayerTempFile = if (deleteAfter) file else null
                     mp.start()
                     if (abs(rate - 1.0f) > 0.02f) {
                         runCatching { mp.playbackParams = mp.playbackParams.setSpeed(rate) }
@@ -1035,9 +1040,18 @@ class TtsManager(
                 runCatching {
                     track.stop()
                     val deadline = System.currentTimeMillis() + 6_000L
+                    var lastHead = -1
+                    var stagnantTicks = 0
                     while (currentGen() == gen && System.currentTimeMillis() < deadline) {
+                        val playState = runCatching { track.playState }.getOrDefault(AudioTrack.PLAYSTATE_STOPPED)
                         val head = runCatching { track.playbackHeadPosition }.getOrDefault(playedSamples)
                         if (head >= playedSamples - (trackSampleRate / 25)) break
+                        if (playState == AudioTrack.PLAYSTATE_STOPPED && (head == 0 || head == lastHead)) {
+                            if (++stagnantTicks >= 3) break
+                        } else {
+                            stagnantTicks = 0
+                        }
+                        lastHead = head
                         Thread.sleep(25L)
                     }
                 }
@@ -1070,6 +1084,15 @@ class TtsManager(
         return streamedSuccess
     }
 
+    private fun beginPlaybackSessionWithHandle(speaking: Boolean): Pair<Long, CompletableDeferred<Boolean>>? =
+        synchronized(playerLock) {
+            if (isShutdown) return@synchronized null
+            val gen = beginPlaybackSession(speaking = speaking)
+            val deferred = CompletableDeferred<Boolean>()
+            completions[gen] = deferred
+            gen to deferred
+        }
+
     /** 原子化推进代际并停止旧播放，确保并发 speak / playAudioBytes / stop / shutdown 严格单调无乱序回退。 */
     private fun beginPlaybackSession(speaking: Boolean): Long =
         lipSyncGate.beginNewGeneration(speaking = speaking) {
@@ -1082,6 +1105,8 @@ class TtsManager(
                     }
                 }
                 mediaPlayer = null
+                mediaPlayerTempFile?.let { tmp -> runCatching { tmp.delete() } }
+                mediaPlayerTempFile = null
                 // 仅 pause+flush+stop 立即静音并唤醒 write 阻塞，release 交由流式协程 finally 安全释放
                 streamingTrack?.let { tr ->
                     runCatching {

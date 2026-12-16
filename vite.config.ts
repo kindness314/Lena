@@ -7,7 +7,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["icon-192.png", "icon-512.png", "live2d-sandbox.html", "art/story/CREDITS.md", "art/covers/CREDITS.md", "data/wordbooks-sources.md"],
+      includeAssets: ["icon-192.png", "icon-512.png", "art/story/CREDITS.md", "art/covers/CREDITS.md", "data/wordbooks-sources.md"],
       manifest: {
         name: "Lena",
         short_name: "Lena",
@@ -39,11 +39,14 @@ export default defineConfig({
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/data\//, /\/art\//, /\/assets\//, /\/live2d-sandbox\.html$/],
+        navigateFallbackDenylist: [/\/data\//, /\/art\//, /\/assets\//, /\/live2d-sandbox\.html(?:$|\?)/],
         runtimeCaching: [
           {
-            urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /\/assets\/[^/]+\.(?:js|css)$/.test(url.pathname),
+            urlPattern: ({ sameOrigin, url, request }) =>
+              sameOrigin &&
+              request.cache !== "reload" &&
+              request.cache !== "no-store" &&
+              /\/assets\/[^/]+\.(?:js|css)$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
               cacheName: "lena-chunks-v2",
@@ -51,10 +54,14 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
               plugins: [
                 {
-                  cacheWillUpdate: async ({ response }) => {
+                  cacheWillUpdate: async ({ request, response }) => {
                     if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
                     const ct = (response.headers.get("content-type") || "").toLowerCase();
-                    return !ct || ct.includes("javascript") || ct.includes("css") ? response : null;
+                    if (!ct) return null;
+                    const path = new URL(request.url).pathname;
+                    if (path.endsWith(".js")) return ct.includes("javascript") ? response : null;
+                    if (path.endsWith(".css")) return ct.includes("css") ? response : null;
+                    return null;
                   },
                 },
               ],
@@ -73,10 +80,14 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
               plugins: [
                 {
-                  cacheWillUpdate: async ({ response }) => {
+                  cacheWillUpdate: async ({ request, response }) => {
                     if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
                     const ct = (response.headers.get("content-type") || "").toLowerCase();
-                    return !ct || ct.includes("json") || ct.includes("markdown") || ct.includes("text/plain") || ct.includes("octet-stream") ? response : null;
+                    if (!ct) return null;
+                    const path = new URL(request.url).pathname;
+                    if (path.endsWith(".json")) return ct.includes("json") || ct.includes("octet-stream") ? response : null;
+                    if (path.endsWith(".md")) return ct.includes("markdown") || ct.includes("text/plain") ? response : null;
+                    return null;
                   },
                 },
               ],
@@ -95,10 +106,14 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
               plugins: [
                 {
-                  cacheWillUpdate: async ({ response }) => {
+                  cacheWillUpdate: async ({ request, response }) => {
                     if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
                     const ct = (response.headers.get("content-type") || "").toLowerCase();
-                    return !ct || ct.includes("json") || ct.includes("markdown") || ct.includes("text/plain") || ct.includes("octet-stream") ? response : null;
+                    if (!ct) return null;
+                    const path = new URL(request.url).pathname;
+                    if (path.endsWith(".json")) return ct.includes("json") || ct.includes("octet-stream") ? response : null;
+                    if (path.endsWith(".md")) return ct.includes("markdown") || ct.includes("text/plain") ? response : null;
+                    return null;
                   },
                 },
               ],
@@ -117,7 +132,7 @@ export default defineConfig({
                   cacheWillUpdate: async ({ response }) => {
                     if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
                     const ct = (response.headers.get("content-type") || "").toLowerCase();
-                    return !ct || ct.includes("image/webp") || ct.includes("octet-stream") ? response : null;
+                    return ct.includes("image/webp") || ct.includes("octet-stream") ? response : null;
                   },
                 },
               ],
@@ -133,10 +148,14 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
               plugins: [
                 {
-                  cacheWillUpdate: async ({ response }) => {
+                  cacheWillUpdate: async ({ request, response }) => {
                     if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
                     const ct = (response.headers.get("content-type") || "").toLowerCase();
-                    return !ct || ct.includes("image/webp") || ct.includes("markdown") || ct.includes("text/plain") || ct.includes("octet-stream") ? response : null;
+                    if (!ct) return null;
+                    const path = new URL(request.url).pathname;
+                    if (path.endsWith(".webp")) return ct.includes("image/webp") || ct.includes("octet-stream") ? response : null;
+                    if (path.endsWith(".md")) return ct.includes("markdown") || ct.includes("text/plain") ? response : null;
+                    return null;
                   },
                 },
               ],

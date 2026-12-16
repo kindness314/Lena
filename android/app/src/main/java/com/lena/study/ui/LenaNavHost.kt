@@ -1,6 +1,8 @@
 package com.lena.study.ui
 
 import android.os.Build
+import android.view.MotionEvent
+import android.view.Window
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -37,15 +39,50 @@ enum class MainTab(
 }
 
 @Composable
-private fun SecureDialogOverlayGuard() {
+internal fun SecureDialogOverlayGuard() {
     val dialogView = LocalView.current
     DisposableEffect(dialogView) {
         dialogView.filterTouchesWhenObscured = true
+        val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
             runCatching { dlgWindow?.setHideOverlayWindows(true) }
         }
-        onDispose {}
+        var restoredCallback: Window.Callback? = null
+        if (dlgWindow != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.R
+        ) {
+            val orig = dlgWindow.callback
+            if (orig != null) {
+                restoredCallback = orig
+                val proxy = runCatching {
+                    java.lang.reflect.Proxy.newProxyInstance(
+                        Window.Callback::class.java.classLoader,
+                        arrayOf(Window.Callback::class.java),
+                    ) { _, method, args ->
+                        if (method.name == "dispatchTouchEvent") {
+                            val ev = args?.getOrNull(0) as? MotionEvent
+                            if (ev != null && (ev.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0) {
+                                return@newProxyInstance false
+                            }
+                        }
+                        try {
+                            if (args == null) method.invoke(orig) else method.invoke(orig, *args)
+                        } catch (ite: java.lang.reflect.InvocationTargetException) {
+                            throw ite.targetException ?: ite
+                        }
+                    } as Window.Callback
+                }.getOrNull()
+                if (proxy != null) {
+                    dlgWindow.callback = proxy
+                }
+            }
+        }
+        onDispose {
+            if (dlgWindow != null && restoredCallback != null) {
+                runCatching { dlgWindow.callback = restoredCallback }
+            }
+        }
     }
 }
 

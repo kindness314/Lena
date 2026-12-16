@@ -1,7 +1,6 @@
 const FORBIDDEN_DICT_KEYS = new Set<string>([
   "__proto__",
   "constructor",
-  "prototype",
   ...Object.getOwnPropertyNames(Object.prototype),
 ]);
 

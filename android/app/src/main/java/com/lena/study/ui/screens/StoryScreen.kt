@@ -60,6 +60,7 @@ import coil.request.ImageRequest
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
+import com.lena.study.ui.SecureDialogOverlayGuard
 import com.lena.study.ui.components.Live2dCubismWebViewHost
 import com.lena.study.ui.components.Live2dMeshStandee
 import com.lena.study.ui.components.Live2dWeatherOverlay
@@ -69,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.roundToInt
@@ -1728,30 +1730,48 @@ private fun StoryLettersPane(
     }
 
     val isAnimeStyle = ui.nativePrefs.galArtStyle != StoryCgCatalog.ART_STYLE_CLASSIC
+    val allChoiceTargets = remember(letters) {
+        letters.scenes.values.flatMap { it.choices }.mapTo(HashSet()) { it.to }
+    }
     val initialSnapshot = remember {
         val savedStoryObj = ui.state.story as? JsonObject
-        val savedScene = runCatching { savedStoryObj?.get("sceneId")?.jsonPrimitive?.content }.getOrNull()
-            ?.takeIf { letters.scenes.containsKey(it) } ?: letters.start
+        val savedScene = runCatching {
+            (savedStoryObj?.get("scene") ?: savedStoryObj?.get("sceneId"))
+                ?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        }.getOrNull()?.takeIf { letters.scenes.containsKey(it) } ?: letters.start
         val maxIdx = (letters.scenes[savedScene]?.lines?.lastIndex ?: 0).coerceAtLeast(0)
-        val savedLine = (runCatching { savedStoryObj?.get("lineIdx")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0)
-            .coerceIn(0, maxIdx)
-        val savedVisited = runCatching {
-            (savedStoryObj?.get("visited") as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }?.toSet()
-        }.getOrNull().orEmpty().ifEmpty { setOf(letters.start) } + savedScene
+        val savedLine = (runCatching {
+            (savedStoryObj?.get("page") ?: savedStoryObj?.get("lineIdx"))?.jsonPrimitive?.intOrNull
+        }.getOrNull() ?: 0).coerceIn(0, maxIdx)
+        val savedDecisions = runCatching {
+            val rawDecisions = savedStoryObj?.get("decisions") as? JsonArray
+            if (rawDecisions != null) {
+                rawDecisions.mapNotNull { el ->
+                    (el as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in allChoiceTargets }
+                }.take(32)
+            } else {
+                // 兼容旧版 Android { visited } 字段平滑迁移为 Web 规范 decisions 列表
+                (savedStoryObj?.get("visited") as? JsonArray)?.mapNotNull { el ->
+                    (el as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in allChoiceTargets }
+                }?.distinct()?.take(32).orEmpty()
+            }
+        }.getOrNull().orEmpty()
         val savedEndings = runCatching {
-            (savedStoryObj?.get("endings") as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }?.toSet()
+            (savedStoryObj?.get("endings") as? JsonArray)?.mapNotNull { el ->
+                (el as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }?.toSet()
         }.getOrNull().orEmpty().filter { it in letters.endings }.toSet()
-        Triple(savedScene to savedLine, savedVisited, savedEndings)
+        Triple(savedScene to savedLine, savedDecisions, savedEndings)
     }
 
     var sceneId by remember { mutableStateOf(initialSnapshot.first.first) }
     var lineIdx by remember { mutableIntStateOf(initialSnapshot.first.second) }
-    var visited by remember { mutableStateOf(initialSnapshot.second) }
+    var decisions by remember { mutableStateOf(initialSnapshot.second) }
     var endings by remember { mutableStateOf(initialSnapshot.third) }
     var glossaryTip by remember(sceneId, lineIdx) { mutableStateOf<Pair<String, List<String>>?>(null) }
 
     fun flushLettersProgress() {
-        vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+        vm.saveStoryLettersProgress(sceneId, lineIdx, decisions, endings)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1759,20 +1779,20 @@ private fun StoryLettersPane(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 vm.stopTts()
-                vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+                vm.saveStoryLettersProgress(sceneId, lineIdx, decisions, endings)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             vm.stopTts()
-            vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+            vm.saveStoryLettersProgress(sceneId, lineIdx, decisions, endings)
         }
     }
 
-    LaunchedEffect(sceneId, lineIdx, visited, endings) {
+    LaunchedEffect(sceneId, lineIdx, decisions, endings) {
         delay(250L)
-        vm.saveStoryLettersProgress(sceneId, lineIdx, visited, endings)
+        vm.saveStoryLettersProgress(sceneId, lineIdx, decisions, endings)
     }
 
     val scene = letters.scenes[sceneId] ?: letters.scenes[letters.start]
@@ -1801,7 +1821,7 @@ private fun StoryLettersPane(
         if (isLastLine && endingId != null && endingId !in endings) {
             val nextEndings = endings + endingId
             endings = nextEndings
-            vm.saveStoryLettersProgress(sceneId, safeLineIdx, visited, nextEndings)
+            vm.saveStoryLettersProgress(sceneId, safeLineIdx, decisions, nextEndings)
         }
     }
 
@@ -1857,7 +1877,6 @@ private fun StoryLettersPane(
             lineIdx = (safeLineIdx + 1).coerceAtMost(scene.lines.lastIndex)
         } else if (scene.next != null) {
             val nextId = scene.next
-            visited = visited + nextId
             sceneId = nextId
             lineIdx = 0
             glossaryTip = null
@@ -2083,7 +2102,7 @@ private fun StoryLettersPane(
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 scene.choices.forEach { ch ->
-                                    val unlocked = ch.requires.all { it in visited }
+                                    val unlocked = ch.requires.all { it in decisions }
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (unlocked) Color(0xCC943A55) else Color(0x2EFFFFFF),
@@ -2092,7 +2111,7 @@ private fun StoryLettersPane(
                                             .clickable {
                                                 if (unlocked) {
                                                     vm.stopTts()
-                                                    visited = visited + ch.to
+                                                    decisions = (decisions + ch.to).take(32)
                                                     sceneId = ch.to
                                                     lineIdx = 0
                                                     glossaryTip = null
@@ -2149,7 +2168,7 @@ private fun StoryLettersPane(
                                 ) {
                                     Button(onClick = {
                                         vm.stopTts()
-                                        visited = setOf(letters.start)
+                                        decisions = emptyList()
                                         sceneId = letters.start
                                         lineIdx = 0
                                         glossaryTip = null
@@ -2651,6 +2670,7 @@ private fun StoryGalleryPane(
             onDismissRequest = { confirmDeletePackKey = null },
             title = { Text("确认删除扩展图包？") },
             text = {
+                SecureDialogOverlayGuard()
                 Text("将删除「${BOOK_LABELS[targetPackKey] ?: targetPackKey}」已下载的本地高清图包以释放存储空间，不影响已解锁记录，后续随时可重新下载。")
             },
             confirmButton = {

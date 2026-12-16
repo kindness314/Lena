@@ -1,4 +1,5 @@
 import type { Ctx } from "../app";
+import { isSafeDictKey } from "./json-guard";
 import { makeMsg } from "./messages";
 import { isTouched } from "./progress";
 import { localDay } from "./random";
@@ -166,6 +167,9 @@ export function recordWordOutcome(
   now = Date.now(),
   opts?: RateOptions & { keepChat?: boolean },
 ): { correct: boolean; state: WordState; prev?: WordState } {
+  if (!isSafeDictKey(word, 80)) {
+    return { correct: false, state: { box: 0, due: now, seen: 0, wrong: 0 }, prev: undefined };
+  }
   const prev = Object.hasOwn(ctx.state.words, word) ? ctx.state.words[word] : undefined;
   const base: WordState = prev ?? { box: 0, due: now, seen: 0, wrong: 0 };
   const isEarly = opts?.early ?? Boolean(prev && isTouched(prev) && prev.due > now);

@@ -166,7 +166,7 @@ export function makeCtx(
     save: () => saveState(state),
     regen: (day?: string) => {
       generate(state, ctx.words, sentences, day);
-      saveState(state);
+      ctx.save();
     },
   };
   if (state.chat.day === localDay(Date.now()) && refreshPendingChatExamples(state.chat, selected, sentences)) ctx.save();
@@ -190,9 +190,32 @@ export async function fetchJson<T>(file: string, timeoutMs = 8_000, maxBytes = 1
     if (Number.isFinite(lenHeader) && lenHeader > maxBytes) {
       throw new Error(`加载 ${file} 体积超过安全上限`);
     }
+    if (res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      const chunks: string[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error(`加载 ${file} 体积超过安全上限`);
+          }
+          chunks.push(decoder.decode(value, { stream: true }));
+        }
+        chunks.push(decoder.decode());
+        return JSON.parse(chunks.join("")) as T;
+      } finally {
+        reader.releaseLock();
+      }
+    }
     if (typeof res.text === "function") {
       const text = await res.text();
-      if (text.length > maxBytes) throw new Error(`加载 ${file} 体积超过安全上限`);
+      if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error(`加载 ${file} 体积超过安全上限`);
       return JSON.parse(text) as T;
     }
     return (await res.json()) as T;

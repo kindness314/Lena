@@ -46,26 +46,22 @@ class MainActivity : ComponentActivity() {
         activeToast = Toast.makeText(this, msg, duration).also { it.show() }
     }
 
+    private fun sanitizeActivityError(err: Throwable?, fallback: String): String {
+        val raw = err?.message?.trim().orEmpty()
+        if (raw.isEmpty() || raw.contains("/data/") || raw.contains("/storage/") ||
+            raw.contains("Exception") || raw.contains("java.") || raw.contains("kotlin.") || raw.contains("android.")
+        ) {
+            return fallback
+        }
+        return raw.replace(Regex("[\\u0000-\\u001F\\u007F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]"), " ")
+            .trim().take(100).ifEmpty { fallback }
+    }
+
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                runCatching {
-                    val payload = vm.exportBackupJson()
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(payload.toByteArray(Charsets.UTF_8))
-                        out.flush()
-                    } ?: error("无法写入目标文件")
-                }
-            }
-            res.onSuccess {
-                Toast.makeText(this@MainActivity, "备份已导出成功", Toast.LENGTH_SHORT).show()
-            }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "导出失败：${err.message}", Toast.LENGTH_LONG).show()
-            }
-        }
+        vm.exportBackupToUri(uri)
     }
 
     private val importLauncher = registerForActivityResult(
@@ -87,7 +83,7 @@ class MainActivity : ComponentActivity() {
             res.onSuccess { raw ->
                 vm.prepareBackupImport(raw)
             }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "读取备份失败：${err.message}", Toast.LENGTH_LONG).show()
+                showInstantToast("读取备份失败：${sanitizeActivityError(err, "文件无法读取")}", Toast.LENGTH_LONG)
             }
         }
     }
@@ -113,7 +109,7 @@ class MainActivity : ComponentActivity() {
             res.onSuccess { (name, text) ->
                 vm.importUserArticle(title = name, rawBody = text, openReaderTab = true)
             }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "导入文档失败：${err.message}", Toast.LENGTH_LONG).show()
+                showInstantToast("导入文档失败：${sanitizeActivityError(err, "文档无法读取")}", Toast.LENGTH_LONG)
             }
         }
     }
@@ -219,8 +215,13 @@ class MainActivity : ComponentActivity() {
         if (intent.action != Intent.ACTION_SEND) return
         if (intent.type?.startsWith("text/") != true) return
         val extracted = runCatching {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty().take(60_000)
-            val title = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty().take(80)
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]"), "")
+                ?.trim().orEmpty().take(60_000)
+            val title = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                ?.replace(Regex("[\\u0000-\\u001F\\u007F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]"), " ")
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim().orEmpty().take(80)
             title to text
         }.getOrNull() ?: return
         val (title, sharedText) = extracted

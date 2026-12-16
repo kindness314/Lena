@@ -1,4 +1,4 @@
-import { isCrossTabStale } from "./cross-tab";
+import { isCrossTabStale, verifyAndBumpCrossTabRev } from "./cross-tab";
 import { evictRegenerableCache, STORAGE_KEYS } from "./storage-keys";
 import type { Article } from "./types";
 
@@ -16,9 +16,21 @@ export function sanitizeImportedArticle(raw: unknown, fallbackId: string): Artic
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const a = raw as Partial<Article>;
   if (typeof a.title !== "string" || !Array.isArray(a.paragraphs)) return null;
-  const paragraphs = a.paragraphs.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+  const rawParas = a.paragraphs.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+  if (rawParas.length === 0) return null;
+  // 与 Android 端保持一致：超出单篇上限时按段裁剪而非静默整篇丢弃（兼容 Android 120 KB 跨端导入）
+  const paragraphs: string[] = [];
+  let totalChars = 0;
+  for (const p of rawParas) {
+    const sep = paragraphs.length > 0 ? 1 : 0;
+    const remain = MAX_IMPORT_CHARS - totalChars - sep;
+    if (remain <= 0) break;
+    const clipped = p.length > remain ? p.slice(0, remain).trim() : p;
+    if (!clipped) break;
+    paragraphs.push(clipped);
+    totalChars += sep + clipped.length;
+  }
   if (paragraphs.length === 0) return null;
-  if (paragraphs.join("\n").length > MAX_IMPORT_CHARS) return null;
   const safeImportId = typeof a.id === "string" && /^(?:own|user_)[A-Za-z0-9_-]{0,58}$/.test(a.id);
   const id = safeImportId ? a.id! : fallbackId;
   return {
@@ -81,7 +93,7 @@ export function readImportedArticles(): Article[] {
 
 export function writeImportedArticles(items: readonly Article[], opts?: { force?: boolean }): boolean {
   if (typeof localStorage === "undefined") return false;
-  if (!opts?.force && isCrossTabStale()) return false;
+  if (!opts?.force && (isCrossTabStale() || !verifyAndBumpCrossTabRev())) return false;
   const clean = sanitizeImportedArticles(items).items;
   const writeOnce = (): void => {
     if (clean.length === 0) {

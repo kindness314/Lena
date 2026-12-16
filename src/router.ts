@@ -20,13 +20,17 @@ export function render(): void {
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   window.dispatchEvent(new Event("route:before"));
   const raw = location.hash.replace(/^#\/?/, "");
-  const [head, ...rest] = raw.split("/");
-  const name = (head ?? "").split("?", 1)[0];
-  const param = rest.length
+  const qIdx = raw.indexOf("?");
+  const pathPart = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+  const queryPart = qIdx >= 0 ? raw.slice(qIdx) : "";
+  const [head, ...rest] = pathPart.split("/");
+  const name = head ?? "";
+  const decodedRest = rest.length
     ? rest.map((seg) => {
         try { return decodeURIComponent(seg); } catch { return seg; }
       }).join("/")
-    : undefined;
+    : "";
+  const param = decodedRest ? `${decodedRest}${queryPart}` : undefined;
   const view = routes.get(name || "chat") ?? routes.get("chat");
   const app = document.getElementById("app");
   if (!app || !view) return;

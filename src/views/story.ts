@@ -1,4 +1,5 @@
 import type { Ctx } from "../app";
+import { isCrossTabStale } from "../core/cross-tab";
 import { h } from "../core/dom";
 import { dueCount } from "../core/review";
 import { advanceStory, currentStory, restartStory, storyText } from "../core/story-model";
@@ -43,6 +44,7 @@ function readLettersArtStyle(): GalArtStyle {
 }
 
 function writeLettersArtStyle(style: GalArtStyle): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(ART_STYLE_KEY, style);
   } catch {

@@ -9,8 +9,9 @@ import {
   writeBookCampaign,
 } from "../core/book-campaign";
 import { writeWordContexts } from "../core/contexts";
-import { isCrossTabStale } from "../core/cross-tab";
+import { bumpCrossTabRevForce, isCrossTabStale, verifyAndBumpCrossTabRev } from "../core/cross-tab";
 import { writeImportedArticles } from "../core/imports";
+import { validateJsonStructureBounds } from "../core/json-guard";
 import {
   applyTheme,
   PREF_KEYS,
@@ -118,10 +119,47 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     return verifyCachedUrls(files.map(dataUrl));
   }
 
+  async function readTextWithByteLimit(res: Response, maxBytes: number): Promise<string> {
+    const lenHeader = Number(res.headers.get("content-length") ?? 0);
+    if (Number.isFinite(lenHeader) && lenHeader > maxBytes) {
+      throw new Error("离线资源体积超过 16 MB 安全上限");
+    }
+    if (res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      const chunks: string[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error("离线资源体积超过 16 MB 安全上限");
+          }
+          chunks.push(decoder.decode(value, { stream: true }));
+        }
+        chunks.push(decoder.decode());
+        return chunks.join("");
+      } finally {
+        reader.releaseLock();
+      }
+    }
+    const text = await res.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new Error("离线资源体积超过 16 MB 安全上限");
+    }
+    return text;
+  }
+
   async function cacheFiles(files: readonly string[], signal: AbortSignal): Promise<boolean> {
     if (!supported) return false;
+    const MAX_CACHE_JSON_BYTES = 16 * 1024 * 1024;
     const cache = await caches.open(cacheName);
     const urls = files.map(dataUrl);
+    const staged: { url: string; text: string }[] = [];
     for (const url of urls) {
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
       const reqController = new AbortController();
@@ -129,28 +167,31 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
       signal.addEventListener("abort", onParentAbort, { once: true });
       const timer = window.setTimeout(() => reqController.abort(), 30_000);
       try {
-        // 单次读取 text 校验 JSON 后再构造新 Response 写入 CacheStorage，消除 res.clone() 双倍内存缓冲
         const res = await fetch(url, { cache: "reload", redirect: "error", signal: reqController.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (res.status !== 200 || res.redirected || (res.type && res.type !== "basic")) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const ct = res.headers.get("content-type")?.toLowerCase() ?? "";
-        if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
+        if (!ct || (!ct.includes("json") && !ct.includes("octet-stream"))) {
           throw new Error("离线资源返回了非 JSON 响应（可能遇到网络登录门户）");
         }
-        const text = await res.text();
+        const text = await readTextWithByteLimit(res, MAX_CACHE_JSON_BYTES);
         try {
+          validateJsonStructureBounds(text);
           JSON.parse(text);
         } catch {
           throw new Error("离线资源内容不是有效的 JSON，已保留原有缓存");
         }
-        const headers = new Headers(res.headers);
-        headers.delete("content-encoding");
-        headers.delete("content-length");
-        if (!headers.has("content-type")) headers.set("content-type", "application/json; charset=utf-8");
-        await cache.put(url, new Response(text, { status: res.status, statusText: res.statusText, headers }));
+        staged.push({ url, text });
       } finally {
         window.clearTimeout(timer);
         signal.removeEventListener("abort", onParentAbort);
       }
+    }
+    for (const item of staged) {
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      const safeHeaders = new Headers({ "content-type": "application/json; charset=utf-8" });
+      await cache.put(item.url, new Response(item.text, { status: 200, statusText: "OK", headers: safeHeaders }));
     }
     return verifyCachedUrls(urls);
   }
@@ -408,7 +449,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
             if (request !== selection || !preview.isConnected || confirm.disabled) return;
             confirm.disabled = true;
             try {
-              if (isCrossTabStale()) {
+              if (isCrossTabStale() || !verifyAndBumpCrossTabRev()) {
                 throw new Error("检测到其他标签页已修改学习进度，请刷新本页后再导入备份。");
               }
               const wasCampaignBlocked = hasBlockedCampaignLoad();
@@ -499,6 +540,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               if (prefs && !writeWorkspacePrefs(prefs, { replace: true, force: true })) {
                 failWithRollback("无法写入偏好设置（可能存储空间不足）");
               }
+              bumpCrossTabRevForce();
             } catch (err) {
               backupStatus.textContent = `导入失败：${(err as Error).message}`;
               confirm.disabled = false;

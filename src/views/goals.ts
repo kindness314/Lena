@@ -410,7 +410,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
     );
   }
 
-  const name = h("input", { attrs: { type: "text", placeholder: "例如：四六级笔试、雅思口语", "aria-label": "目标名称" } });
+  const name = h("input", { attrs: { type: "text", maxlength: "80", placeholder: "例如：四六级笔试、雅思口语", "aria-label": "目标名称" } });
   const date = h("input", { attrs: { type: "datetime-local", "aria-label": "目标日期和时间" } });
   const addNote = h("div", { class: "muted", attrs: { role: "status" } });
   const defaultFutureIso = () => {
@@ -434,8 +434,13 @@ export function renderGoals(ctx: Ctx): HTMLElement {
           attrs: { type: "button" },
           on: {
             click: () => {
-              if (!name.value.trim() || !date.value) {
+              const cleanName = name.value.trim().slice(0, 80);
+              if (!cleanName || !date.value) {
                 addNote.textContent = "名称和日期都填一下。";
+                return;
+              }
+              if (st.goals.length >= 200) {
+                addNote.textContent = "目标已达 200 个上限，请先删除旧目标。";
                 return;
               }
               const parsed = new Date(date.value);
@@ -446,7 +451,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
               lastDeletedGoal = null;
               st.goals.push({
                 id: nextGoalId(),
-                name: name.value.trim(),
+                name: cleanName,
                 date: parsed.toISOString(),
               });
               ctx.save();
@@ -460,6 +465,10 @@ export function renderGoals(ctx: Ctx): HTMLElement {
           attrs: { type: "button" },
           on: {
             click: () => {
+              if (st.goals.length >= 200) {
+                addNote.textContent = "目标已达 200 个上限，请先删除旧目标。";
+                return;
+              }
               const targetDate = defaultFutureIso();
               const label = `${BOOK_LABELS[activeBook]}目标日`;
               if (st.goals.some((g) => g.name === label)) {
