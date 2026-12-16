@@ -191,10 +191,11 @@ export function restoreWorkspacePrefsRaw(snapshot: Record<string, string | null>
   }
 }
 
-export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: boolean }): void {
-  if (typeof localStorage === "undefined") return;
+export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: boolean }): boolean {
+  if (typeof localStorage === "undefined") return false;
   const replace = opts?.replace ?? true;
   const clean = sanitizeWorkspacePrefs(prefs);
+  const previousRaw = snapshotWorkspacePrefsRaw();
   const setOrRemove = (key: string, value: string | undefined): void => {
     if (value !== undefined) localStorage.setItem(key, value);
     else if (replace) localStorage.removeItem(key);
@@ -218,8 +219,10 @@ export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: bo
       PREF_KEYS.galBoxOpacity,
       typeof clean.galBoxOpacity === "number" ? clean.galBoxOpacity.toFixed(2) : undefined,
     );
+    return true;
   } catch {
-    /* ignore storage quota failures */
+    restoreWorkspacePrefsRaw(previousRaw);
+    return false;
   }
 }
 

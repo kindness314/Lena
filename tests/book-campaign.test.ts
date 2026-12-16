@@ -1,7 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  advanceBook, bookPath, importLegacyCampaign, newBookCampaign, rewindBook, sanitizeBookCampaign, type BookCampaign,
+  advanceBook,
+  bookPath,
+  importLegacyCampaign,
+  hasBlockedCampaignLoad,
+  newBookCampaign,
+  readBookCampaign,
+  resetBookCampaignMemoryForTest,
+  resetCorruptCampaign,
+  rewindBook,
+  sanitizeBookCampaign,
+  writeBookCampaign,
+  type BookCampaign,
 } from "../src/core/book-campaign";
+import { STORAGE_KEYS } from "../src/core/storage-keys";
 
 import { hasLoadedBookChapters, loadBookChapters } from "../src/core/book-story";
 
@@ -72,5 +84,43 @@ describe("book campaign saves", () => {
     expect(save.books.zk?.forks).toEqual([[0, 1]]);
     expect(save.translation).toBe(false);
     expect(save.journal).toEqual([["perch", 1, 1]]);
+  });
+
+  it("blocks writes on unsupported future campaign version and keeps lock if reset fails", () => {
+    const store = new Map<string, string>();
+    const fakeStorage = {
+      get length() { return store.size; },
+      key: (i: number) => [...store.keys()][i] ?? null,
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+      clear: () => { store.clear(); },
+    };
+    const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+    (globalThis as { localStorage?: unknown }).localStorage = fakeStorage;
+    try {
+      resetBookCampaignMemoryForTest();
+      const futureRaw = JSON.stringify({ version: 3, books: { cet6: { path: [0, 1] } } });
+      fakeStorage.setItem(STORAGE_KEYS.campaign, futureRaw);
+
+      readBookCampaign();
+      expect(hasBlockedCampaignLoad()).toBe(true);
+      expect(writeBookCampaign(newBookCampaign())).toBe(false);
+      expect(fakeStorage.getItem(STORAGE_KEYS.campaign)).toBe(futureRaw);
+
+      const spy = vi.spyOn(fakeStorage, "setItem").mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+      expect(resetCorruptCampaign()).toBe(false);
+      expect(hasBlockedCampaignLoad()).toBe(true);
+      spy.mockRestore();
+
+      expect(resetCorruptCampaign()).toBe(true);
+      expect(hasBlockedCampaignLoad()).toBe(false);
+    } finally {
+      resetBookCampaignMemoryForTest();
+      if (prevStorage === undefined) delete (globalThis as { localStorage?: unknown }).localStorage;
+      else (globalThis as { localStorage?: unknown }).localStorage = prevStorage;
+    }
   });
 });

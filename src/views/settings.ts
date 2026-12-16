@@ -2,13 +2,14 @@ import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { ARTICLE_CAT_FILES } from "../core/articles";
 import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
-import { readWordContexts, writeWordContexts } from "../core/contexts";
-import { readImportedArticles, writeImportedArticles } from "../core/imports";
+import { writeWordContexts } from "../core/contexts";
+import { writeImportedArticles } from "../core/imports";
 import { applyTheme, restoreWorkspacePrefsRaw, snapshotWorkspacePrefsRaw, writeWorkspacePrefs } from "../core/prefs";
 import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
 import { STORAGE_KEY } from "../core/state";
+import { evictRegenerableCache, STORAGE_KEYS } from "../core/storage-keys";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource, type ThemeMode } from "../core/types";
 import { activeBookId, BOOK_LABELS, DEFAULT_BOOK, type BookId } from "../core/wordbooks";
 import { exportWorkspaceBackup, parseWorkspaceBackup, totalDroppedCount } from "../core/workspace-backup";
@@ -350,23 +351,40 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               const current = campaign ? readBookCampaign() : undefined;
               const nextCampaign = campaignMode === "legacy" ? parseWorkspaceBackup(raw, current).campaign : campaign;
               const previousState = localStorage.getItem(STORAGE_KEY);
+              const previousCampaignRaw = localStorage.getItem(STORAGE_KEYS.campaign);
+              const previousImportsRaw = localStorage.getItem(STORAGE_KEYS.importsV2);
+              const previousLegacyImportRaw = localStorage.getItem(STORAGE_KEYS.importLegacy);
+              const previousContextsRaw = localStorage.getItem(STORAGE_KEYS.wordContexts);
               const previousPrefs = snapshotWorkspacePrefsRaw();
-              const previousImports = readImportedArticles();
-              const previousContexts = readWordContexts();
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              const restoreRawKey = (key: string, val: string | null) => {
+                try {
+                  if (val === null) localStorage.removeItem(key);
+                  else localStorage.setItem(key, val);
+                } catch {
+                  /* ignore best-effort restore */
+                }
+              };
               const rollbackAll = (): void => {
+                // 先清/还原辅助存储以释放空间，最后再恢复核心 state，避免新数据占满配额导致二次回滚失败
+                restoreRawKey(STORAGE_KEYS.wordContexts, previousContextsRaw);
+                restoreRawKey(STORAGE_KEYS.importsV2, previousImportsRaw);
+                restoreRawKey(STORAGE_KEYS.importLegacy, previousLegacyImportRaw);
+                restoreRawKey(STORAGE_KEYS.campaign, previousCampaignRaw);
+                restoreWorkspacePrefsRaw(previousPrefs);
                 try {
                   if (previousState === null) localStorage.removeItem(STORAGE_KEY);
                   else localStorage.setItem(STORAGE_KEY, previousState);
                 } catch {
                   throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
-                } finally {
-                  if (current) writeBookCampaign(current, { force: true });
-                  restoreWorkspacePrefsRaw(previousPrefs);
-                  writeImportedArticles(previousImports, { force: true });
-                  writeWordContexts(previousContexts, { force: true });
                 }
               };
+              const stateJson = JSON.stringify(state);
+              try {
+                localStorage.setItem(STORAGE_KEY, stateJson);
+              } catch {
+                if (evictRegenerableCache()) localStorage.setItem(STORAGE_KEY, stateJson);
+                else throw new Error("本机存储空间不足，无法写入学习数据。");
+              }
               if (nextCampaign && current && !writeBookCampaign(nextCampaign, { force: true })) {
                 rollbackAll();
                 throw new Error("无法写入主线和任务簿，已恢复原有学习数据。");
@@ -379,7 +397,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                 rollbackAll();
                 throw new Error("无法写入阅读原句收藏（可能存储空间不足），已恢复原有学习数据。");
               }
-              if (prefs) writeWorkspacePrefs(prefs, { replace: true });
+              if (prefs && !writeWorkspacePrefs(prefs, { replace: true })) {
+                rollbackAll();
+                throw new Error("无法写入偏好设置（可能存储空间不足），已恢复原有学习数据。");
+              }
             } catch (err) {
               backupStatus.textContent = `导入失败：${(err as Error).message}`;
               confirm.disabled = false;

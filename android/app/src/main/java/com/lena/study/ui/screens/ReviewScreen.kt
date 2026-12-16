@@ -21,6 +21,7 @@ import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
+import kotlinx.serialization.json.JsonElement
 import kotlin.random.Random
 
 private enum class ReviewQueueMode(val label: String) {
@@ -37,6 +38,7 @@ private data class ReviewUndo(
     val prevChat: ChatSession,
     val prevBookChats: Map<String, BookChatSnapshot>,
     val prevGameQueue: List<String>,
+    val prevLog: List<JsonElement>,
     val prevPos: Int,
     val prevMissedCount: Int,
     val requeuedAt: Int?,
@@ -94,12 +96,13 @@ fun ReviewScreen(
         mutableStateListOf<ReviewItem>().apply { addAll(sourceList.map { ReviewItem(it) }) }
     }
     var pos by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
-    var revealed by remember(mode, roundKey, pos) { mutableStateOf(false) }
-    var showHint by remember(mode, roundKey, pos) { mutableStateOf(false) }
-    var quizPicked by remember(mode, roundKey, pos) { mutableStateOf<Int?>(null) }
-    var quizWrongCommitted by remember(mode, roundKey, pos) { mutableStateOf(false) }
+    var revealed by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
+    var showHint by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
+    var quizPicked by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf<Int?>(null) }
+    var quizWrongCommitted by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
     var lastUndo by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf<ReviewUndo?>(null) }
     var missedCount by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
+    var lastTapAt by remember { mutableLongStateOf(0L) }
 
     val currentItem = queue.getOrNull(pos)
 
@@ -110,10 +113,14 @@ fun ReviewScreen(
     }
 
     fun recordRating(word: Word, rating: RecallRating, isRetry: Boolean, advance: Boolean) {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs >= lastTapAt && nowMs - lastTapAt < 380L) return
+        lastTapAt = nowMs
         val prevWord = ui.state.words[word.w]
         val prevChat = ui.state.chat
         val prevBookChats = ui.state.bookChats
         val prevGameQueue = ui.state.gameQueue
+        val prevLog = ui.state.log
         val prevMissed = missedCount
         var requeuedAt: Int? = null
         if (!isRetry) vm.rateWord(word.w, rating)
@@ -134,6 +141,7 @@ fun ReviewScreen(
             prevChat = prevChat,
             prevBookChats = prevBookChats,
             prevGameQueue = prevGameQueue,
+            prevLog = prevLog,
             prevPos = pos,
             prevMissedCount = prevMissed,
             requeuedAt = requeuedAt,
@@ -154,7 +162,7 @@ fun ReviewScreen(
     fun undoLast() {
         val u = lastUndo ?: return
         lastUndo = null
-        vm.restoreWordSnapshot(u.word, u.prevWord, u.prevChat, u.prevGameQueue, u.prevBookChats)
+        vm.restoreWordSnapshot(u.word, u.prevWord, u.prevChat, u.prevGameQueue, u.prevBookChats, u.prevLog)
         if (u.requeuedAt != null && u.requeuedAt < queue.size && queue[u.requeuedAt].isRetry) {
             queue.removeAt(u.requeuedAt)
         }

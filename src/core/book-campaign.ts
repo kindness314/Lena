@@ -50,13 +50,17 @@ function preserveCorruptCampaign(raw: string): void {
 }
 
 export function resetCorruptCampaign(): boolean {
+  const fresh = newBookCampaign();
+  const ok = writeBookCampaign(fresh, { force: true });
+  if (!ok) {
+    emitCampaignStatus();
+    return false;
+  }
   campaignLoadBlocked = false;
   corruptCampaignRaw = null;
   unsaved = undefined;
-  const fresh = newBookCampaign();
-  const ok = writeBookCampaign(fresh, { force: true });
   emitCampaignStatus();
-  return ok;
+  return true;
 }
 
 /** 仅供测试重置模块内存状态。 */
@@ -228,6 +232,15 @@ export function readBookCampaign(): BookCampaign {
     raw = localStorage.getItem(storageKey);
     if (raw === null) return newBookCampaign();
     const parsed: unknown = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      !("version" in parsed) ||
+      ((parsed as { version?: unknown }).version !== 1 && (parsed as { version?: unknown }).version !== 2)
+    ) {
+      throw new Error("invalid or unsupported campaign schema");
+    }
     return sanitizeBookCampaign(parsed);
   } catch {
     if (raw !== null) {

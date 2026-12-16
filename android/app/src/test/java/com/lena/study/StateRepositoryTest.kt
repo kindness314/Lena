@@ -229,4 +229,44 @@ class StateRepositoryTest {
         assertEquals(h1, h2)
         assertNotEquals(h1, h3)
     }
+
+    @Test
+    fun sanitizeAppStatePreserves5000LogEntriesAndCapsVisitDaysAt400() {
+        val rows = (1..520).map { idx ->
+            kotlinx.serialization.json.JsonArray(
+                listOf(
+                    JsonPrimitive("word$idx"),
+                    JsonPrimitive(1_700_000_000_000L + idx),
+                    JsonPrimitive(idx % 4),
+                    JsonPrimitive(1.5),
+                ),
+            )
+        } + listOf(
+            kotlinx.serialization.json.JsonObject(mapOf("bad" to JsonPrimitive(true))),
+            kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(123), JsonPrimitive(1L), JsonPrimitive(2), JsonPrimitive(1.0))),
+        )
+        val days = (0 until 450).map { offset ->
+            java.time.LocalDate.of(2025, 1, 1).plusDays(offset.toLong()).toString()
+        }
+        val (clean, _) = StateRepository.sanitizeAppState(AppState(log = rows, visitDays = days))
+        assertEquals(520, clean.log.size)
+        assertEquals(400, clean.visitDays.size)
+    }
+
+    @Test
+    fun saveStateCancelsPendingDebouncedWrite() {
+        val dir = Files.createTempDirectory("lena-debounce-cancel-test").toFile()
+        try {
+            val repo = StateRepository(dir)
+            val stale = AppState(words = mapOf("anchor" to WordState(box = 1, due = 100L, seen = 1, wrong = 0)))
+            val fresh = AppState(words = mapOf("anchor" to WordState(box = 4, due = 400L, seen = 4, wrong = 0)))
+            repo.saveStateDebounced(stale, delayMs = 60L)
+            repo.saveState(fresh)
+            Thread.sleep(150L)
+            repo.flushPendingWrites()
+            assertEquals(4, repo.loadState().words["anchor"]?.box)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -143,7 +143,7 @@ class StateRepository(private val filesDir: File) {
         }
     }
 
-    /** 立即冲刷所有待合并写盘任务并等待写盘完成（用于 onStop / 导出备份前）。 */
+    /** 立即冲刷所有待合并写盘任务并等待写盘完成（用于 onStop / 导出备份前；限时 2.5s 防主线程 ANR）。 */
     fun flushPendingWrites() {
         val toWrite = synchronized(debounceLock) {
             pendingStateFuture?.cancel(false)
@@ -161,7 +161,7 @@ class StateRepository(private val filesDir: File) {
                         onWriteError?.invoke("保存学习记录失败：${err.message ?: "存储不可用"}")
                     }
                 }
-            }.get()
+            }.get(2500L, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -275,6 +275,11 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveState(state: AppState) {
+        synchronized(debounceLock) {
+            pendingStateFuture?.cancel(false)
+            pendingStateFuture = null
+            pendingState = null
+        }
         enqueueWrite(stateFile, "学习记录") { json.encodeToString(state) }
     }
 
@@ -624,19 +629,25 @@ class StateRepository(private val filesDir: File) {
                 .filter { ISO_DAY_RE.matches(it) }
                 .distinct()
                 .sorted()
-            val cleanLog = st.log.mapNotNull { row ->
+                .takeLast(400)
+            val cleanLog = st.log.mapNotNull { elem ->
+                val row = elem as? JsonArray ?: return@mapNotNull null
                 if (row.size != 4) return@mapNotNull null
-                val w = row[0].content.trim()
-                val ts = row[1].longOrNull ?: return@mapNotNull null
-                val rating = row[2].intOrNull ?: return@mapNotNull null
-                val intervalDays = row[3].content.toDoubleOrNull() ?: return@mapNotNull null
+                val p0 = row[0] as? JsonPrimitive ?: return@mapNotNull null
+                val p1 = row[1] as? JsonPrimitive ?: return@mapNotNull null
+                val p2 = row[2] as? JsonPrimitive ?: return@mapNotNull null
+                val p3 = row[3] as? JsonPrimitive ?: return@mapNotNull null
+                if (!p0.isString) return@mapNotNull null
+                val w = p0.content.trim()
+                val ts = p1.longOrNull ?: return@mapNotNull null
+                val rating = p2.intOrNull ?: return@mapNotNull null
+                val intervalDays = p3.content.toDoubleOrNull() ?: return@mapNotNull null
                 if (w.isEmpty() || w.length > 80 || ts < 0L || rating !in 0..3 || !intervalDays.isFinite() || intervalDays < 0.0) {
                     return@mapNotNull null
                 }
                 val safeDays = (kotlin.math.round(intervalDays * 10.0) / 10.0).coerceIn(0.0, 3650.0)
-                listOf(JsonPrimitive(w), JsonPrimitive(ts), JsonPrimitive(rating), JsonPrimitive(safeDays))
+                JsonArray(listOf(JsonPrimitive(w), JsonPrimitive(ts), JsonPrimitive(rating), JsonPrimitive(safeDays)))
             }.let { list -> if (list.size > 5_000) list.takeLast(5_000) else list }
-                .takeLast(365)
 
             val cleanQueue = st.gameQueue
                 .map { it.trim() }

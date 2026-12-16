@@ -19,7 +19,7 @@ import { describeProgress, isTouched, progressStats } from "../core/progress";
 import { feedbackText } from "../core/session";
 import { isLeech, previewRatingDue, type RecallRating } from "../core/srs";
 import { STORAGE_KEYS } from "../core/storage-keys";
-import { SENTENCE_SOURCE_LABEL, type Msg, type WordState } from "../core/types";
+import { SENTENCE_SOURCE_LABEL, type Msg, type ReviewLogEntry, type WordState } from "../core/types";
 import { getWordInfo, pickAdvancedHook, resolveEntryKey } from "../core/word-details";
 import { highlight } from "./parts";
 import { shell, updateReviewBadge } from "./shell";
@@ -71,6 +71,7 @@ interface UndoEntry {
   prevChatMsgs: Msg[];
   prevBookChatMsgs?: Record<string, Msg[]>;
   prevGameQueue: string[];
+  prevLog?: ReviewLogEntry[];
 }
 
 function snapshotBookChatMsgs(bookChats: Ctx["state"]["bookChats"]): Record<string, Msg[]> | undefined {
@@ -374,6 +375,8 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       }
     }
     ctx.state.gameQueue = u.prevGameQueue;
+    if (u.prevLog !== undefined) ctx.state.log = u.prevLog;
+    else delete ctx.state.log;
     ctx.save();
     updateReviewBadge(dueCount(ctx));
     pos = u.prevPos;
@@ -703,6 +706,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
                     const prevChatMsgs = ctx.state.chat.msgs.slice();
                     const prevBookChatMsgs = snapshotBookChatMsgs(ctx.state.bookChats);
                     const prevGameQueue = ctx.state.gameQueue.slice();
+                    const prevLog = ctx.state.log ? ctx.state.log.slice() : undefined;
                     const wasMastered = masteredThisRound.has(msg.w);
                     const wasMissed = missedThisRound.has(msg.w);
                     let requeuedAt: number | undefined;
@@ -726,6 +730,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
                       prevChatMsgs,
                       prevBookChatMsgs,
                       prevGameQueue,
+                      prevLog,
                     };
                     updateReviewBadge(dueCount(ctx, at));
                     advance();
@@ -788,6 +793,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
         const prevChatMsgs = ctx.state.chat.msgs.slice();
         const prevBookChatMsgs = snapshotBookChatMsgs(ctx.state.bookChats);
         const prevGameQueue = ctx.state.gameQueue.slice();
+        const prevLog = ctx.state.log ? ctx.state.log.slice() : undefined;
         const wasMastered = masteredThisRound.has(msg.w);
         const wasMissed = missedThisRound.has(msg.w);
 
@@ -821,6 +827,7 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
           prevChatMsgs,
           prevBookChatMsgs,
           prevGameQueue,
+          prevLog,
         };
 
         opts.querySelectorAll<HTMLButtonElement>("button").forEach((button, index) => {

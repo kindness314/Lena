@@ -114,4 +114,11 @@ describe("learning backup compatibility", () => {
     expect(dirtyRestored.truncated?.words).toBe(1);
     expect(dirtyRestored.truncated?.imports).toBe(1);
   });
+
+  it("ignores null or non-object prefs so malformed backups cannot wipe local preferences", () => {
+    const nullPrefs = parseWorkspaceBackup(JSON.stringify({ ...defaultState(), prefs: null }));
+    expect(nullPrefs.prefs).toBeUndefined();
+    const arrayPrefs = parseWorkspaceBackup(JSON.stringify({ ...defaultState(), prefs: [] }));
+    expect(arrayPrefs.prefs).toBeUndefined();
+  });
 });

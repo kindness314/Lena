@@ -148,7 +148,7 @@ data class AppState(
     val reads: Map<String, Int> = emptyMap(),
     val tasks: Map<String, Boolean> = emptyMap(),
     val visitDays: List<String> = emptyList(),
-    val log: List<List<JsonPrimitive>> = emptyList(),
+    val log: List<JsonElement> = emptyList(),
     val story: JsonElement? = null,
     val prefs: JsonElement? = null,
 )
@@ -183,7 +183,7 @@ data class WorkspaceBackup(
     val reads: Map<String, Int> = emptyMap(),
     val tasks: Map<String, Boolean> = emptyMap(),
     val visitDays: List<String> = emptyList(),
-    val log: List<List<JsonPrimitive>> = emptyList(),
+    val log: List<JsonElement> = emptyList(),
     val story: JsonElement? = null,
     val prefs: JsonElement? = null,
     val campaign: BookCampaign? = null,

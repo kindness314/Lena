@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -75,6 +76,8 @@ data class LenaUiState(
     val toastMessage: String? = null,
     val pendingOpenTab: MainTab? = null,
     val corruptedNotice: String? = null,
+    val corruptedState: Boolean = false,
+    val corruptedCampaign: Boolean = false,
     val pendingBackupImport: PendingBackupImport? = null,
     val hasPreImportSnapshot: Boolean = false,
     val bookSwitching: Boolean = false,
@@ -133,6 +136,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         boot()
     }
 
+    fun retryBoot() {
+        _ui.update { it.copy(loading = true, error = null) }
+        boot()
+    }
+
     private fun boot() {
         viewModelScope.launch {
             runCatching {
@@ -169,6 +177,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 } else null
 
                 var corruptionMsg: String? = null
+                var isStateCorrupt = false
+                var isCampaignCorrupt = false
                 var recoveredBanner: String? = null
                 val savedState = when (stateRes) {
                     is LoadResult.Ok -> {
@@ -177,6 +187,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     is LoadResult.Missing -> AppState()
                     is LoadResult.Corrupted -> {
+                        isStateCorrupt = true
                         corruptionMsg = "本地学习记录文件损坏（已原样保留损坏副本，未自动覆盖）。你可以导入之前的备份恢复，或点击「重新开始」。"
                         AppState()
                     }
@@ -190,7 +201,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     is LoadResult.Missing -> BookCampaign()
                     is LoadResult.Corrupted -> {
-                        val campHint = "本地主线剧情存档损坏（已保留损坏副本，已暂停自动覆盖）。你可以导入备份恢复，或点击「重新开始」。"
+                        isCampaignCorrupt = true
+                        val campHint = "本地主线剧情存档损坏（已保留损坏副本，已暂停自动覆盖）。你可以导入备份恢复，或点击「重置剧情存档」。"
                         corruptionMsg = if (corruptionMsg == null) campHint else "$corruptionMsg $campHint"
                         BookCampaign()
                     }
@@ -265,6 +277,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                             sentences = sentences,
                             chatExamples = chatEx,
                             corruptedNotice = corruptionMsg,
+                            corruptedState = isStateCorrupt,
+                            corruptedCampaign = isCampaignCorrupt,
                             hasPreImportSnapshot = hasSnapshot,
                             pendingOpenTab = openTabAfterShare ?: it.pendingOpenTab,
                             toastMessage = shareToast ?: recoveredBanner ?: it.toastMessage,
@@ -320,11 +334,45 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun confirmResetCorruptedState() {
         val snap = _ui.value
-        val fresh = ensureTodayChat(AppState(), snap.words, snap.sentences, snap.chatExamples)
-        stateRepo.clearAllCorruptProtections()
-        stateRepo.saveState(fresh)
-        _ui.update { it.copy(state = fresh, corruptedNotice = null, toastMessage = "已重置为全新学习记录（原损坏副本仍保留在应用目录）") }
-        LenaWidgetProvider.requestUpdate(app, snapshot = fresh)
+        val resetState = snap.corruptedState || !snap.corruptedCampaign
+        val resetCampaign = snap.corruptedCampaign
+        viewModelScope.launch {
+            var nextState = snap.state
+            var nextCampaign = snap.campaign
+            val failed = withContext(Dispatchers.IO) {
+                if (resetState) {
+                    val fresh = ensureTodayChat(AppState(), snap.words, snap.sentences, snap.chatExamples)
+                    if (stateRepo.saveStateSync(fresh, forceUnprotect = true).isFailure) return@withContext "无法重置学习记录"
+                    nextState = fresh
+                }
+                if (resetCampaign) {
+                    val freshCamp = BookCampaign()
+                    if (stateRepo.saveCampaignSync(freshCamp, forceUnprotect = true).isFailure) return@withContext "无法重置剧情存档"
+                    nextCampaign = freshCamp
+                }
+                null
+            }
+            if (failed != null) {
+                showToast("$failed，请检查设备存储空间后重试")
+                return@launch
+            }
+            val msg = when {
+                resetState && resetCampaign -> "已重置损坏的学习记录与主线剧情（原损坏副本仍保留在应用目录）"
+                resetCampaign -> "已重置主线剧情存档，你的背词进度完整保留（原损坏副本已留存）"
+                else -> "已重置为全新学习记录（原损坏副本仍保留在应用目录）"
+            }
+            _ui.update {
+                it.copy(
+                    state = nextState,
+                    campaign = nextCampaign,
+                    corruptedNotice = null,
+                    corruptedState = false,
+                    corruptedCampaign = false,
+                    toastMessage = msg,
+                )
+            }
+            if (resetState) LenaWidgetProvider.requestUpdate(app, snapshot = nextState)
+        }
     }
 
     /** 跨日回到前台时自动切到新一天词单，并把昨天进度归档。 */
@@ -1089,25 +1137,15 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateState(updateWidget: Boolean = false, transform: (AppState) -> AppState) {
-        var latest: AppState? = null
-        _ui.update { cur ->
-            val next = transform(cur.state)
-            latest = next
-            cur.copy(state = next)
-        }
-        val snapshot = latest ?: return
+        _ui.update { cur -> cur.copy(state = transform(cur.state)) }
+        val snapshot = _ui.value.state
         stateRepo.saveStateDebounced(snapshot)
         if (updateWidget) LenaWidgetProvider.requestUpdate(app, snapshot = snapshot)
     }
 
     fun updateNativePrefs(transform: (NativePrefs) -> NativePrefs) {
-        var latest: NativePrefs? = null
-        _ui.update { cur ->
-            val next = transform(cur.nativePrefs)
-            latest = next
-            cur.copy(nativePrefs = next)
-        }
-        val snapshot = latest ?: return
+        _ui.update { cur -> cur.copy(nativePrefs = transform(cur.nativePrefs)) }
+        val snapshot = _ui.value.nativePrefs
         stateRepo.saveNativePrefs(snapshot)
     }
 
@@ -1303,12 +1341,19 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         updatedMsgs[chat.idx] = msg.copy(picked = pick)
         val nextIdx = chat.idx + 1
         val prevWs = activeState.words[msg.w] ?: WordState(box = 0, due = now)
-        val nextWs = SrsEngine.answerBox(prevWs, correct, now)
+        val isEarly = prevWs.due > now && (prevWs.seen > 0 || prevWs.wrong > 0)
+        val nextWs = if (correct && isEarly) {
+            SrsEngine.rateBox(prevWs, RecallRating.GOOD, now, early = true)
+        } else {
+            SrsEngine.answerBox(prevWs, correct, now)
+        }
+        val logEntry = buildReviewLogEntry(msg.w, prevWs, if (correct) 2 else 0, now)
         playSfx(if (correct) SfxManager.Kind.GOOD else SfxManager.Kind.BAD)
         updateState(updateWidget = true) { st ->
             val synced = ensureTodayChat(st, snap.words, snap.sentences, snap.chatExamples, now)
             val cleanedOthers = removePendingFromOtherBooks(synced.bookChats, msg.w)
             val tasks = if (nextIdx >= updatedMsgs.size) synced.tasks + (today to true) else synced.tasks
+            val nextLog = (synced.log + listOf(logEntry)).let { l -> if (l.size > 5_000) l.takeLast(5_000) else l }
             withVisitToday(
                 synced.copy(
                     words = synced.words + (msg.w to nextWs),
@@ -1316,6 +1361,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     bookChats = cleanedOthers,
                     gameQueue = synced.gameQueue.filterNot { it == msg.w },
                     tasks = tasks,
+                    log = nextLog,
                 ),
                 now,
             )
@@ -1370,6 +1416,21 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    private fun buildReviewLogEntry(word: String, prev: WordState, ratingCode: Int, now: Long): JsonArray {
+        val prevLast = prev.last
+        val intervalDays = if (prevLast != null && prevLast > 0L && now >= prevLast) {
+            (kotlin.math.round(((now - prevLast).toDouble() / SrsEngine.DAY_MS) * 10.0) / 10.0).coerceIn(0.0, 3650.0)
+        } else 0.0
+        return JsonArray(
+            listOf(
+                JsonPrimitive(word),
+                JsonPrimitive(now),
+                JsonPrimitive(ratingCode),
+                JsonPrimitive(intervalDays),
+            ),
+        )
+    }
+
     fun rateWord(word: String, rating: RecallRating, softLapse: Boolean = false): WordState {
         val now = System.currentTimeMillis()
         val prev = _ui.value.state.words[word] ?: WordState(box = 0, due = now)
@@ -1380,16 +1441,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             RecallRating.GOOD -> 2
             RecallRating.EASY -> 3
         }
-        val prevLast = prev.last
-        val intervalDays = if (prevLast != null && prevLast > 0L && now >= prevLast) {
-            (kotlin.math.round(((now - prevLast).toDouble() / SrsEngine.DAY_MS) * 10.0) / 10.0).coerceIn(0.0, 3650.0)
-        } else 0.0
-        val logEntry = listOf(
-            JsonPrimitive(word),
-            JsonPrimitive(now),
-            JsonPrimitive(ratingCode),
-            JsonPrimitive(intervalDays),
-        )
+        val logEntry = buildReviewLogEntry(word, prev, ratingCode, now)
         updateState(updateWidget = true) { st ->
             val trimmedChat = removePendingFromChat(st.chat, word)
             val trimmedOtherBooks = removePendingFromOtherBooks(st.bookChats, word)
@@ -1408,13 +1460,14 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return next
     }
 
-    /** 完整撤销复习评分：同时还原 WordState、chat、bookChats 与 gameQueue。 */
+    /** 完整撤销复习评分：同时还原 WordState、chat、bookChats、gameQueue 与作答日志 log。 */
     fun restoreWordSnapshot(
         word: String,
         prevWord: WordState?,
         prevChat: ChatSession,
         prevGameQueue: List<String>,
         prevBookChats: Map<String, BookChatSnapshot> = _ui.value.state.bookChats,
+        prevLog: List<JsonElement>? = null,
     ) {
         updateState(updateWidget = true) { st ->
             val nextWords = if (prevWord != null) st.words + (word to prevWord) else st.words - word
@@ -1423,6 +1476,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 chat = prevChat,
                 bookChats = prevBookChats,
                 gameQueue = prevGameQueue,
+                log = prevLog ?: st.log,
             )
         }
     }

@@ -1079,6 +1079,17 @@ fun Live2dWeatherOverlay(
     }
 }
 
+internal class LenaNativeBridge(
+    private val onReadyCb: () -> Unit,
+    private val onErrorCb: () -> Unit,
+) {
+    @JavascriptInterface
+    fun onReady() = onReadyCb()
+
+    @JavascriptInterface
+    fun onError(msg: String) = onErrorCb()
+}
+
 /**
  * Live2D Pro 核 B · 官方 Cubism `.moc3` 硬件加速透明 WebGL 渲染宿主机（100% 本地隔离拦截 + CSP + Alpha Mask FBO + 混合模式）：
  * - 模型路径通过独立 JSON 接口 `/config.json` 传递，杜绝 HTML/JS 注入；
@@ -1182,20 +1193,17 @@ fun Live2dCubismWebViewHost(
                         mediaPlaybackRequiresUserGesture = true
                     }
                     addJavascriptInterface(
-                        object {
-                            @JavascriptInterface
-                            fun onReady() {
+                        LenaNativeBridge(
+                            onReadyCb = {
                                 post {
                                     hostReady = true
                                     latestOnReady()
                                 }
-                            }
-
-                            @JavascriptInterface
-                            fun onError(msg: String) {
+                            },
+                            onErrorCb = {
                                 post { latestFallback() }
-                            }
-                        },
+                            },
+                        ),
                         "LenaNativeBridge",
                     )
                     webChromeClient = object : WebChromeClient() {

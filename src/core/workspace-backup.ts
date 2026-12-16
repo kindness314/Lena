@@ -72,7 +72,10 @@ export function parseWorkspaceBackup(raw: string, current?: BookCampaign): Works
   }
   const { state, dropped } = sanitizeStateWithReport(parsed);
   const record = parsed as { campaign?: unknown; prefs?: unknown; imports?: unknown; contexts?: unknown };
-  const prefs = record.prefs !== undefined ? sanitizeWorkspacePrefs(record.prefs) : undefined;
+  const prefs =
+    record.prefs && typeof record.prefs === "object" && !Array.isArray(record.prefs)
+      ? sanitizeWorkspacePrefs(record.prefs)
+      : undefined;
   let imports: Article[] | undefined;
   let droppedImports = 0;
   if (record.imports !== undefined) {

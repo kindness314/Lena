@@ -1,5 +1,9 @@
--keepattributes *Annotation*, InnerClasses, Signature
+-keepattributes *Annotation*, InnerClasses, EnclosingMethod, Signature
 -dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.lena.study.ui.components.LenaNativeBridge { *; }
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
 }

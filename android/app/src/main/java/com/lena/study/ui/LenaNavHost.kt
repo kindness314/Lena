@@ -109,7 +109,13 @@ fun LenaNavHost(
 
     if (ui.error != null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("加载失败：${ui.error}", color = MaterialTheme.colorScheme.error)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("加载失败：${ui.error}", color = MaterialTheme.colorScheme.error)
+                Button(onClick = { vm.retryBoot() }) { Text("重试加载") }
+            }
         }
         return
     }
@@ -144,7 +150,12 @@ fun LenaNavHost(
             }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) {
             saveableHolder.SaveableStateProvider(key = activeTab.name) {
                 when (activeTab) {
                     MainTab.CHAT -> ChatScreen(
@@ -240,7 +251,9 @@ fun LenaNavHost(
                 Button(onClick = onImportBackup) { Text("导入备份") }
             },
             dismissButton = {
-                TextButton(onClick = { vm.confirmResetCorruptedState() }) { Text("重新开始") }
+                TextButton(onClick = { vm.confirmResetCorruptedState() }) {
+                    Text(if (ui.corruptedCampaign && !ui.corruptedState) "重置剧情存档" else "重新开始")
+                }
             },
         )
     }

@@ -747,7 +747,7 @@ fun VoiceChatPane(
         }
 
         // 底部口语输入与按住说话坞站
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, modifier = Modifier.imePadding()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
