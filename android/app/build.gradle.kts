@@ -24,10 +24,39 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseStoreFile = System.getenv("LENA_KEYSTORE_PATH")
+        ?.takeIf { it.isNotBlank() }
+        ?.let(::file)
+    val releaseStorePass = System.getenv("LENA_KEYSTORE_PASS")?.takeIf { it.isNotBlank() }
+    val releaseKeyAlias = System.getenv("LENA_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    val releaseKeyPass = System.getenv("LENA_KEY_PASS")?.takeIf { it.isNotBlank() } ?: releaseStorePass
+    val hasReleaseSigning = releaseStoreFile != null &&
+        releaseStoreFile.isFile &&
+        releaseStorePass != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPass != null
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
