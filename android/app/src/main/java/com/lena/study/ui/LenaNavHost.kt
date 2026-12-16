@@ -218,11 +218,11 @@ fun LenaNavHost(
             ui = ui,
             onSpeak = { text, offline -> vm.speak(text, forceOffline = offline) },
             onAddChat = {
-                recordReadingContext(it)
+                recordReadingContext(it.w)
                 vm.enqueueWordToChat(it)
             },
             onAddGame = {
-                recordReadingContext(it)
+                recordReadingContext(it.w)
                 vm.enqueueWordToGame(it)
             },
             onDismiss = { vm.closeWordModal() },
