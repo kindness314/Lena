@@ -36,7 +36,7 @@ class LenaApp : Application() {
         voiceSecrets = VoiceSecretStore(this)
         kokoro = KokoroTtsEngine(this)
         storyArtPacks = StoryArtPackManager(this)
-        live2dModels = Live2dModelManager(this)
+        live2dModels = Live2dModelManager(this, deferLoad = true)
         tts = TtsManager(this, kokoro)
         sfx = SfxManager()
     }

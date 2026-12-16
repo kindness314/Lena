@@ -210,7 +210,10 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
         }
         throw new Error("无法连接供应商。请检查网络和 API 基础地址，并确认该地址允许浏览器跨域访问（CORS）且无需跳转。");
       }
-      if (!response.ok) throw requestError(response.status);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        throw requestError(response.status);
+      }
       try {
         return await consume(response);
       } catch (error) {
@@ -231,10 +234,12 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
   async function json(response: Response) {
     const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
     if (contentType && !contentType.includes("json")) {
+      void response.body?.cancel().catch(() => undefined);
       throw new Error("供应商未返回有效的 JSON。");
     }
     const declared = Number(response.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > jsonByteLimit) {
+      void response.body?.cancel().catch(() => undefined);
       throw new Error("供应商返回的 JSON 响应过大。");
     }
     try {
@@ -306,7 +311,13 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
       return postAndConsume("audio/speech", { model: ttsModel, voice, input, response_format: "mp3" }, signal, async (response) => {
         const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
         if (!response.body || !type || (!type.startsWith("audio/") && type !== "application/octet-stream")) {
+          void response.body?.cancel().catch(() => undefined);
           throw new Error("供应商未返回音频。");
+        }
+        const declared = Number(response.headers.get("content-length"));
+        if (Number.isFinite(declared) && declared > audioByteLimit) {
+          void response.body.cancel().catch(() => undefined);
+          throw new Error("供应商返回的音频过大。");
         }
         const reader = response.body.getReader();
         const chunks: Uint8Array<ArrayBuffer>[] = [];

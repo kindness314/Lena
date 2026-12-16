@@ -112,35 +112,79 @@ export function sanitizeWordContexts(raw: unknown): { map: WordContextMap; dropp
   return { map, dropped };
 }
 
-export function readWordContexts(): WordContextMap {
-  if (typeof localStorage === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.wordContexts);
-    if (!raw) return {};
-    return sanitizeWordContexts(JSON.parse(raw)).map;
-  } catch {
-    return {};
+let cachedContextsRaw: string | null | undefined = undefined;
+let cachedContextsMap: WordContextMap = {};
+let cachedContextsLower = new Map<string, SavedWordContext[]>();
+
+function loadCachedContexts(): { map: WordContextMap; lower: Map<string, SavedWordContext[]> } {
+  if (typeof localStorage === "undefined") {
+    return { map: {}, lower: new Map() };
   }
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEYS.wordContexts);
+  } catch {
+    return { map: {}, lower: new Map() };
+  }
+  if (raw === cachedContextsRaw) {
+    return { map: cachedContextsMap, lower: cachedContextsLower };
+  }
+  cachedContextsRaw = raw;
+  if (!raw) {
+    cachedContextsMap = {};
+    cachedContextsLower = new Map();
+    return { map: cachedContextsMap, lower: cachedContextsLower };
+  }
+  try {
+    cachedContextsMap = sanitizeWordContexts(JSON.parse(raw)).map;
+  } catch {
+    cachedContextsMap = {};
+  }
+  cachedContextsLower = new Map();
+  for (const [k, list] of Object.entries(cachedContextsMap)) {
+    cachedContextsLower.set(k.toLowerCase(), list);
+  }
+  return { map: cachedContextsMap, lower: cachedContextsLower };
+}
+
+export function readWordContexts(): WordContextMap {
+  const { map } = loadCachedContexts();
+  const copy: WordContextMap = {};
+  for (const [k, list] of Object.entries(map)) {
+    copy[k] = list.slice();
+  }
+  return copy;
 }
 
 export function writeWordContexts(map: WordContextMap, opts?: { force?: boolean }): boolean {
   if (typeof localStorage === "undefined") return false;
   if (!opts?.force && isCrossTabStale()) return false;
   const clean = sanitizeWordContexts(map).map;
+  const serialized = Object.keys(clean).length === 0 ? null : JSON.stringify(clean);
   const persist = (): void => {
-    if (Object.keys(clean).length === 0) {
+    if (serialized === null) {
       localStorage.removeItem(STORAGE_KEYS.wordContexts);
       return;
     }
-    localStorage.setItem(STORAGE_KEYS.wordContexts, JSON.stringify(clean));
+    localStorage.setItem(STORAGE_KEYS.wordContexts, serialized);
+  };
+  const updateCache = (): void => {
+    cachedContextsRaw = serialized;
+    cachedContextsMap = clean;
+    cachedContextsLower = new Map();
+    for (const [k, list] of Object.entries(clean)) {
+      cachedContextsLower.set(k.toLowerCase(), list);
+    }
   };
   try {
     persist();
+    updateCache();
     return true;
   } catch {
     if (evictRegenerableCache()) {
       try {
         persist();
+        updateCache();
         return true;
       } catch {
         return false;
@@ -151,14 +195,10 @@ export function writeWordContexts(map: WordContextMap, opts?: { force?: boolean 
 }
 
 export function getWordContexts(word: string): SavedWordContext[] {
-  const all = readWordContexts();
-  if (Object.hasOwn(all, word)) return all[word]!;
-  const lower = word.toLowerCase();
-  if (Object.hasOwn(all, lower)) return all[lower]!;
-  for (const [k, list] of Object.entries(all)) {
-    if (k.toLowerCase() === lower) return list;
-  }
-  return [];
+  const { map, lower } = loadCachedContexts();
+  if (Object.hasOwn(map, word)) return map[word]!.slice();
+  const found = lower.get(word.toLowerCase());
+  return found ? found.slice() : [];
 }
 
 export function saveWordContext(word: string, entry: SavedWordContext): boolean {

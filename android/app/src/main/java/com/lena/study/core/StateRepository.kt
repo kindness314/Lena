@@ -13,8 +13,10 @@ import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStreamWriter
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -96,8 +98,9 @@ class StateRepository(private val filesDir: File) {
         val tmp = File(parent, "${file.name}.${UUID.randomUUID()}.tmp")
         try {
             FileOutputStream(tmp).use { fos ->
-                fos.write(content.toByteArray(Charsets.UTF_8))
-                fos.flush()
+                val writer = BufferedWriter(OutputStreamWriter(fos, Charsets.UTF_8), 32 * 1024)
+                writer.write(content)
+                writer.flush()
                 runCatching { fos.fd.sync() }
             }
             try {
@@ -157,7 +160,7 @@ class StateRepository(private val filesDir: File) {
         }
     }
 
-    /** 立即冲刷所有待合并写盘任务并等待写盘完成（用于 onStop / 导出备份前；限时 2.5s 防主线程 ANR）。 */
+    /** 立即冲刷所有待合并写盘任务并等待写盘完成（用于 onStop / 导出备份前；限时 600ms 防主线程 ANR）。 */
     fun flushPendingWrites() {
         val toWrite = synchronized(debounceLock) {
             pendingStateFuture?.cancel(false)
@@ -175,7 +178,7 @@ class StateRepository(private val filesDir: File) {
                         onWriteError?.invoke("保存学习记录失败：${err.message ?: "存储不可用"}")
                     }
                 }
-            }.get(2500L, TimeUnit.MILLISECONDS)
+            }.get(600L, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -469,9 +472,8 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveWordContexts(contexts: Map<String, List<SavedWordContext>>) {
-        val clean = sanitizeWordContexts(contexts)
         writeProtectedFiles.remove(wordContextsFile.name)
-        enqueueWrite(wordContextsFile, "阅读原句收藏") { json.encodeToString(clean) }
+        enqueueWrite(wordContextsFile, "阅读原句收藏") { json.encodeToString(sanitizeWordContexts(contexts)) }
     }
 
     fun saveWordContextsSync(contexts: Map<String, List<SavedWordContext>>, forceUnprotect: Boolean = false): Result<Unit> {
@@ -513,18 +515,22 @@ class StateRepository(private val filesDir: File) {
         return json.encodeToString(backup)
     }
 
-    fun inspectBackupJson(raw: String, currentCampaign: BookCampaign = BookCampaign()): Result<BackupPreview> = runCatching {
-        val (state, camp, warnings) = parseBackupStrict(raw, currentCampaign)
-        val routes = camp?.books?.values?.sumOf { it.completed.size } ?: 0
-        BackupPreview(
-            wordCount = state.words.size,
-            book = state.settings.book,
+    fun inspectAndParseBackup(raw: String, currentCampaign: BookCampaign = BookCampaign()): Result<Pair<BackupPreview, ParsedBackup>> = runCatching {
+        val parsed = parseBackupFull(raw, currentCampaign)
+        val routes = parsed.campaign?.books?.values?.sumOf { it.completed.size } ?: 0
+        val preview = BackupPreview(
+            wordCount = parsed.state.words.size,
+            book = parsed.state.settings.book,
             completedRoutes = routes,
-            readCount = state.reads.keys.count { !it.startsWith("gal:") },
-            goalCount = state.goals.size,
-            warnings = warnings,
+            readCount = parsed.state.reads.keys.count { !it.startsWith("gal:") },
+            goalCount = parsed.state.goals.size,
+            warnings = parsed.warnings,
         )
+        preview to parsed
     }
+
+    fun inspectBackupJson(raw: String, currentCampaign: BookCampaign = BookCampaign()): Result<BackupPreview> =
+        inspectAndParseBackup(raw, currentCampaign).map { it.first }
 
     data class ParsedBackup(
         val state: AppState,
@@ -535,8 +541,7 @@ class StateRepository(private val filesDir: File) {
     )
 
     fun parseBackupFull(raw: String, currentCampaign: BookCampaign = BookCampaign()): ParsedBackup {
-        val bytes = raw.toByteArray(Charsets.UTF_8).size
-        require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+        require(utf8ByteLength(raw) <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
 
         val root = validateCoreStateJson(raw)
         val backup = sharedJson.decodeFromJsonElement<WorkspaceBackup>(root)
@@ -572,12 +577,34 @@ class StateRepository(private val filesDir: File) {
         private const val MAX_JSON_DEPTH = 6
         private const val MAX_JSON_NODES = 600
         private const val MAX_JSON_BYTES = 64 * 1024
-        private const val MAX_IMPORT_ARTICLE_CHARS = 60_000
-        private const val MAX_IMPORT_ARTICLE_PARAS = 220
+        private const val MAX_IMPORT_ARTICLE_CHARS = MAX_IMPORT_CHARS
+        private const val MAX_IMPORT_ARTICLE_PARAS = 400
+        private val WHITESPACE_RE = Regex("\\s+")
+
+        /** 零拷贝计算 UTF-8 字节长度，避免为校验 6 MB 备份上限额外分配 6 MB ByteArray。 */
+        private fun utf8ByteLength(s: String): Int {
+            var bytes = 0
+            var i = 0
+            val n = s.length
+            while (i < n) {
+                val c = s[i].code
+                bytes += when {
+                    c < 0x80 -> 1
+                    c < 0x800 -> 2
+                    c in 0xD800..0xDBFF && i + 1 < n && s[i + 1].code in 0xDC00..0xDFFF -> {
+                        i++
+                        4
+                    }
+                    else -> 3
+                }
+                i++
+            }
+            return bytes
+        }
 
         /**
          * 迭代式校验与裁剪任意 JsonElement（用于 story/prefs），严防深层嵌套触发 JVM/ART StackOverflowError
-         * 或过大嵌套结构放大磁盘写盘体积。超出深度/节点/体积预算的脏子树安全丢弃为 null。
+         * 或超宽数组在压栈阶段放大内存。超出深度/节点/体积预算的脏子树安全丢弃为 null。
          */
         fun sanitizeBoundedJsonElement(root: JsonElement?): JsonElement? {
             if (root == null) return null
@@ -595,11 +622,13 @@ class StateRepository(private val filesDir: File) {
                         if (estBytes > MAX_JSON_BYTES) return null
                     }
                     is JsonArray -> {
+                        if (cur.size > MAX_JSON_NODES - nodes) return null
                         estBytes += 2
                         if (estBytes > MAX_JSON_BYTES) return null
                         for (child in cur) stack.addLast(child to (depth + 1))
                     }
                     is JsonObject -> {
+                        if (cur.size > MAX_JSON_NODES - nodes) return null
                         estBytes += 2
                         if (estBytes > MAX_JSON_BYTES) return null
                         for ((k, v) in cur) {
@@ -734,8 +763,7 @@ class StateRepository(private val filesDir: File) {
             raw: String,
             currentCampaign: BookCampaign = BookCampaign(),
         ): Triple<AppState, BookCampaign?, List<String>> {
-            val bytes = raw.toByteArray(Charsets.UTF_8).size
-            require(bytes <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
+            require(utf8ByteLength(raw) <= MAX_BACKUP_BYTES) { "备份文件超过 6 MB 上限" }
 
             val root = validateCoreStateJson(raw)
             val backup = sharedJson.decodeFromJsonElement<WorkspaceBackup>(root)
@@ -1004,7 +1032,7 @@ class StateRepository(private val filesDir: File) {
                 val lower = word.lowercase()
                 val bucket = byLower.getOrPut(lower) { word to mutableListOf() }.second
                 for (item in list) {
-                    val sent = item.sentence.trim().replace(Regex("\\s+"), " ").take(280)
+                    val sent = item.sentence.trim().replace(WHITESPACE_RE, " ").take(280)
                     val srcId = item.sourceId.trim().take(120)
                     if (sent.length < 4 || srcId.isEmpty()) continue
                     val srcType = when (item.sourceType) {

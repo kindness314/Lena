@@ -550,6 +550,7 @@ private fun BookshelfPane(
                 reads = ui.state.reads,
                 targets = ui.targets,
                 wordsState = ui.state.words,
+                preFiltered = filteredItems,
             )
             filteredItems to groupedBooks
         }
@@ -1225,22 +1226,32 @@ private fun FeedListPane(
     var filter by rememberSaveable { mutableStateOf("all") }
     var selectedSource by rememberSaveable { mutableStateOf("全部来源") }
     var query by rememberSaveable { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf(query) }
+
+    LaunchedEffect(query) {
+        if (query.isEmpty()) {
+            debouncedQuery = ""
+        } else {
+            delay(140L)
+            debouncedQuery = query
+        }
+    }
 
     val sources = remember(ui.feed) {
         listOf("全部来源") + ui.feed.map { it.source }.filter { it.isNotBlank() }.distinct().take(16)
     }
 
-    val filtered = remember(ui.feed, filter, selectedSource, query) {
-        val q = query.trim().lowercase()
+    val filtered = remember(ui.feed, filter, selectedSource, debouncedQuery) {
+        val q = debouncedQuery.trim()
         ui.feed.filter { e ->
             (filter == "all" || e.kind == filter) &&
                 (selectedSource == "全部来源" || e.source == selectedSource) &&
                 (
                     q.isEmpty() ||
-                        e.title.lowercase().contains(q) ||
-                        e.source.lowercase().contains(q) ||
-                        e.topic.lowercase().contains(q) ||
-                        e.paragraphs.any { it.lowercase().contains(q) }
+                        e.title.contains(q, ignoreCase = true) ||
+                        e.source.contains(q, ignoreCase = true) ||
+                        e.topic.contains(q, ignoreCase = true) ||
+                        e.paragraphs.any { it.contains(q, ignoreCase = true) }
                     )
         }
     }
@@ -1431,6 +1442,8 @@ private fun ArticleReaderView(
     var showZh by rememberSaveable(article.id) { mutableStateOf(false) }
     var onlyUnknown by rememberSaveable(article.id) { mutableStateOf(true) }
     var collected by remember(article.id) { mutableStateOf(false) }
+    var collecting by remember(article.id) { mutableStateOf(false) }
+    val readerScope = rememberCoroutineScope()
 
     val fontSizeSp = ui.nativePrefs.readerFontSize.coerceIn(15, 24)
     val lineScale = ui.nativePrefs.readerLineScale.coerceIn(1.4f, 2.0f)
@@ -1529,32 +1542,48 @@ private fun ArticleReaderView(
             }
             FilterChip(selected = onlyUnknown, onClick = { onlyUnknown = !onlyUnknown }, label = { Text(if (onlyUnknown) "只标生词" else "全部重点") })
             OutlinedButton(
-                enabled = !collected,
+                enabled = !collected && !collecting,
                 onClick = {
-                    val candidates = if (usePrecomputed) {
-                        article.keyWords
-                    } else {
-                        article.paragraphs.flatMap { p ->
-                            WordDetailsHelper.annotateText(p, ui.forms, ui.lookup, ui.targets)
-                                .filter { it.isTarget && it.lemma != null }
-                                .map { it.lemma!! }
-                        }.distinct()
-                    }
-                    val alreadyInChat = ui.state.chat.msgs.map { it.w.lowercase() }.toSet()
-                    val wordsByLow = ui.words.associateBy { it.w.lowercase() }
-                    // 先排除已掌握与今日聊天已有词，再取 6 个，避免前 6 个重复把后续生词挤掉
-                    val batch = candidates
-                        .filter { w ->
-                            !alreadyInChat.contains(w.lowercase()) &&
-                                SrsEngine.stageOf(ui.state.words[w]) != WordStage.MASTERED
+                    collecting = true
+                    val snapForms = ui.forms
+                    val snapLookup = ui.lookup
+                    val snapTargets = ui.targets
+                    val snapWords = ui.words
+                    val snapWordStates = ui.state.words
+                    val snapChatMsgs = ui.state.chat.msgs
+                    readerScope.launch {
+                        try {
+                            val batch = withContext(Dispatchers.Default) {
+                                val candidates = if (usePrecomputed) {
+                                    article.keyWords
+                                } else {
+                                    val seen = LinkedHashSet<String>()
+                                    for (p in article.paragraphs) {
+                                        for (tok in WordDetailsHelper.annotateText(p, snapForms, snapLookup, snapTargets)) {
+                                            if (tok.isTarget && tok.lemma != null) seen.add(tok.lemma)
+                                        }
+                                    }
+                                    seen.toList()
+                                }
+                                val alreadyInChat = snapChatMsgs.map { it.w.lowercase() }.toSet()
+                                val wordsByLow = snapWords.associateBy { it.w.lowercase() }
+                                candidates
+                                    .filter { w ->
+                                        !alreadyInChat.contains(w.lowercase()) &&
+                                            SrsEngine.stageOf(snapWordStates[w]) != WordStage.MASTERED
+                                    }
+                                    .mapNotNull { w -> wordsByLow[w.lowercase()] }
+                                    .take(6)
+                            }
+                            val added = vm.enqueueWordsToChat(batch)
+                            collected = true
+                            vm.showToast(if (added > 0) "已将 $added 个本篇生词加入今日聊天" else "本篇待学生词都已在今日聊天队列中")
+                        } finally {
+                            collecting = false
                         }
-                        .mapNotNull { w -> wordsByLow[w.lowercase()] }
-                        .take(6)
-                    val added = vm.enqueueWordsToChat(batch)
-                    collected = true
-                    vm.showToast(if (added > 0) "已将 $added 个本篇生词加入今日聊天" else "本篇待学生词都已在今日聊天队列中")
+                    }
                 },
-            ) { Text(if (collected) "已收生词" else "收生词") }
+            ) { Text(when { collecting -> "提取中…"; collected -> "已收生词"; else -> "收生词" }) }
         }
 
         val accent = MaterialTheme.colorScheme.primary

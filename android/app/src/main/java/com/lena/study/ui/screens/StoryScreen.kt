@@ -399,12 +399,11 @@ fun StoryScreen(
     val isAnimeStyle = artStyle != StoryCgCatalog.ART_STYLE_CLASSIC
     val isLive2dStyle = artStyle == StoryCgCatalog.ART_STYLE_LIVE2D
     val isSpeaking by vm.tts.isSpeaking.collectAsState()
-    val speechMouthLevel by vm.tts.speechMouthLevel.collectAsState()
     val live2dModels by vm.live2dModels.models.collectAsState()
     val activeLive2dId by vm.live2dModels.activeModelId.collectAsState()
     val hasCubismCore by vm.live2dModels.hasCubismCore.collectAsState()
     val cubismCoreRev by vm.live2dModels.coreRevision.collectAsState()
-    val gyroParallax by rememberGyroParallax(enabled = isLive2dStyle)
+    val gyroParallaxState = rememberGyroParallax(enabled = isLive2dStyle)
     val showZh = ui.nativePrefs.galShowZh
     val castMode = if (isAnimeStyle) ui.nativePrefs.galAnimeCastMode else ui.nativePrefs.galCastMode
     val pinnedOutfit = ui.nativePrefs.galPinnedOutfit
@@ -614,15 +613,16 @@ fun StoryScreen(
                 }
             },
     ) {
-        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（Live2D Pro 附带 2.5D 陀螺仪景深视差与场景智能天气粒子）
+        // 1. 全幅场景背景 / 9:16 竖屏剧情 CG（Live2D Pro 附带 2.5D 陀螺仪景深视差与场景智能天气粒子；状态在绘制阶段读取，零整页重组）
         val bgParallaxMod = if (isLive2dStyle && !stageArt.isCg) {
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val p = gyroParallaxState.value
                     scaleX = 1.06f
                     scaleY = 1.06f
-                    translationX = -gyroParallax.x * 26f
-                    translationY = -gyroParallax.y * 16f
+                    translationX = -p.x * 26f
+                    translationY = -p.y * 16f
                 }
         } else {
             Modifier.fillMaxSize()
@@ -647,7 +647,7 @@ fun StoryScreen(
         if (storyWeatherKind != Live2dWeatherKind.NONE) {
             Live2dWeatherOverlay(
                 kind = storyWeatherKind,
-                parallax = gyroParallax,
+                parallaxState = gyroParallaxState,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -667,59 +667,49 @@ fun StoryScreen(
         )
 
         // 2. 人物立绘（严格以底层实际可见帧 visibleStage 与目标帧双确认允许叠人，正反向切图均 0ms 零叠人）
+        val configuredMoc3 = remember(isLive2dStyle, activeLive2dId, live2dModels, hasCubismCore) {
+            if (!isLive2dStyle || !hasCubismCore || activeLive2dId == null) null
+            else live2dModels.firstOrNull { it.id == activeLive2dId }
+        }
         val activeMoc3 = remember(isLive2dStyle, activeLive2dId, live2dModels, hasCubismCore, beat.speakerName, castMode) {
             if (!isLive2dStyle) null
             else vm.live2dModels.activeModelForSpeaker(beat.speakerName, castMode)
         }
-        var moc3FallbackKey by remember(activeMoc3?.id, cubismCoreRev) { mutableStateOf<String?>(null) }
-        var moc3ReadyKey by remember(allowSpriteLayer, isLive2dStyle, activeMoc3?.id, cubismCoreRev) { mutableStateOf<String?>(null) }
-        val currentMoc3Key = activeMoc3?.let { "${it.id}:$cubismCoreRev" }
-        val useCubismMoc3 = isLive2dStyle && activeMoc3 != null && moc3FallbackKey != currentMoc3Key
-        val cubismReadyNow = useCubismMoc3 && moc3ReadyKey == currentMoc3Key
+        val configuredMoc3Key = configuredMoc3?.let { "${it.id}:$cubismCoreRev" }
+        var moc3FallbackKey by remember(configuredMoc3?.id, cubismCoreRev) { mutableStateOf<String?>(null) }
+        var moc3ReadyKey by remember(isLive2dStyle, configuredMoc3?.id, cubismCoreRev) { mutableStateOf<String?>(null) }
+        val keepCubismMounted = isLive2dStyle && configuredMoc3 != null && moc3FallbackKey != configuredMoc3Key
+        val showCubismNow = allowSpriteLayer && keepCubismMounted && activeMoc3?.id == configuredMoc3?.id
+        val cubismReadyNow = showCubismNow && moc3ReadyKey == configuredMoc3Key
+
+        val standeeModifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 166.dp else 168.dp)
+            .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.66f else 0.58f)
+            .fillMaxWidth(0.88f)
 
         if (allowSpriteLayer) {
-            val standeeModifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = if (hideUi) 0.dp else if (isAnimeStyle) 166.dp else 168.dp)
-                .fillMaxHeight(if (hideUi) 0.80f else if (isAnimeStyle) 0.66f else 0.58f)
-                .fillMaxWidth(0.88f)
-
             if (isLive2dStyle && spriteFile != null && !cubismReadyNow) {
+                val meshModelData = remember(packKey, packRev, spriteFile) {
+                    vm.resolveStoryArtModel(packKey, spriteFile)
+                }
                 Live2dMeshStandee(
-                    modelData = vm.resolveStoryArtModel(packKey, spriteFile),
+                    modelData = meshModelData,
                     cacheKey = "story:sp:$packKey:r$packRev:$spriteFile",
                     mood = beat.mood,
                     isSpeaking = isSpeaking,
-                    parallax = gyroParallax,
+                    parallaxState = gyroParallaxState,
                     onDecoded = { ok ->
                         if (ok && allowSpriteLayer) lastDecodedSpritePath = spriteFile
                         else if (!ok && lastDecodedSpritePath == spriteFile) lastDecodedSpritePath = ""
                     },
                     modifier = standeeModifier,
                     spriteRelPath = spriteFile,
-                    speechMouthLevel = speechMouthLevel,
+                    speechMouthLevelFlow = vm.tts.speechMouthLevel,
                     weatherKind = storyWeatherKind,
                     beatKey = "$book:${path.joinToString("-")}:$beatIdx",
                     beatText = beat.en,
                 )
-            }
-            if (useCubismMoc3 && activeMoc3 != null) {
-                key(activeMoc3.id, cubismCoreRev) {
-                    Live2dCubismWebViewHost(
-                        manager = vm.live2dModels,
-                        entry = activeMoc3,
-                        coreRev = cubismCoreRev,
-                        mood = beat.mood,
-                        isSpeaking = isSpeaking,
-                        parallax = gyroParallax,
-                        onReady = { moc3ReadyKey = currentMoc3Key },
-                        onFallbackToMesh = {
-                            moc3ReadyKey = null
-                            moc3FallbackKey = currentMoc3Key
-                        },
-                        modifier = standeeModifier,
-                    )
-                }
             } else if (!isLive2dStyle) {
                 key(isAnimeStyle) {
                     Crossfade(
@@ -761,6 +751,26 @@ fun StoryScreen(
                         }
                     }
                 }
+            }
+        }
+        // Cubism .moc3 WebView 保活挂载：角色轮换或 CG 切场仅 pause/hide，杜绝 WebGL 上下文反复销毁重建
+        if (keepCubismMounted && configuredMoc3 != null) {
+            key(configuredMoc3.id, cubismCoreRev) {
+                Live2dCubismWebViewHost(
+                    manager = vm.live2dModels,
+                    entry = configuredMoc3,
+                    coreRev = cubismCoreRev,
+                    mood = beat.mood,
+                    isSpeaking = isSpeaking,
+                    parallaxState = gyroParallaxState,
+                    visible = showCubismNow,
+                    onReady = { moc3ReadyKey = configuredMoc3Key },
+                    onFallbackToMesh = {
+                        moc3ReadyKey = null
+                        moc3FallbackKey = configuredMoc3Key
+                    },
+                    modifier = standeeModifier,
+                )
             }
         }
 
@@ -1798,8 +1808,7 @@ private fun StoryLettersPane(
     val lettersArtStyle = ui.nativePrefs.galArtStyle
     val isLive2dStyle = lettersArtStyle == StoryCgCatalog.ART_STYLE_LIVE2D
     val isLettersSpeaking by vm.tts.isSpeaking.collectAsState()
-    val lettersSpeechMouth by vm.tts.speechMouthLevel.collectAsState()
-    val lettersParallax by rememberGyroParallax(enabled = isLive2dStyle)
+    val lettersParallaxState = rememberGyroParallax(enabled = isLive2dStyle)
     val lettersLive2dModels by vm.live2dModels.models.collectAsState()
     val lettersActiveLive2dId by vm.live2dModels.activeModelId.collectAsState()
     val lettersHasCubismCore by vm.live2dModels.hasCubismCore.collectAsState()
@@ -1874,10 +1883,11 @@ private fun StoryLettersPane(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val p = lettersParallaxState.value
                         scaleX = 1.06f
                         scaleY = 1.06f
-                        translationX = -lettersParallax.x * 26f
-                        translationY = -lettersParallax.y * 16f
+                        translationX = -p.x * 26f
+                        translationY = -p.y * 16f
                     }
             } else {
                 Modifier.fillMaxSize()
@@ -1889,7 +1899,7 @@ private fun StoryLettersPane(
         if (lettersWeatherKind != Live2dWeatherKind.NONE) {
             Live2dWeatherOverlay(
                 kind = lettersWeatherKind,
-                parallax = lettersParallax,
+                parallaxState = lettersParallaxState,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1903,54 +1913,56 @@ private fun StoryLettersPane(
                 .background(Brush.verticalGradient(listOf(Color(0x6E0C0A12), Color(0x140C0A12), Color(0x8A0A0910)))),
         )
 
+        val lettersStandeeMod = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = if (isAnimeStyle) 166.dp else 172.dp)
+            .fillMaxHeight(if (isAnimeStyle) 0.65f else 0.57f)
+            .fillMaxWidth(0.84f)
+        var lettersMoc3ReadyKey by remember(isLive2dStyle, lettersActiveMoc3?.id, lettersCoreRev) { mutableStateOf<String?>(null) }
+        val lettersKeepCubism = isLive2dStyle && lettersActiveMoc3 != null && lettersMoc3FallbackKey != lettersMoc3Key
+        val lettersShowCubism = spriteFile != null && lettersKeepCubism
+        val lettersCubismReadyNow = lettersShowCubism && lettersMoc3ReadyKey == lettersMoc3Key
         if (spriteFile != null) {
-            val lettersStandeeMod = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = if (isAnimeStyle) 166.dp else 172.dp)
-                .fillMaxHeight(if (isAnimeStyle) 0.65f else 0.57f)
-                .fillMaxWidth(0.84f)
-            var lettersMoc3ReadyKey by remember(spriteFile != null, isLive2dStyle, lettersActiveMoc3?.id, lettersCoreRev) { mutableStateOf<String?>(null) }
-            val lettersUseCubism = isLive2dStyle && lettersActiveMoc3 != null && lettersMoc3FallbackKey != lettersMoc3Key
-            val lettersCubismReadyNow = lettersUseCubism && lettersMoc3ReadyKey == lettersMoc3Key
             if (isLive2dStyle && !lettersCubismReadyNow) {
                 Live2dMeshStandee(
                     modelData = "file:///android_asset/art/story/$spriteFile",
                     cacheKey = "letters:$spriteFile",
                     mood = effectiveMood ?: "neutral",
                     isSpeaking = isLettersSpeaking,
-                    parallax = lettersParallax,
+                    parallaxState = lettersParallaxState,
                     onDecoded = {},
                     modifier = lettersStandeeMod,
                     spriteRelPath = spriteFile,
-                    speechMouthLevel = lettersSpeechMouth,
+                    speechMouthLevelFlow = vm.tts.speechMouthLevel,
                     weatherKind = lettersWeatherKind,
                     beatKey = "letters:$sceneId:$safeLineIdx",
                     beatText = plainText,
                 )
-            }
-            if (lettersUseCubism && lettersActiveMoc3 != null) {
-                key(lettersActiveMoc3.id, lettersCoreRev) {
-                    Live2dCubismWebViewHost(
-                        manager = vm.live2dModels,
-                        entry = lettersActiveMoc3,
-                        coreRev = lettersCoreRev,
-                        mood = effectiveMood ?: "neutral",
-                        isSpeaking = isLettersSpeaking,
-                        parallax = lettersParallax,
-                        onReady = { lettersMoc3ReadyKey = lettersMoc3Key },
-                        onFallbackToMesh = {
-                            lettersMoc3ReadyKey = null
-                            lettersMoc3FallbackKey = lettersMoc3Key
-                        },
-                        modifier = lettersStandeeMod,
-                    )
-                }
             } else if (!isLive2dStyle) {
                 AsyncImage(
                     model = "file:///android_asset/art/story/$spriteFile",
                     contentDescription = "Lena",
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomCenter,
+                    modifier = lettersStandeeMod,
+                )
+            }
+        }
+        if (lettersKeepCubism && lettersActiveMoc3 != null) {
+            key(lettersActiveMoc3.id, lettersCoreRev) {
+                Live2dCubismWebViewHost(
+                    manager = vm.live2dModels,
+                    entry = lettersActiveMoc3,
+                    coreRev = lettersCoreRev,
+                    mood = effectiveMood ?: "neutral",
+                    isSpeaking = isLettersSpeaking,
+                    parallaxState = lettersParallaxState,
+                    visible = lettersShowCubism,
+                    onReady = { lettersMoc3ReadyKey = lettersMoc3Key },
+                    onFallbackToMesh = {
+                        lettersMoc3ReadyKey = null
+                        lettersMoc3FallbackKey = lettersMoc3Key
+                    },
                     modifier = lettersStandeeMod,
                 )
             }

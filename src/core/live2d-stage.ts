@@ -1177,6 +1177,10 @@ export class WebLive2dProController {
   private sandboxPaused = false;
   private sandboxBootTimer: number | undefined;
   private sandboxBootedModelName = "";
+  private lastPushedMood = "";
+  private lastPushedSpeaking: boolean | null = null;
+  private lastPushedPx = Number.NaN;
+  private lastPushedPy = Number.NaN;
   private activeStagingCleanup: (() => void) | null = null;
   private onMessageBound: (e: MessageEvent) => void;
   private onVisibilityBound: () => void;
@@ -1623,6 +1627,22 @@ export class WebLive2dProController {
     });
   }
 
+  setBgTarget(bgElement: HTMLElement | null): void {
+    if (this.destroyed) return;
+    if (this.bgTarget && this.bgTarget !== bgElement) {
+      this.bgTarget.style.transform = "";
+    }
+    this.bgTarget = bgElement;
+  }
+
+  /** 跨章节迁移舞台 DOM 前先干净卸下沙盒 iframe，避免节点搬移触发浏览器重载命中导航守卫。 */
+  prepareForStageReattach(): void {
+    if (this.destroyed) return;
+    this.activeStagingCleanup?.();
+    this.activeStagingCleanup = null;
+    this.teardownSandboxIframe();
+  }
+
   private createSandboxIframeElement(): HTMLIFrameElement {
     const iframe = document.createElement("iframe");
     iframe.className = "gal-live2d-cubism-iframe";
@@ -1805,7 +1825,6 @@ export class WebLive2dProController {
     if (this.state.enabled) {
       if (!this.weatherCtx) this.weatherCtx = this.weatherCanvas.getContext?.("2d") ?? null;
       if (!this.rigCtx) this.rigCtx = this.rigCanvas.getContext?.("2d") ?? null;
-      if (!this.meshInited) this.initMeshWebGl();
     }
 
     if (this.state.weather !== prevWeather) {
@@ -1883,6 +1902,10 @@ export class WebLive2dProController {
     if (this.bgTarget) this.bgTarget.style.transform = "";
     this.teardownSandboxIframe();
     this.disposeMeshGlResources();
+    this.weatherCanvas.width = 0;
+    this.weatherCanvas.height = 0;
+    this.rigCanvas.width = 0;
+    this.rigCanvas.height = 0;
   }
 
   private disposeMeshGlResources(): void {
@@ -1895,8 +1918,15 @@ export class WebLive2dProController {
       if (this.meshProg) { gl.deleteProgram(this.meshProg); this.meshProg = null; }
       if (this.meshVs) { gl.deleteShader(this.meshVs); this.meshVs = null; }
       if (this.meshFs) { gl.deleteShader(this.meshFs); this.meshFs = null; }
+      try {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      } catch {
+        /* ignore */
+      }
       this.meshGl = null;
     }
+    this.activeMeshCanvas.width = 0;
+    this.activeMeshCanvas.height = 0;
     this.meshAPos = -1;
     this.meshAUv = -1;
     this.meshUAlpha = null;
@@ -1945,6 +1975,10 @@ export class WebLive2dProController {
     this.sandboxLoaded = false;
     this.sandboxReady = false;
     this.sandboxPaused = false;
+    this.lastPushedMood = "";
+    this.lastPushedSpeaking = null;
+    this.lastPushedPx = Number.NaN;
+    this.lastPushedPy = Number.NaN;
   }
 
   private ensureSandboxMounted(): void {
@@ -2001,8 +2035,22 @@ export class WebLive2dProController {
     );
   }
 
-  private pushStateToSandbox(): void {
+  private pushStateToSandbox(force = false): void {
     if (this.destroyed || !this.sandboxLoaded || !this.sandboxReady || this.sandboxFailed || this.sandboxPaused) return;
+    if (
+      !force &&
+      this.lastPushedMood === this.state.mood &&
+      this.lastPushedSpeaking === this.state.speaking &&
+      !Number.isNaN(this.lastPushedPx) &&
+      Math.abs(this.px - this.lastPushedPx) < 0.004 &&
+      Math.abs(this.py - this.lastPushedPy) < 0.004
+    ) {
+      return;
+    }
+    this.lastPushedMood = this.state.mood;
+    this.lastPushedSpeaking = this.state.speaking;
+    this.lastPushedPx = this.px;
+    this.lastPushedPy = this.py;
     this.postToSandbox({
       type: "state",
       mood: this.state.mood,
@@ -2111,6 +2159,8 @@ export class WebLive2dProController {
   }
 
   private loadSingleMeshImage(src: string, seq: number): void {
+    // 仅在真正回退至单张立绘网格时按需初始化 WebGL，2D 骨骼立绘路径零 WebGL 上下文占用
+    if (!this.meshInited) this.initMeshWebGl();
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {

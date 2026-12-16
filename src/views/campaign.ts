@@ -56,7 +56,7 @@ import { inferSpriteMood } from "../core/sprites";
 import { semanticZhOf } from "../core/galgame";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
-import { enqueueWord } from "../core/session";
+import { enqueueWords } from "../core/session";
 import { activeBookId, isBookId, type BookId } from "../core/wordbooks";
 import { render as renderRoute } from "../router";
 import { chapterArt } from "./campaign-art";
@@ -483,12 +483,30 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     const readKey = `gal:${book}:${path.join(".")}`;
     const savedBeat = ctx.state.reads[readKey] ?? 0;
     let beatIdx = Math.min(Math.max(0, savedBeat), Math.max(0, script.beats.length - 1));
+    let beatSaveTimer: number | undefined;
+    let opacitySaveTimer: number | undefined;
+
+    const flushBeatPos = (): void => {
+      const hadPending = beatSaveTimer !== undefined;
+      if (beatSaveTimer !== undefined) {
+        window.clearTimeout(beatSaveTimer);
+        beatSaveTimer = undefined;
+      }
+      if (!hadPending && ctx.state.reads[readKey] === beatIdx) return;
+      ctx.state.reads[readKey] = beatIdx;
+      ctx.save();
+    };
 
     const saveBeatPos = (): void => {
       if (ctx.state.reads[readKey] === beatIdx) return;
       ctx.state.reads[readKey] = beatIdx;
-      ctx.save();
+      if (beatSaveTimer !== undefined) window.clearTimeout(beatSaveTimer);
+      beatSaveTimer = window.setTimeout(() => {
+        beatSaveTimer = undefined;
+        ctx.save();
+      }, 800);
     };
+    window.addEventListener("pagehide", flushBeatPos, { signal: events.signal });
 
     const markCommonIfFinished = (): void => {
       if (script.commonBeatEnd > 0 && beatIdx >= script.commonBeatEnd - 1 && !hasReadChapterCommon(snapshot, book, depth)) {
@@ -496,22 +514,34 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       }
     };
 
-    // 背景（含竖幅 CG 柔焦底衬）、Live2D Pro 双核画布（按需加载）与可组合立绘层
+    // 背景（含竖幅 CG 柔焦底衬）、Live2D Pro 双核画布（跨章节复用同一控制器，避免反复重建 WebGL/沙盒）
     activeStageCleanup?.();
-    activeLive2d?.destroy();
-    activeLive2d = null;
     let stageDisposed = false;
     activeStageCleanup = () => {
       stageDisposed = true;
+      flushBeatPos();
+      if (opacitySaveTimer !== undefined) {
+        window.clearTimeout(opacitySaveTimer);
+        opacitySaveTimer = undefined;
+        writeBoxOpacityPref(boxOpacity);
+      }
+      window.removeEventListener("pagehide", flushBeatPos);
     };
     const progressFill = h("i", { class: "gal-progress-fill" });
     const bgAmbientImg = h("img", { class: "gal-bg-ambient", attrs: { alt: "", decoding: "async", hidden: "" } });
     const bgImg = h("img", { class: "gal-bg", attrs: { alt: "", decoding: "async" } });
     const spriteImg = h("img", { class: "gal-sprite", attrs: { alt: "", decoding: "async" } });
-    let live2d: WebLive2dProController | null = null;
+    let live2d: WebLive2dProController | null = activeLive2d;
+    if (live2d) {
+      live2d.setBgTarget(bgImg);
+    }
     let live2dLoading: Promise<WebLive2dProController | null> | null = null;
     const ensureLive2d = (): Promise<WebLive2dProController | null> => {
-      if (live2d) return Promise.resolve(live2d);
+      if (live2d) {
+        if (!live2d.weatherCanvas.isConnected) bgImg.after(live2d.weatherCanvas);
+        if (!live2d.meshCanvas.isConnected) spriteImg.after(live2d.meshCanvas, live2d.cubismFrame);
+        return Promise.resolve(live2d);
+      }
       if (stageDisposed) return Promise.resolve(null);
       live2dLoading ??= loadLive2dModule()
         .then((mod) => {
@@ -965,6 +995,11 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
     });
 
     stageSlot.replaceChildren(canvas);
+    if (live2d) {
+      live2d.prepareForStageReattach();
+      bgImg.after(live2d.weatherCanvas);
+      spriteImg.after(live2d.meshCanvas, live2d.cubismFrame);
+    }
 
     function openWord(word: string, surface: string, contextSentence?: string): void {
       openWordModal(ctx, { word, surface, contextEn: contextSentence });
@@ -1364,21 +1399,24 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
         on: {
           click: () => {
             const seen = new Set<string>();
-            let added = 0;
+            const wordsByKey = new Map(ctx.words.map((w) => [w.w, w]));
+            const inChat = new Set(ctx.state.chat.msgs.map((m) => m.w));
+            const batch: typeof ctx.words = [];
             for (const b of script.beats) {
               for (const tok of annotate(b.en, ctx.forms, ctx.lookup, ctx.targets)) {
-                if (!tok.target || !tok.word || seen.has(tok.word)) continue;
+                if (!tok.target || !tok.word || seen.has(tok.word) || inChat.has(tok.word)) continue;
                 seen.add(tok.word);
                 const srs = Object.hasOwn(ctx.state.words, tok.word) ? ctx.state.words[tok.word] : undefined;
                 if (stageOf(srs) === "mastered") continue;
-                const wObj = ctx.words.find((w) => w.w === tok.word);
-                if (wObj && enqueueWord(ctx, wObj, true)) {
-                  added++;
-                  if (added >= 8) break;
+                const wObj = wordsByKey.get(tok.word);
+                if (wObj) {
+                  batch.push(wObj);
+                  if (batch.length >= 8) break;
                 }
               }
-              if (added >= 8) break;
+              if (batch.length >= 8) break;
             }
+            const added = enqueueWords(ctx, batch, true);
             collectChapterWordsBtn.textContent = added > 0 ? `已收进 ${added} 个生词到今天聊天` : "本章生词已都在列表或已掌握";
             collectChapterWordsBtn.disabled = true;
           },
@@ -1396,14 +1434,26 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
           "aria-label": "调整台词框底色不透明度",
         },
       }) as HTMLInputElement;
-      const applyBoxOpacity = (next: number): void => {
+      const applyBoxOpacity = (next: number, immediate = false): void => {
         boxOpacity = Math.max(0.15, Math.min(0.9, next));
-        writeBoxOpacityPref(boxOpacity);
         dialoguePanel.style.setProperty("--gal-panel-alpha", boxOpacity.toFixed(2));
         opacityRange.value = String(Math.round(boxOpacity * 100));
         opacityLabel.textContent = `台词框底色不透明度：${Math.round(boxOpacity * 100)}%`;
+        if (opacitySaveTimer !== undefined) {
+          window.clearTimeout(opacitySaveTimer);
+          opacitySaveTimer = undefined;
+        }
+        if (immediate) {
+          writeBoxOpacityPref(boxOpacity);
+        } else {
+          opacitySaveTimer = window.setTimeout(() => {
+            opacitySaveTimer = undefined;
+            writeBoxOpacityPref(boxOpacity);
+          }, 200);
+        }
       };
-      opacityRange.addEventListener("input", () => applyBoxOpacity(Number(opacityRange.value) / 100));
+      opacityRange.addEventListener("input", () => applyBoxOpacity(Number(opacityRange.value) / 100, false));
+      opacityRange.addEventListener("change", () => applyBoxOpacity(Number(opacityRange.value) / 100, true));
       const opacityBox = h(
         "div",
         { class: "gal-wardrobe stack" },
@@ -1420,7 +1470,7 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
               class: "chip quiet",
               text: label as string,
               attrs: { type: "button" },
-              on: { click: () => applyBoxOpacity(val as number) },
+              on: { click: () => applyBoxOpacity(val as number, true) },
             }),
           ),
         ),

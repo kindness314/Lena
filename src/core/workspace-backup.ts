@@ -37,17 +37,14 @@ export function exportWorkspaceBackup(
   const savedPrefs = prefs ?? readWorkspacePrefs();
   const savedImports = imports !== undefined ? sanitizeImportedArticles(imports).items : readImportedArticles();
   const savedContexts = contexts !== undefined ? sanitizeWordContexts(contexts).map : readWordContexts();
-  return JSON.stringify(
-    {
-      ...state,
-      campaign,
-      ...(Object.keys(savedPrefs).length > 0 ? { prefs: savedPrefs } : {}),
-      ...(savedImports.length > 0 ? { imports: savedImports } : {}),
-      ...(Object.keys(savedContexts).length > 0 ? { contexts: savedContexts } : {}),
-    },
-    null,
-    2,
-  );
+  // 紧凑序列化：避免美化缩进造成 1.6–1.75× 体积膨胀触碰双端 6 MB 导入门禁
+  return JSON.stringify({
+    ...state,
+    campaign,
+    ...(Object.keys(savedPrefs).length > 0 ? { prefs: savedPrefs } : {}),
+    ...(savedImports.length > 0 ? { imports: savedImports } : {}),
+    ...(Object.keys(savedContexts).length > 0 ? { contexts: savedContexts } : {}),
+  });
 }
 
 export type WorkspaceBackup = {

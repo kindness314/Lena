@@ -1,11 +1,15 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { sanitizeJournal } from "../src/core/book-campaign";
-import { sanitizeWordContexts } from "../src/core/contexts";
+import { newBookCampaign, sanitizeJournal } from "../src/core/book-campaign";
+import { getWordContexts, sanitizeWordContexts, writeWordContexts } from "../src/core/contexts";
 import { sanitizeImportedArticle } from "../src/core/imports";
 import { sanitizeWorkspacePrefs } from "../src/core/prefs";
-import { importJson, sanitizeState } from "../src/core/state";
+import { dueCount, dueWords } from "../src/core/review";
+import { defaultState, exportJson, importJson, sanitizeState } from "../src/core/state";
+import { STORAGE_KEYS } from "../src/core/storage-keys";
 import { createVoiceClient, isVoiceSessionRoute } from "../src/core/voice";
-import { parseWorkspaceBackup } from "../src/core/workspace-backup";
+import { exportWorkspaceBackup, parseWorkspaceBackup } from "../src/core/workspace-backup";
+import type { Ctx } from "../src/app";
 
 describe("security hardening regressions", () => {
   it("enforces UTF-8 byte budget on workspace backup & state import", () => {
@@ -109,5 +113,75 @@ describe("security hardening regressions", () => {
         }),
     );
     await expect(htmlClient.chat([{ role: "user", content: "hi" }])).rejects.toThrow(/有效的 JSON/);
+  });
+
+  it("exports compact backup within 6 MB self-import cap and keeps readerProgress up to 5000", () => {
+    const state = defaultState();
+    for (let i = 0; i < 15_000; i++) {
+      state.words[`word_${i}`] = { box: 3, due: 1_750_000_000_000, seen: 5, wrong: 1, lapses: 0, last: 1_749_000_000_000 };
+    }
+    state.log = Array.from({ length: 5_000 }, (_, i) => [`word_${i % 1000}`, 1_749_000_000_000 + i, 2, 1.5]);
+    const raw = exportWorkspaceBackup(state, newBookCampaign());
+    expect(new TextEncoder().encode(raw).byteLength).toBeLessThan(6 * 1024 * 1024);
+    expect(raw.includes("\n  ")).toBe(false);
+    expect(exportJson(state).includes("\n  ")).toBe(false);
+    const parsed = parseWorkspaceBackup(raw);
+    expect(Object.keys(parsed.state.words).length).toBe(15_000);
+
+    const progress: Record<string, number> = {};
+    for (let i = 0; i < 2_500; i++) progress[`art-${i}`] = i % 101;
+    const prefs = sanitizeWorkspacePrefs({ readerProgress: progress });
+    expect(Object.keys(prefs.readerProgress ?? {}).length).toBe(2_500);
+  });
+
+  it("matches dueWords length with O(N) dueCount and keeps wordContexts cache coherent", () => {
+    const now = 1_750_000_000_000;
+    const state = defaultState();
+    state.words.alpha = { box: 1, due: now - 1000, seen: 2, wrong: 0 };
+    state.words.beta = { box: 2, due: now + 60_000, seen: 2, wrong: 0 };
+    state.words.gamma = { box: 0, due: now - 1000, seen: 0, wrong: 0 };
+    const words = [
+      { id: "alpha", w: "alpha", ph: "", pos: "n", zh: "甲", freq: 1 },
+      { id: "alpha", w: "alpha", ph: "", pos: "n", zh: "甲", freq: 2 },
+      { id: "beta", w: "beta", ph: "", pos: "n", zh: "乙", freq: 3 },
+      { id: "gamma", w: "gamma", ph: "", pos: "n", zh: "丙", freq: 4 },
+    ];
+    const fakeCtx = { words, state } as unknown as Ctx;
+    expect(dueCount(fakeCtx, now)).toBe(dueWords(words, state.words, now).length);
+    expect(dueCount(fakeCtx, now)).toBe(1);
+
+    writeWordContexts({
+      Alpha: [{ sentence: "Alpha test sentence from article.", sourceType: "read", sourceId: "own-1", addedAt: now }],
+    }, { force: true });
+    expect(getWordContexts("alpha").length).toBe(1);
+    localStorage.setItem(
+      STORAGE_KEYS.wordContexts,
+      JSON.stringify({
+        Beta: [{ sentence: "External update reflected immediately.", sourceType: "read", sourceId: "own-2", addedAt: now }],
+      }),
+    );
+    expect(getWordContexts("alpha")).toEqual([]);
+    expect(getWordContexts("beta").length).toBe(1);
+    localStorage.removeItem(STORAGE_KEYS.wordContexts);
+  });
+
+  it("rejects oversized audio speech response by content-length before streaming", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const client = createVoiceClient(
+      { baseUrl: "https://provider.example/v1", chatModel: "m", sttModel: "s", ttsModel: "t", voice: "v" },
+      "sk-test",
+      async () =>
+        new Response(body, {
+          status: 200,
+          headers: { "content-type": "audio/mpeg", "content-length": String(9 * 1024 * 1024) },
+        }),
+    );
+    await expect(client.speech("hello")).rejects.toThrow(/过大/);
+    expect(cancelled).toBe(true);
   });
 });

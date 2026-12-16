@@ -56,6 +56,18 @@ export function resetCorruptCampaign(): boolean {
     emitCampaignStatus();
     return false;
   }
+  if (typeof localStorage !== "undefined") {
+    try {
+      const oldKeys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(CAMPAIGN_CORRUPT_PREFIX)) oldKeys.push(k);
+      }
+      for (const k of oldKeys) localStorage.removeItem(k);
+    } catch {
+      /* ignore cleanup error */
+    }
+  }
   campaignLoadBlocked = false;
   corruptCampaignRaw = null;
   unsaved = undefined;

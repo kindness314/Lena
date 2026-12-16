@@ -101,12 +101,49 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
       search.focus();
     } },
   });
+  let lastResults: FeedHit[] = [];
+  let lastRenderedCount = 0;
+  let lastMonth = "";
+  let lastSearching = false;
+  let lastSnapshot: Pick<ReadingPosition, "query" | "list" | "returnTo"> = {
+    query: "",
+    list: { ...state },
+    returnTo: location.hash,
+  };
+
+  function appendFeedSlice(startIdx: number, endIdx: number): void {
+    const content = document.createDocumentFragment();
+    for (let index = startIdx; index < endIdx && index < lastResults.length; index++) {
+      const hit = lastResults[index]!;
+      const next = hit.entry.date.slice(0, 7);
+      if (next !== lastMonth) {
+        lastMonth = next;
+        let monthLabel = lastMonth;
+        try {
+          const parsed = new Date(`${lastMonth}-01T00:00:00Z`);
+          if (!Number.isNaN(parsed.getTime())) monthLabel = MONTH.format(parsed);
+        } catch {
+          monthLabel = lastMonth;
+        }
+        content.append(h("h2", { class: "feed-month" },
+          h("time", { text: monthLabel, attrs: { datetime: lastMonth } }),
+        ));
+      }
+      content.append(feedPost(ctx, hit, !lastSearching && index === 0, filter, lastSnapshot));
+    }
+    list.append(content);
+    lastRenderedCount = Math.min(endIdx, lastResults.length);
+    more.hidden = lastResults.length <= lastRenderedCount;
+    more.textContent = `再看 ${Math.min(PAGE_SIZE, Math.max(0, lastResults.length - lastRenderedCount))} 篇`;
+  }
+
   const more = h("button", {
     class: "feed-more", attrs: { type: "button" },
     on: { click: () => {
-      const firstNew = state.limit;
+      const firstNew = lastRenderedCount;
       state.limit += PAGE_SIZE;
-      paint();
+      lastSnapshot.list = { ...state };
+      appendFeedSlice(firstNew, state.limit);
       list.querySelectorAll<HTMLElement>(".feed-title")[firstNew]?.focus();
     } },
   });
@@ -174,34 +211,20 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
     const selected = state.source || state.topic
       ? entries.filter((entry) => (!state.source || entry.source === state.source) && (!state.topic || entry.topic === state.topic))
       : entries;
-    const results = searchFeed(selected, query, "all", ctx.forms, ctx.lookup);
-    const searching = Boolean(query.trim());
-    const snapshot = { query, list: { ...state }, returnTo: location.hash };
-    matches.textContent = `${results.length.toLocaleString("zh-CN")} 篇${searching ? "匹配原文" : "原文"}`;
-    reset.hidden = !searching && !state.source && !state.topic;
-    const content = document.createDocumentFragment();
-    let month = "";
-    for (const [index, hit] of results.slice(0, state.limit).entries()) {
-      const next = hit.entry.date.slice(0, 7);
-      if (next !== month) {
-        month = next;
-        let monthLabel = month;
-        try {
-          const parsed = new Date(`${month}-01T00:00:00Z`);
-          if (!Number.isNaN(parsed.getTime())) monthLabel = MONTH.format(parsed);
-        } catch {
-          monthLabel = month;
-        }
-        content.append(h("h2", { class: "feed-month" },
-          h("time", { text: monthLabel, attrs: { datetime: month } }),
-        ));
-      }
-      content.append(feedPost(ctx, hit, !searching && index === 0, filter, snapshot));
+    lastResults = searchFeed(selected, query, "all", ctx.forms, ctx.lookup);
+    lastSearching = Boolean(query.trim());
+    lastSnapshot = { query, list: { ...state }, returnTo: location.hash };
+    lastMonth = "";
+    lastRenderedCount = 0;
+    matches.textContent = `${lastResults.length.toLocaleString("zh-CN")} 篇${lastSearching ? "匹配原文" : "原文"}`;
+    reset.hidden = !lastSearching && !state.source && !state.topic;
+    list.replaceChildren();
+    if (!lastResults.length) {
+      list.append(h("p", { class: "feed-empty", text: "没有匹配的原文。试试其他单词或短语，也可以清除筛选。" }));
+      more.hidden = true;
+      return;
     }
-    if (!results.length) content.append(h("p", { class: "feed-empty", text: "没有匹配的原文。试试其他单词或短语，也可以清除筛选。" }));
-    list.replaceChildren(content);
-    more.hidden = results.length <= state.limit;
-    more.textContent = `再看 ${Math.min(PAGE_SIZE, Math.max(0, results.length - state.limit))} 篇`;
+    appendFeedSlice(0, state.limit);
   }
 
   search.addEventListener("input", () => {

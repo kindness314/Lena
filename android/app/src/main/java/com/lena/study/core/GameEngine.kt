@@ -25,6 +25,8 @@ data class AgentQuestion(
 
 object GameEngine {
     private val PURE_ALPHA = Regex("^[a-zA-Z]+$")
+    private val ALPHA_HYPHEN_RE = Regex("^[A-Za-z-]+$")
+    private val HAS_LETTER_RE = Regex("[A-Za-z]")
 
     fun evaluateWordleGuess(guessRaw: String, targetRaw: String): List<WordleMark> {
         val guess = guessRaw.lowercase()
@@ -135,7 +137,7 @@ object GameEngine {
             val m = wordRegex.find(phrase) ?: continue
             val before = phrase.substring(0, m.range.first)
             val after = phrase.substring(m.range.last + 1)
-            if (!Regex("[A-Za-z]").containsMatchIn(before + after)) continue
+            if (!HAS_LETTER_RE.containsMatchIn(before + after)) continue
             val distractors = buildDistractors(word, pool, m.value, rng)
             if (distractors.size < 3) continue
             val options = (distractors + m.value).shuffled(rng)
@@ -181,10 +183,10 @@ object GameEngine {
         val samePos = pool.filter {
             it.w != target.w && it.w.lowercase() != ansLow &&
                 it.pos.split(':').first().trimEnd('.').lowercase() == pos &&
-                Regex("^[A-Za-z-]+$").matches(it.w)
+                ALPHA_HYPHEN_RE.matches(it.w)
         }
         val fallback = pool.filter {
-            it.w != target.w && it.w.lowercase() != ansLow && Regex("^[A-Za-z-]+$").matches(it.w)
+            it.w != target.w && it.w.lowercase() != ansLow && ALPHA_HYPHEN_RE.matches(it.w)
         }
         val source = if (samePos.size >= 3) samePos else fallback
         if (source.isEmpty()) return emptyList()

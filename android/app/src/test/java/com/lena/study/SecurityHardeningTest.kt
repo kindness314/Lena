@@ -1,12 +1,14 @@
 package com.lena.study
 
 import com.lena.study.core.*
+import com.lena.study.ui.importedArticleContentHash
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.net.InetAddress
 import java.nio.file.Files
 
 class SecurityHardeningTest {
@@ -150,5 +152,29 @@ class SecurityHardeningTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun nat64AllowsPublicEmbeddedIpv4AndBlocksPrivateEmbeddedIpv4() {
+        // GitHub public IPv4 140.82.114.4 over RFC 6052 NAT64 (64:ff9b::/96)
+        assertFalse(isNonPublicAddress(InetAddress.getByName("64:ff9b::8c52:7204")))
+        // Loopback / RFC1918 / link-local embedded in NAT64 must remain blocked
+        assertTrue(isNonPublicAddress(InetAddress.getByName("64:ff9b::7f00:0001")))
+        assertTrue(isNonPublicAddress(InetAddress.getByName("64:ff9b::0a00:0001")))
+        assertTrue(isNonPublicAddress(InetAddress.getByName("64:ff9b::a9fe:a9fe")))
+    }
+
+    @Test
+    fun sanitizeBoundedJsonElementRejectsOversizedWideArrayEarly() {
+        val wide = JsonArray(List(45_000) { JsonPrimitive(it) })
+        assertNull(StateRepository.sanitizeBoundedJsonElement(wide))
+    }
+
+    @Test
+    fun streamingImportedArticleContentHashMatchesExpectedSha1() {
+        val h1 = importedArticleContentHash("  Demo Title ", listOf(" First line ", "Second line"))
+        val h2 = importedArticleContentHash("Demo Title", listOf("First line", "Second line"))
+        assertEquals(h1, h2)
+        assertEquals(40, h1.length)
     }
 }

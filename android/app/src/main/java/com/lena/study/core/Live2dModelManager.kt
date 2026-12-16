@@ -1006,8 +1006,12 @@ object Live2dSpeechLipSync {
  *   2. 模型 `.zip` 严禁自动提取/覆盖任何可执行 `.js` 文件，且仅允许安全模型资产后缀；
  *   3. 严格计数全部 ZIP 条目（含被忽略条目）防 ZIP 炸弹、严格 canonical path 防 Zip-Slip、并发目录锁保护持久化一致性。
  */
-class Live2dModelManager internal constructor(private val rootDir: File) {
-    constructor(context: Context) : this(File(context.applicationContext.filesDir, "live2d_pro"))
+class Live2dModelManager internal constructor(
+    private val rootDir: File,
+    deferLoad: Boolean = false,
+) {
+    constructor(context: Context, deferLoad: Boolean = false) :
+        this(File(context.applicationContext.filesDir, "live2d_pro"), deferLoad)
 
     private val modelsDir = File(rootDir, "models")
     private val coreFile = File(rootDir, "core/live2dcubismcore.min.js")
@@ -1034,9 +1038,13 @@ class Live2dModelManager internal constructor(private val rootDir: File) {
     // 若磁盘恢复曾失败，禁止任何后续写操作删除唯一有效的 .bak 备份
     private var coreRecoveryBlocked = false
     private var catalogRecoveryBlocked = false
+    @Volatile
+    private var diskLoaded = false
 
     init {
-        refreshFromDisk()
+        if (!deferLoad) {
+            refreshFromDisk()
+        }
     }
 
     fun refreshFromDisk() {
@@ -1045,6 +1053,7 @@ class Live2dModelManager internal constructor(private val rootDir: File) {
             refreshCoreLocked()
             // 2) Catalog 索引加载与恢复（单一事实源）
             refreshCatalogLocked()
+            diskLoaded = true
         }
     }
 
@@ -1133,6 +1142,11 @@ class Live2dModelManager internal constructor(private val rootDir: File) {
      * 任何目录变更前调用：若此前因瞬时读取失败处于写保护态，必须先重新从磁盘恢复并加载完整索引到内存后再执行合并变更。
      */
     private fun ensureCatalogReadyForMutationLocked() {
+        if (!diskLoaded) {
+            refreshCoreLocked()
+            refreshCatalogLocked()
+            diskLoaded = true
+        }
         if (catalogRecoveryBlocked) {
             refreshCatalogLocked()
             check(!catalogRecoveryBlocked) { "模型索引恢复未完成，已保留磁盘备份并拒绝覆盖写入" }
@@ -1140,6 +1154,11 @@ class Live2dModelManager internal constructor(private val rootDir: File) {
     }
 
     fun coreJsFile(): File? = synchronized(catalogLock) {
+        if (!diskLoaded) {
+            refreshCoreLocked()
+            refreshCatalogLocked()
+            diskLoaded = true
+        }
         val coreBak = File(coreFile.parentFile, "${coreFile.name}.bak")
         when {
             checkCoreFile(coreFile) is FileCheckResult.Valid -> coreFile
@@ -1232,6 +1251,11 @@ class Live2dModelManager internal constructor(private val rootDir: File) {
             "所选文件不是有效的官方 Live2D Cubism Core 脚本"
         }
         synchronized(catalogLock) {
+            if (!diskLoaded) {
+                refreshCoreLocked()
+                refreshCatalogLocked()
+                diskLoaded = true
+            }
             if (coreRecoveryBlocked) {
                 refreshCoreLocked()
                 check(!coreRecoveryBlocked) { "Cubism Core 备份恢复未完成，已保留有效备份并拒绝覆盖" }

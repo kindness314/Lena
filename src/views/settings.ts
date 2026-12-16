@@ -1,7 +1,7 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { ARTICLE_CAT_FILES } from "../core/articles";
-import { readBookCampaign, writeBookCampaign } from "../core/book-campaign";
+import { hasBlockedCampaignLoad, readBookCampaign, writeBookCampaign } from "../core/book-campaign";
 import { writeWordContexts } from "../core/contexts";
 import { writeImportedArticles } from "../core/imports";
 import { applyTheme, restoreWorkspacePrefsRaw, snapshotWorkspacePrefsRaw, writeWorkspacePrefs } from "../core/prefs";
@@ -85,33 +85,59 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     ...ARTICLE_CAT_FILES.map((slug) => `articles/${slug}.json`),
   ];
 
+  // 共享互斥锁与路由中止控制器：防止 3 个离线包并发写入与离页后后台继续拉取大文件
+  let offlineCacheBusy = false;
+  const packButtons: HTMLButtonElement[] = [];
+  const routeAbort = new AbortController();
+  const onRouteBefore = (): void => {
+    routeAbort.abort();
+  };
+  window.addEventListener("route:before", onRouteBefore, { once: true });
+
+  const setAllPackButtonsDisabled = (disabled: boolean): void => {
+    for (const b of packButtons) {
+      b.disabled = disabled || !supported;
+    }
+  };
+
   async function hasAll(files: readonly string[]): Promise<boolean> {
     if (!supported) return false;
     return verifyCachedUrls(files.map(dataUrl));
   }
 
-  async function cacheFiles(files: readonly string[]): Promise<boolean> {
+  async function cacheFiles(files: readonly string[], signal: AbortSignal): Promise<boolean> {
     if (!supported) return false;
     const cache = await caches.open(cacheName);
     const urls = files.map(dataUrl);
     for (const url of urls) {
-      const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
-        ? AbortSignal.timeout(30_000)
-        : undefined;
-      // 先网络拉取并校验为合法 JSON，再原子覆盖 CacheStorage，杜绝断网删旧缓存或强制门户 HTML 投毒
-      const res = await fetch(url, { cache: "reload", redirect: "error", ...(signal ? { signal } : {}) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const ct = res.headers.get("content-type")?.toLowerCase() ?? "";
-      if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
-        throw new Error("离线资源返回了非 JSON 响应（可能遇到网络登录门户）");
-      }
-      const text = await res.clone().text();
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      const reqController = new AbortController();
+      const onParentAbort = () => reqController.abort();
+      signal.addEventListener("abort", onParentAbort, { once: true });
+      const timer = window.setTimeout(() => reqController.abort(), 30_000);
       try {
-        JSON.parse(text);
-      } catch {
-        throw new Error("离线资源内容不是有效的 JSON，已保留原有缓存");
+        // 单次读取 text 校验 JSON 后再构造新 Response 写入 CacheStorage，消除 res.clone() 双倍内存缓冲
+        const res = await fetch(url, { cache: "reload", redirect: "error", signal: reqController.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const ct = res.headers.get("content-type")?.toLowerCase() ?? "";
+        if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
+          throw new Error("离线资源返回了非 JSON 响应（可能遇到网络登录门户）");
+        }
+        const text = await res.text();
+        try {
+          JSON.parse(text);
+        } catch {
+          throw new Error("离线资源内容不是有效的 JSON，已保留原有缓存");
+        }
+        const headers = new Headers(res.headers);
+        headers.delete("content-encoding");
+        headers.delete("content-length");
+        if (!headers.has("content-type")) headers.set("content-type", "application/json; charset=utf-8");
+        await cache.put(url, new Response(text, { status: res.status, statusText: res.statusText, headers }));
+      } finally {
+        window.clearTimeout(timer);
+        signal.removeEventListener("abort", onParentAbort);
       }
-      await cache.put(url, res);
     }
     return verifyCachedUrls(urls);
   }
@@ -124,11 +150,14 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
       attrs: { type: "button" },
       on: {
         click: async () => {
-          btn.disabled = true;
+          if (offlineCacheBusy || !supported) return;
+          offlineCacheBusy = true;
+          setAllPackButtonsDisabled(true);
           stateText.textContent = "正在缓存…";
           status.textContent = `正在下载「${title}」…`;
           try {
-            const verified = await cacheFiles(files);
+            const verified = await cacheFiles(files, routeAbort.signal);
+            if (!stateText.isConnected) return;
             if (verified) {
               stateText.textContent = "已离线可用";
               btn.textContent = "更新缓存";
@@ -137,15 +166,19 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
               stateText.textContent = "缓存未完整落盘，请检查存储空间";
               status.textContent = `「${title}」下载完成但核验未通过，请释放存储空间后重试。`;
             }
-          } catch {
-            stateText.textContent = "缓存失败，请检查网络";
-            status.textContent = `「${title}」缓存失败，请稍后重试。`;
+          } catch (err) {
+            if (!stateText.isConnected || routeAbort.signal.aborted) return;
+            const reason = err instanceof Error && err.message ? err.message : "请检查网络或存储空间";
+            stateText.textContent = "缓存失败";
+            status.textContent = `「${title}」缓存失败：${reason}`;
           } finally {
-            btn.disabled = false;
+            offlineCacheBusy = false;
+            if (stateText.isConnected) setAllPackButtonsDisabled(false);
           }
         },
       },
-    });
+    }) as HTMLButtonElement;
+    packButtons.push(btn);
     if (!supported) btn.disabled = true;
     else {
       void hasAll(files).then((cached) => {
@@ -379,25 +412,43 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                 }
               };
               const rollbackAll = (): void => {
-                // 先清/还原辅助存储以释放空间，最后再恢复核心 state，避免新数据占满配额导致二次回滚失败
-                restoreRawKey(STORAGE_KEYS.wordContexts, previousContextsRaw);
-                restoreRawKey(STORAGE_KEYS.importsV2, previousImportsRaw);
-                restoreRawKey(STORAGE_KEYS.importLegacy, previousLegacyImportRaw);
-                restoreRawKey(STORAGE_KEYS.campaign, previousCampaignRaw);
-                restoreWorkspacePrefsRaw(previousPrefs);
+                // 先清空所有可能已写入的新键腾出满额空间，再按「先核心 state、后辅助键」恢复原始快照
+                for (const key of [
+                  STORAGE_KEYS.wordContexts,
+                  STORAGE_KEYS.importsV2,
+                  STORAGE_KEYS.importLegacy,
+                  STORAGE_KEYS.campaign,
+                  STORAGE_KEY,
+                ]) {
+                  try { localStorage.removeItem(key); } catch { /* noop */ }
+                }
                 try {
-                  if (previousState === null) localStorage.removeItem(STORAGE_KEY);
-                  else localStorage.setItem(STORAGE_KEY, previousState);
+                  if (previousState !== null) localStorage.setItem(STORAGE_KEY, previousState);
                 } catch {
                   throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
                 }
+                restoreRawKey(STORAGE_KEYS.campaign, previousCampaignRaw);
+                restoreRawKey(STORAGE_KEYS.importsV2, previousImportsRaw);
+                restoreRawKey(STORAGE_KEYS.importLegacy, previousLegacyImportRaw);
+                restoreRawKey(STORAGE_KEYS.wordContexts, previousContextsRaw);
+                restoreWorkspacePrefsRaw(previousPrefs);
               };
+              // 写入新 state 前先释放可再生缓存及将被替换的旧辅助键，避免 newState + oldAux 双倍峰值触碰 5 MB 配额
+              evictRegenerableCache();
+              if (nextCampaign && current) try { localStorage.removeItem(STORAGE_KEYS.campaign); } catch { /* noop */ }
+              if (imports !== undefined) {
+                try {
+                  localStorage.removeItem(STORAGE_KEYS.importsV2);
+                  localStorage.removeItem(STORAGE_KEYS.importLegacy);
+                } catch { /* noop */ }
+              }
+              if (contexts !== undefined) try { localStorage.removeItem(STORAGE_KEYS.wordContexts); } catch { /* noop */ }
               const stateJson = JSON.stringify(state);
               try {
                 localStorage.setItem(STORAGE_KEY, stateJson);
               } catch {
-                if (evictRegenerableCache()) localStorage.setItem(STORAGE_KEY, stateJson);
-                else throw new Error("本机存储空间不足，无法写入学习数据。");
+                rollbackAll();
+                throw new Error("本机存储空间不足，无法写入学习数据，已恢复原数据。");
               }
               if (nextCampaign && current && !writeBookCampaign(nextCampaign, { force: true })) {
                 rollbackAll();
@@ -453,8 +504,8 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     attrs: { type: "button" },
     on: {
       click: () => {
-        if (hasBlockedStateLoad()) {
-          backupStatus.textContent = "当前本地存档处于损坏保护态，暂不可导出空白进度，请先导入历史备份或重置后再导出。";
+        if (hasBlockedStateLoad() || hasBlockedCampaignLoad()) {
+          backupStatus.textContent = "当前本地存档处于损坏保护态，暂不可导出残缺进度，请先导入历史备份或重置后再导出。";
           return;
         }
         const blob = new Blob([exportWorkspaceBackup(st, readBookCampaign())], { type: "application/json" });

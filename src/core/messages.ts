@@ -1,6 +1,6 @@
 import type { Lookup, Msg, Sentences, State, Word, WordState } from "./types";
 import { isTouched } from "./progress";
-import { shuffled } from "./random";
+import { makeRng, shuffled } from "./random";
 
 export function cleanZh(zh: string): string {
   const first = zh.split(/[\n;；]/)[0].trim();
@@ -92,23 +92,81 @@ function posKey(w: Word): string {
   return (w.pos || "").split(":")[0].trim() || "?";
 }
 
+interface PoolPosIndex {
+  len: number;
+  first: Word | undefined;
+  last: Word | undefined;
+  byPos: Map<string, Word[]>;
+}
+
+const poolPosIndexCache = new WeakMap<Word[], PoolPosIndex>();
+
+function posBucketsForPool(pool: Word[]): Map<string, Word[]> {
+  const cached = poolPosIndexCache.get(pool);
+  if (cached && cached.len === pool.length && cached.first === pool[0] && cached.last === pool[pool.length - 1]) {
+    return cached.byPos;
+  }
+  const byPos = new Map<string, Word[]>();
+  for (const w of pool) {
+    const k = posKey(w);
+    let bucket = byPos.get(k);
+    if (!bucket) {
+      bucket = [];
+      byPos.set(k, bucket);
+    }
+    bucket.push(w);
+  }
+  poolPosIndexCache.set(pool, { len: pool.length, first: pool[0], last: pool[pool.length - 1], byPos });
+  return byPos;
+}
+
 function pickDistractors(word: Word, pool: Word[], count: number, seed: string, answer: string): string[] {
   const key = posKey(word);
   const answerParts = new Set(answer.split(/[，、,；;]/).map(s => s.trim()).filter(Boolean));
-  const same = pool.filter((w) => w.w !== word.w && posKey(w) === key && cleanZh(w.zh) !== answer);
-  const others = pool.filter(
-    (w) => w.w !== word.w && posKey(w) !== key && cleanZh(w.zh) !== answer,
-  );
-  const ordered = shuffled(same, seed + ":same").concat(shuffled(others, seed + ":other"));
   const seen = new Set<string>([answer]);
   const out: string[] = [];
-  for (const w of ordered) {
-    const zh = cleanZh(w.zh);
-    if (zh.split(/[，、,；;]/).some(part => { const p = part.trim(); return p === answer || answerParts.has(p); })) continue;
-    if (seen.has(zh)) continue;
+
+  const tryAdd = (cand: Word): boolean => {
+    if (cand.w === word.w) return false;
+    const zh = cleanZh(cand.zh);
+    if (!zh || seen.has(zh)) return false;
+    if (zh.split(/[，、,；;]/).some(part => { const p = part.trim(); return p === answer || answerParts.has(p); })) return false;
     seen.add(zh);
     out.push(zh);
-    if (out.length === count) break;
+    return out.length >= count;
+  };
+
+  const sampleFrom = (list: Word[], subSeed: string): boolean => {
+    const n = list.length;
+    if (n === 0) return false;
+    const rand = makeRng(subSeed);
+    if (n <= 48) {
+      for (const cand of shuffled(list, subSeed)) {
+        if (tryAdd(cand)) return true;
+      }
+      return false;
+    }
+    const probes = Math.min(n, Math.max(count * 12, 36));
+    const tried = new Set<number>();
+    for (let p = 0; p < probes; p++) {
+      const idx = Math.floor(rand() * n);
+      if (tried.has(idx)) continue;
+      tried.add(idx);
+      if (tryAdd(list[idx]!)) return true;
+    }
+    // 极罕见冲突下从确定性起点线性补齐，保证绝不少选
+    const start = Math.floor(rand() * n);
+    for (let step = 0; step < n; step++) {
+      const idx = (start + step) % n;
+      if (tried.has(idx)) continue;
+      if (tryAdd(list[idx]!)) return true;
+    }
+    return false;
+  };
+
+  const sameBucket = posBucketsForPool(pool).get(key) ?? [];
+  if (!sampleFrom(sameBucket, seed + ":same")) {
+    sampleFrom(pool, seed + ":other");
   }
   return out;
 }

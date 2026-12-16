@@ -8,7 +8,7 @@ import type { FeedMatch } from "../core/feed";
 import { isImportedArticleId } from "../core/imports";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
-import { enqueueWord } from "../core/session";
+import { enqueueWords } from "../core/session";
 import type { Article } from "../core/types";
 import { safeExternalUrl } from "../core/url";
 import { activeBookId, DEFAULT_BOOK } from "../core/wordbooks";
@@ -169,13 +169,14 @@ function extractSentenceFromParagraph(paragraph: string, surface: string, hit: R
 function contextSentence(article: Article, surface: string, preferredParagraph?: string | null): string | null {
   const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const hit = new RegExp(`(^|[^A-Za-z])${escaped}(?![A-Za-z])`, "i");
+  const clip = (s: string): string => (s.length > 320 ? `${s.slice(0, 319).trimEnd()}…` : s);
   if (preferredParagraph) {
     const fromCurrent = extractSentenceFromParagraph(preferredParagraph, surface, hit);
-    if (fromCurrent) return fromCurrent;
+    if (fromCurrent) return clip(fromCurrent);
   }
   for (const paragraph of article.paragraphs) {
     const sentence = extractSentenceFromParagraph(paragraph, surface, hit);
-    if (sentence) return sentence;
+    if (sentence) return clip(sentence);
   }
   return null;
 }
@@ -433,16 +434,20 @@ export function reader(
         const wordsInArticle = usePrecomputedKeys
           ? article.keyWords!
           : [...new Set(paras.flatMap((p) => annotate(p, ctx.forms, ctx.lookup, ctx.targets).filter((t) => t.target && t.word).map((t) => t.word!)))];
-        let added = 0;
+        const wordsByKey = new Map(ctx.words.map((item) => [item.w, item]));
+        const inChat = new Set(ctx.state.chat.msgs.map((m) => m.w));
+        const batch: typeof ctx.words = [];
         for (const w of wordsInArticle) {
+          if (inChat.has(w)) continue;
           const st = Object.hasOwn(ctx.state.words, w) ? ctx.state.words[w] : undefined;
           if (stageOf(st) === "mastered") continue;
-          const wObj = ctx.words.find((item) => item.w === w);
-          if (wObj && enqueueWord(ctx, wObj, true)) {
-            added++;
-            if (added >= 6) break;
+          const wObj = wordsByKey.get(w);
+          if (wObj) {
+            batch.push(wObj);
+            if (batch.length >= 6) break;
           }
         }
+        const added = enqueueWords(ctx, batch, true);
         vocabListBtn.textContent = added > 0 ? `已收 ${added} 词` : "都已收过";
         vocabListBtn.disabled = true;
       },
@@ -501,10 +506,16 @@ export function reader(
     pct.textContent = `${value}%`;
     trackEl.setAttribute("aria-valuenow", String(value));
   };
+  let scrollRafPending = false;
   window.addEventListener(
     "scroll",
     () => {
-      if (!ac.signal.aborted) paint();
+      if (ac.signal.aborted || scrollRafPending) return;
+      scrollRafPending = true;
+      requestAnimationFrame(() => {
+        scrollRafPending = false;
+        if (!ac.signal.aborted) paint();
+      });
     },
     { passive: true, signal: ac.signal },
   );
@@ -593,14 +604,36 @@ function importer(ctx: Ctx): HTMLElement {
   const statsPreview = h("p", { class: "muted tiny", attrs: { role: "status" } });
   const note = h("div", { class: "muted", attrs: { role: "status" } });
 
+  let previewTimer: number | undefined;
   const updatePreview = () => {
     const raw = text.value.trim();
     if (!raw) { statsPreview.textContent = ""; return; }
     const words = raw.split(/\s+/).filter(Boolean).length;
-    const hits = new Set(annotate(raw, ctx.forms, ctx.lookup, ctx.targets).filter((t) => t.target && t.word).map((t) => t.word!)).size;
-    statsPreview.textContent = `约 ${words} 词 · 命中当前词书 ${hits} 个学习词`;
+    const sample = raw.length > 50_000 ? raw.slice(0, 50_000) : raw;
+    const hits = new Set(annotate(sample, ctx.forms, ctx.lookup, ctx.targets).filter((t) => t.target && t.word).map((t) => t.word!)).size;
+    statsPreview.textContent =
+      raw.length > 50_000
+        ? `约 ${words} 词 · 前 5 万字命中当前词书 ${hits} 个学习词`
+        : `约 ${words} 词 · 命中当前词书 ${hits} 个学习词`;
   };
-  text.addEventListener("input", updatePreview);
+  const schedulePreview = () => {
+    if (previewTimer !== undefined) window.clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(() => {
+      previewTimer = undefined;
+      if (text.isConnected) updatePreview();
+    }, 250);
+  };
+  text.addEventListener("input", schedulePreview);
+  window.addEventListener(
+    "route:before",
+    () => {
+      if (previewTimer !== undefined) {
+        window.clearTimeout(previewTimer);
+        previewTimer = undefined;
+      }
+    },
+    { once: true },
+  );
 
   const fileInput = h("input", {
     class: "file-input",
@@ -608,6 +641,7 @@ function importer(ctx: Ctx): HTMLElement {
     on: {
       change: () => {
         const f = fileInput.files?.[0];
+        fileInput.value = "";
         if (!f) return;
         if (f.size > 200_000) {
           note.textContent = "文件超过 200 KB，建议截取章节后导入。";

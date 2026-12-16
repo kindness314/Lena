@@ -7,7 +7,10 @@ import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -21,6 +24,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.coroutines.coroutineContext
 
@@ -106,8 +110,8 @@ fun encodeMonoPcm16Wav(samples: FloatArray, sampleRate: Int): ByteArray {
 class KokoroTtsEngine(context: Context) {
     private val appContext = context.applicationContext
     private val modelDir = File(appContext.filesDir, "tts_kokoro")
-    private val stagingDir = File(appContext.filesDir, "tts_kokoro_staging")
-    private val downloadTmp = File(appContext.cacheDir, "kokoro_download.tar.bz2.tmp")
+    private val stagingRoot = File(appContext.filesDir, "tts_kokoro_staging")
+    private val installMutex = Mutex()
 
     private val engineLock = ReentrantLock()
     @Volatile
@@ -163,8 +167,11 @@ class KokoroTtsEngine(context: Context) {
 
     fun deleteModel(): Boolean {
         releaseEngine()
-        runCatching { downloadTmp.delete() }
-        runCatching { stagingDir.deleteRecursively() }
+        runCatching {
+            appContext.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("kokoro_") && f.name.endsWith(".tmp") }
+                ?.forEach { runCatching { it.delete() } }
+        }
+        runCatching { stagingRoot.deleteRecursively() }
         return runCatching {
             if (modelDir.exists()) modelDir.deleteRecursively() else true
         }.getOrDefault(false)
@@ -175,91 +182,97 @@ class KokoroTtsEngine(context: Context) {
         urlStr: String = KOKORO_OFFICIAL_URL,
         onProgress: (KokoroInstallState) -> Unit,
     ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
-        runCatching {
-            val cleanUrl = urlStr.trim().ifEmpty { KOKORO_OFFICIAL_URL }
-            validatePublicHttpsDownloadUrl(cleanUrl, "模型下载地址")
-            if (downloadTmp.exists()) downloadTmp.delete()
-            onProgress(KokoroInstallState.Downloading(0L, KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L, "正在连接模型下载源…"))
-
-            var currentUrl = cleanUrl
-            var hops = 0
-            var conn: HttpURLConnection? = null
+        installMutex.withLock {
+            val downloadTmp = File(appContext.cacheDir, "kokoro_dl_${UUID.randomUUID()}.tar.bz2.tmp")
+            val runStaging = File(stagingRoot, "run_${UUID.randomUUID()}")
             try {
-                while (true) {
-                    coroutineContext.ensureActive()
-                    conn?.disconnect()
-                    validatePublicHttpsDownloadUrl(currentUrl, "模型下载地址")
-                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 20_000
-                        readTimeout = 45_000
-                        instanceFollowRedirects = false
-                        requestMethod = "GET"
-                        setRequestProperty("User-Agent", "LenaStudy/2.4 (Android)")
-                    }
-                    conn = c
-                    val code = c.responseCode
-                    if (code in 300..399) {
-                        val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
-                        if (++hops > 6) error("重定向次数过多")
-                        val nextUrl = URL(URL(currentUrl), loc).toString()
-                        validatePublicHttpsDownloadUrl(nextUrl, "模型下载重定向地址")
-                        currentUrl = nextUrl
-                        continue
-                    }
-                    if (code !in 200..299) {
-                        error("下载失败（HTTP $code），可尝试切换镜像地址或从本机导入模型包")
-                    }
-                    break
+                runCatching {
+                val cleanUrl = urlStr.trim().ifEmpty { KOKORO_OFFICIAL_URL }
+                onProgress(KokoroInstallState.Downloading(0L, KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L, "正在连接模型下载源…"))
+
+                var currentUrl = cleanUrl
+                var hops = 0
+                val activeConnRef = AtomicReference<HttpURLConnection?>(null)
+                val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null) runCatching { activeConnRef.get()?.disconnect() }
                 }
-                val activeConn = conn!!
-                val declaredLen = activeConn.contentLengthLong
-                if (declaredLen > KOKORO_MAX_DOWNLOAD_BYTES) {
-                    error("模型包体积超过 256 MB 安全上限，已中止下载。")
-                }
-                val total = declaredLen.takeIf { it > 0L } ?: (KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L)
-                var downloaded = 0L
-                var lastEmitAt = 0L
-                val sha256 = MessageDigest.getInstance("SHA-256")
-                FileOutputStream(downloadTmp).use { fos ->
-                    activeConn.inputStream.use { ins ->
-                        val buf = ByteArray(32 * 1024)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val n = ins.read(buf)
-                            if (n <= 0) break
-                            downloaded += n
-                            if (downloaded > KOKORO_MAX_DOWNLOAD_BYTES) {
-                                error("模型包体积超过 256 MB 安全上限，已中止下载。")
-                            }
-                            fos.write(buf, 0, n)
-                            sha256.update(buf, 0, n)
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitAt >= 200L) {
-                                lastEmitAt = now
-                                onProgress(KokoroInstallState.Downloading(downloaded, total))
+                try {
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        activeConnRef.getAndSet(null)?.disconnect()
+                        validatePublicHttpsDownloadUrl(currentUrl, "模型下载地址")
+                        val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 20_000
+                            readTimeout = 45_000
+                            instanceFollowRedirects = false
+                            requestMethod = "GET"
+                            setRequestProperty("User-Agent", "LenaStudy/2.4 (Android)")
+                        }
+                        activeConnRef.set(c)
+                        val code = c.responseCode
+                        if (code in 300..399) {
+                            val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
+                            if (++hops > 6) error("重定向次数过多")
+                            currentUrl = URL(URL(currentUrl), loc).toString()
+                            continue
+                        }
+                        if (code !in 200..299) {
+                            error("下载失败（HTTP $code），可尝试切换镜像地址或从本机导入模型包")
+                        }
+                        break
+                    }
+                    val activeConn = activeConnRef.get()!!
+                    val declaredLen = activeConn.contentLengthLong
+                    if (declaredLen > KOKORO_MAX_DOWNLOAD_BYTES) {
+                        error("模型包体积超过 256 MB 安全上限，已中止下载。")
+                    }
+                    val total = declaredLen.takeIf { it > 0L } ?: (KOKORO_MODEL_ESTIMATED_MB * 1024L * 1024L)
+                    var downloaded = 0L
+                    var lastEmitAt = 0L
+                    val sha256 = MessageDigest.getInstance("SHA-256")
+                    FileOutputStream(downloadTmp).use { fos ->
+                        activeConn.inputStream.use { ins ->
+                            val buf = ByteArray(32 * 1024)
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val n = ins.read(buf)
+                                if (n <= 0) break
+                                downloaded += n
+                                if (downloaded > KOKORO_MAX_DOWNLOAD_BYTES) {
+                                    error("模型包体积超过 256 MB 安全上限，已中止下载。")
+                                }
+                                fos.write(buf, 0, n)
+                                sha256.update(buf, 0, n)
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmitAt >= 200L) {
+                                    lastEmitAt = now
+                                    onProgress(KokoroInstallState.Downloading(downloaded, total))
+                                }
                             }
                         }
+                        fos.flush()
                     }
-                    fos.flush()
+                    val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualHex.equals(KOKORO_OFFICIAL_SHA256, ignoreCase = true)) {
+                        error("模型包 SHA-256 校验失败，已拒绝安装（文件可能损坏或镜像内容不一致）。")
+                    }
+                    onProgress(KokoroInstallState.Downloading(downloaded, downloaded, "完整性校验通过，准备解压…"))
+                } finally {
+                    cancelHandle?.dispose()
+                    runCatching { activeConnRef.getAndSet(null)?.disconnect() }
                 }
-                val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
-                if (!actualHex.equals(KOKORO_OFFICIAL_SHA256, ignoreCase = true)) {
-                    error("模型包 SHA-256 校验失败，已拒绝安装（文件可能损坏或镜像内容不一致）。")
-                }
-                onProgress(KokoroInstallState.Downloading(downloaded, downloaded, "完整性校验通过，准备解压…"))
-            } finally {
-                conn?.disconnect()
-            }
 
-            FileInputStream(downloadTmp).use { fis ->
-                extractAndCommitTarBz2(fis, onProgress)
+                FileInputStream(downloadTmp).use { fis ->
+                    extractAndCommitTarBz2(fis, runStaging, onProgress)
+                }
+                KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
             }
-            runCatching { downloadTmp.delete() }
-            KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
-        }.onFailure { err ->
-            runCatching { downloadTmp.delete() }
-            runCatching { stagingDir.deleteRecursively() }
-            if (err is CancellationException) throw err
+            } finally {
+                runCatching { downloadTmp.delete() }
+                runCatching { runStaging.deleteRecursively() }
+            }
         }
     }
 
@@ -268,46 +281,51 @@ class KokoroTtsEngine(context: Context) {
         inputStream: InputStream,
         onProgress: (KokoroInstallState) -> Unit,
     ): Result<KokoroInstallState.Ready> = withContext(Dispatchers.IO) {
-        val localTmp = File(appContext.cacheDir, "kokoro_local_${UUID.randomUUID()}.tar.bz2.tmp")
-        try {
-            runCatching {
-                onProgress(KokoroInstallState.Extracting("正在校验本机模型包完整性…"))
-                val sha256 = MessageDigest.getInstance("SHA-256")
-                var totalRead = 0L
-                FileOutputStream(localTmp).use { fos ->
-                    val buf = ByteArray(32 * 1024)
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val n = inputStream.read(buf)
-                        if (n <= 0) break
-                        totalRead += n
-                        if (totalRead > KOKORO_MAX_DOWNLOAD_BYTES) {
-                            error("本机模型包超过 256 MB 安全上限，已中止导入。")
+        installMutex.withLock {
+            val localTmp = File(appContext.cacheDir, "kokoro_local_${UUID.randomUUID()}.tar.bz2.tmp")
+            val runStaging = File(stagingRoot, "run_${UUID.randomUUID()}")
+            try {
+                runCatching {
+                    onProgress(KokoroInstallState.Extracting("正在校验本机模型包完整性…"))
+                    val sha256 = MessageDigest.getInstance("SHA-256")
+                    var totalRead = 0L
+                    FileOutputStream(localTmp).use { fos ->
+                        val buf = ByteArray(32 * 1024)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val n = inputStream.read(buf)
+                            if (n <= 0) break
+                            totalRead += n
+                            if (totalRead > KOKORO_MAX_DOWNLOAD_BYTES) {
+                                error("本机模型包超过 256 MB 安全上限，已中止导入。")
+                            }
+                            fos.write(buf, 0, n)
+                            sha256.update(buf, 0, n)
                         }
-                        fos.write(buf, 0, n)
-                        sha256.update(buf, 0, n)
+                        fos.flush()
                     }
-                    fos.flush()
+                    val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualHex.equals(KOKORO_OFFICIAL_SHA256, ignoreCase = true)) {
+                        error("本机模型包 SHA-256 校验未通过，请确认导入的是官方原版 kokoro-int8-multi-lang-v1_0.tar.bz2。")
+                    }
+                    FileInputStream(localTmp).use { fis ->
+                        extractAndCommitTarBz2(fis, runStaging, onProgress)
+                    }
+                    KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
+                }.onFailure { err ->
+                    runCatching { runStaging.deleteRecursively() }
+                    if (err is CancellationException) throw err
                 }
-                val actualHex = sha256.digest().joinToString("") { "%02x".format(it) }
-                if (!actualHex.equals(KOKORO_OFFICIAL_SHA256, ignoreCase = true)) {
-                    error("本机模型包 SHA-256 校验未通过，请确认导入的是官方原版 kokoro-int8-multi-lang-v1_0.tar.bz2。")
-                }
-                FileInputStream(localTmp).use { fis ->
-                    extractAndCommitTarBz2(fis, onProgress)
-                }
-                KokoroInstallState.Ready(installedDiskBytes(), VoicePresetCatalog.kokoroSpeakers.size)
-            }.onFailure { err ->
-                runCatching { stagingDir.deleteRecursively() }
-                if (err is CancellationException) throw err
+            } finally {
+                runCatching { localTmp.delete() }
+                runCatching { runStaging.deleteRecursively() }
             }
-        } finally {
-            runCatching { localTmp.delete() }
         }
     }
 
     private suspend fun extractAndCommitTarBz2(
         rawStream: InputStream,
+        stagingDir: File,
         onProgress: (KokoroInstallState) -> Unit,
     ) {
         if (stagingDir.exists()) stagingDir.deleteRecursively()

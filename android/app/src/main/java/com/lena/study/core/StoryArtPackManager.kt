@@ -3,6 +3,7 @@ package com.lena.study.core
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -16,6 +17,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
@@ -72,6 +75,7 @@ class StoryArtPackManager(context: Context) {
     private val appContext = context.applicationContext
     private val rootDir = File(appContext.filesDir, "story_packs")
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val packFileIndex = ConcurrentHashMap<String, Set<String>>()
 
     companion object {
         private val ALLOWED_EXTS = setOf("webp", "png", "jpg", "jpeg", "json")
@@ -94,31 +98,69 @@ class StoryArtPackManager(context: Context) {
 
     private fun bookDir(book: String): File = File(rootDir, normalizedPackKey(book))
 
+    private fun getOrBuildPackIndex(safeKey: String): Set<String> {
+        packFileIndex[safeKey]?.let { return it }
+        val dir = bookDir(safeKey)
+        if (!dir.exists() || !dir.isDirectory) {
+            packFileIndex[safeKey] = emptySet()
+            return emptySet()
+        }
+        val built = runCatching {
+            val canonRoot = dir.canonicalFile
+            val rootPrefix = canonRoot.path + File.separator
+            dir.walkTopDown()
+                .filter { it.isFile }
+                .mapNotNull { f ->
+                    val cp = f.canonicalPath
+                    if (!cp.startsWith(rootPrefix)) return@mapNotNull null
+                    cp.substring(rootPrefix.length).replace('\\', '/')
+                }
+                .toHashSet()
+        }.getOrDefault(emptySet())
+        packFileIndex[safeKey] = built
+        return built
+    }
+
     /**
      * 优先从已下载的本地图包解析图片文件；未命中时无缝回退到 APK 内置 assets/art/story/。
+     * 通过内存索引表避免 Compose 帧渲染在主线程频繁触发 canonicalFile / exists 系统调用。
      */
     fun resolveStoryArtModel(book: String, relativePath: String): Any {
         val clean = relativePath.replace('\\', '/').trimStart('/')
         if (clean.isEmpty() || clean.contains("..") || clean.any { it.code < 0x20 }) {
             return "file:///android_asset/art/story/lena-avatar.webp"
         }
-        val bDir = bookDir(book).canonicalFile
-        val bookFile = File(bDir, clean).canonicalFile
-        if (bookFile.path.startsWith(bDir.path + File.separator) && bookFile.exists() && bookFile.isFile) {
-            return bookFile
+        val safeKey = normalizedPackKey(book)
+        if (clean in getOrBuildPackIndex(safeKey)) {
+            return File(bookDir(safeKey), clean)
         }
-        val sDir = bookDir("shared").canonicalFile
-        val sharedFile = File(sDir, clean).canonicalFile
-        if (sharedFile.path.startsWith(sDir.path + File.separator) && sharedFile.exists() && sharedFile.isFile) {
-            return sharedFile
+        if (clean in getOrBuildPackIndex("shared")) {
+            return File(bookDir("shared"), clean)
         }
         return "file:///android_asset/art/story/$clean"
     }
 
     fun currentPackState(book: String): StoryPackInstallState {
-        val dir = bookDir(book)
-        if (!dir.exists()) return StoryPackInstallState.NotInstalled
+        val safeKey = normalizedPackKey(book)
+        if (!packFileIndex.containsKey("shared")) getOrBuildPackIndex("shared")
+        val dir = bookDir(safeKey)
+        if (!dir.exists()) {
+            packFileIndex[safeKey] = emptySet()
+            return StoryPackInstallState.NotInstalled
+        }
+        val canonRoot = runCatching { dir.canonicalFile }.getOrNull()
+        val rootPrefix = canonRoot?.path?.plus(File.separator)
+        val indexed = HashSet<String>()
         val files = dir.walkTopDown().filter { it.isFile }.toList()
+        if (rootPrefix != null) {
+            for (f in files) {
+                val cp = runCatching { f.canonicalPath }.getOrNull() ?: continue
+                if (cp.startsWith(rootPrefix)) {
+                    indexed.add(cp.substring(rootPrefix.length).replace('\\', '/'))
+                }
+            }
+        }
+        packFileIndex[safeKey] = indexed
         val images = files.count { it.extension.lowercase() in setOf("webp", "png", "jpg", "jpeg") }
         if (images == 0) return StoryPackInstallState.NotInstalled
         val bytes = files.sumOf { it.length() }
@@ -147,10 +189,13 @@ class StoryArtPackManager(context: Context) {
     )
 
     fun deletePack(book: String): Boolean {
-        return runCatching {
-            val dir = bookDir(book)
+        val safeKey = normalizedPackKey(book)
+        val ok = runCatching {
+            val dir = bookDir(safeKey)
             if (dir.exists()) dir.deleteRecursively() else true
         }.getOrDefault(false)
+        packFileIndex.remove(safeKey)
+        return ok
     }
 
     suspend fun downloadAndInstallPack(
@@ -163,15 +208,17 @@ class StoryArtPackManager(context: Context) {
         try {
             runCatching {
                 val cleanUrl = customUrl.trim().ifEmpty { packUrlForBook(safeKey) }
-                validatePublicHttpsDownloadUrl(cleanUrl, "图包下载地址")
                 onProgress(StoryPackInstallState.Downloading(0L, 0L))
                 var currentUrl = cleanUrl
                 var hops = 0
-                var conn: HttpURLConnection? = null
+                val activeConnRef = AtomicReference<HttpURLConnection?>(null)
+                val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null) runCatching { activeConnRef.get()?.disconnect() }
+                }
                 try {
                     while (true) {
                         coroutineContext.ensureActive()
-                        conn?.disconnect()
+                        activeConnRef.getAndSet(null)?.disconnect()
                         validatePublicHttpsDownloadUrl(currentUrl, "图包下载地址")
                         val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                             connectTimeout = 20_000
@@ -180,14 +227,12 @@ class StoryArtPackManager(context: Context) {
                             requestMethod = "GET"
                             setRequestProperty("User-Agent", "LenaStudy/2.7 (Android)")
                         }
-                        conn = c
+                        activeConnRef.set(c)
                         val code = c.responseCode
                         if (code in 300..399) {
                             val loc = c.getHeaderField("Location") ?: error("重定向缺少目标地址")
                             if (++hops > 6) error("重定向次数过多")
-                            val nextUrl = URL(URL(currentUrl), loc).toString()
-                            validatePublicHttpsDownloadUrl(nextUrl, "图包下载重定向地址")
-                            currentUrl = nextUrl
+                            currentUrl = URL(URL(currentUrl), loc).toString()
                             continue
                         }
                         if (code == 404) {
@@ -198,7 +243,7 @@ class StoryArtPackManager(context: Context) {
                         }
                         break
                     }
-                    val activeConn = conn!!
+                    val activeConn = activeConnRef.get()!!
                     val total = activeConn.contentLengthLong.coerceAtLeast(0L)
                     if (total > MAX_TOTAL_PACK_BYTES) {
                         error("图包体积超过 128 MB 安全上限，已中止下载")
@@ -235,7 +280,8 @@ class StoryArtPackManager(context: Context) {
                         error("图包 SHA-256 校验失败，已中止安装（文件可能损坏或镜像内容不一致）。")
                     }
                 } finally {
-                    conn?.disconnect()
+                    cancelHandle?.dispose()
+                    runCatching { activeConnRef.getAndSet(null)?.disconnect() }
                 }
 
                 FileInputStream(tmpZip).use { fis ->
@@ -391,6 +437,8 @@ class StoryArtPackManager(context: Context) {
             if (hadExisting) {
                 runCatching { if (backup.exists()) backup.deleteRecursively() }
             }
+            packFileIndex.remove(safeKey)
+            getOrBuildPackIndex(safeKey)
             return StoryPackInstallState.Ready(imageCount = extractedImages, diskBytes = totalBytes)
         } catch (err: Throwable) {
             runCatching { staging.deleteRecursively() }

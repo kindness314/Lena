@@ -69,18 +69,16 @@ fun LenaNavHost(
     val activeTab = MainTab.entries.firstOrNull { it.name == activeTabName } ?: MainTab.CHAT
     val saveableHolder = rememberSaveableStateHolder()
     var dueClockTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(ui.state.words) {
+    LaunchedEffect(ui.words, ui.state.words) {
         while (true) {
             val now = System.currentTimeMillis()
-            val nextDue = ui.state.words.values
-                .filter { it.seen + it.wrong > 0 && it.due > now }
-                .minOfOrNull { it.due }
+            val nextDue = vm.minUpcomingDue(now)
             val waitMs = if (nextDue != null) (nextDue - now + 1000L).coerceIn(5_000L, 60_000L) else 60_000L
             delay(waitMs)
             dueClockTick++
         }
     }
-    val dueCount = remember(ui.words, ui.state.words, dueClockTick) { vm.dueWords().size }
+    val dueCount = remember(ui.words, ui.state.words, dueClockTick) { vm.countDueWords() }
 
     LaunchedEffect(ui.pendingOpenTab) {
         val target = ui.pendingOpenTab

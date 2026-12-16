@@ -65,15 +65,27 @@ export function addMore(ctx: Ctx, count = 5): number {
   return added;
 }
 
-export function enqueueWord(ctx: Ctx, word: Word, forceAnyPool = false): boolean {
+export function enqueueWords(ctx: Ctx, words: readonly Word[], forceAnyPool = false): number {
+  if (words.length === 0) return 0;
   const st = ctx.state;
-  if (!ctx.targets.has(word.id)) return false;
-  if (!forceAnyPool && activeBookId(st) === DEFAULT_BOOK && wordHome(word.w) !== "story") return false;
   if (st.chat.day !== localDay(Date.now())) ctx.regen();
-  if (st.chat.msgs.some((m) => m.w === word.w)) return false;
-  st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:read:${word.w}`));
-  ctx.save();
-  return true;
+  const existing = new Set(st.chat.msgs.map((m) => m.w));
+  const isDefaultBook = activeBookId(st) === DEFAULT_BOOK;
+  let added = 0;
+  for (const word of words) {
+    if (!ctx.targets.has(word.id)) continue;
+    if (!forceAnyPool && isDefaultBook && wordHome(word.w) !== "story") continue;
+    if (existing.has(word.w)) continue;
+    existing.add(word.w);
+    st.chat.msgs.push(makeMsg(word, ctx.words, ctx.sentences, `${st.chat.day}:read:${word.w}`));
+    added++;
+  }
+  if (added > 0) ctx.save();
+  return added;
+}
+
+export function enqueueWord(ctx: Ctx, word: Word, forceAnyPool = false): boolean {
+  return enqueueWords(ctx, [word], forceAnyPool) > 0;
 }
 
 export function enqueueGame(ctx: Ctx, word: Word, forceAnyPool = false): boolean {

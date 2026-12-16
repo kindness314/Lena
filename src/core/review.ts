@@ -84,7 +84,18 @@ export function pendingChatWords(ctx: Ctx, now = Date.now()): Set<string> {
 export const REVIEW_BATCH = 8;
 
 export function dueCount(ctx: Ctx, now = Date.now()): number {
-  return dueWords(ctx.words, ctx.state.words, now).length;
+  const wordsState = ctx.state.words;
+  const seen = new Set<string>();
+  let count = 0;
+  for (const word of ctx.words) {
+    if (seen.has(word.w)) continue;
+    const state = Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined;
+    if (state && isTouched(state) && state.due <= now) {
+      seen.add(word.w);
+      count++;
+    }
+  }
+  return count;
 }
 
 export function reviewQueue(ctx: Ctx, now = Date.now(), limit = REVIEW_BATCH): Msg[] {

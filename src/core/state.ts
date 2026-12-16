@@ -358,7 +358,7 @@ export function ensureDay(state: State, day: string, gen: () => Msg[]): void {
 }
 
 export function exportJson(state: State): string {
-  return JSON.stringify(state, null, 2);
+  return JSON.stringify(state);
 }
 
 export function importJson(raw: string): State {

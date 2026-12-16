@@ -75,6 +75,9 @@ class TtsManager(
     private var tts: TextToSpeech? = TextToSpeech(appContext, this)
     @Volatile
     private var initState: InitState = InitState.PENDING
+    @Volatile
+    private var isShutdown: Boolean = false
+    private val cacheTrimLock = Any()
 
     private data class PendingUtterance(
         val text: String,
@@ -108,13 +111,19 @@ class TtsManager(
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
-            initState = InitState.FAILED
-            pendingOffline?.let { completeGen(it.gen, false) }
-            pendingOffline = null
+            val dropped = synchronized(playerLock) {
+                initState = InitState.FAILED
+                pendingOffline.also { pendingOffline = null }
+            }
+            dropped?.let { completeGen(it.gen, false) }
             return
         }
-        initState = InitState.READY
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        val engine = synchronized(playerLock) {
+            if (isShutdown) return
+            initState = InitState.READY
+            tts
+        } ?: return
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 val gen = utteranceId?.removePrefix("lena_")?.toLongOrNull() ?: return
                 val drv = lipSyncGate.systemDriverIfCurrent(gen) ?: return
@@ -148,8 +157,9 @@ class TtsManager(
             }
         })
         applySystemVoice("us", preset = null, strictOffline = false, explicitVoiceName = "")
-        val pending = pendingOffline
-        pendingOffline = null
+        val pending = synchronized(playerLock) {
+            if (isShutdown) null else pendingOffline.also { pendingOffline = null }
+        }
         if (pending != null && currentGen() == pending.gen) {
             speakSystem(
                 text = pending.text,
@@ -568,6 +578,12 @@ class TtsManager(
                 completeGen(gen, false)
                 true
             }
+            if (currentGen() != gen) {
+                runCatching { mp.release() }
+                if (deleteAfter) runCatching { file.delete() }
+                completeGen(gen, false)
+                return
+            }
             mp.prepare()
             var committed = false
             synchronized(playerLock) {
@@ -731,6 +747,11 @@ class TtsManager(
                 }
                 true
             }
+            if (currentGen() != gen) {
+                runCatching { mp.release() }
+                completeGen(gen, false)
+                return
+            }
             mp.prepare()
             var committed = false
             synchronized(playerLock) {
@@ -785,16 +806,24 @@ class TtsManager(
             completeGen(gen, false)
             return
         }
-        when (initState) {
+        val stateSnapshot = synchronized(playerLock) {
+            if (isShutdown || currentGen() != gen) return@synchronized null
+            if (initState == InitState.PENDING) {
+                pendingOffline = PendingUtterance(text, rate, accent, gen, strictOffline, preset, systemVoiceName)
+            }
+            initState
+        }
+        if (stateSnapshot == null) {
+            completeGen(gen, false)
+            return
+        }
+        when (stateSnapshot) {
             InitState.FAILED -> {
                 onOfflineUnavailable?.invoke("本机系统语音引擎初始化失败，无法离线朗读")
                 completeGen(gen, false)
                 return
             }
-            InitState.PENDING -> {
-                pendingOffline = PendingUtterance(text, rate, accent, gen, strictOffline, preset, systemVoiceName)
-                return
-            }
+            InitState.PENDING -> return
             InitState.READY -> Unit
         }
         val engine = tts ?: run {
@@ -843,19 +872,21 @@ class TtsManager(
         (file.extension == "mp3" || file.extension == "wav") && file.name != "voice_reply_play.mp3"
 
     private fun trimCacheIfNeeded() {
-        val files = cacheDir.listFiles()?.filter { isCachedAudioFile(it) } ?: return
-        val maxFiles = 600
-        val maxBytes = 40L * 1024L * 1024L
-        var totalBytes = files.sumOf { it.length() }
-        if (files.size <= maxFiles && totalBytes <= maxBytes) return
-        val sorted = files.sortedBy { it.lastModified() }
-        var remainingCount = files.size
-        for (f in sorted) {
-            if (remainingCount <= maxFiles - 50 && totalBytes <= maxBytes * 8 / 10) break
-            val len = f.length()
-            if (f.delete()) {
-                remainingCount--
-                totalBytes -= len
+        synchronized(cacheTrimLock) {
+            val files = cacheDir.listFiles()?.filter { isCachedAudioFile(it) } ?: return
+            val maxFiles = 600
+            val maxBytes = 40L * 1024L * 1024L
+            var totalBytes = files.sumOf { it.length() }
+            if (files.size <= maxFiles && totalBytes <= maxBytes) return
+            val sorted = files.sortedBy { it.lastModified() }
+            var remainingCount = files.size
+            for (f in sorted) {
+                if (remainingCount <= maxFiles - 50 && totalBytes <= maxBytes * 8 / 10) break
+                val len = f.length()
+                if (f.delete()) {
+                    remainingCount--
+                    totalBytes -= len
+                }
             }
         }
     }
@@ -1054,10 +1085,16 @@ class TtsManager(
     }
 
     fun shutdown() {
+        synchronized(playerLock) {
+            isShutdown = true
+            initState = InitState.FAILED
+            pendingOffline = null
+        }
         beginPlaybackSession(speaking = false)
-        initState = InitState.FAILED
-        runCatching { tts?.shutdown() }
-        tts = null
+        val engine = synchronized(playerLock) {
+            tts.also { tts = null }
+        }
+        runCatching { engine?.shutdown() }
         scope.cancel()
     }
 }

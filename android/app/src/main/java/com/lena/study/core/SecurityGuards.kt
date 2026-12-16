@@ -49,7 +49,20 @@ class BoundedInputStream(
     }
 }
 
-private fun isNonPublicAddress(addr: InetAddress): Boolean {
+private fun isNonPublicIpv4Bytes(a: Int, b: Int, c: Int): Boolean {
+    // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8, 169.254.0.0/16,
+    // 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 240.0.0.0/4 (含广播)
+    if (a == 0 || a == 10 || a == 127 || a >= 240) return true
+    if (a == 100 && b in 64..127) return true
+    if (a == 169 && b == 254) return true
+    if (a == 172 && b in 16..31) return true
+    if (a == 192 && b == 0 && c == 0) return true
+    if (a == 192 && b == 168) return true
+    if (a == 198 && (b == 18 || b == 19)) return true
+    return false
+}
+
+internal fun isNonPublicAddress(addr: InetAddress): Boolean {
     if (
         addr.isAnyLocalAddress ||
         addr.isLoopbackAddress ||
@@ -61,18 +74,11 @@ private fun isNonPublicAddress(addr: InetAddress): Boolean {
     }
     val bytes = addr.address
     if (addr is Inet4Address && bytes.size == 4) {
-        val a = bytes[0].toInt() and 0xFF
-        val b = bytes[1].toInt() and 0xFF
-        val c = bytes[2].toInt() and 0xFF
-        // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8, 169.254.0.0/16,
-        // 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 240.0.0.0/4 (含广播)
-        if (a == 0 || a == 10 || a == 127 || a >= 240) return true
-        if (a == 100 && b in 64..127) return true
-        if (a == 169 && b == 254) return true
-        if (a == 172 && b in 16..31) return true
-        if (a == 192 && b == 0 && c == 0) return true
-        if (a == 192 && b == 168) return true
-        if (a == 198 && (b == 18 || b == 19)) return true
+        return isNonPublicIpv4Bytes(
+            bytes[0].toInt() and 0xFF,
+            bytes[1].toInt() and 0xFF,
+            bytes[2].toInt() and 0xFF,
+        )
     } else if (addr is Inet6Address && bytes.size == 16) {
         val first = bytes[0].toInt() and 0xFF
         val second = bytes[1].toInt() and 0xFF
@@ -80,9 +86,16 @@ private fun isNonPublicAddress(addr: InetAddress): Boolean {
         if ((first and 0xFE) == 0xFC) return true
         // fe80::/10 (Link-Local)
         if (first == 0xFE && (second and 0xC0) == 0x80) return true
-        // 2002::/16 (6to4) 与 64:ff9b::/96 (NAT64)
+        // 2002::/16 (6to4)
         if (first == 0x20 && second == 0x02) return true
-        if (first == 0x00 && second == 0x64 && (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B) return true
+        // 64:ff9b::/96 (RFC 6052 NAT64，国内/海外 IPv6-only 蜂窝网广泛使用)：仅当内嵌末 4 字节 IPv4 为非公网时拒绝
+        if (first == 0x00 && second == 0x64 && (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B) {
+            return isNonPublicIpv4Bytes(
+                bytes[12].toInt() and 0xFF,
+                bytes[13].toInt() and 0xFF,
+                bytes[14].toInt() and 0xFF,
+            )
+        }
     }
     return false
 }

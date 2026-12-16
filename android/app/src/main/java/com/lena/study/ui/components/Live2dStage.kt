@@ -18,6 +18,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.LruCache
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
@@ -68,6 +69,7 @@ import com.lena.study.core.clampEllipticalGaze
 import com.lena.study.core.computeEyeRenderWeights
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -445,6 +447,13 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
+private class EnvTintShaderCache {
+    var weatherKind: Live2dWeatherKind = Live2dWeatherKind.NONE
+    var top: Float = Float.NaN
+    var bottom: Float = Float.NaN
+    var shader: LinearGradient? = null
+}
+
 /**
  * Live2D Pro 核 A v2 · 全角色 16 套 2.5D 多层骨骼立绘 + 确定性动作编排物理引擎（60fps 原生硬件加速）：
  * 1. Pass 0 绘制独立后发景深层 `hair_back.webp`（置于身体后方，以反向视差营造 2.5D 立体深度）；
@@ -458,11 +467,11 @@ fun Live2dMeshStandee(
     cacheKey: String,
     mood: String,
     isSpeaking: Boolean,
-    parallax: Offset,
+    parallaxState: State<Offset>,
     onDecoded: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     spriteRelPath: String? = null,
-    speechMouthLevel: Float = 0f,
+    speechMouthLevelFlow: StateFlow<Float>? = null,
     weatherKind: Live2dWeatherKind = Live2dWeatherKind.NONE,
     beatKey: String = "",
     beatText: String = "",
@@ -554,8 +563,8 @@ fun Live2dMeshStandee(
     var currentPose by remember { mutableStateOf(Live2dMotionPose()) }
 
     val latestSpeaking by rememberUpdatedState(isSpeaking)
-    val latestSpeechMouth by rememberUpdatedState(speechMouthLevel)
-    val latestParallax by rememberUpdatedState(parallax)
+    val latestSpeechFlow by rememberUpdatedState(speechMouthLevelFlow)
+    val latestParallaxState by rememberUpdatedState(parallaxState)
     val latestMood by rememberUpdatedState(mood)
 
     LaunchedEffect(Unit) {
@@ -573,12 +582,12 @@ fun Live2dMeshStandee(
                 val t = (frameNs - firstNs) / 1_000_000_000f
                 animTimeSec = t
 
-                // 由 TtsManager 实时输出的 PCM RMS 能量 / onRangeStart 词边界驱动真实口型，平滑防抖动
-                val rawMouth = if (latestSpeaking) latestSpeechMouth.coerceIn(0f, 1f) else 0f
+                // 由 TtsManager 实时输出的 PCM RMS 能量 / onRangeStart 词边界驱动真实口型，直接无锁读取 StateFlow.value 零重组
+                val rawMouth = if (latestSpeaking) (latestSpeechFlow?.value ?: 0f).coerceIn(0f, 1f) else 0f
                 val mouthRate = if (rawMouth > smoothedMouthLevel) 22f else 15f
                 smoothedMouthLevel += (rawMouth - smoothedMouthLevel) * (dt * mouthRate).coerceIn(0f, 1f)
 
-                val p = latestParallax
+                val p = latestParallaxState.value
                 currentPose = motionEngine.step(
                     dt = dt,
                     mood = latestMood,
@@ -609,13 +618,23 @@ fun Live2dMeshStandee(
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     }
     val blushPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG)
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                0f,
+                0f,
+                1f,
+                android.graphics.Color.argb(255, 255, 126, 146),
+                android.graphics.Color.argb(0, 255, 126, 146),
+                Shader.TileMode.CLAMP,
+            )
+        }
     }
     val envTintPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
         }
     }
+    val envTintCache = remember { EnvTintShaderCache() }
     val patchRect = remember { RectF() }
 
     Canvas(
@@ -689,6 +708,7 @@ fun Live2dMeshStandee(
         val breath = sin(t * breathRate)
         val mouthOpenLevel = smoothedMouthLevel.coerceIn(0f, 1f)
         val blinkAmount = pose.blink.coerceIn(0f, 1f)
+        val parallax = parallaxState.value
 
         val rig = loadedRig
         if (rig != null && rig.isHealthy()) {
@@ -829,26 +849,23 @@ fun Live2dMeshStandee(
                 }
                 nc.drawBitmapMesh(headLayer.bitmap, headCols, headRows, headVerts, 0, null, 0, layerPaint)
 
-                // Pass 2a: 自然柔和双颊腮红（摸头害羞或微笑时自然浮现）
+                // Pass 2a: 自然柔和双颊腮红（复用单位 RadialGradient + 矩阵缩放，零每帧对象分配）
                 val blushMeta = rig.blush
                 if (blushMeta != null && pose.blush > 0.015f) {
                     val blushAlpha = (255f * (pose.blush * blushMeta.maxAlpha).coerceIn(0f, 0.28f)).toInt()
                     if (blushAlpha > 2) {
                         val rx = (blushMeta.radiusX * scale).coerceAtLeast(2f)
                         val ry = (blushMeta.radiusY * scale).coerceAtLeast(1f)
-                        val aspectY = (ry / rx).coerceIn(0.25f, 1f)
-                        val centerColor = android.graphics.Color.argb(blushAlpha, 255, 126, 146)
-                        val edgeColor = android.graphics.Color.argb(0, 255, 126, 146)
+                        blushPaint.alpha = blushAlpha
                         for (cheek in 0..1) {
                             val cx = baseLeft + (if (cheek == 0) blushMeta.leftX else blushMeta.rightX) * scale
                             val cy = baseTop + (if (cheek == 0) blushMeta.leftY else blushMeta.rightY) * scale + headAnchorBreathDy
-                            blushPaint.shader = RadialGradient(cx, cy, rx, centerColor, edgeColor, Shader.TileMode.CLAMP)
                             nc.save()
-                            nc.scale(1f, aspectY, cx, cy)
-                            nc.drawCircle(cx, cy, rx, blushPaint)
+                            nc.translate(cx, cy)
+                            nc.scale(rx, ry)
+                            nc.drawCircle(0f, 0f, 1f, blushPaint)
                             nc.restore()
                         }
-                        blushPaint.shader = null
                     }
                 }
 
@@ -889,7 +906,7 @@ fun Live2dMeshStandee(
                 nc.restore() // M_face
                 nc.restore() // bodyRoll
 
-                // Pass 3: 单次克制环境光染色（SRC_ATOP 严格保持透明通道不变，融入雨夜冷蓝/黄昏暖橘/晨雾银灰）
+                // Pass 3: 单次克制环境光染色（按天气与纵向边界缓存 LinearGradient，零每帧重建）
                 if (useEnvGrade && layerSaveCount >= 0) {
                     val (topCol, botCol) = when (weatherKind) {
                         Live2dWeatherKind.RAIN -> 0x152A568C to 0x0D142642
@@ -899,17 +916,31 @@ fun Live2dMeshStandee(
                         Live2dWeatherKind.NONE -> 0 to 0
                     }
                     if (topCol != 0) {
-                        envTintPaint.shader = LinearGradient(
-                            layerLeft,
-                            layerTop,
-                            layerLeft,
-                            layerBottom,
-                            topCol,
-                            botCol,
-                            Shader.TileMode.CLAMP,
-                        )
+                        val cachedShader = if (
+                            envTintCache.shader != null &&
+                            envTintCache.weatherKind == weatherKind &&
+                            abs(envTintCache.top - layerTop) < 1f &&
+                            abs(envTintCache.bottom - layerBottom) < 1f
+                        ) {
+                            envTintCache.shader!!
+                        } else {
+                            LinearGradient(
+                                0f,
+                                layerTop,
+                                0f,
+                                layerBottom,
+                                topCol,
+                                botCol,
+                                Shader.TileMode.CLAMP,
+                            ).also {
+                                envTintCache.weatherKind = weatherKind
+                                envTintCache.top = layerTop
+                                envTintCache.bottom = layerBottom
+                                envTintCache.shader = it
+                            }
+                        }
+                        envTintPaint.shader = cachedShader
                         nc.drawRect(layerLeft, layerTop, layerRight, layerBottom, envTintPaint)
-                        envTintPaint.shader = null
                     }
                 }
 
@@ -980,10 +1011,23 @@ private data class WeatherParticle(
 @Composable
 fun Live2dWeatherOverlay(
     kind: Live2dWeatherKind,
-    parallax: Offset,
+    parallaxState: State<Offset>,
     modifier: Modifier = Modifier,
 ) {
     if (kind == Live2dWeatherKind.NONE) return
+
+    val mistPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                0f,
+                0f,
+                1f,
+                android.graphics.Color.argb(255, 230, 239, 248),
+                android.graphics.Color.argb(0, 230, 239, 248),
+                Shader.TileMode.CLAMP,
+            )
+        }
+    }
 
     val particles = remember(kind) {
         val count = when (kind) {
@@ -1022,6 +1066,7 @@ fun Live2dWeatherOverlay(
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
         val t = timeSec
+        val parallax = parallaxState.value
         val px = parallax.x * w * 0.03f
         val py = parallax.y * h * 0.02f
 
@@ -1046,21 +1091,21 @@ fun Live2dWeatherOverlay(
             }
 
             Live2dWeatherKind.MIST -> {
-                for ((idx, p) in particles.withIndex()) {
-                    val drift = ((p.x + t * (0.018f + p.speed * 0.012f)) % 1.6f) - 0.3f
-                    val bandY = h * (0.38f + idx * 0.12f) + py * (0.5f + idx * 0.15f)
-                    val centerX = drift * w + px
-                    val radius = w * (0.55f + p.size * 0.25f)
-                    val a = (0.13f * p.alpha).coerceIn(0f, 1f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFE6EFF8).copy(alpha = a), Color.Transparent),
-                            center = Offset(centerX, bandY),
-                            radius = radius,
-                        ),
-                        radius = radius,
-                        center = Offset(centerX, bandY),
-                    )
+                drawIntoCanvas { canvas ->
+                    val nc = canvas.nativeCanvas
+                    for ((idx, p) in particles.withIndex()) {
+                        val drift = ((p.x + t * (0.018f + p.speed * 0.012f)) % 1.6f) - 0.3f
+                        val bandY = h * (0.38f + idx * 0.12f) + py * (0.5f + idx * 0.15f)
+                        val centerX = drift * w + px
+                        val radius = (w * (0.55f + p.size * 0.25f)).coerceAtLeast(1f)
+                        val a = (0.13f * p.alpha).coerceIn(0f, 1f)
+                        mistPaint.alpha = (255f * a).toInt().coerceIn(0, 255)
+                        nc.save()
+                        nc.translate(centerX, bandY)
+                        nc.scale(radius, radius)
+                        nc.drawCircle(0f, 0f, 1f, mistPaint)
+                        nc.restore()
+                    }
                 }
             }
 
@@ -1129,7 +1174,8 @@ fun Live2dCubismWebViewHost(
     coreRev: Int,
     mood: String,
     isSpeaking: Boolean,
-    parallax: Offset,
+    parallaxState: State<Offset>,
+    visible: Boolean = true,
     onReady: () -> Unit = {},
     onFallbackToMesh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1138,6 +1184,7 @@ fun Live2dCubismWebViewHost(
     var hostReady by remember(entry.id, coreRev) { mutableStateOf(false) }
     val latestOnReady by rememberUpdatedState(onReady)
     val latestFallback by rememberUpdatedState(onFallbackToMesh)
+    val latestVisible by rememberUpdatedState(visible)
     val resolvedPaths by produceState<Pair<File?, File?>?>(initialValue = null, entry.id, coreRev) {
         value = withContext(Dispatchers.IO) {
             val dir = runCatching { manager.modelDir(entry.id).canonicalFile }.getOrNull()
@@ -1148,10 +1195,11 @@ fun Live2dCubismWebViewHost(
     val modelDir = resolvedPaths?.first
     val coreJsFile = resolvedPaths?.second
 
-    // 若 8 秒内未完成首帧渲染，自动降级核 A，防止角色空白
-    LaunchedEffect(entry.id, coreRev) {
+    // 仅在可见且尚未首帧就绪时启动 8 秒降级保护，避免隐藏保活期间误判超时
+    LaunchedEffect(entry.id, coreRev, visible, hostReady) {
+        if (!visible || hostReady) return@LaunchedEffect
         delay(8_000L)
-        if (!hostReady) {
+        if (!hostReady && latestVisible) {
             latestFallback()
         }
     }
@@ -1169,7 +1217,7 @@ fun Live2dCubismWebViewHost(
             val wv = webViewRef.value ?: return@LifecycleEventObserver
             when (event) {
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> wv.onPause()
-                Lifecycle.Event.ON_RESUME -> wv.onResume()
+                Lifecycle.Event.ON_RESUME -> if (latestVisible) wv.onResume() else wv.onPause()
                 else -> Unit
             }
         }
@@ -1186,16 +1234,27 @@ fun Live2dCubismWebViewHost(
         }
     }
 
-    val latestParallax by rememberUpdatedState(parallax)
-    LaunchedEffect(hostReady, mood, isSpeaking) {
-        if (!hostReady) return@LaunchedEffect
+    // 隐藏保活：轮换说话人或进入 CG 时暂停渲染与隐藏图层，避免反复销毁/重建 Chromium WebGL 上下文
+    LaunchedEffect(visible, lifecycleOwner) {
+        val wv = webViewRef.value ?: return@LaunchedEffect
+        wv.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        if (visible && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            wv.onResume()
+        } else {
+            wv.onPause()
+        }
+    }
+
+    val latestParallaxState by rememberUpdatedState(parallaxState)
+    LaunchedEffect(hostReady, visible, mood, isSpeaking) {
+        if (!hostReady || !visible) return@LaunchedEffect
         val safeMood = mood.replace(Regex("[^a-zA-Z0-9_-]"), "")
         val spk = if (isSpeaking) "true" else "false"
         var lastGx = Float.NaN
         var lastGy = Float.NaN
         while (true) {
             val wv = webViewRef.value
-            val p = latestParallax
+            val p = latestParallaxState.value
             val gx = p.x.coerceIn(-1f, 1f)
             val gy = p.y.coerceIn(-1f, 1f)
             if (wv != null && (lastGx.isNaN() || abs(gx - lastGx) >= 0.01f || abs(gy - lastGy) >= 0.01f)) {
@@ -1367,6 +1426,9 @@ fun Live2dCubismWebViewHost(
                     webViewRef.value = this
                     loadUrl("https://live2d.local/index.html")
                 }
+            },
+            update = { wv ->
+                wv.visibility = if (visible) View.VISIBLE else View.INVISIBLE
             },
         )
     }

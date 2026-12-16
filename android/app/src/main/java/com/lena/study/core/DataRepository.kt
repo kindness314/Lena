@@ -44,8 +44,14 @@ class DataRepository(private val context: Context) {
     private val detailsLock = Mutex()
     private val baseSentencesLock = Mutex()
 
-    private val bookSentencesCache = ConcurrentHashMap<String, Map<String, List<List<String>>>>()
-    private val chatExamplesCache = ConcurrentHashMap<String, Map<String, List<ChatContextExample>>>()
+    // 有界 LRU 缓存（最多保留 2 册扩展例句/聊天上下文，防止切换 6 册词书后无界占堆）
+    private val bookCacheLock = Any()
+    private val bookSentencesCache = object : LinkedHashMap<String, Map<String, List<List<String>>>>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, List<List<String>>>>?): Boolean = size > 2
+    }
+    private val chatExamplesCache = object : LinkedHashMap<String, Map<String, List<ChatContextExample>>>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, List<ChatContextExample>>>?): Boolean = size > 2
+    }
     private val storyCache = ConcurrentHashMap<String, BookStory>()
 
     // 有界 LRU 缓存：最多保留 4 个最近访问的小说分类，避免连续翻阅导致常驻内存膨胀
@@ -131,18 +137,20 @@ class DataRepository(private val context: Context) {
         }
         if (book == "cet6") return base
         val extra = withContext(Dispatchers.IO) {
-            bookSentencesCache.getOrPut(book) {
-                runCatching {
+            synchronized(bookCacheLock) { bookSentencesCache[book] } ?: run {
+                val loaded = runCatching {
                     json.decodeFromString<Map<String, List<List<String>>>>(readAsset("data/sentences/$book.json"))
                 }.getOrDefault(emptyMap())
+                synchronized(bookCacheLock) { bookSentencesCache[book] = loaded }
+                loaded
             }
         }
         return if (extra.isEmpty()) base else base + extra
     }
 
     suspend fun loadChatExamples(book: String): Map<String, List<ChatContextExample>> = withContext(Dispatchers.IO) {
-        chatExamplesCache.getOrPut(book) {
-            runCatching {
+        synchronized(bookCacheLock) { chatExamplesCache[book] } ?: run {
+            val loaded = runCatching {
                 val raw = json.decodeFromString<ChatExamplesFile>(readAsset("data/chat-examples/$book.json"))
                 raw.w.mapNotNull { (word, idx) ->
                     val en = raw.s.getOrNull(idx) ?: return@mapNotNull null
@@ -151,6 +159,8 @@ class DataRepository(private val context: Context) {
                     word to listOf(ChatContextExample(en = en, zh = zh))
                 }.toMap()
             }.getOrDefault(emptyMap())
+            synchronized(bookCacheLock) { chatExamplesCache[book] = loaded }
+            loaded
         }
     }
 
@@ -203,6 +213,10 @@ class DataRepository(private val context: Context) {
 
     fun trimSecondaryCaches() {
         synchronized(articleCategoryLock) { articleCategoryLru.clear() }
+        synchronized(bookCacheLock) {
+            bookSentencesCache.clear()
+            chatExamplesCache.clear()
+        }
         storyCache.clear()
     }
 }

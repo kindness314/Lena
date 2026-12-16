@@ -459,7 +459,9 @@ fun ChatScreen(
                         SelfBubble(bg = selfBubbleBg, fg = selfBubbleFg, text = pickedText)
 
                         val right = msg.picked == msg.correct
-                        val info = WordDetailsHelper.getWordInfo(msg.w, ui.lookup, ui.details, msg.zh)
+                        val info = remember(msg.w, msg.zh, ui.lookup, ui.details) {
+                            WordDetailsHelper.getWordInfo(msg.w, ui.lookup, ui.details, msg.zh)
+                        }
                         var expanded by remember(msg.id) { mutableStateOf(false) }
 
                         LenaBubble {

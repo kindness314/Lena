@@ -61,21 +61,41 @@ fun ReviewScreen(
 
     val quizStyle = ui.nativePrefs.reviewStyle == "quiz"
 
-    val dueList = remember(ui.words, ui.state.words, roundKey) { vm.dueWords() }
-    val mistakeList = remember(ui.words, ui.state.words, roundKey) { vm.mistakeWords() }
-    val recentList = remember(ui.words, ui.state.words, roundKey) { vm.recentWords() }
+    // 单次 O(N) 零排序统计三类队列数量，避免每次打分都对 3 份 8000 词表重复过滤与排序
+    val queueCounts = remember(ui.words, ui.state.words, roundKey) {
+        val now = System.currentTimeMillis()
+        var dueCnt = 0
+        var mistakeCnt = 0
+        var recentCnt = 0
+        val states = ui.state.words
+        for (w in ui.words) {
+            val ws = states[w.w] ?: continue
+            if (SrsEngine.isTouched(ws)) {
+                if (ws.due <= now) dueCnt++ else recentCnt++
+            }
+            if (ws.wrong > 0) {
+                val total = ws.seen + ws.wrong
+                val errRate = if (total > 0) ws.wrong.toDouble() / total else 1.0
+                if (!(ws.box >= 4 && errRate < 0.35)) mistakeCnt++
+            }
+        }
+        Triple(dueCnt, mistakeCnt, recentCnt)
+    }
+    val dueCount = queueCounts.first
+    val mistakeCount = queueCounts.second
+    val recentCount = queueCounts.third
 
     // 首次进入若“到期必刷”为空，自动切到非空队列（错词攻坚 > 今日巩固），避免一进来就是空屏
-    LaunchedEffect(ui.state.settings.book, dueList.size, mistakeList.size, recentList.size) {
+    LaunchedEffect(ui.state.settings.book, dueCount, mistakeCount, recentCount) {
         if (!autoSwitchedOnce) {
             autoSwitchedOnce = true
-            if (mode == ReviewQueueMode.DUE && dueList.isEmpty()) {
+            if (mode == ReviewQueueMode.DUE && dueCount == 0) {
                 when {
-                    mistakeList.isNotEmpty() -> {
+                    mistakeCount > 0 -> {
                         modeName = ReviewQueueMode.MISTAKES.name
                         roundKey++
                     }
-                    recentList.isNotEmpty() -> {
+                    recentCount > 0 -> {
                         modeName = ReviewQueueMode.RECENT.name
                         roundKey++
                     }
@@ -84,13 +104,16 @@ fun ReviewScreen(
         }
     }
 
-    val sourceList = when (mode) {
-        ReviewQueueMode.DUE -> dueList.take(SrsEngine.REVIEW_BATCH)
-        ReviewQueueMode.MISTAKES -> mistakeList.take(SrsEngine.REVIEW_BATCH)
-        ReviewQueueMode.RECENT -> recentList.take(SrsEngine.REVIEW_BATCH)
+    // 仅在开新批次或切换队列/词书时排序取本批词单，单题打分期间不再反复排序
+    val sourceList = remember(mode, roundKey, ui.state.settings.book) {
+        when (mode) {
+            ReviewQueueMode.DUE -> vm.dueWords().take(SrsEngine.REVIEW_BATCH)
+            ReviewQueueMode.MISTAKES -> vm.mistakeWords().take(SrsEngine.REVIEW_BATCH)
+            ReviewQueueMode.RECENT -> vm.recentWords().take(SrsEngine.REVIEW_BATCH)
+        }
     }
 
-    // 固定本轮开局时的初始词数，避免结算卡片因 dueList 变空而错误显示“本轮 0 个词”
+    // 固定本轮开局时的初始词数，避免结算卡片因 dueCount 变 0 而错误显示“本轮 0 个词”
     val initialBatchSize = remember(mode, roundKey, ui.state.settings.book) { sourceList.size }
     val queue = remember(mode, roundKey, ui.state.settings.book) {
         mutableStateListOf<ReviewItem>().apply { addAll(sourceList.map { ReviewItem(it) }) }
@@ -191,7 +214,7 @@ fun ReviewScreen(
                 Column {
                     Text("复习", fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = if (dueList.isNotEmpty()) "${dueList.size} 个词到期" else mode.label,
+                        text = if (dueCount > 0) "$dueCount 个词到期" else mode.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -243,17 +266,17 @@ fun ReviewScreen(
                 FilterChip(
                     selected = mode == ReviewQueueMode.DUE,
                     onClick = { modeName = ReviewQueueMode.DUE.name; roundKey++ },
-                    label = { Text("到期必刷 ${dueList.size}") },
+                    label = { Text("到期必刷 $dueCount") },
                 )
                 FilterChip(
                     selected = mode == ReviewQueueMode.MISTAKES,
                     onClick = { modeName = ReviewQueueMode.MISTAKES.name; roundKey++ },
-                    label = { Text("错词攻坚 ${mistakeList.size}") },
+                    label = { Text("错词攻坚 $mistakeCount") },
                 )
                 FilterChip(
                     selected = mode == ReviewQueueMode.RECENT,
                     onClick = { modeName = ReviewQueueMode.RECENT.name; roundKey++ },
-                    label = { Text("今日巩固 ${recentList.size}") },
+                    label = { Text("今日巩固 $recentCount") },
                 )
             }
 
@@ -281,15 +304,15 @@ fun ReviewScreen(
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("本轮 $initialBatchSize 个词全部巩固完成", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "本轮回流重考 $missedCount 次 · 当前剩余到期 ${dueList.size} 个",
+                            text = "本轮回流重考 $missedCount 次 · 当前剩余到期 $dueCount 个",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
-                                if (dueList.isNotEmpty()) modeName = ReviewQueueMode.DUE.name
+                                if (dueCount > 0) modeName = ReviewQueueMode.DUE.name
                                 roundKey++
                             }) {
-                                Text(if (dueList.isNotEmpty()) "再刷一批到期词" else "再来一轮")
+                                Text(if (dueCount > 0) "再刷一批到期词" else "再来一轮")
                             }
                             if (lastUndo != null) {
                                 OutlinedButton(onClick = { undoLast() }) { Text("撤销上一题") }
@@ -301,10 +324,15 @@ fun ReviewScreen(
             } else {
                 val word = currentItem.word
                 val ws = ui.state.words[word.w]
-                val info = WordDetailsHelper.getWordInfo(word.w, ui.lookup, ui.details, word.zh)
-                val hook = if ((ws?.box ?: 0) >= 3) WordDetailsHelper.pickAdvancedHook(info) else null
-                val sentKey = WordDetailsHelper.resolveEntryKey(ui.sentences, word.w)
-                val sentPair = sentKey?.let { ui.sentences[it]?.firstOrNull() }
+                val info = remember(word.w, ui.lookup, ui.details, word.zh) {
+                    WordDetailsHelper.getWordInfo(word.w, ui.lookup, ui.details, word.zh)
+                }
+                val hook = remember(info, ws?.box) {
+                    if ((ws?.box ?: 0) >= 3) WordDetailsHelper.pickAdvancedHook(info) else null
+                }
+                val sentPair = remember(word.w, ui.sentences) {
+                    WordDetailsHelper.resolveEntryKey(ui.sentences, word.w)?.let { ui.sentences[it]?.firstOrNull() }
+                }
                 val progress = ((pos.toFloat()) / queue.size.coerceAtLeast(1)).coerceIn(0f, 1f)
 
                 val quizOptions = remember(word.w, roundKey, pos, quizStyle) {

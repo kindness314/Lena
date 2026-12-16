@@ -88,10 +88,17 @@ if (typeof window !== "undefined") {
       }
       swUpdatePending = true;
     });
-    // 延迟至安全路由切换边界刷新一次，不打断正在进行的剧情阅读或口语内存会话
+    let prevRouteHash = location.hash;
+    // 延迟至安全路由切换边界刷新一次，不打断正在进行的口语内存会话（含 #/voice <-> #/chat 往返）
     window.addEventListener("route:before", () => {
+      const nextHash = location.hash;
+      const inVoiceOrReturningToChat =
+        nextHash.startsWith("#/voice") ||
+        (prevRouteHash.startsWith("#/voice") &&
+          (nextHash === "" || nextHash === "#" || nextHash === "#/" || nextHash.startsWith("#/chat")));
+      prevRouteHash = nextHash;
       if (!swUpdatePending || swReloading) return;
-      if (location.hash.startsWith("#/voice")) return;
+      if (inVoiceOrReturningToChat) return;
       swReloading = true;
       window.location.reload();
     });

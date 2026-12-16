@@ -170,9 +170,14 @@ function renderStructuredDetail(
   ctx: Ctx,
   word: string,
   primaryZh: string | undefined,
-  options: { defaultOpen: boolean; summaryTitle?: string; examples?: readonly { en: string; zh?: string }[] },
+  options: {
+    defaultOpen: boolean;
+    summaryTitle?: string;
+    examples?: readonly { en: string; zh?: string }[];
+    precomputedInfo?: ReturnType<typeof getWordInfo>;
+  },
 ): HTMLDetailsElement | null {
-  const info = getWordInfo(word, ctx.lookup, ctx.details, primaryZh);
+  const info = options.precomputedInfo ?? getWordInfo(word, ctx.lookup, ctx.details, primaryZh);
   const hasSenses = info.senses.length > 0;
   const hasPhrases = info.phrases.length > 0;
   const hasForms = info.forms.length > 0;
@@ -289,9 +294,19 @@ function renderStructuredDetail(
   return h("details", { class: "wx-detail-fold", attrs: options.defaultOpen ? { open: "" } : {} }, summary, body);
 }
 
-function message(ctx: Ctx, msg: Msg, answered: boolean, storyContext?: ChatContextExample, fresh = false): HTMLElement {
+function message(
+  ctx: Ctx,
+  msg: Msg,
+  answered: boolean,
+  storyContext?: ChatContextExample,
+  fresh = false,
+  precomputed?: {
+    info: ReturnType<typeof getWordInfo>;
+    display: ReturnType<typeof resolveDisplayExample>;
+  },
+): HTMLElement {
   const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
-  const info = getWordInfo(msg.w, ctx.lookup, ctx.details, msg.zh);
+  const info = precomputed?.info ?? getWordInfo(msg.w, ctx.lookup, ctx.details, msg.zh);
   const hasMulti = info.senses.length > 1 || extraWordSenses(msg.w, msg.zh, ctx.lookup).length > 0;
   const panel = h(
     "div",
@@ -331,7 +346,7 @@ function message(ctx: Ctx, msg: Msg, answered: boolean, storyContext?: ChatConte
         })
       : h("strong", { text: term, attrs: { lang: "en" } });
 
-  const display = resolveDisplayExample(ctx, msg, storyContext);
+  const display = precomputed?.display ?? resolveDisplayExample(ctx, msg, storyContext);
   const parts = display.en ? highlight(ctx, display.en, msg.w) : [];
   const inline = parts.map((part) => (part instanceof HTMLElement ? showWord(part.textContent ?? msg.w) : part));
   const askLine = promptQuestion(msg, display.kind, hasMulti);
@@ -385,16 +400,17 @@ function message(ctx: Ctx, msg: Msg, answered: boolean, storyContext?: ChatConte
 
 function history(ctx: Ctx, msg: Msg, storyContext?: ChatContextExample, fresh = false): HTMLElement[] {
   const verified = !msg.en || isVerifiedChatExample(msg, ctx.sentences);
-  const rows: HTMLElement[] = [message(ctx, msg, verified, storyContext, false)];
+  const info = getWordInfo(msg.w, ctx.lookup, ctx.details, msg.zh);
+  const display = resolveDisplayExample(ctx, msg, storyContext);
+  const rows: HTMLElement[] = [message(ctx, msg, verified, storyContext, false, { info, display })];
   if (msg.picked !== undefined) {
     rows.push(meRow(msg.opts[msg.picked] ?? "", fresh));
     if (!verified) {
       rows.push(noteRow(fresh, "这道旧题的例句词义未核对，原作答已保留。"));
       return rows;
     }
-    const display = resolveDisplayExample(ctx, msg, storyContext);
     const judgment = feedbackText(msg, msg.picked === msg.correct, display.kind === "verified");
-    const detailFold = renderStructuredDetail(ctx, msg.w, msg.zh, { defaultOpen: false });
+    const detailFold = renderStructuredDetail(ctx, msg.w, msg.zh, { defaultOpen: false, precomputedInfo: info });
     const translation = display.zh;
     const speakBtn =
       ctx.state.settings.sound && typeof speechSynthesis !== "undefined"
@@ -566,9 +582,35 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
   msgsWrap.append(greet);
 
   const contextOf = (word: string) => normalizeContext(storyExamples.get(word));
-
-  for (let i = 0; i < idx && i < msgs.length; i++) {
-    for (const row of history(ctx, msgs[i], contextOf(msgs[i].w))) msgsWrap.append(row);
+  const HISTORY_WINDOW = 40;
+  const totalHistory = Math.min(idx, msgs.length);
+  let historyStart = Math.max(0, totalHistory - HISTORY_WINDOW);
+  if (historyStart > 0) {
+    const loadOlderBtn = h("button", {
+      class: "chip quiet",
+      text: `加载更早记录（还有 ${historyStart} 条）`,
+      attrs: { type: "button", style: "align-self: center; margin: 4px 0 8px;" },
+      on: {
+        click: () => {
+          const nextStart = Math.max(0, historyStart - HISTORY_WINDOW);
+          const frag = document.createDocumentFragment();
+          for (let i = nextStart; i < historyStart; i++) {
+            for (const row of history(ctx, msgs[i]!, contextOf(msgs[i]!.w))) frag.append(row);
+          }
+          loadOlderBtn.after(frag);
+          historyStart = nextStart;
+          if (historyStart === 0) {
+            loadOlderBtn.remove();
+          } else {
+            loadOlderBtn.textContent = `加载更早记录（还有 ${historyStart} 条）`;
+          }
+        },
+      },
+    });
+    msgsWrap.append(loadOlderBtn);
+  }
+  for (let i = historyStart; i < totalHistory; i++) {
+    for (const row of history(ctx, msgs[i]!, contextOf(msgs[i]!.w))) msgsWrap.append(row);
   }
   let current = idx < msgs.length ? message(ctx, msgs[idx], false, contextOf(msgs[idx].w)) : null;
   if (current) msgsWrap.append(current);

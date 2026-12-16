@@ -65,7 +65,7 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
       if (FORBIDDEN_KEYS.has(k) || k.length > 64) continue;
       if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) {
         clean[k] = Math.round(v);
-        if (++count >= 2000) break;
+        if (++count >= 5000) break;
       }
     }
     if (count > 0) out.readerProgress = clean;

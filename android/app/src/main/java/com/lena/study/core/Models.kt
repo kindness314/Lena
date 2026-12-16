@@ -383,6 +383,8 @@ data class NativePrefs(
     val unlockedCgs: Set<String> = emptySet(),
 )
 
+private val IMPORTED_WS_RE = Regex("\\s+")
+
 @Serializable
 data class ImportedArticle(
     val id: String,
@@ -397,7 +399,7 @@ data class ImportedArticle(
         source = "自导入文档",
         category = "自导入",
         level = "自定义",
-        wordCount = paragraphs.sumOf { it.split(Regex("\\s+")).count { w -> w.isNotBlank() } },
+        wordCount = paragraphs.sumOf { it.split(IMPORTED_WS_RE).count { w -> w.isNotBlank() } },
         paragraphs = paragraphs,
     )
 }
@@ -439,6 +441,6 @@ data class BackupPreview(
 )
 
 data class PendingBackupImport(
-    val rawJson: String,
+    val parsed: StateRepository.ParsedBackup,
     val preview: BackupPreview,
 )

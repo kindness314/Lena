@@ -10,6 +10,10 @@ import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
 import { shell } from "./shell";
 
 let lastDeletedGoal: Goal | null = null;
+let goalIdSeq = 0;
+function nextGoalId(): string {
+  return `g${Date.now()}_${++goalIdSeq}`;
+}
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -434,11 +438,16 @@ export function renderGoals(ctx: Ctx): HTMLElement {
                 addNote.textContent = "名称和日期都填一下。";
                 return;
               }
+              const parsed = new Date(date.value);
+              if (Number.isNaN(parsed.getTime())) {
+                addNote.textContent = "日期格式无效，请重新选择。";
+                return;
+              }
               lastDeletedGoal = null;
               st.goals.push({
-                id: `g${now}`,
+                id: nextGoalId(),
                 name: name.value.trim(),
-                date: new Date(date.value).toISOString(),
+                date: parsed.toISOString(),
               });
               ctx.save();
               rerender(ctx);
@@ -458,7 +467,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
                 return;
               }
               lastDeletedGoal = null;
-              st.goals.push({ id: `plan-${now}`, name: label, date: targetDate });
+              st.goals.push({ id: nextGoalId(), name: label, date: targetDate });
               ctx.save();
               rerender(ctx);
             },

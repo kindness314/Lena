@@ -155,8 +155,23 @@ private fun ProgressPane(
     val masteredCount = summary[4]
     val dueCount = summary[5]
     val accPct = summary[6].takeIf { it >= 0 }
-    val report = remember(ui.words, st.words, st.log, today) {
-        LearningAnalytics.computeLearningReport(ui.words, st.words, st.log)
+    val report by produceState(
+        initialValue = LearningReport(
+            totalReviews = st.log.size,
+            retentionSamples = 0,
+            overallRetention = null,
+            retentionBuckets = emptyList(),
+            forecast14Days = emptyList(),
+            leeches = emptyList(),
+        ),
+        ui.words,
+        st.words,
+        st.log,
+        today,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            LearningAnalytics.computeLearningReport(ui.words, st.words, st.log)
+        }
     }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -484,7 +499,12 @@ private fun WordbooksPane(
     onJumpTab: (MainTab) -> Unit,
 ) {
     val active = ui.state.settings.book
-    val totalTouched = ui.state.words.values.count { SrsEngine.isTouched(it) }
+    val totalTouched = remember(ui.state.words) {
+        ui.state.words.values.count { SrsEngine.isTouched(it) }
+    }
+    val learnedInActiveBook = remember(ui.words, ui.state.words) {
+        ui.words.count { SrsEngine.isTouched(ui.state.words[it.w]) }
+    }
 
     if (ui.bookSwitching) {
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -495,7 +515,7 @@ private fun WordbooksPane(
             BOOK_IDS.forEach { id ->
                 val selected = id == active
                 val count = ui.bookCounts[id] ?: 0
-                val learnedInActive = if (selected) ui.words.count { SrsEngine.isTouched(ui.state.words[it.w]) } else null
+                val learnedInActive = if (selected) learnedInActiveBook else null
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

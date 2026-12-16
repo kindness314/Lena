@@ -155,7 +155,7 @@ object ArticleShelfFilter {
         wordsState: Map<String, WordState>,
         nowMs: Long = System.currentTimeMillis(),
     ): List<ArticleSummary> {
-        val q = criteria.query.trim().lowercase()
+        val q = criteria.query.trim()
         val matched = articles.filter { item ->
             val eraOk = when (criteria.era) {
                 ShelfEraFilter.ALL -> true
@@ -178,13 +178,13 @@ object ArticleShelfFilter {
                 if (st != criteria.status) return@filter false
             }
             if (q.isNotEmpty()) {
-                val hit = item.title.lowercase().contains(q) ||
-                    item.bookTitle.lowercase().contains(q) ||
-                    item.bookTitleZh.lowercase().contains(q) ||
-                    item.author.lowercase().contains(q) ||
-                    item.category.lowercase().contains(q) ||
-                    item.era.lowercase().contains(q) ||
-                    item.level.lowercase().contains(q)
+                val hit = item.title.contains(q, ignoreCase = true) ||
+                    item.bookTitle.contains(q, ignoreCase = true) ||
+                    item.bookTitleZh.contains(q, ignoreCase = true) ||
+                    item.author.contains(q, ignoreCase = true) ||
+                    item.category.contains(q, ignoreCase = true) ||
+                    item.era.contains(q, ignoreCase = true) ||
+                    item.level.contains(q, ignoreCase = true)
                 if (!hit) return@filter false
             }
             true
@@ -236,6 +236,7 @@ object ArticleShelfFilter {
         targets: Set<String>,
         wordsState: Map<String, WordState>,
         nowMs: Long = System.currentTimeMillis(),
+        preFiltered: List<ArticleSummary>? = null,
     ): List<BookShelfGroup> {
         // 先建立全书原始章节映射，保证单章筛选下书卡仍显示整本真实总节数与完成进度
         val originalOrder = HashMap<String, Int>(articles.size * 2)
@@ -245,7 +246,7 @@ object ArticleShelfFilter {
             fullBookChapters.getOrPut(bookKeyOf(art)) { ArrayList() }.add(art)
         }
 
-        val matched = filterAndSort(articles, criteria, positions, reads, targets, wordsState, nowMs)
+        val matched = preFiltered ?: filterAndSort(articles, criteria, positions, reads, targets, wordsState, nowMs)
         if (matched.isEmpty()) return emptyList()
 
         val matchedByBook = LinkedHashMap<String, MutableList<ArticleSummary>>()
