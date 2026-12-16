@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -103,17 +104,6 @@ fun ProfileScreen(
                     onRequestNotificationPermission = onRequestNotificationPermission,
                 )
             }
-        }
-    }
-
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("语料与美术版权署名", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                text = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC、WikiMatrix、OpenSubtitles\n阅读原文与封面：Project Gutenberg 公版名作\n立绘与场景：THE13RUIN（CC BY-SA 4.0）、Sutemo / Noraneko（CC BY 4.0）、自制与 AI 辅助二次元图包\n离线语音：Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -787,15 +777,99 @@ private fun SettingsPane(
         }
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("语料与美术版权署名", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "3.2.2-native"
+    }
+    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showAboutDialog = true },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC、WikiMatrix、OpenSubtitles\n阅读原文与封面：Project Gutenberg 公版名作\n立绘与场景：THE13RUIN（CC BY-SA 4.0）、Sutemo / Noraneko（CC BY 4.0）、自制与 AI 辅助二次元图包\n离线语音：Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0）",
-                style = MaterialTheme.typography.bodySmall,
+                text = "关于 Lena · 开源语料与版权署名",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "v$appVersion  ›",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("关于 Lena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("版本 v$appVersion", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CreditSection(
+                        title = "词表与例句语料",
+                        body = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC（联合国平行语料）、WikiMatrix（CC BY-SA 4.0）、OpenSubtitles v2024（ODC-BY）",
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    CreditSection(
+                        title = "阅读原文与资讯",
+                        body = "英文书库与历史封面：Project Gutenberg 公版名作\n英文资讯：NASA Earth Observatory、Stack Exchange（CC BY-SA）",
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    CreditSection(
+                        title = "立绘与场景美术",
+                        body = "人物立绘：LisadiKaprio（CC BY 4.0）、Aeihu（CC BY 3.0）、YunaRoe、THE13RUIN（CC BY-SA 4.0）\n场景插画：きまぐれアフター、OpenGameArt（CC BY 3.0）及项目自制 / AI 辅助二次元图包",
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    CreditSection(
+                        title = "离线语音引擎",
+                        body = "Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0），按需下载至本机运行",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) { Text("知道了") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CreditSection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1162,17 +1236,6 @@ private fun VoicePresetsCard(
                     }
                 }
             }
-        }
-    }
-
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("语料与美术版权署名", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                text = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC、WikiMatrix、OpenSubtitles\n阅读原文与封面：Project Gutenberg 公版名作\n立绘与场景：THE13RUIN（CC BY-SA 4.0）、Sutemo / Noraneko（CC BY 4.0）、自制与 AI 辅助二次元图包\n离线语音：Sherpa-ONNX / Kokoro-82M INT8（Apache-2.0）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
