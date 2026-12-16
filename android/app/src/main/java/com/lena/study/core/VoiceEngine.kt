@@ -3,6 +3,7 @@ package com.lena.study.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 const val VOICE_TURN_LIMIT = 20
 const val VOICE_DRAFT_LIMIT = 1500
@@ -114,14 +116,27 @@ fun isPrivateOrLoopbackHost(host: String): Boolean {
     return false
 }
 
+private fun isLinkLocalMetadataHost(host: String): Boolean {
+    val clean = host.trim().lowercase().removePrefix("[").removeSuffix("]").trimEnd('.')
+    val parts = clean.split('.')
+    if (parts.size == 4) {
+        val nums = parts.map { it.toIntOrNull() ?: return false }
+        if (nums[0] == 169 && nums[1] == 254) return true
+    }
+    return false
+}
+
 /**
  * 校验并规范化语音供应商地址：公网地址强制 https://，仅本机/局域网私有地址允许 http://，
- * 拒绝凭据嵌入、查询参数、锚点、非法协议或缺失主机。
+ * 拒绝凭据嵌入（含空 @）、链路本地元数据段（169.254/16）、路径穿越 `..`、查询参数、锚点、非法协议或缺失主机。
  */
 fun normalizeVoiceBaseUrl(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) throw VoiceProviderException("请填写 API 基础地址。")
-    if (trimmed.any { it.isWhitespace() }) throw VoiceProviderException("API 基础地址不能包含空格或换行。")
+    if (trimmed.length > 2048) throw VoiceProviderException("API 基础地址过长。")
+    if (trimmed.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) {
+        throw VoiceProviderException("API 基础地址不能包含空格或控制字符。")
+    }
     val uri = runCatching { URI(trimmed) }.getOrElse {
         throw VoiceProviderException("请填写有效的 HTTP 或 HTTPS API 基础地址。")
     }
@@ -129,20 +144,31 @@ fun normalizeVoiceBaseUrl(raw: String): String {
     if (scheme != "http" && scheme != "https") {
         throw VoiceProviderException("API 基础地址仅支持 http:// 或 https:// 协议。")
     }
-    val host = uri.host
+    if (uri.rawUserInfo != null || uri.rawAuthority.orEmpty().contains('@') || uri.rawQuery != null || uri.rawFragment != null) {
+        throw VoiceProviderException("API 基础地址不能包含用户名密码、查询参数或 # 锚点。")
+    }
+    val host = uri.host?.lowercase()
     if (host.isNullOrBlank()) {
         throw VoiceProviderException("API 基础地址缺少有效主机名或 IP。")
+    }
+    if (isLinkLocalMetadataHost(host)) {
+        throw VoiceProviderException("出于安全限制，不允许连接链路本地或元数据地址（169.254.x.x）。")
     }
     if (scheme == "http" && !isPrivateOrLoopbackHost(host)) {
         throw VoiceProviderException("公网 API 地址必须使用 https:// 协议，http:// 仅允许用于本机或局域网服务。")
     }
-    if (!uri.rawUserInfo.isNullOrEmpty() || uri.rawQuery != null || uri.rawFragment != null) {
-        throw VoiceProviderException("API 基础地址不能包含用户名密码、查询参数或 # 锚点。")
-    }
     if (uri.port != -1 && uri.port !in 1..65535) {
         throw VoiceProviderException("API 基础地址端口无效。")
     }
-    val path = (uri.rawPath ?: "").trimEnd('/')
+    val rawPath = uri.rawPath ?: ""
+    if (rawPath.split('/').any { seg ->
+            val low = seg.lowercase()
+            low == ".." || low.contains("%2e%2e") || low.contains("%2f") || low.contains("%5c")
+        }
+    ) {
+        throw VoiceProviderException("API 基础地址路径不能包含目录穿越片段。")
+    }
+    val path = rawPath.trimEnd('/')
     val portPart = if (uri.port != -1) ":${uri.port}" else ""
     return "$scheme://$host$portPart$path"
 }
@@ -339,9 +365,14 @@ interface VoiceTransport {
 
 class HttpVoiceTransport : VoiceTransport {
     override suspend fun execute(request: VoiceHttpRequest): VoiceHttpResponse = withContext(Dispatchers.IO) {
-        var conn: HttpURLConnection? = null
+        val connRef = AtomicReference<HttpURLConnection?>(null)
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                runCatching { connRef.get()?.disconnect() }
+            }
+        }
         try {
-            conn = (URL(request.url).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(request.url).openConnection() as HttpURLConnection).apply {
                 requestMethod = request.method
                 connectTimeout = request.connectTimeoutMs
                 readTimeout = request.readTimeoutMs
@@ -357,6 +388,8 @@ class HttpVoiceTransport : VoiceTransport {
                     setFixedLengthStreamingMode(request.body.size)
                 }
             }
+            connRef.set(conn)
+            coroutineContext.ensureActive()
             if (request.body.isNotEmpty()) {
                 conn.outputStream.use { os ->
                     os.write(request.body)
@@ -380,13 +413,18 @@ class HttpVoiceTransport : VoiceTransport {
             if (detail.contains("CLEARTEXT", ignoreCase = true)) {
                 throw VoiceProviderException("Android 系统安全策略禁止非本机明文 HTTP，局域网服务请启用 HTTPS（仅本机 127.0.0.1 / 10.0.2.2 允许明文调试）。")
             }
-            throw VoiceProviderException("无法连接供应商：${detail.ifBlank { "请检查网络或 API 地址" }}")
-        } catch (err: java.net.SocketTimeoutException) {
+            throw VoiceProviderException("无法连接供应商，请检查网络策略或 API 地址。")
+        } catch (_: javax.net.ssl.SSLException) {
+            throw VoiceProviderException("HTTPS 安全证书校验失败，请检查服务端证书配置。")
+        } catch (_: java.net.UnknownHostException) {
+            throw VoiceProviderException("无法解析供应商域名，请检查网络连接或 API 基础地址。")
+        } catch (_: java.net.SocketTimeoutException) {
             throw VoiceProviderException("连接供应商超时，请检查网络、地址或稍后重试。")
-        } catch (err: Throwable) {
-            throw VoiceProviderException("无法连接供应商：${err.message ?: "请检查网络或 API 地址"}")
+        } catch (_: Throwable) {
+            throw VoiceProviderException("无法连接供应商，请检查网络或 API 地址。")
         } finally {
-            conn?.disconnect()
+            cancelHandle?.dispose()
+            runCatching { connRef.getAndSet(null)?.disconnect() }
         }
     }
 
@@ -496,7 +534,8 @@ class VoiceClient(
     }
 
     suspend fun transcribe(audioBytes: ByteArray, fileName: String = "recording.m4a", mimeType: String = "audio/mp4", promptHint: String? = null): String {
-        val model = config.sttModel.ifEmpty { throw VoiceProviderException("请填写语音转写模型名称。") }
+        val model = config.sttModel.replace(Regex("[\\r\\n\\x00-\\x1F\\x7F]"), "").trim()
+            .ifEmpty { throw VoiceProviderException("请填写语音转写模型名称。") }
         if (audioBytes.isEmpty()) throw VoiceProviderException("录音内容为空，请重试。")
         val boundary = "----LenaVoice${UUID.randomUUID().toString().replace("-", "")}"
         val body = buildMultipartBody(
@@ -576,7 +615,7 @@ class VoiceClient(
         if (resp.status !in 200..299) throw VoiceProviderException(mapVoiceHttpError(resp.status), resp.status)
         val ct = resp.contentType.lowercase()
         val isAudio = ct.startsWith("audio/") || ct.contains("octet-stream") || ct.contains("mpeg") || ct.isEmpty()
-        if (!isAudio || resp.body.isEmpty()) {
+        if (!isAudio || resp.body.isEmpty() || !hasValidAudioMagic(resp.body)) {
             throw VoiceProviderException("语音合成接口未返回有效的音频数据，请检查 TTS 模型与音色标识。")
         }
         val normalizedMime = if (ct.startsWith("audio/")) ct.substringBefore(';').trim() else "audio/mpeg"

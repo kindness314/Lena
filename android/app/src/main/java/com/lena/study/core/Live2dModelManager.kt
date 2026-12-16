@@ -1353,7 +1353,9 @@ class Live2dModelManager internal constructor(
                             drainEntry(fos)
                         }
                         if (lower.endsWith(".model3.json") && modelJsonRel == null) {
-                            modelJsonRel = rawName
+                            modelJsonRel = outFile.path
+                                .removePrefix(canonicalRoot.path + File.separator)
+                                .replace(File.separatorChar, '/')
                         } else if (lower.endsWith(".moc3")) {
                             foundMoc3 = true
                         }

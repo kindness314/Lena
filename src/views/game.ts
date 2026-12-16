@@ -12,6 +12,8 @@ import {
   type AgentQuestion,
   type WordleMark,
 } from "../core/game-arcade";
+import { isCrossTabStale } from "../core/cross-tab";
+import { isSafeDictKey } from "../core/json-guard";
 import { nextGameRound, type GameMode as Mode } from "../core/game-modes";
 import { cleanZh } from "../core/messages";
 import { localDay } from "../core/random";
@@ -48,10 +50,22 @@ function isDailyWordleDone(key: string): boolean {
 }
 
 function markDailyWordleDone(key: string): void {
+  if (isCrossTabStale() || !isSafeDictKey(key, 48)) return;
   try {
     const raw = localStorage.getItem(DAILY_WORDLE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, true>) : {};
-    const map = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    const map: Record<string, true> = {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      let count = 0;
+      for (const k in parsed as Record<string, unknown>) {
+        if (!Object.hasOwn(parsed, k)) continue;
+        if (!isSafeDictKey(k, 48)) continue;
+        if ((parsed as Record<string, unknown>)[k] === true) {
+          map[k] = true;
+          if (++count >= 800) break;
+        }
+      }
+    }
     map[key] = true;
     localStorage.setItem(DAILY_WORDLE_KEY, JSON.stringify(map));
   } catch {
@@ -89,7 +103,19 @@ function readBest(): Record<string, number> {
   try {
     const raw = localStorage.getItem(BEST_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, number>) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const clean: Record<string, number> = {};
+    let count = 0;
+    for (const k in parsed as Record<string, unknown>) {
+      if (!Object.hasOwn(parsed, k)) continue;
+      if (!isSafeDictKey(k, 48)) continue;
+      const v = (parsed as Record<string, unknown>)[k];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+        clean[k] = Math.min(1_000_000, Math.trunc(v));
+        if (++count >= 200) break;
+      }
+    }
+    return clean;
   } catch {
     return {};
   }
@@ -100,11 +126,13 @@ function updateHighScore(ctx: Ctx, mode: Mode, score: number): { best: number; i
   const key = `${activeBookId(ctx.state)}:${mode}`;
   const prev = Object.hasOwn(map, key) ? map[key]! : 0;
   if (score > prev) {
-    map[key] = score;
-    try {
-      localStorage.setItem(BEST_KEY, JSON.stringify(map));
-    } catch {
-      /* ignore */
+    if (!isCrossTabStale()) {
+      map[key] = Math.min(1_000_000, Math.trunc(score));
+      try {
+        localStorage.setItem(BEST_KEY, JSON.stringify(map));
+      } catch {
+        /* ignore */
+      }
     }
     return { best: score, isNew: true };
   }

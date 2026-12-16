@@ -200,14 +200,13 @@ class KokoroTtsEngine(context: Context) {
                     while (true) {
                         coroutineContext.ensureActive()
                         activeConnRef.getAndSet(null)?.disconnect()
-                        validatePublicHttpsDownloadUrl(currentUrl, "模型下载地址")
-                        val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 20_000
-                            readTimeout = 45_000
-                            instanceFollowRedirects = false
-                            requestMethod = "GET"
-                            setRequestProperty("User-Agent", "LenaStudy/2.4 (Android)")
-                        }
+                        val c = openPinnedPublicHttpsConnection(
+                            rawUrl = currentUrl,
+                            label = "模型下载地址",
+                            connectTimeoutMs = 20_000,
+                            readTimeoutMs = 45_000,
+                            userAgent = "LenaStudy/2.4 (Android)",
+                        )
                         activeConnRef.set(c)
                         val code = c.responseCode
                         if (code in 300..399) {

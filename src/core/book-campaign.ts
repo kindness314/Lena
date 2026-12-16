@@ -75,6 +75,17 @@ export function resetCorruptCampaign(): boolean {
   return true;
 }
 
+export function clearUnsavedBookCampaign(): void {
+  unsaved = undefined;
+}
+
+export function resyncCampaignLoadBlocked(wasBlocked: boolean): void {
+  if (campaignLoadBlocked !== wasBlocked) {
+    campaignLoadBlocked = wasBlocked;
+    emitCampaignStatus();
+  }
+}
+
 /** 仅供测试重置模块内存状态。 */
 export function resetBookCampaignMemoryForTest(): void {
   unsaved = undefined;
@@ -181,51 +192,53 @@ export function sanitizeJournal(raw: unknown): JournalResult[] {
 }
 
 export function importLegacyCampaign(current: BookCampaign, raw: unknown): BookCampaign {
-  if (!raw || typeof raw !== "object" || !("version" in raw) || raw.version !== 1) return current;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, "version") || (raw as { version?: unknown }).version !== 1) return current;
   let migrated = withBook(current, "cet6", { path: emptyPath, forks: [] });
-  if ("choices" in raw && Array.isArray(raw.choices)) {
-    for (const id of raw.choices) {
-      const index = legacyChoices[bookPath(migrated, "cet6").length]?.indexOf(id) ?? -1;
+  if (Object.hasOwn(raw, "choices") && Array.isArray((raw as { choices?: unknown }).choices)) {
+    for (const id of (raw as { choices: unknown[] }).choices) {
+      const index = typeof id === "string" ? (legacyChoices[bookPath(migrated, "cet6").length]?.indexOf(id) ?? -1) : -1;
       if (index < 0) break;
       migrated = advanceBook(migrated, "cet6", index);
     }
   }
-  return { ...migrated, journal: sanitizeJournal("journal" in raw ? raw.journal : undefined) };
+  return { ...migrated, journal: sanitizeJournal(Object.hasOwn(raw, "journal") ? (raw as { journal?: unknown }).journal : undefined) };
 }
 
 export function sanitizeBookCampaign(raw: unknown): BookCampaign {
   const clean = newBookCampaign();
-  if (!raw || typeof raw !== "object" || !("version" in raw)) return clean;
-  if (raw.version === 1) return importLegacyCampaign(clean, raw);
-  if (raw.version !== 2) return clean;
-  clean.translation = !("translation" in raw && raw.translation === false);
-  clean.journal = sanitizeJournal("journal" in raw ? raw.journal : undefined);
-  const books = "books" in raw ? raw.books : undefined;
-  if (!books || typeof books !== "object") return clean;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, "version")) return clean;
+  const rec = raw as Record<string, unknown>;
+  if (rec.version === 1) return importLegacyCampaign(clean, rec);
+  if (rec.version !== 2) return clean;
+  clean.translation = !(Object.hasOwn(rec, "translation") && rec.translation === false);
+  clean.journal = sanitizeJournal(Object.hasOwn(rec, "journal") ? rec.journal : undefined);
+  const books = Object.hasOwn(rec, "books") ? rec.books : undefined;
+  if (!books || typeof books !== "object" || Array.isArray(books)) return clean;
   for (const id of BOOK_IDS) {
     if (!Object.hasOwn(books, id)) continue;
     const data = (books as Record<string, unknown>)[id];
-    if (!data || typeof data !== "object") continue;
-    const path = readPath("path" in data ? data.path : undefined);
+    if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+    const d = data as Record<string, unknown>;
+    const path = readPath(Object.hasOwn(d, "path") ? d.path : undefined);
     const forks: BookPath[] = [];
-    if ("forks" in data && Array.isArray(data.forks)) {
-      for (const rawFork of data.forks) {
+    if (Object.hasOwn(d, "forks") && Array.isArray(d.forks)) {
+      for (const rawFork of d.forks) {
         if (!Array.isArray(rawFork)) continue;
         const fork = readPath(rawFork);
         if (fork.length === rawFork.length && isFork(fork) && !forks.some(saved => sameBookPath(saved, fork))) forks.push(fork);
       }
     }
     const completed: BookPath[] = [];
-    if ("completed" in data && Array.isArray(data.completed)) {
-      for (const rawEnding of data.completed) {
+    if (Object.hasOwn(d, "completed") && Array.isArray(d.completed)) {
+      for (const rawEnding of d.completed) {
         if (!Array.isArray(rawEnding) || rawEnding.length !== choiceCounts.length) continue;
         const ending = readPath(rawEnding);
         if (ending.length === choiceCounts.length && !completed.some(saved => sameBookPath(saved, ending))) completed.push(ending);
       }
     }
     const readChapters: number[] = [];
-    if ("readChapters" in data && Array.isArray(data.readChapters)) {
-      for (const rawDepth of data.readChapters) {
+    if (Object.hasOwn(d, "readChapters") && Array.isArray(d.readChapters)) {
+      for (const rawDepth of d.readChapters) {
         if (typeof rawDepth === "number" && Number.isInteger(rawDepth) && rawDepth >= 0 && rawDepth <= choiceCounts.length && !readChapters.includes(rawDepth)) {
           readChapters.push(rawDepth);
         }
@@ -271,9 +284,9 @@ export function readBookCampaign(): BookCampaign {
   }
 }
 
-export function writeBookCampaign(save: BookCampaign, opts?: { force?: boolean }): boolean {
+export function writeBookCampaign(save: BookCampaign, opts?: { force?: boolean; skipUnsavedBuffer?: boolean }): boolean {
   if (!opts?.force && (campaignLoadBlocked || isCrossTabStale())) {
-    unsaved = save;
+    if (!opts?.skipUnsavedBuffer) unsaved = save;
     return false;
   }
   const payload = JSON.stringify(save);
@@ -304,7 +317,7 @@ export function writeBookCampaign(save: BookCampaign, opts?: { force?: boolean }
         /* fall through */
       }
     }
-    unsaved = save;
+    if (!opts?.skipUnsavedBuffer) unsaved = save;
     return false;
   }
 }

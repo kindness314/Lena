@@ -17,10 +17,12 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.util.Base64
 import android.util.LruCache
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -74,6 +76,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -125,6 +129,7 @@ fun rememberGyroParallax(enabled: Boolean): State<Offset> {
                 } else {
                     return
                 }
+                if (!rawX.isFinite() || !rawY.isFinite()) return
                 if (baseX.isNaN()) {
                     baseX = rawX
                     baseY = rawY
@@ -132,10 +137,15 @@ fun rememberGyroParallax(enabled: Boolean): State<Offset> {
                     baseX += (rawX - baseX) * 0.008f
                     baseY += (rawY - baseY) * 0.008f
                 }
-                val targetX = (rawX - baseX).coerceIn(-1f, 1f)
-                val targetY = (rawY - baseY).coerceIn(-1f, 1f)
+                val targetX = (rawX - baseX).takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+                val targetY = (rawY - baseY).takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
                 smoothX += (targetX - smoothX) * 0.12f
                 smoothY += (targetY - smoothY) * 0.12f
+                if (!smoothX.isFinite() || !smoothY.isFinite()) {
+                    smoothX = 0f
+                    smoothY = 0f
+                    return
+                }
                 // 静止死区 + 33ms 节流，消除 50Hz 微抖动导致的整页无意义高频重组
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - lastEmitMs < 33L) return
@@ -1152,11 +1162,18 @@ internal class LenaNativeBridge(
     private val onReadyCb: () -> Unit,
     private val onErrorCb: () -> Unit,
 ) {
-    @JavascriptInterface
-    fun onReady() = onReadyCb()
+    private val readyFired = AtomicBoolean(false)
+    private val errorFired = AtomicBoolean(false)
 
     @JavascriptInterface
-    fun onError(msg: String) = onErrorCb()
+    fun onReady() {
+        if (readyFired.compareAndSet(false, true)) onReadyCb()
+    }
+
+    @JavascriptInterface
+    fun onError(msg: String) {
+        if (errorFired.compareAndSet(false, true)) onErrorCb()
+    }
 }
 
 /**
@@ -1255,8 +1272,8 @@ fun Live2dCubismWebViewHost(
         while (true) {
             val wv = webViewRef.value
             val p = latestParallaxState.value
-            val gx = p.x.coerceIn(-1f, 1f)
-            val gy = p.y.coerceIn(-1f, 1f)
+            val gx = p.x.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+            val gy = p.y.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
             if (wv != null && (lastGx.isNaN() || abs(gx - lastGx) >= 0.01f || abs(gy - lastGy) >= 0.01f)) {
                 lastGx = gx
                 lastGy = gy
@@ -1295,9 +1312,21 @@ fun Live2dCubismWebViewHost(
                         domStorageEnabled = false
                         allowFileAccess = false
                         allowContentAccess = false
+                        setGeolocationEnabled(false)
+                        setSupportMultipleWindows(false)
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         cacheMode = WebSettings.LOAD_NO_CACHE
                         mediaPlaybackRequiresUserGesture = true
                     }
+                    runCatching {
+                        val cm = CookieManager.getInstance()
+                        cm.setAcceptCookie(false)
+                        cm.setAcceptThirdPartyCookies(this, false)
+                    }
+                    val cspNonce = ByteArray(16)
+                        .also { SecureRandom().nextBytes(it) }
+                        .let { Base64.encodeToString(it, Base64.NO_WRAP) }
+                    val hostHtmlBytes = buildCubismHostHtml(cspNonce).toByteArray(Charsets.UTF_8)
                     addJavascriptInterface(
                         LenaNativeBridge(
                             onReadyCb = {
@@ -1368,26 +1397,27 @@ fun Live2dCubismWebViewHost(
                             request: WebResourceRequest?,
                         ): Boolean {
                             val u = request?.url ?: return true
-                            return !(u.scheme == "https" && u.host == "live2d.local" && u.port == -1 && u.path == "/index.html")
+                            return !(u.scheme == "https" && u.host == "live2d.local" && u.port == -1 && u.userInfo.isNullOrEmpty() && u.path == "/index.html")
                         }
 
                         override fun shouldInterceptRequest(
                             view: WebView?,
                             request: WebResourceRequest?,
-                        ): WebResourceResponse? {
-                            val uri = request?.url ?: return null
-                            if (uri.scheme != "https" || uri.host != "live2d.local" || uri.port != -1) {
+                        ): WebResourceResponse {
+                            val uri = request?.url
+                                ?: return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+                            if (uri.scheme != "https" || uri.host != "live2d.local" || uri.port != -1 || !uri.userInfo.isNullOrEmpty()) {
                                 return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
                             }
                             val cspHeaders = mapOf(
-                                "Content-Security-Policy" to "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; script-src https://live2d.local/core/live2dcubismcore.min.js 'unsafe-inline' 'wasm-unsafe-eval'; connect-src https://live2d.local; img-src https://live2d.local; style-src 'unsafe-inline'",
+                                "Content-Security-Policy" to "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; script-src https://live2d.local/core/live2dcubismcore.min.js 'nonce-$cspNonce' 'wasm-unsafe-eval'; connect-src https://live2d.local; img-src https://live2d.local; style-src 'unsafe-inline'",
                                 "X-Content-Type-Options" to "nosniff",
                             )
                             val path = uri.path.orEmpty()
                             return runCatching {
                                 when {
                                     path == "/index.html" || path == "/" -> {
-                                        WebResourceResponse("text/html", "utf-8", 200, "OK", cspHeaders, CUBISM_HOST_HTML.byteInputStream(Charsets.UTF_8))
+                                        WebResourceResponse("text/html", "utf-8", 200, "OK", cspHeaders, hostHtmlBytes.inputStream())
                                     }
                                     path == "/config.json" -> {
                                         val cfg = JSONObject().put("modelJsonRelPath", entry.modelJsonRelPath.replace('\\', '/')).toString()
@@ -1434,7 +1464,7 @@ fun Live2dCubismWebViewHost(
     }
 }
 
-private val CUBISM_HOST_HTML: String = """
+private fun buildCubismHostHtml(cspNonce: String): String = """
 <!doctype html>
 <html>
 <head>
@@ -1444,10 +1474,34 @@ private val CUBISM_HOST_HTML: String = """
 html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;}
 canvas{width:100%;height:100%;display:block;pointer-events:none;}
 </style>
-<script>
+<script nonce="$cspNonce">
 (function(){
-  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource']) {
+  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource','open']) {
     try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch(e){}
+  }
+  const blockedTags = { iframe: 1, frame: 1, object: 1, embed: 1, script: 1 };
+  const origCreate = Document.prototype.createElement;
+  const origCreateNs = Document.prototype.createElementNS;
+  try {
+    Object.defineProperty(Document.prototype, 'createElement', {
+      value: function(tag) {
+        if (blockedTags[String(tag || '').toLowerCase()]) throw new Error('blocked');
+        return origCreate.apply(this, arguments);
+      },
+      writable: false, configurable: false
+    });
+    Object.defineProperty(Document.prototype, 'createElementNS', {
+      value: function(ns, tag) {
+        if (blockedTags[String(tag || '').toLowerCase()]) throw new Error('blocked');
+        return origCreateNs.apply(this, arguments);
+      },
+      writable: false, configurable: false
+    });
+  } catch(e){}
+  if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
+    for (const prop of ['contentWindow', 'contentDocument']) {
+      try { Object.defineProperty(HTMLIFrameElement.prototype, prop, { get: () => null, configurable: false }); } catch(e){}
+    }
   }
 })();
 </script>
@@ -1455,7 +1509,7 @@ canvas{width:100%;height:100%;display:block;pointer-events:none;}
 </head>
 <body>
 <canvas id="c"></canvas>
-<script>
+<script nonce="$cspNonce">
 (async function(){
   let failed = false;
   const fail = (m) => {

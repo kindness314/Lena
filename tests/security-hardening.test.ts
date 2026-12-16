@@ -1,13 +1,30 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { newBookCampaign, sanitizeJournal } from "../src/core/book-campaign";
-import { getWordContexts, sanitizeWordContexts, writeWordContexts } from "../src/core/contexts";
+import {
+  clearUnsavedBookCampaign,
+  newBookCampaign,
+  readBookCampaign,
+  resetBookCampaignMemoryForTest,
+  sanitizeJournal,
+  writeBookCampaign,
+} from "../src/core/book-campaign";
+import { getWordContexts, removeWordContextsBySource, sanitizeWordContexts, writeWordContexts } from "../src/core/contexts";
+import {
+  initCrossTabGuard,
+  isCrossTabStale,
+  resetCrossTabGuardForTest,
+  verifyAndBumpCrossTabRev,
+} from "../src/core/cross-tab";
 import { sanitizeImportedArticle } from "../src/core/imports";
+import { isSafeDictKey, validateJsonStructureBounds } from "../src/core/json-guard";
 import { sanitizeWorkspacePrefs } from "../src/core/prefs";
 import { dueCount, dueWords } from "../src/core/review";
 import { defaultState, exportJson, importJson, sanitizeState } from "../src/core/state";
 import { STORAGE_KEYS } from "../src/core/storage-keys";
-import { createVoiceClient, isVoiceSessionRoute } from "../src/core/voice";
+import { safeExternalUrl } from "../src/core/url";
+import { createVoiceClient, isVoiceSessionRoute, voiceBase } from "../src/core/voice";
 import { exportWorkspaceBackup, parseWorkspaceBackup } from "../src/core/workspace-backup";
 import type { Ctx } from "../src/app";
 
@@ -183,5 +200,108 @@ describe("security hardening regressions", () => {
     );
     await expect(client.speech("hello")).rejects.toThrow(/过大/);
     expect(cancelled).toBe(true);
+  });
+
+  it("hardens live2d-sandbox.html against standalone same-origin execution and wildcard postMessage", () => {
+    const html = readFileSync(resolve(process.cwd(), "public/live2d-sandbox.html"), "utf8");
+    expect(html).toContain("window.origin !== 'null' || window.parent === window");
+    expect(html).toContain("window.localStorage");
+    expect(html).not.toContain("window.parent.postMessage(Object.assign({ type: type }, payload || {}), '*')");
+    expect(html).toContain("e.source !== window.parent || e.origin !== expectedOrigin");
+  });
+
+  it("handles hostile campaign.version objects without throwing and caps warning length", () => {
+    const hostileObj = JSON.stringify({
+      ...defaultState(),
+      campaign: { version: { toString: null, valueOf: null } },
+    });
+    const parsedObj = parseWorkspaceBackup(hostileObj);
+    expect(parsedObj.campaignMode).toBe("retain");
+    expect(parsedObj.warning).toContain("v?");
+
+    const hugeVer = JSON.stringify({
+      ...defaultState(),
+      campaign: { version: "9".repeat(50_000) },
+    });
+    const parsedHuge = parseWorkspaceBackup(hugeVer);
+    expect(parsedHuge.warning).toBeDefined();
+    expect(parsedHuge.warning!.length).toBeLessThan(120);
+  });
+
+  it("blocks deeply nested or token-bomb JSON before JSON.parse and rejects prototype keys", () => {
+    const deep = "[".repeat(40) + "0" + "]".repeat(40);
+    expect(() => validateJsonStructureBounds(deep)).toThrow(/嵌套层级过深/);
+    expect(() => parseWorkspaceBackup(deep)).toThrow(/嵌套层级过深/);
+    expect(() => importJson(deep)).toThrow(/嵌套层级过深/);
+
+    expect(isSafeDictKey(" __proto__ ")).toBe(false);
+    expect(isSafeDictKey(" ".repeat(200) + "a", 80)).toBe(false);
+    expect(isSafeDictKey("toString")).toBe(false);
+    expect(isSafeDictKey("constructor")).toBe(false);
+    expect(isSafeDictKey("valueOf")).toBe(false);
+    expect(isSafeDictKey("abandon")).toBe(true);
+
+    const cleaned = sanitizeState({
+      ...defaultState(),
+      tasks: { "2026-12-16": true, " __proto__ ": true, toString: true, constructor: true },
+    });
+    expect(cleaned.tasks).toEqual({ "2026-12-16": true });
+  });
+
+  it("cascades word context removal on imported article delete and supports excluding private data from backup", () => {
+    const now = 1_750_000_000_000;
+    writeWordContexts(
+      {
+        anchor: [
+          { sentence: "Private note from own article.", sourceType: "read", sourceId: "own-secret", addedAt: now },
+          { sentence: "Public sentence from classic novel.", sourceType: "read", sourceId: "pg-1", addedAt: now - 10 },
+        ],
+      },
+      { force: true },
+    );
+    const strippedBackup = exportWorkspaceBackup(
+      defaultState(),
+      newBookCampaign(),
+      undefined,
+      [{ id: "own-secret", title: "Secret", source: "我的导入", url: "", license: "", paragraphs: ["Private text."], category: "我的导入", level: "自定" }],
+      undefined,
+      { includePrivateImports: false },
+    );
+    const parsed = parseWorkspaceBackup(strippedBackup);
+    expect(parsed.imports).toBeUndefined();
+    expect(parsed.contexts?.anchor?.length).toBe(1);
+    expect(parsed.contexts?.anchor?.[0]?.sourceId).toBe("pg-1");
+
+    expect(removeWordContextsBySource("read", "own-secret")).toBe(true);
+    expect(getWordContexts("anchor").map((e) => e.sourceId)).toEqual(["pg-1"]);
+    localStorage.removeItem(STORAGE_KEYS.wordContexts);
+  });
+
+  it("supports skipUnsavedBuffer on writeBookCampaign and detects cross-tab monotonic revision drift", () => {
+    resetBookCampaignMemoryForTest();
+    resetCrossTabGuardForTest();
+    localStorage.removeItem(STORAGE_KEYS.syncRev);
+    initCrossTabGuard();
+    expect(verifyAndBumpCrossTabRev()).toBe(true);
+    // Simulate another tab advancing the monotonic revision key before storage event fires
+    localStorage.setItem(STORAGE_KEYS.syncRev, "other-tab:99");
+    expect(verifyAndBumpCrossTabRev()).toBe(false);
+    expect(isCrossTabStale()).toBe(true);
+
+    const dummy = { ...newBookCampaign(), translation: false };
+    expect(writeBookCampaign(dummy, { skipUnsavedBuffer: true })).toBe(false);
+    expect(readBookCampaign().translation).toBe(true);
+    clearUnsavedBookCampaign();
+    resetCrossTabGuardForTest();
+    localStorage.removeItem(STORAGE_KEYS.syncRev);
+  });
+
+  it("enforces HTTPS-only without credentials on safeExternalUrl and linear slash trim on voiceBase", () => {
+    expect(safeExternalUrl("https://example.com/path")).toBe("https://example.com/path");
+    expect(safeExternalUrl("http://example.com/path")).toBeNull();
+    expect(safeExternalUrl("https://user:pass@example.com/path")).toBeNull();
+    expect(safeExternalUrl("https://example.com/\u0007bad")).toBeNull();
+    expect(voiceBase("https://api.example.com/v1///")).toBe("https://api.example.com/v1");
+    expect(() => voiceBase("https://api.example.com/" + "a".repeat(2100))).toThrow();
   });
 });

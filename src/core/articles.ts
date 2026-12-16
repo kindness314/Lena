@@ -21,6 +21,8 @@ export const ARTICLE_CAT_FILES = [
   "science",
 ] as const;
 
+const ARTICLE_CAT_SET = new Set<string>(ARTICLE_CAT_FILES);
+
 let indexCache: ArticleSummary[] | undefined;
 let indexPromise: Promise<ArticleSummary[]> | undefined;
 const catCache = new Map<string, Article[]>();
@@ -49,6 +51,9 @@ export function loadArticleIndex(): Promise<ArticleSummary[]> {
 }
 
 export function loadArticleCategory(catFile: string): Promise<Article[]> {
+  if (!ARTICLE_CAT_SET.has(catFile)) {
+    return Promise.reject(new Error(`未知的文章分类分包: ${catFile}`));
+  }
   const hit = catCache.get(catFile);
   if (hit) return Promise.resolve(hit);
   let pending = catPending.get(catFile);

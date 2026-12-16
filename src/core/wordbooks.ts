@@ -65,29 +65,36 @@ export function mergeSingleWordbook(target: Wordbooks, id: ExtraBookId, pack: Si
 
 const WORDBOOK_TIMEOUT_MS = 12_000;
 
-function wordbookTimeoutInit(): RequestInit {
-  if (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal) {
-    return { signal: AbortSignal.timeout(WORDBOOK_TIMEOUT_MS) };
+async function fetchWordbookJson<T>(relPath: string): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WORDBOOK_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}data/${relPath}`, {
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`加载 ${relPath} 失败 (${res.status})`);
+    const ct = res.headers?.get?.("content-type")?.toLowerCase() ?? "";
+    if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
+      throw new Error(`加载 ${relPath} 返回了非 JSON 响应`);
+    }
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
   }
-  return {};
 }
 
 export async function loadWordbookIndex(): Promise<WordbookIndex> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/index.json`, wordbookTimeoutInit());
-  if (!res.ok) throw new Error(`加载 wordbooks/index.json 失败 (${res.status})`);
-  return (await res.json()) as WordbookIndex;
+  return fetchWordbookJson<WordbookIndex>("wordbooks/index.json");
 }
 
 export async function loadSingleWordbook(id: ExtraBookId): Promise<SingleWordbook> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks/${id}.json`, wordbookTimeoutInit());
-  if (!res.ok) throw new Error(`加载 wordbooks/${id}.json 失败 (${res.status})`);
-  return (await res.json()) as SingleWordbook;
+  if (!isBookId(id) || (id as string) === DEFAULT_BOOK) throw new Error(`未知词书: ${String(id)}`);
+  return fetchWordbookJson<SingleWordbook>(`wordbooks/${id}.json`);
 }
 
 export async function loadWordbooks(): Promise<Wordbooks> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/wordbooks.json`, wordbookTimeoutInit());
-  if (!res.ok) throw new Error(`加载 wordbooks.json 失败 (${res.status})`);
-  return (await res.json()) as Wordbooks;
+  return fetchWordbookJson<Wordbooks>("wordbooks.json");
 }
 
 export function wordbookOptions(

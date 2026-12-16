@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lena.study.LenaApp
 import com.lena.study.core.*
 import com.lena.study.widget.LenaWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -124,6 +125,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private val shareLock = Any()
     private val pendingColdShares = mutableListOf<Triple<String, String, Boolean>>()
     private val voiceSecretMutex = Mutex()
+    private val voiceSecretOpSeq = AtomicLong(0L)
     private var live2dImportJob: Job? = null
     private var bootFinished = false
     private val stateTransitionLock = Mutex()
@@ -455,8 +457,11 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { it.copy(storyError = null) }
         storyLoadJob = viewModelScope.launch {
             val storyRes = runCatching { dataRepo.loadStory(targetBook) }
+            storyRes.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val spritesRes = runCatching { dataRepo.loadSprites() }
+            spritesRes.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val lettersRes = runCatching { _ui.value.storyLetters ?: dataRepo.loadStoryLetters() }
+            lettersRes.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             // 防止快速切书后旧词书剧情覆盖新词书
             if (_ui.value.state.settings.book != targetBook) return@launch
             if (storyRes.isSuccess) {
@@ -875,6 +880,8 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         }
         val client = VoiceClient(rawConfig.copy(baseUrl = normalizedUrl), effectiveToken)
         client.verifyChat(timeoutMs = 15_000)
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
     }
 
     fun applyVoiceProviderConfig(
@@ -904,15 +911,21 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         voiceClient = client
 
         val shouldPersist = cleanConfig.persistToken && effectiveToken.isNotEmpty()
+        val secretOpSeq = voiceSecretOpSeq.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
             voiceSecretMutex.withLock {
+                if (voiceSecretOpSeq.get() != secretOpSeq) return@withLock
                 if (shouldPersist) {
                     val saved = voiceSecrets.saveToken(effectiveToken)
                     if (!saved) showToast("本机加密保存令牌失败，本次仅保留在内存中")
-                    _ui.update { it.copy(voiceHasSavedToken = voiceSecrets.hasSavedToken()) }
+                    if (voiceSecretOpSeq.get() == secretOpSeq) {
+                        _ui.update { it.copy(voiceHasSavedToken = voiceSecrets.hasSavedToken()) }
+                    }
                 } else {
                     voiceSecrets.clearToken()
-                    _ui.update { it.copy(voiceHasSavedToken = false) }
+                    if (voiceSecretOpSeq.get() == secretOpSeq) {
+                        _ui.update { it.copy(voiceHasSavedToken = false) }
+                    }
                 }
             }
         }
@@ -953,8 +966,10 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 voiceStatusText = "已清除本机加密保存的访问令牌",
             )
         }
+        val secretOpSeq = voiceSecretOpSeq.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
             voiceSecretMutex.withLock {
+                if (voiceSecretOpSeq.get() != secretOpSeq) return@withLock
                 voiceSecrets.clearToken()
             }
         }
@@ -1855,10 +1870,26 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                 readerPositions = np.readerPositions + (id to nextPos),
             )
         }
-        // 不覆盖已有的 Web 像素位置（避免跨端迁移冲突），仅在无记录时标记为已打开
-        if (!_ui.value.state.reads.containsKey(id)) {
+        // 自导入私有文章仅保存在本机 nativePrefs，不写入可云同步的 state.reads，避免私密文档 ID 泄漏
+        val isPrivateImported = source == "imported" || id.startsWith("user_") || id.startsWith("own")
+        if (!isPrivateImported && !_ui.value.state.reads.containsKey(id)) {
             updateState { st -> st.copy(reads = st.reads + (id to 1)) }
         }
+    }
+
+    private fun pruneWordContextsBySourceIds(
+        contexts: Map<String, List<SavedWordContext>>,
+        removedIds: Set<String>,
+    ): Map<String, List<SavedWordContext>> {
+        if (removedIds.isEmpty() || contexts.isEmpty()) return contexts
+        var changed = false
+        val next = LinkedHashMap<String, List<SavedWordContext>>(contexts.size)
+        for ((word, list) in contexts) {
+            val filtered = list.filterNot { it.sourceId in removedIds }
+            if (filtered.size != list.size) changed = true
+            if (filtered.isNotEmpty()) next[word] = filtered
+        }
+        return if (changed) next else contexts
     }
 
     fun deleteImportedArticle(id: String) {
@@ -1882,7 +1913,17 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val cleanedState = if (curState.reads.containsKey(id)) {
             curState.copy(reads = curState.reads - id).also { stateRepo.saveState(it) }
         } else curState
-        _ui.update { it.copy(importedArticles = next, nativePrefs = cleanedPrefs, state = cleanedState) }
+        val curContexts = _ui.value.wordContexts
+        val cleanedContexts = pruneWordContextsBySourceIds(curContexts, setOf(id))
+        if (cleanedContexts !== curContexts) stateRepo.saveWordContexts(cleanedContexts)
+        _ui.update {
+            it.copy(
+                importedArticles = next,
+                nativePrefs = cleanedPrefs,
+                state = cleanedState,
+                wordContexts = cleanedContexts,
+            )
+        }
         showToast("已删除自导入文章")
     }
 
@@ -1984,12 +2025,33 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             showToast("《${duplicate.title}》已导入过，无需重复导入")
             return duplicate
         }
-        val droppedOld = curList.size >= MAX_IMPORT_ARTICLES
-        val next = (listOf(article) + curList).take(MAX_IMPORT_ARTICLES)
+        val combined = listOf(article) + curList
+        val next = combined.take(MAX_IMPORT_ARTICLES)
+        val evictedIds = combined.drop(MAX_IMPORT_ARTICLES).mapTo(HashSet()) { it.id }
+        val droppedOld = evictedIds.isNotEmpty()
         stateRepo.saveImportedArticles(next)
+        val curContexts = _ui.value.wordContexts
+        val cleanedContexts = pruneWordContextsBySourceIds(curContexts, evictedIds)
+        if (cleanedContexts !== curContexts) stateRepo.saveWordContexts(cleanedContexts)
+        val np = _ui.value.nativePrefs
+        val cleanedPrefs = if (evictedIds.any { it == np.readerLastId || np.readerPositions.containsKey(it) }) {
+            np.copy(
+                readerLastId = if (np.readerLastId in evictedIds) "" else np.readerLastId,
+                readerLastSource = if (np.readerLastId in evictedIds) "" else np.readerLastSource,
+                readerLastTitle = if (np.readerLastId in evictedIds) "" else np.readerLastTitle,
+                readerPositions = np.readerPositions - evictedIds,
+            ).also { stateRepo.saveNativePrefs(it) }
+        } else np
+        val curState = _ui.value.state
+        val cleanedState = if (evictedIds.any { curState.reads.containsKey(it) }) {
+            curState.copy(reads = curState.reads - evictedIds).also { stateRepo.saveState(it) }
+        } else curState
         _ui.update {
             it.copy(
                 importedArticles = next,
+                nativePrefs = cleanedPrefs,
+                state = cleanedState,
+                wordContexts = cleanedContexts,
                 pendingOpenTab = if (openReaderTab) MainTab.READ else it.pendingOpenTab,
             )
         }

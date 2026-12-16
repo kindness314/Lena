@@ -2,6 +2,8 @@
 <html>
 <head>
 <meta charset="utf-8" />
+<meta name="referrer" content="no-referrer" />
+<meta http-equiv="x-dns-prefetch-control" content="off" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; child-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; img-src blob:; connect-src blob:; style-src 'unsafe-inline';" />
 <style>
 html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;}
@@ -12,7 +14,29 @@ canvas{width:100%;height:100%;display:block;}
 <canvas id="c"></canvas>
 <script>
 (function(){
-  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource']) {
+  // Fail-closed 沙盒强断言：必须在无同源权限的不透明 null 源 iframe 沙盒内运行，杜绝无 sandbox 跨源嵌套执行同源脚本
+  const abortUnsafeContext = () => {
+    try { document.documentElement && document.documentElement.replaceChildren(); } catch(e){}
+  };
+  if (window.origin !== 'null' || window.parent === window) {
+    abortUnsafeContext();
+    return;
+  }
+  try {
+    void window.localStorage;
+    abortUnsafeContext();
+    return;
+  } catch (e) {
+    // 预期 SecurityError：确认处于真正不透明沙盒
+  }
+  const expectedOrigin = (function(){
+    try { return new URL(location.href).origin; } catch(e) { return 'null'; }
+  })();
+  if (!expectedOrigin || expectedOrigin === 'null') {
+    abortUnsafeContext();
+    return;
+  }
+  for (const k of ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','WebSocket','EventSource','open']) {
     try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch(e){}
   }
   let activeGen = 0;
@@ -38,7 +62,7 @@ canvas{width:100%;height:100%;display:block;}
     const msg = { source: 'lena-live2d-sandbox', type, gen, detail };
     try {
       if (hostPort) { hostPort.postMessage(msg); return; }
-      window.parent.postMessage(msg, '*');
+      window.parent.postMessage(msg, expectedOrigin);
     } catch(e){}
   };
   const cleanup = (releaseContext = false) => {
@@ -87,6 +111,10 @@ canvas{width:100%;height:100%;display:block;}
     cleanup();
     try {
       if (!window.Live2DCubismCore) {
+        if (typeof payload.coreText !== 'string' || payload.coreText.length < 10000 || payload.coreText.length > 3145728) {
+          fail(gen, 'invalid core payload');
+          return;
+        }
         const blob = new Blob([payload.coreText], { type: 'application/javascript' });
         const url = URL.createObjectURL(blob);
         try {
@@ -470,11 +498,12 @@ canvas{width:100%;height:100%;display:block;}
   };
 
   window.addEventListener('message', (e) => {
-    if (e.source !== window.parent) return;
+    if (e.source !== window.parent || e.origin !== expectedOrigin) return;
     const d = e.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'init' && d.payload && typeof d.gen === 'number') {
       if (initAccepted) return;
+      if (typeof MessageChannel !== 'undefined' && !(e.ports && e.ports[0])) return;
       initAccepted = true;
       paused = false;
       if (e.ports && e.ports[0]) {

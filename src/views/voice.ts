@@ -37,7 +37,17 @@ function clearSessionOutsideChat(): void {
 
 function providerField(id: string, label: string, placeholder: string, options: { hint?: string; type?: string; required?: boolean } = {}) {
   const { hint, type = "text", required = true } = options;
-  const input = h("input", { attrs: { id, type, placeholder, autocomplete: "off", autocapitalize: "off", spellcheck: "false" } });
+  const input = h("input", {
+    attrs: {
+      id,
+      type,
+      placeholder,
+      autocomplete: type === "password" ? "new-password" : "off",
+      autocapitalize: "off",
+      spellcheck: "false",
+      ...(type === "password" ? { "data-1p-ignore": "true", "data-lpignore": "true" } : {}),
+    },
+  });
   input.required = required;
   const field = h("div", { class: "voice-provider-field" }, h("label", { text: label, attrs: { for: id } }), input);
   if (hint) {
@@ -73,6 +83,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
 
   let testRequest: AbortController | undefined;
   let checkedSettings: { config: VoiceConfig; token: string } | undefined;
+  let clearTokenRequested = false;
   const base = providerField("voice-base", "API 基础地址（HTTPS）", "https://provider.example/v1", {
     type: "url", hint: "填供应商给出的 API 基础地址（常以 /v1 结尾）。请勿在地址中填写令牌。",
   });
@@ -81,8 +92,38 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   const tts = providerField("voice-tts-model", "语音合成模型", "tts-1", { hint: "填写供应商支持的文字转语音模型 ID。" });
   const voice = providerField("voice-name", "音色", "alloy", { hint: "填写语音合成模型支持的音色名称。" });
   const token = providerField("voice-token", "访问令牌（可选）", "可信无密钥代理可留空", {
-    type: "password", required: false, hint: "如需认证，填供应商提供的密钥，无需加 Bearer。令牌只保留在内存。",
+    type: "password", required: false, hint: "如需认证，填供应商提供的密钥，无需加 Bearer。令牌只保留在内存，离开聊天板块或关闭页面立即清除。",
   });
+  const tokenStateHint = h("span", { class: "voice-meta" });
+  const clearTokenBtn = button("清除内存令牌", () => {
+    clearTokenRequested = true;
+    token.input.value = "";
+    if (session.provider) {
+      session.provider.token = "";
+      try {
+        session.provider.client = createVoiceClient(session.provider.config, "");
+        client = session.provider.client;
+      } catch {
+        /* keep cleared */
+      }
+      session.provider.chatVerified = false;
+      providerStatus.textContent = appliedProviderText(session.provider);
+    }
+    resetProviderTest();
+    syncTokenBadge();
+    providerFeedback.textContent = "已清除当前会话内存中的访问令牌。";
+  });
+  const tokenBadgeRow = h("div", { class: "row" }, tokenStateHint, clearTokenBtn);
+  const syncTokenBadge = (): void => {
+    const hasMemToken = Boolean(!clearTokenRequested && session.provider?.token);
+    tokenBadgeRow.hidden = !hasMemToken;
+    tokenStateHint.textContent = hasMemToken ? "当前已保留内存令牌（同地址留空将沿用）" : "";
+  };
+  token.input.addEventListener("input", () => {
+    if (token.input.value.trim()) clearTokenRequested = false;
+  });
+  token.field.append(tokenBadgeRow);
+  syncTokenBadge();
   const saved = session.provider?.config ?? loadVoiceConfig();
   base.input.value = saved?.baseUrl ?? "";
   chat.input.value = saved?.chatModel ?? "gpt-4o-mini";
@@ -672,11 +713,19 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     providerFeedback.textContent = "";
   }
 
+  function resolveEffectiveCredential(config: VoiceConfig): string {
+    const inputToken = token.input.value.trim();
+    if (inputToken) return inputToken;
+    if (clearTokenRequested) return "";
+    const prevProvider = session.provider;
+    return prevProvider && prevProvider.config.baseUrl === config.baseUrl ? prevProvider.token : "";
+  }
+
   async function verifyProviderChat(): Promise<void> {
     if (disposed || busy || capture || testRequest || !provider.reportValidity()) return;
     resetProviderTest();
     const config = readProviderConfig();
-    const credential = token.input.value.trim();
+    const credential = resolveEffectiveCredential(config);
     const pending = new AbortController();
     const timeout = window.setTimeout(() => pending.abort(), providerTestTimeoutMs);
     testRequest = pending;
@@ -710,13 +759,13 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     resetProviderTest();
     try {
       const config = readProviderConfig();
-      const inputToken = token.input.value.trim();
       const prevProvider = session.provider;
-      const credential = inputToken || (prevProvider && prevProvider.config.baseUrl === config.baseUrl ? prevProvider.token : "");
+      const credential = resolveEffectiveCredential(config);
       const chatVerified = checked !== undefined && checked.token === credential &&
         Object.entries(config).every(([field, value]) => checked.config[field as keyof VoiceConfig] === value);
       client = createVoiceClient(config, credential);
       token.input.value = "";
+      clearTokenRequested = false;
       const sameChatEndpoint =
         prevProvider &&
         prevProvider.config.baseUrl === config.baseUrl &&
@@ -725,6 +774,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       cache.clear();
       const origin = new URL(config.baseUrl).origin;
       session.provider = { client, config, origin, chatVerified, token: credential };
+      syncTokenBadge();
       recipient.textContent = `接收方 · ${origin}`;
       const persisted = saveVoiceConfig(config);
       providerStatus.textContent = appliedProviderText(session.provider);
@@ -771,6 +821,16 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   const onPageHide = () => {
     releaseRecording();
     stopShadowRecorder(true);
+    token.input.value = "";
+    if (activeSession) {
+      activeSession.provider = undefined;
+      activeSession.cachedTokens = undefined;
+      activeSession.conversation.clear();
+      activeSession.cache.clear();
+      activeSession = undefined;
+    }
+    client = undefined;
+    syncTokenBadge();
   };
   document.addEventListener("visibilitychange", onVisibilityOrHide);
   window.addEventListener("pagehide", onPageHide);

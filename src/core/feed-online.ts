@@ -145,35 +145,39 @@ function parseEarth(raw: unknown): FeedEntry | undefined {
 }
 
 async function fetchPublicJson(url: string): Promise<unknown> {
-  const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
-    ? AbortSignal.timeout(12_000)
-    : undefined;
-  const response = await fetch(url, {
-    credentials: "omit",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-    ...(signal ? { signal } : {}),
-  });
-  if (!response.ok || !response.body || !response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
-    throw new Error(`来源返回 HTTP ${response.status}`);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let json = "";
-  let bytes = 0;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return JSON.parse(json + decoder.decode());
-      bytes += value.byteLength;
-      if (bytes > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
-        throw new Error("来源响应超过大小上限");
+    const response = await fetch(url, {
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
+    });
+    if (!response.ok || !response.body || !response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new Error(`来源返回 HTTP ${response.status}`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let json = "";
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return JSON.parse(json + decoder.decode());
+        bytes += value.byteLength;
+        if (bytes > MAX_RESPONSE_BYTES) {
+          await reader.cancel();
+          throw new Error("来源响应超过大小上限");
+        }
+        json += decoder.decode(value, { stream: true });
       }
-      json += decoder.decode(value, { stream: true });
+    } finally {
+      reader.releaseLock();
     }
   } finally {
-    reader.releaseLock();
+    clearTimeout(timer);
   }
 }
 

@@ -41,9 +41,10 @@ describe("word-details lookup & sanitization", () => {
 });
 
 describe("safeExternalUrl", () => {
-  it("accepts only http and https URLs", () => {
+  it("accepts only https URLs without embedded credentials", () => {
     expect(safeExternalUrl("https://science.nasa.gov/earth/")).toBe("https://science.nasa.gov/earth/");
-    expect(safeExternalUrl("http://example.com/a?b=1")).toBe("http://example.com/a?b=1");
+    expect(safeExternalUrl("http://example.com/a?b=1")).toBeNull();
+    expect(safeExternalUrl("https://user:pass@example.com/")).toBeNull();
     expect(safeExternalUrl("javascript:alert(1)")).toBeNull();
     expect(safeExternalUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
     expect(safeExternalUrl("vbscript:msgbox(1)")).toBeNull();

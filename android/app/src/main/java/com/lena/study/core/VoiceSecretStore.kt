@@ -3,12 +3,14 @@ package com.lena.study.core
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.InvalidKeyException
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.AEADBadTagException
@@ -41,10 +43,11 @@ class VoiceSecretStore(context: Context) {
         private const val FORMAT_VERSION_V2: Byte = 2
         private val V2_AAD = "lena.voice.token.v2".toByteArray(Charsets.UTF_8)
         private const val GCM_TAG_BITS = 128
+        private const val MAX_SECRET_BYTES = 16 * 1024L
     }
 
     @Synchronized
-    fun hasSavedToken(): Boolean = secretFile.exists() && secretFile.length() > 16L
+    fun hasSavedToken(): Boolean = secretFile.exists() && secretFile.length() in 18L..MAX_SECRET_BYTES
 
     @Synchronized
     fun saveToken(token: String): Boolean {
@@ -54,9 +57,21 @@ class VoiceSecretStore(context: Context) {
             return true
         }
         return runCatching {
-            val key = getOrCreateKey()
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val cipher = try {
+                Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+                }
+            } catch (_: KeyPermanentlyInvalidatedException) {
+                deleteKeyAlias()
+                Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+                }
+            } catch (_: InvalidKeyException) {
+                deleteKeyAlias()
+                Cipher.getInstance(TRANSFORMATION).apply {
+                    init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+                }
+            }
             cipher.updateAAD(V2_AAD)
             val iv = cipher.iv
             require(iv.size in 1..64) { "Invalid IV size" }
@@ -74,6 +89,10 @@ class VoiceSecretStore(context: Context) {
     @Synchronized
     fun loadToken(): String? {
         if (!secretFile.exists()) return null
+        if (secretFile.length() !in 18L..MAX_SECRET_BYTES) {
+            clearToken()
+            return null
+        }
         return try {
             val raw = secretFile.readBytes()
             val ver = raw.getOrNull(0)
@@ -94,13 +113,28 @@ class VoiceSecretStore(context: Context) {
             if (ver == FORMAT_VERSION_V2) {
                 cipher.updateAAD(V2_AAD)
             }
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8).trim().ifEmpty { null }
+            val plain = String(cipher.doFinal(ciphertext), Charsets.UTF_8).trim().ifEmpty { null }
+            if (plain != null && ver == FORMAT_VERSION_V1) {
+                // 静默升级旧版 V1 密文为带 AAD 的 V2 格式
+                runCatching { saveToken(plain) }
+            }
+            plain
         } catch (_: AEADBadTagException) {
             // 仅在认证标签明确损坏/密钥轮换不匹配时清理密文，避免瞬时 Keystore 服务异常误删用户令牌
             clearToken()
             null
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            clearToken()
+            null
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private fun deleteKeyAlias() {
+        runCatching {
+            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
         }
     }
 
@@ -109,10 +143,7 @@ class VoiceSecretStore(context: Context) {
         runCatching {
             if (secretFile.exists()) secretFile.delete()
         }
-        runCatching {
-            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-            if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
-        }
+        deleteKeyAlias()
     }
 
     private fun getExistingKey(): SecretKey? {

@@ -866,12 +866,42 @@ function putWebRigCache(key: string, rig: LoadedWebRig): void {
   }
 }
 
-function loadRigImage(url: string): Promise<HTMLImageElement> {
+function loadRigImage(url: string, signal?: AbortSignal, timeoutMs = 10_000): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("rig image aborted"));
+      return;
+    }
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`rig image load failed: ${url}`));
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      img.onload = null;
+      img.onerror = null;
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      img.src = "";
+      reject(new Error("rig image aborted"));
+    };
+    const timer = setTimeout(onAbort, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(img);
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`rig image load failed: ${url}`));
+    };
     img.src = url;
   });
 }
@@ -881,9 +911,12 @@ async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSi
   const cached = webRigCache.get(cacheKey);
   if (cached) return cached;
 
-  const resp = await fetch(`${baseUrl}rig.json`, { signal });
-  if (!resp.ok) return null;
-  const raw = (await resp.json()) as {
+  const reqController = new AbortController();
+  const onParentAbort = () => reqController.abort();
+  if (signal.aborted) return null;
+  signal.addEventListener("abort", onParentAbort, { once: true });
+  const timer = setTimeout(() => reqController.abort(), 10_000);
+  let raw: {
     canvas?: unknown;
     neckPivot?: unknown;
     body?: { file?: unknown; box?: unknown };
@@ -899,6 +932,16 @@ async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSi
     blush?: { left?: unknown; right?: unknown; radius?: unknown; maxAlpha?: unknown };
     motionProfile?: Record<string, unknown>;
   };
+  try {
+    const resp = await fetch(`${baseUrl}rig.json`, { redirect: "error", signal: reqController.signal });
+    if (!resp.ok) return null;
+    const ct = resp.headers?.get?.("content-type")?.toLowerCase() ?? "";
+    if (ct && !ct.includes("json") && !ct.includes("octet-stream")) return null;
+    raw = (await resp.json()) as typeof raw;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", onParentAbort);
+  }
   if (!Array.isArray(raw.canvas) || raw.canvas.length < 2 || !Array.isArray(raw.neckPivot) || raw.neckPivot.length < 2) {
     return null;
   }
@@ -916,7 +959,7 @@ async function fetchWebLive2dRig(rigId: string, baseUrl: string, signal: AbortSi
     const [x, y, w, h] = spec.box.map(Number);
     if (!(w > 1 && h > 1 && x >= 0 && y >= 0 && x + w <= canvasW + 2 && y + h <= canvasH + 2)) return null;
     try {
-      const img = await loadRigImage(`${baseUrl}${encodeURIComponent(file)}`);
+      const img = await loadRigImage(`${baseUrl}${encodeURIComponent(file)}`, signal);
       if (signal.aborted) return null;
       return { img, x, y, w, h };
     } catch {
@@ -1611,7 +1654,10 @@ export class WebLive2dProController {
         } else if (d.type === "error" && d.gen === stageGen) {
           settled = true;
           cleanupStaging(true);
-          reject(new Error(d.detail ? `模型初始化失败：${d.detail}` : "模型初始化失败，已保留原模型"));
+          const safeDetail = typeof d.detail === "string"
+            ? d.detail.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 120)
+            : "";
+          reject(new Error(safeDetail ? `模型初始化失败：${safeDetail}` : "模型初始化失败，已保留原模型"));
         }
       };
 
@@ -1647,6 +1693,7 @@ export class WebLive2dProController {
     const iframe = document.createElement("iframe");
     iframe.className = "gal-live2d-cubism-iframe";
     iframe.setAttribute("sandbox", "allow-scripts");
+    iframe.setAttribute("referrerpolicy", "no-referrer");
     iframe.setAttribute("aria-hidden", "true");
     iframe.setAttribute("title", "Live2D Pro Model Stage");
     // 独立静态 HTML 文档（不继承父页 index.html 的 script-src 'self'，由其自身独立 <meta> CSP 隔离，且无 allow-same-origin 保持 null origin）
@@ -1722,7 +1769,6 @@ export class WebLive2dProController {
         gen,
         payload: {
           coreText,
-          modelJsonText: model.modelJsonText,
           mocBytes: mocCopy,
           textures: texCopies,
           textureSlots: model.textureSlots,

@@ -39,7 +39,7 @@ export default defineConfig({
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/data\//, /\/art\//],
+        navigateFallbackDenylist: [/\/data\//, /\/art\//, /\/assets\//, /\/live2d-sandbox\.html$/],
         runtimeCaching: [
           {
             urlPattern: ({ sameOrigin, url }) =>
@@ -49,6 +49,15 @@ export default defineConfig({
               cacheName: "lena-chunks-v2",
               expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
+                    const ct = (response.headers.get("content-type") || "").toLowerCase();
+                    return !ct || ct.includes("javascript") || ct.includes("css") ? response : null;
+                  },
+                },
+              ],
             },
           },
           {
@@ -62,6 +71,15 @@ export default defineConfig({
               cacheName: "lena-corpus-v1",
               expiration: { maxEntries: 96, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
+                    const ct = (response.headers.get("content-type") || "").toLowerCase();
+                    return !ct || ct.includes("json") || ct.includes("markdown") || ct.includes("text/plain") || ct.includes("octet-stream") ? response : null;
+                  },
+                },
+              ],
             },
           },
           {
@@ -75,6 +93,15 @@ export default defineConfig({
               cacheName: "lena-art-meta-v1",
               expiration: { maxEntries: 96, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
+                    const ct = (response.headers.get("content-type") || "").toLowerCase();
+                    return !ct || ct.includes("json") || ct.includes("markdown") || ct.includes("text/plain") || ct.includes("octet-stream") ? response : null;
+                  },
+                },
+              ],
             },
           },
           {
@@ -85,6 +112,15 @@ export default defineConfig({
               cacheName: "lena-art-v2",
               expiration: { maxEntries: 460, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
+                    const ct = (response.headers.get("content-type") || "").toLowerCase();
+                    return !ct || ct.includes("image/webp") || ct.includes("octet-stream") ? response : null;
+                  },
+                },
+              ],
             },
           },
           {
@@ -95,6 +131,15 @@ export default defineConfig({
               cacheName: "lena-covers-v1",
               expiration: { maxEntries: 340, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200 || response.type !== "basic" || response.redirected) return null;
+                    const ct = (response.headers.get("content-type") || "").toLowerCase();
+                    return !ct || ct.includes("image/webp") || ct.includes("markdown") || ct.includes("text/plain") || ct.includes("octet-stream") ? response : null;
+                  },
+                },
+              ],
             },
           },
         ],

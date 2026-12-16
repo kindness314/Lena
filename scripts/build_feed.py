@@ -110,11 +110,17 @@ def build():
     seen_pages = set()
     for page in index:
         source = page['source']
-        name = f"{source}-{page['page']}.json"
+        page_num = page.get('page')
+        if not isinstance(page_num, int) or isinstance(page_num, bool) or page_num < 1:
+            raise ValueError(f'Invalid page number in snapshot index: {page_num!r}')
+        name = f"{source}-{page_num}.json"
         if source not in {'nasa', *FORUMS} or page['file'] != name or name in seen_pages:
             raise ValueError(f'Unexpected source snapshot {name}')
+        snap_path = (RAW / name).resolve()
+        if snap_path.parent != RAW.resolve():
+            raise ValueError(f'Snapshot path traversal rejected: {name}')
         seen_pages.add(name)
-        content = (RAW / name).read_bytes()
+        content = snap_path.read_bytes()
         if sha256(content).hexdigest() != page['sha256']:
             raise ValueError(f'Snapshot checksum mismatch: {name}')
         data = json.loads(content)

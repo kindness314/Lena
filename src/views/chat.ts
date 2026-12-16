@@ -461,7 +461,12 @@ function lookupReplyRow(
   onEnqueued?: () => void,
 ): HTMLElement {
   const canSpeak = ctx.state.settings.sound && typeof speechSynthesis !== "undefined";
-  const cleaned = raw.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "").trim();
+  let start = 0;
+  let end = raw.length;
+  const isAsciiAlpha = (code: number) => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  while (start < end && !isAsciiAlpha(raw.charCodeAt(start))) start++;
+  while (end > start && !isAsciiAlpha(raw.charCodeAt(end - 1))) end--;
+  const cleaned = raw.slice(start, end).trim();
   const targetInput = cleaned || raw;
 
   // 若输入包含空格，先在 word-details 的短语库里模糊检索常见搭配
@@ -914,6 +919,7 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
     class: "wx-input",
     attrs: {
       type: "text",
+      maxlength: "200",
       placeholder: "输入英文词/短语问 Lena…",
       "aria-label": "给 Lena 发消息或查词",
       enterkeyhint: "send",
@@ -958,7 +964,9 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
             const target = activeChallengeWord;
             const tokens = raw.toLowerCase().match(/[a-z]+(?:[-'][a-z]+)*/g) ?? [];
             const forms = new Set<string>([target.w.toLowerCase(), ...(target.forms ?? []).map((f) => f.toLowerCase())]);
-            const hit = tokens.some((tok) => forms.has(tok) || ctx.forms[tok]?.toLowerCase() === target.w.toLowerCase());
+            const hit = tokens.some(
+              (tok) => forms.has(tok) || (Object.hasOwn(ctx.forms, tok) && ctx.forms[tok]?.toLowerCase() === target.w.toLowerCase()),
+            );
             msgsWrap.append(meRow(raw, true));
             flashTyping();
             activeChallengeWord = null;

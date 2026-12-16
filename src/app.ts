@@ -173,11 +173,30 @@ export function makeCtx(
   return ctx;
 }
 
-export async function fetchJson<T>(file: string, timeoutMs = 8_000): Promise<T> {
-  const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
-    ? AbortSignal.timeout(timeoutMs)
-    : undefined;
-  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, signal ? { signal } : undefined);
-  if (!res.ok) throw new Error(`加载 ${file} 失败 (${res.status})`);
-  return (await res.json()) as T;
+export async function fetchJson<T>(file: string, timeoutMs = 8_000, maxBytes = 12 * 1024 * 1024): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`, {
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`加载 ${file} 失败 (${res.status})`);
+    const ct = res.headers?.get?.("content-type")?.toLowerCase() ?? "";
+    if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
+      throw new Error(`加载 ${file} 返回了非 JSON 响应`);
+    }
+    const lenHeader = Number(res.headers?.get?.("content-length") ?? 0);
+    if (Number.isFinite(lenHeader) && lenHeader > maxBytes) {
+      throw new Error(`加载 ${file} 体积超过安全上限`);
+    }
+    if (typeof res.text === "function") {
+      const text = await res.text();
+      if (text.length > maxBytes) throw new Error(`加载 ${file} 体积超过安全上限`);
+      return JSON.parse(text) as T;
+    }
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
 }

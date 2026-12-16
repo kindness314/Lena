@@ -1,4 +1,4 @@
-import { isCrossTabStale } from "./cross-tab";
+import { isCrossTabStale, verifyAndBumpCrossTabRev } from "./cross-tab";
 import { defaultState, sanitizeState, STORAGE_KEY } from "./state";
 import { evictRegenerableCache, requestStoragePersistenceOnce } from "./storage-keys";
 import type { State } from "./types";
@@ -24,7 +24,7 @@ export function loadState(): State {
 }
 
 export function saveState(state: State): void {
-  if (loadBlocked || isCrossTabStale()) return;
+  if (loadBlocked || isCrossTabStale() || !verifyAndBumpCrossTabRev()) return;
   requestStoragePersistenceOnce();
   const payload = JSON.stringify(state);
   let failed = false;

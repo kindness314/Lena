@@ -1,3 +1,5 @@
+import { isCrossTabStale } from "./cross-tab";
+import { isSafeDictKey } from "./json-guard";
 import { STORAGE_KEYS } from "./storage-keys";
 import type { ThemeMode } from "./types";
 
@@ -31,7 +33,7 @@ export interface WorkspacePrefs {
   galBoxOpacity?: number;
 }
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const WARDROBE_KEYS = new Set(["cast", "lenaOutfit", "lenaPose", "pinnedId"]);
 
 function safeJson(raw: string | null): unknown {
   if (!raw) return undefined;
@@ -61,8 +63,10 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
   if (src.readerProgress && typeof src.readerProgress === "object" && !Array.isArray(src.readerProgress)) {
     const clean: Record<string, number> = {};
     let count = 0;
-    for (const [k, v] of Object.entries(src.readerProgress as Record<string, unknown>)) {
-      if (FORBIDDEN_KEYS.has(k) || k.length > 64) continue;
+    for (const k in src.readerProgress as Record<string, unknown>) {
+      if (!Object.hasOwn(src.readerProgress, k)) continue;
+      if (!isSafeDictKey(k, 64)) continue;
+      const v = (src.readerProgress as Record<string, unknown>)[k];
       if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) {
         clean[k] = Math.round(v);
         if (++count >= 5000) break;
@@ -82,8 +86,10 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
   if (src.arcadeBest && typeof src.arcadeBest === "object" && !Array.isArray(src.arcadeBest)) {
     const clean: Record<string, number> = {};
     let count = 0;
-    for (const [k, v] of Object.entries(src.arcadeBest as Record<string, unknown>)) {
-      if (FORBIDDEN_KEYS.has(k) || k.length > 48) continue;
+    for (const k in src.arcadeBest as Record<string, unknown>) {
+      if (!Object.hasOwn(src.arcadeBest, k)) continue;
+      if (!isSafeDictKey(k, 48)) continue;
+      const v = (src.arcadeBest as Record<string, unknown>)[k];
       if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
         clean[k] = Math.min(1_000_000, Math.trunc(v));
         if (++count >= 200) break;
@@ -95,8 +101,10 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
   if (src.wordleDaily && typeof src.wordleDaily === "object" && !Array.isArray(src.wordleDaily)) {
     const clean: Record<string, true> = {};
     let count = 0;
-    for (const [k, v] of Object.entries(src.wordleDaily as Record<string, unknown>)) {
-      if (FORBIDDEN_KEYS.has(k) || k.length > 48) continue;
+    for (const k in src.wordleDaily as Record<string, unknown>) {
+      if (!Object.hasOwn(src.wordleDaily, k)) continue;
+      if (!isSafeDictKey(k, 48)) continue;
+      const v = (src.wordleDaily as Record<string, unknown>)[k];
       if (v === true) {
         clean[k] = true;
         if (++count >= 800) break;
@@ -120,11 +128,13 @@ export function sanitizeWorkspacePrefs(raw: unknown): WorkspacePrefs {
   if (src.galWardrobe && typeof src.galWardrobe === "object" && !Array.isArray(src.galWardrobe)) {
     const clean: Record<string, unknown> = {};
     let count = 0;
-    for (const [k, v] of Object.entries(src.galWardrobe as Record<string, unknown>)) {
-      if (FORBIDDEN_KEYS.has(k) || k.length > 32) continue;
-      if (typeof v === "string" && v.length <= 64) {
+    for (const k in src.galWardrobe as Record<string, unknown>) {
+      if (!Object.hasOwn(src.galWardrobe, k)) continue;
+      if (!WARDROBE_KEYS.has(k)) continue;
+      const v = (src.galWardrobe as Record<string, unknown>)[k];
+      if ((typeof v === "string" && v.length <= 64) || (k === "pinnedId" && v === null)) {
         clean[k] = v;
-        if (++count >= 32) break;
+        if (++count >= 4) break;
       }
     }
     if (count > 0) out.galWardrobe = clean;
@@ -179,20 +189,23 @@ export function snapshotWorkspacePrefsRaw(): Record<string, string | null> {
   return snap;
 }
 
-export function restoreWorkspacePrefsRaw(snapshot: Record<string, string | null>): void {
-  if (typeof localStorage === "undefined") return;
+export function restoreWorkspacePrefsRaw(snapshot: Record<string, string | null>): boolean {
+  if (typeof localStorage === "undefined") return false;
+  let allOk = true;
   for (const [key, val] of Object.entries(snapshot)) {
     try {
       if (val === null) localStorage.removeItem(key);
       else localStorage.setItem(key, val);
     } catch {
-      /* ignore */
+      allOk = false;
     }
   }
+  return allOk;
 }
 
-export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: boolean }): boolean {
+export function writeWorkspacePrefs(prefs: WorkspacePrefs, opts?: { replace?: boolean; force?: boolean }): boolean {
   if (typeof localStorage === "undefined") return false;
+  if (!opts?.force && isCrossTabStale()) return false;
   const replace = opts?.replace ?? true;
   const clean = sanitizeWorkspacePrefs(prefs);
   const previousRaw = snapshotWorkspacePrefsRaw();

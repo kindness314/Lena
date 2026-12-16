@@ -41,13 +41,17 @@ export function sanitizeImportedArticles(raw: unknown): { items: Article[]; drop
   let dropped = 0;
   let sum = 0;
   for (let i = 0; i < raw.length; i++) {
+    if (list.length >= MAX_IMPORTS) {
+      dropped += raw.length - i;
+      break;
+    }
     const item = sanitizeImportedArticle(raw[i], `own-${i}`);
     if (!item || seen.has(item.id)) {
       dropped++;
       continue;
     }
     const len = item.paragraphs.join("\n").length;
-    if (list.length >= MAX_IMPORTS || (list.length > 0 && sum + len > MAX_IMPORTS_TOTAL_CHARS)) {
+    if (list.length > 0 && sum + len > MAX_IMPORTS_TOTAL_CHARS) {
       dropped++;
       continue;
     }
@@ -85,10 +89,21 @@ export function writeImportedArticles(items: readonly Article[], opts?: { force?
       localStorage.removeItem(IMPORT_KEY);
       return;
     }
+    const prevImports = localStorage.getItem(IMPORTS_KEY);
     localStorage.setItem(IMPORTS_KEY, JSON.stringify(clean));
     const legacyOwn = clean.find((item) => item.id === "own");
-    if (legacyOwn) localStorage.setItem(IMPORT_KEY, JSON.stringify(legacyOwn));
-    else localStorage.removeItem(IMPORT_KEY);
+    try {
+      if (legacyOwn) localStorage.setItem(IMPORT_KEY, JSON.stringify(legacyOwn));
+      else localStorage.removeItem(IMPORT_KEY);
+    } catch (err) {
+      try {
+        if (prevImports === null) localStorage.removeItem(IMPORTS_KEY);
+        else localStorage.setItem(IMPORTS_KEY, prevImports);
+      } catch {
+        /* ignore rollback failure */
+      }
+      throw err;
+    }
   };
   try {
     writeOnce();

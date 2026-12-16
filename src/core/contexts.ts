@@ -1,4 +1,5 @@
 import { isCrossTabStale } from "./cross-tab";
+import { isSafeDictKey } from "./json-guard";
 import { evictRegenerableCache, STORAGE_KEYS } from "./storage-keys";
 
 export type ContextSourceType = "read" | "feed" | "story";
@@ -14,7 +15,6 @@ export interface SavedWordContext {
 
 export type WordContextMap = Record<string, SavedWordContext[]>;
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 export const MAX_CONTEXTS_PER_WORD = 3;
 export const MAX_CONTEXT_WORDS = 1_000;
 const MAX_SENTENCE_CHARS = 280;
@@ -51,22 +51,28 @@ export function sanitizeWordContexts(raw: unknown): { map: WordContextMap; dropp
   let dropped = 0;
   const collected: { word: string; list: SavedWordContext[]; newestAt: number }[] = [];
   const byLower = new Map<string, number>();
-  for (const [rawWord, list] of Object.entries(raw as Record<string, unknown>)) {
+  for (const rawWord in raw as Record<string, unknown>) {
+    if (!Object.hasOwn(raw, rawWord)) continue;
+    const list = (raw as Record<string, unknown>)[rawWord];
     const word = rawWord.trim();
-    if (!word || word.length > 80 || FORBIDDEN_KEYS.has(word) || !Array.isArray(list)) {
+    if (!isSafeDictKey(word, 80) || !Array.isArray(list)) {
       dropped++;
       continue;
     }
     const clean: SavedWordContext[] = [];
     const seenSentences = new Set<string>();
-    for (const item of list) {
-      const entry = sanitizeEntry(item);
+    for (let i = 0; i < list.length; i++) {
+      if (clean.length >= MAX_CONTEXTS_PER_WORD) {
+        dropped += list.length - i;
+        break;
+      }
+      const entry = sanitizeEntry(list[i]);
       if (!entry) {
         dropped++;
         continue;
       }
       const key = entry.sentence.toLowerCase();
-      if (seenSentences.has(key) || clean.length >= MAX_CONTEXTS_PER_WORD) {
+      if (seenSentences.has(key)) {
         dropped++;
         continue;
       }
@@ -204,7 +210,7 @@ export function getWordContexts(word: string): SavedWordContext[] {
 export function saveWordContext(word: string, entry: SavedWordContext): boolean {
   const cleanEntry = sanitizeEntry(entry);
   const key = word.trim();
-  if (!cleanEntry || !key || key.length > 80 || FORBIDDEN_KEYS.has(key)) return false;
+  if (!cleanEntry || !isSafeDictKey(key, 80)) return false;
   const all = readWordContexts();
   const lower = key.toLowerCase();
   const existingKey = Object.hasOwn(all, key)
@@ -218,6 +224,23 @@ export function saveWordContext(word: string, entry: SavedWordContext): boolean 
   );
   all[existingKey] = nextList;
   return writeWordContexts(all);
+}
+
+/** 删除指定来源文章/条目关联的所有阅读原句（用于删除自导入文章时彻底清除私密摘录）。 */
+export function removeWordContextsBySource(sourceType: ContextSourceType, sourceId: string): boolean {
+  const cleanId = sourceId.trim();
+  if (!cleanId) return false;
+  const all = readWordContexts();
+  let changed = false;
+  const next: WordContextMap = {};
+  for (const word in all) {
+    if (!Object.hasOwn(all, word)) continue;
+    const filtered = all[word]!.filter((item) => !(item.sourceType === sourceType && item.sourceId === cleanId));
+    if (filtered.length !== all[word]!.length) changed = true;
+    if (filtered.length > 0) next[word] = filtered;
+  }
+  if (!changed) return true;
+  return writeWordContexts(next);
 }
 
 function escapeRegExp(s: string): string {

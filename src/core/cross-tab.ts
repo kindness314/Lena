@@ -1,10 +1,14 @@
-import { CROSS_TAB_GUARD_KEYS } from "./storage-keys";
+import { CROSS_TAB_GUARD_KEYS, STORAGE_KEYS } from "./storage-keys";
 
 export const CROSS_TAB_STALE_EVENT = "lena:cross-tab-stale";
 
 let stale = false;
 let staleKey: string | null = null;
 let listenerBound = false;
+let revGuardActive = false;
+let knownRev: string | null = null;
+let revCounter = 0;
+const tabInstanceId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function isCrossTabStale(): boolean {
   return stale;
@@ -23,16 +27,46 @@ function markStale(key: string | null): void {
   }
 }
 
+/**
+ * 写入前单调修订号比对（弥合双标签页几乎同时打开并发写入时 `storage` 事件尚未投递的窗口）。
+ * 仅在 `initCrossTabGuard()` 激活后执行比对；若磁盘修订号被其他标签页推进则立即转入陈旧只读态。
+ */
+export function verifyAndBumpCrossTabRev(): boolean {
+  if (stale) return false;
+  if (!revGuardActive || typeof localStorage === "undefined") return true;
+  try {
+    const diskRev = localStorage.getItem(STORAGE_KEYS.syncRev);
+    if (diskRev !== null && diskRev !== knownRev) {
+      markStale(STORAGE_KEYS.syncRev);
+      return false;
+    }
+    const nextRev = `${tabInstanceId}:${++revCounter}`;
+    localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+    knownRev = nextRev;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 function handleStorageEvent(event: StorageEvent): void {
   if (typeof window !== "undefined" && event.storageArea && event.storageArea !== window.localStorage) {
     return;
   }
-  if (event.key === null || CROSS_TAB_GUARD_KEYS.has(event.key)) {
+  if (event.key === null || event.key === STORAGE_KEYS.syncRev || CROSS_TAB_GUARD_KEYS.has(event.key)) {
     markStale(event.key);
   }
 }
 
 export function initCrossTabGuard(): void {
+  if (typeof localStorage !== "undefined" && !revGuardActive) {
+    try {
+      knownRev = localStorage.getItem(STORAGE_KEYS.syncRev);
+      revGuardActive = true;
+    } catch {
+      revGuardActive = false;
+    }
+  }
   if (listenerBound || typeof window === "undefined") return;
   listenerBound = true;
   window.addEventListener("storage", handleStorageEvent);
@@ -42,4 +76,7 @@ export function initCrossTabGuard(): void {
 export function resetCrossTabGuardForTest(): void {
   stale = false;
   staleKey = null;
+  revGuardActive = false;
+  knownRev = null;
+  revCounter = 0;
 }

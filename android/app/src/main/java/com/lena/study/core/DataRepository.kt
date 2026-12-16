@@ -128,6 +128,7 @@ class DataRepository(private val context: Context) {
     }
 
     suspend fun loadSentences(book: String): Map<String, List<List<String>>> {
+        require(book in BOOK_IDS) { "无效词书标识: $book" }
         val base = baseSentencesCache ?: baseSentencesLock.withLock {
             baseSentencesCache ?: withContext(Dispatchers.IO) {
                 json.decodeFromString<Map<String, List<List<String>>>>(readAsset("data/sentences.json")).also {
@@ -149,6 +150,7 @@ class DataRepository(private val context: Context) {
     }
 
     suspend fun loadChatExamples(book: String): Map<String, List<ChatContextExample>> = withContext(Dispatchers.IO) {
+        require(book in BOOK_IDS) { "无效词书标识: $book" }
         synchronized(bookCacheLock) { chatExamplesCache[book] } ?: run {
             val loaded = runCatching {
                 val raw = json.decodeFromString<ChatExamplesFile>(readAsset("data/chat-examples/$book.json"))
@@ -165,6 +167,7 @@ class DataRepository(private val context: Context) {
     }
 
     suspend fun loadStory(book: String): BookStory = withContext(Dispatchers.IO) {
+        require(book in BOOK_IDS) { "无效词书标识: $book" }
         storyCache.getOrPut(book) {
             json.decodeFromString<BookStory>(readAsset("data/stories/$book.json"))
         }

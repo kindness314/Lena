@@ -4,8 +4,11 @@ import { addImported, getImportedList, removeImported } from "../app";
 import { annotate, normalizeForm, resolveWord } from "../core/annotate";
 import type { ArticleSummary } from "../core/articles";
 import { articleCoverFile } from "../core/covers";
+import { removeWordContextsBySource } from "../core/contexts";
+import { isCrossTabStale } from "../core/cross-tab";
 import type { FeedMatch } from "../core/feed";
 import { isImportedArticleId } from "../core/imports";
+import { isSafeDictKey } from "../core/json-guard";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueWords } from "../core/session";
@@ -73,6 +76,7 @@ function readPrefs(): ReaderPrefs {
 }
 
 function savePrefs(prefs: ReaderPrefs): void {
+  if (isCrossTabStale()) return;
   try {
     localStorage.setItem(READER_PREFS_KEY, JSON.stringify(prefs));
   } catch {
@@ -85,13 +89,26 @@ function readProgress(): Record<string, number> {
   try {
     const raw = localStorage.getItem(READER_PROGRESS_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, number>) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const clean: Record<string, number> = {};
+    let count = 0;
+    for (const k in parsed as Record<string, unknown>) {
+      if (!Object.hasOwn(parsed, k)) continue;
+      if (!isSafeDictKey(k, 64)) continue;
+      const v = (parsed as Record<string, unknown>)[k];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) {
+        clean[k] = Math.round(v);
+        if (++count >= 5000) break;
+      }
+    }
+    return clean;
   } catch {
     return {};
   }
 }
 
 function clearProgress(id: string): void {
+  if (isCrossTabStale()) return;
   try {
     const map = readProgress();
     if (Object.hasOwn(map, id)) {
@@ -105,9 +122,11 @@ function clearProgress(id: string): void {
 }
 
 function writeProgress(id: string, pct: number): void {
+  if (isCrossTabStale() || !isSafeDictKey(id, 64)) return;
+  const safePct = Number.isFinite(pct) ? Math.min(100, Math.max(0, Math.round(pct))) : 0;
   try {
     const map = readProgress();
-    map[id] = Math.round(pct);
+    map[id] = safePct;
     localStorage.setItem(READER_PROGRESS_KEY, JSON.stringify(map));
     localStorage.setItem(READER_LAST_KEY, id);
   } catch {
@@ -585,6 +604,7 @@ export function reader(
                   ac.abort();
                   delete ctx.state.reads[id];
                   clearProgress(id);
+                  removeWordContextsBySource("read", id);
                   ctx.save();
                   location.hash = "#/read";
                 },

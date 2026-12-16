@@ -1,6 +1,11 @@
 package com.lena.study.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
@@ -8,6 +13,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -17,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -36,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -43,11 +51,14 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.lena.study.R
@@ -419,9 +430,18 @@ fun VoiceChatPane(
         stopShadowPlayer()
         cancelVoiceRecorder()
         vm.stopTts()
+        val alreadyHasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
         onRequestAudioPermission { granted ->
             if (!granted) {
                 vm.showToast("需要麦克风权限才能进行语音对话录音")
+                return@onRequestAudioPermission
+            }
+            if (asHold && !alreadyHasPermission) {
+                // 首次按住触发系统权限弹窗时手指已离开按钮，严禁在授权回调里自动开启长按录音造成漏录/卡死
+                vm.showToast("麦克风权限已授予，请重新按住或点击说话")
                 return@onRequestAudioPermission
             }
             if (useDeviceStt) {
@@ -1067,10 +1087,43 @@ private fun VoiceProviderConfigDialog(
         replyTtsSource = replyTtsSource,
     )
 
+    fun Context.findHostActivity(): Activity? {
+        var cur: Context? = this
+        while (cur is ContextWrapper) {
+            if (cur is Activity) return cur
+            cur = cur.baseContext
+        }
+        return cur as? Activity
+    }
+
+    val hostContext = LocalContext.current
+    DisposableEffect(hostContext) {
+        val actWindow = hostContext.findHostActivity()?.window
+        val hadSecure = actWindow != null && (actWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+        actWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            if (!hadSecure) {
+                actWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!testing) onDismiss() },
         title = { Text("配置语音对话供应商") },
         text = {
+            val dialogView = LocalView.current
+            DisposableEffect(dialogView) {
+                val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                dlgWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { dlgWindow?.setHideOverlayWindows(true) }
+                }
+                dialogView.filterTouchesWhenObscured = true
+                onDispose {
+                    dlgWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1096,6 +1149,10 @@ private fun VoiceProviderConfigDialog(
                     },
                     singleLine = true,
                     visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                    ),
                     label = { Text("访问令牌（Bearer Key，本地服务可留空）") },
                     placeholder = {
                         Text(

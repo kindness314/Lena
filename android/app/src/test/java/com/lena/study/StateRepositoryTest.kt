@@ -52,7 +52,7 @@ class StateRepositoryTest {
 
         val seam = clean.words["seam"]!!
         assertEquals(5, seam.box)
-        assertEquals(240.0, seam.s!!, 0.001)
+        assertEquals(365.0, seam.s!!, 0.001)
         assertEquals(1.0, seam.d!!, 0.001)
 
         assertEquals(2, clean.chat.msgs.size)

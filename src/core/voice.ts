@@ -110,14 +110,18 @@ const recordingExtensions: Record<string, string> = {
 
 export function voiceBase(value: string): string {
   const message = "请输入 HTTPS API 基础地址，地址中不可包含账号、密码、查询参数或片段。";
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 2048 || /[\u0000-\u001f\u007f]/.test(trimmed)) throw new Error(message);
   let url: URL;
   try {
-    url = new URL(value.trim());
+    url = new URL(trimmed);
   } catch {
     throw new Error(message);
   }
   if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href)) throw new Error(message);
-  return url.href.replace(/\/+$/, "");
+  let end = url.href.length;
+  while (end > 0 && url.href.charCodeAt(end - 1) === 47 /* / */) end--;
+  return url.href.slice(0, end);
 }
 
 function responseText(value: unknown, limit: number): string {

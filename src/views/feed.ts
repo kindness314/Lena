@@ -62,7 +62,8 @@ export function renderFeed(ctx: Ctx, param?: string): HTMLElement {
       } else {
         readingPosition = undefined;
       }
-      const matchQuery = params.get("q");
+      const rawMatchQuery = params.get("q");
+      const matchQuery = rawMatchQuery ? rawMatchQuery.slice(0, 100) : null;
       const match = matchQuery ? searchFeed([entry], matchQuery, "all", ctx.forms, ctx.lookup)[0]?.match : undefined;
       return reader(ctx, { ...entry, category: TITLES[entry.kind] }, "feed", back, match);
     }

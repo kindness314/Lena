@@ -237,7 +237,13 @@ fun ReadScreen(
         }
         if (openedArticle?.id == id) return@LaunchedEffect
         loadingArticle = true
-        val loaded = runCatching { vm.loadArticle(id) }.getOrNull()
+        val loaded = try {
+            vm.loadArticle(id)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
         loadingArticle = false
         if (loaded != null) {
             openedArticle = loaded
@@ -258,7 +264,13 @@ fun ReadScreen(
         openArticleJob = scope.launch {
             loadingArticle = true
             try {
-                val art = runCatching { vm.loadArticle(id) }.getOrNull()
+                val art = try {
+                    vm.loadArticle(id)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    null
+                }
                 if (art != null) {
                     openedArticleSource = sourceHint
                     openedArticle = art

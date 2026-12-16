@@ -407,7 +407,10 @@ object VoicePresetCatalog {
         strictOffline: Boolean,
         explicitVoiceName: String = "",
     ): SystemVoiceInfo? {
-        val englishVoices = voices.filter { it.localeTag.lowercase().startsWith("en") }
+        val englishVoices = voices.filter { v ->
+            v.localeTag.lowercase().startsWith("en") &&
+                v.features.none { f -> f.equals("notInstalled", ignoreCase = true) }
+        }
         val pool = if (strictOffline) englishVoices.filter { !it.isNetworkRequired } else englishVoices
         if (pool.isEmpty()) return null
 

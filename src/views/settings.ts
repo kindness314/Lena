@@ -1,10 +1,23 @@
 import { h } from "../core/dom";
 import type { Ctx } from "../app";
 import { ARTICLE_CAT_FILES } from "../core/articles";
-import { hasBlockedCampaignLoad, readBookCampaign, writeBookCampaign } from "../core/book-campaign";
+import {
+  clearUnsavedBookCampaign,
+  hasBlockedCampaignLoad,
+  readBookCampaign,
+  resyncCampaignLoadBlocked,
+  writeBookCampaign,
+} from "../core/book-campaign";
 import { writeWordContexts } from "../core/contexts";
+import { isCrossTabStale } from "../core/cross-tab";
 import { writeImportedArticles } from "../core/imports";
-import { applyTheme, restoreWorkspacePrefsRaw, snapshotWorkspacePrefsRaw, writeWorkspacePrefs } from "../core/prefs";
+import {
+  applyTheme,
+  PREF_KEYS,
+  restoreWorkspacePrefsRaw,
+  snapshotWorkspacePrefsRaw,
+  writeWorkspacePrefs,
+} from "../core/prefs";
 import { localDay } from "../core/random";
 import { dueCount } from "../core/review";
 import { SCENES } from "../core/scenes";
@@ -395,29 +408,43 @@ export function renderSettings(ctx: Ctx): HTMLElement {
             if (request !== selection || !preview.isConnected || confirm.disabled) return;
             confirm.disabled = true;
             try {
+              if (isCrossTabStale()) {
+                throw new Error("检测到其他标签页已修改学习进度，请刷新本页后再导入备份。");
+              }
+              const wasCampaignBlocked = hasBlockedCampaignLoad();
               const current = campaign ? readBookCampaign() : undefined;
-              const nextCampaign = campaignMode === "legacy" ? parseWorkspaceBackup(raw, current).campaign : campaign;
+              const nextCampaign =
+                campaignMode === "legacy" && current && campaign
+                  ? {
+                      ...current,
+                      books: { ...current.books, ...(campaign.books.cet6 ? { cet6: campaign.books.cet6 } : {}) },
+                      journal: campaign.journal,
+                    }
+                  : campaign;
               const previousState = localStorage.getItem(STORAGE_KEY);
               const previousCampaignRaw = localStorage.getItem(STORAGE_KEYS.campaign);
               const previousImportsRaw = localStorage.getItem(STORAGE_KEYS.importsV2);
               const previousLegacyImportRaw = localStorage.getItem(STORAGE_KEYS.importLegacy);
               const previousContextsRaw = localStorage.getItem(STORAGE_KEYS.wordContexts);
               const previousPrefs = snapshotWorkspacePrefsRaw();
-              const restoreRawKey = (key: string, val: string | null) => {
+              const restoreRawKey = (key: string, val: string | null): boolean => {
                 try {
                   if (val === null) localStorage.removeItem(key);
                   else localStorage.setItem(key, val);
+                  return true;
                 } catch {
-                  /* ignore best-effort restore */
+                  return false;
                 }
               };
-              const rollbackAll = (): void => {
-                // 先清空所有可能已写入的新键腾出满额空间，再按「先核心 state、后辅助键」恢复原始快照
+              const rollbackAll = (): boolean => {
+                clearUnsavedBookCampaign();
+                // 先清空所有可能已写入的新键与偏好键腾出满额空间，再按「先核心 state、后辅助键」恢复原始快照
                 for (const key of [
                   STORAGE_KEYS.wordContexts,
                   STORAGE_KEYS.importsV2,
                   STORAGE_KEYS.importLegacy,
                   STORAGE_KEYS.campaign,
+                  ...Object.values(PREF_KEYS),
                   STORAGE_KEY,
                 ]) {
                   try { localStorage.removeItem(key); } catch { /* noop */ }
@@ -425,13 +452,24 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                 try {
                   if (previousState !== null) localStorage.setItem(STORAGE_KEY, previousState);
                 } catch {
+                  resyncCampaignLoadBlocked(wasCampaignBlocked);
                   throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
                 }
-                restoreRawKey(STORAGE_KEYS.campaign, previousCampaignRaw);
-                restoreRawKey(STORAGE_KEYS.importsV2, previousImportsRaw);
-                restoreRawKey(STORAGE_KEYS.importLegacy, previousLegacyImportRaw);
-                restoreRawKey(STORAGE_KEYS.wordContexts, previousContextsRaw);
-                restoreWorkspacePrefsRaw(previousPrefs);
+                const auxOk = [
+                  restoreRawKey(STORAGE_KEYS.campaign, previousCampaignRaw),
+                  restoreRawKey(STORAGE_KEYS.importsV2, previousImportsRaw),
+                  restoreRawKey(STORAGE_KEYS.importLegacy, previousLegacyImportRaw),
+                  restoreRawKey(STORAGE_KEYS.wordContexts, previousContextsRaw),
+                  restoreWorkspacePrefsRaw(previousPrefs),
+                ].every(Boolean);
+                resyncCampaignLoadBlocked(wasCampaignBlocked);
+                return auxOk;
+              };
+              const failWithRollback = (msg: string): never => {
+                const full = rollbackAll();
+                throw new Error(
+                  full ? `${msg}，已恢复原有学习数据。` : `${msg}；核心学习数据已恢复，但部分辅助记录未能完整回滚，请刷新核对。`,
+                );
               };
               // 写入新 state 前先释放可再生缓存及将被替换的旧辅助键，避免 newState + oldAux 双倍峰值触碰 5 MB 配额
               evictRegenerableCache();
@@ -447,24 +485,19 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               try {
                 localStorage.setItem(STORAGE_KEY, stateJson);
               } catch {
-                rollbackAll();
-                throw new Error("本机存储空间不足，无法写入学习数据，已恢复原数据。");
+                failWithRollback("本机存储空间不足，无法写入学习数据");
               }
-              if (nextCampaign && current && !writeBookCampaign(nextCampaign, { force: true })) {
-                rollbackAll();
-                throw new Error("无法写入主线和任务簿，已恢复原有学习数据。");
+              if (nextCampaign && current && !writeBookCampaign(nextCampaign, { force: true, skipUnsavedBuffer: true })) {
+                failWithRollback("无法写入主线和任务簿");
               }
               if (imports !== undefined && !writeImportedArticles(imports, { force: true })) {
-                rollbackAll();
-                throw new Error("无法写入自导入文章（可能存储空间不足），已恢复原有学习数据。");
+                failWithRollback("无法写入自导入文章（可能存储空间不足）");
               }
               if (contexts !== undefined && !writeWordContexts(contexts, { force: true })) {
-                rollbackAll();
-                throw new Error("无法写入阅读原句收藏（可能存储空间不足），已恢复原有学习数据。");
+                failWithRollback("无法写入阅读原句收藏（可能存储空间不足）");
               }
-              if (prefs && !writeWorkspacePrefs(prefs, { replace: true })) {
-                rollbackAll();
-                throw new Error("无法写入偏好设置（可能存储空间不足），已恢复原有学习数据。");
+              if (prefs && !writeWorkspacePrefs(prefs, { replace: true, force: true })) {
+                failWithRollback("无法写入偏好设置（可能存储空间不足）");
               }
             } catch (err) {
               backupStatus.textContent = `导入失败：${(err as Error).message}`;
@@ -498,6 +531,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     }
   }
 
+  const includePrivateBackup = h("input", {
+    attrs: { type: "checkbox", checked: "" },
+  }) as HTMLInputElement;
+
   const exportBtn = h("button", {
     class: "chip",
     text: "导出备份",
@@ -508,7 +545,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
           backupStatus.textContent = "当前本地存档处于损坏保护态，暂不可导出残缺进度，请先导入历史备份或重置后再导出。";
           return;
         }
-        const blob = new Blob([exportWorkspaceBackup(st, readBookCampaign())], { type: "application/json" });
+        const blob = new Blob(
+          [exportWorkspaceBackup(st, readBookCampaign(), undefined, undefined, undefined, { includePrivateImports: includePrivateBackup.checked })],
+          { type: "application/json" },
+        );
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
         a.download = `lena-backup-${localDay(Date.now())}.json`;
@@ -575,7 +615,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
           "span",
           {},
           h("strong", { text: "单词发音" }),
-          h("small", { class: "muted", text: "用浏览器自带语音朗读英文单词与例句；能否离线取决于系统语音包。" }),
+          h("small", { class: "muted", text: "用浏览器自带语音朗读英文单词与例句；部分浏览器默认语音可能将文本发往系统云端合成，能否离线取决于系统语音包。" }),
         ),
       ),
       h(
@@ -605,7 +645,18 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       "section",
       { class: "card stack" },
       h("h2", { text: "学习备份" }),
-      h("p", { class: "muted", text: "可手动下载 JSON，无损备份学习进度、设置、主线、任务簿、书架阅读进度、复习与画风偏好、游戏纪录及自导入文章。语音供应商配置与访问令牌不入备份。" }),
+      h("p", { class: "muted", text: "可手动下载 JSON，无损备份学习进度、设置、主线、任务簿、书架阅读进度、复习与画风偏好、游戏纪录。语音供应商配置与访问令牌不入备份。" }),
+      h(
+        "label",
+        { class: "switch-row" },
+        includePrivateBackup,
+        h(
+          "span",
+          {},
+          h("strong", { text: "包含自导入文章与私密阅读原句" }),
+          h("small", { class: "muted", text: "取消勾选后，导出的 JSON 将排除个人粘贴文章及对应原句摘录。" }),
+        ),
+      ),
       h("div", { class: "row" }, exportBtn, importBtn),
       file,
       preview,

@@ -24,12 +24,15 @@ const BOOKS = ["zk", "gk", "cet4", "cet6", "cet6_full", "ielts", "toefl"];
 function copyDir(src, dst, skipDirs = new Set()) {
   fs.mkdirSync(dst, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Refusing to follow symlink during asset export: ${path.join(src, entry.name)}`);
+    }
     if (entry.name.endsWith(".md")) continue;
     if (entry.isDirectory() && skipDirs.has(entry.name)) continue;
     const s = path.join(src, entry.name);
     const d = path.join(dst, entry.name);
     if (entry.isDirectory()) copyDir(s, d);
-    else fs.copyFileSync(s, d);
+    else if (entry.isFile()) fs.copyFileSync(s, d);
   }
 }
 
@@ -150,10 +153,15 @@ function verifyStaging() {
       layers.push(rig.eyes_gaze.sclera, rig.eyes_gaze.iris, rig.eyes_gaze.frame);
     }
     for (const layer of layers) {
-      if (!layer?.file || !Array.isArray(layer.box) || layer.box.length < 4) {
+      if (!layer?.file || typeof layer.file !== "string" || !/^[A-Za-z0-9._-]+\.webp$/.test(layer.file) || !Array.isArray(layer.box) || layer.box.length < 4) {
         throw new Error(`Invalid rig layer spec in ${id}/rig.json`);
       }
-      const [w, h] = readWebpDimensions(path.join(dir, layer.file));
+      const resolvedLayer = path.resolve(dir, layer.file);
+      const resolvedDir = path.resolve(dir);
+      if (!resolvedLayer.startsWith(resolvedDir + path.sep)) {
+        throw new Error(`Path traversal detected in ${id}/rig.json: ${layer.file}`);
+      }
+      const [w, h] = readWebpDimensions(resolvedLayer);
       if (w !== layer.box[2] || h !== layer.box[3]) {
         throw new Error(`WebP dimension mismatch in ${id}/${layer.file}: got ${w}x${h}, expected ${layer.box[2]}x${layer.box[3]}`);
       }

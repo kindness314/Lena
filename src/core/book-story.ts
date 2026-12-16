@@ -49,15 +49,21 @@ async function fetchChapterJson(book: BookId, depth: number): Promise<readonly P
     return raw;
   }
   const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
-  const signal =
-    typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
-      ? AbortSignal.timeout(12_000)
-      : undefined;
-  const res = await fetch(`${base}data/${rel}`, signal ? { signal } : undefined);
-  if (!res.ok) throw new Error(`加载剧情章节 ${rel} 失败 (${res.status})`);
-  const raw: unknown = await res.json();
-  if (!isPassageList(raw)) throw new Error(`剧情章节格式异常: ${rel}`);
-  return raw;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const res = await fetch(`${base}data/${rel}`, { redirect: "error", signal: controller.signal });
+    if (!res.ok) throw new Error(`加载剧情章节 ${rel} 失败 (${res.status})`);
+    const ct = res.headers?.get?.("content-type")?.toLowerCase() ?? "";
+    if (ct && !ct.includes("json") && !ct.includes("octet-stream")) {
+      throw new Error(`加载剧情章节 ${rel} 返回了非 JSON 响应`);
+    }
+    const raw: unknown = await res.json();
+    if (!isPassageList(raw)) throw new Error(`剧情章节格式异常: ${rel}`);
+    return raw;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function loadCore(book: BookId): Promise<BookStoryCore> {

@@ -1,4 +1,5 @@
 import type { Goal, Msg, ReviewLogEntry, State, WordState } from "./types";
+import { isSafeDictKey, validateJsonStructureBounds } from "./json-guard";
 import { freshStory, sanitizeStory } from "./story-model";
 import { STORAGE_KEYS } from "./storage-keys";
 import { BOOK_IDS, DEFAULT_BOOK, isBookId } from "./wordbooks";
@@ -78,7 +79,6 @@ function sanitizeMsg(value: unknown, index: number): Msg | null {
   return msg;
 }
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_WORDS = 30_000;
 const MAX_READS = 5_000;
 const MAX_TASKS = 5_000;
@@ -156,18 +156,17 @@ export function sanitizeStateWithReport(
 
   const words: Record<string, WordState> = {};
   let wordCount = 0;
-  const wordEntries = Object.entries(value.words);
-  for (let i = 0; i < wordEntries.length; i++) {
-    const [key, raw] = wordEntries[i]!;
+  for (const key in value.words) {
+    if (!Object.hasOwn(value.words, key)) continue;
     if (wordCount >= MAX_WORDS) {
-      dropped.words += wordEntries.length - i;
-      break;
-    }
-    if (FORBIDDEN_KEYS.has(key) || !key || key.length > 80) {
       dropped.words++;
       continue;
     }
-    const state = sanitizeWordState(raw);
+    if (!isSafeDictKey(key, 80)) {
+      dropped.words++;
+      continue;
+    }
+    const state = sanitizeWordState(value.words[key]);
     if (state) {
       words[key] = state;
       wordCount++;
@@ -187,17 +186,17 @@ export function sanitizeStateWithReport(
   const reads: Record<string, number> = {};
   if (isRecord(value.reads)) {
     let readCount = 0;
-    const readEntries = Object.entries(value.reads);
-    for (let i = 0; i < readEntries.length; i++) {
-      const [key, raw] = readEntries[i]!;
+    for (const key in value.reads) {
+      if (!Object.hasOwn(value.reads, key)) continue;
       if (readCount >= MAX_READS) {
-        dropped.reads += readEntries.length - i;
-        break;
-      }
-      if (FORBIDDEN_KEYS.has(key) || !key || key.length > 96) {
         dropped.reads++;
         continue;
       }
+      if (!isSafeDictKey(key, 96)) {
+        dropped.reads++;
+        continue;
+      }
+      const raw = value.reads[key];
       if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
         reads[key] = Math.min(MAX_COUNTER, Math.trunc(raw));
         readCount++;
@@ -226,17 +225,17 @@ export function sanitizeStateWithReport(
   const tasks: Record<string, boolean> = {};
   if (isRecord(value.tasks)) {
     let taskCount = 0;
-    const taskEntries = Object.entries(value.tasks);
-    for (let i = 0; i < taskEntries.length; i++) {
-      const [key, raw] = taskEntries[i]!;
+    for (const key in value.tasks) {
+      if (!Object.hasOwn(value.tasks, key)) continue;
       if (taskCount >= MAX_TASKS) {
-        dropped.tasks += taskEntries.length - i;
-        break;
-      }
-      if (FORBIDDEN_KEYS.has(key) || !key || key.length > 32) {
         dropped.tasks++;
         continue;
       }
+      if (!isSafeDictKey(key, 32)) {
+        dropped.tasks++;
+        continue;
+      }
+      const raw = value.tasks[key];
       if (typeof raw === "boolean") {
         tasks[key] = raw;
         taskCount++;
@@ -363,6 +362,7 @@ export function exportJson(state: State): string {
 
 export function importJson(raw: string): State {
   if (new TextEncoder().encode(raw).byteLength > 6 * 1024 * 1024) throw new Error("备份文件过大（超过 6 MB）");
+  validateJsonStructureBounds(raw);
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

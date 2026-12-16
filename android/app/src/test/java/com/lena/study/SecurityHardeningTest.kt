@@ -177,4 +177,87 @@ class SecurityHardeningTest {
         assertEquals(h1, h2)
         assertEquals(40, h1.length)
     }
+
+    @Test
+    fun ssrfGuardsBlockRfc8215Nat64MulticastTeredoEmptyUserinfoAndTrailingDotLocalhost() {
+        // RFC 8215 local-use NAT64 64:ff9b:1::/48 must be blocked
+        assertTrue(isNonPublicAddress(InetAddress.getByName("64:ff9b:1::8c52:7204")))
+        // NAT64 multicast 224.0.0.1 & TEST-NET-1 192.0.2.1 must be blocked
+        assertTrue(isNonPublicAddress(InetAddress.getByName("64:ff9b::e000:0001")))
+        assertTrue(isNonPublicAddress(InetAddress.getByName("64:ff9b::c000:0201")))
+        // IPv4-compatible ::127.0.0.1 and Teredo 2001:0000::/32 must be blocked
+        assertTrue(isNonPublicAddress(InetAddress.getByName("::127.0.0.1")))
+        assertTrue(isNonPublicAddress(InetAddress.getByName("2001:0000:4136:e378:8000:63bf:3fff:fdd2")))
+        // Empty userinfo @ and trailing-dot localhost must be rejected
+        for (url in listOf("https://@example.com/pack.zip", "https://localhost./pack.zip")) {
+            try {
+                validatePublicHttpsDownloadUrl(url)
+                fail("Expected URL to be rejected: $url")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    fun validateJsonStructureBoundsRejectsDeepNestingBeforeAstParsing() {
+        val deep = "[".repeat(40) + "0" + "]".repeat(40)
+        try {
+            StateRepository.validateJsonStructureBounds(deep)
+            fail("Expected deep JSON to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            StateRepository.parseBackupStrict(deep)
+            fail("Expected deep backup JSON to be rejected before AST build")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun sanitizeWebPrefsPreservesLargeReaderProgressAndCrossPlatformReaderTiers() {
+        val progressMap = (1..1200).associate { "art_$it" to JsonPrimitive(it % 101) }
+        val prefs = JsonObject(
+            mapOf(
+                "readerProgress" to JsonObject(progressMap),
+                "readerPrefs" to JsonObject(mapOf("size" to JsonPrimitive(0), "leading" to JsonPrimitive(2))),
+                "reviewStyle" to JsonPrimitive("quiz"),
+            ),
+        )
+        val cleaned = StateRepository.sanitizeWebPrefsJson(prefs)
+        assertNotNull(cleaned)
+        assertEquals(1200, (cleaned!!["readerProgress"] as JsonObject).size)
+
+        val mapped = StateRepository.applyWebPrefsToNative(cleaned, NativePrefs())
+        assertEquals(16, mapped.readerFontSize)
+        assertEquals(1.85f, mapped.readerLineScale, 0.01f)
+        assertEquals("quiz", mapped.reviewStyle)
+
+        val exported = StateRepository.mergeNativePrefsIntoWebJson(null, NativePrefs(readerFontSize = 18, readerLineScale = 1.65f))
+        val rp = exported["readerPrefs"] as JsonObject
+        assertEquals(1, (rp["size"] as JsonPrimitive).content.toInt())
+        assertEquals(1, (rp["leading"] as JsonPrimitive).content.toInt())
+    }
+
+    @Test
+    fun voiceUrlGuardsBlockMetadataEmptyUserinfoAndTraversalAndAudioMagicValidatesHeaders() {
+        for (bad in listOf(
+            "http://169.254.169.254/latest/meta-data",
+            "https://@api.example.com/v1",
+            "https://api.example.com/v1/../admin",
+            "https://api.example.com/v1/%2e%2e/admin",
+        )) {
+            try {
+                normalizeVoiceBaseUrl(bad)
+                fail("Expected voice URL rejection: $bad")
+            } catch (_: VoiceProviderException) {
+                // expected
+            }
+        }
+        assertTrue(hasValidAudioMagic(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 0x03)))
+        assertTrue(hasValidAudioMagic(byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0x00)))
+        assertFalse(hasValidAudioMagic("<html>error</html>".toByteArray(Charsets.UTF_8)))
+    }
 }

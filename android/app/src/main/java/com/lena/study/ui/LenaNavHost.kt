@@ -1,5 +1,6 @@
 package com.lena.study.ui
 
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -12,8 +13,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import com.lena.study.R
 import com.lena.study.core.BOOK_LABELS
 import kotlinx.coroutines.delay
@@ -31,6 +34,19 @@ enum class MainTab(
     STORY("剧情", drawableRes = R.drawable.ic_story),
     READ("阅读", drawableRes = R.drawable.ic_book),
     PROFILE("我的", vectorIcon = Icons.Rounded.Person),
+}
+
+@Composable
+private fun SecureDialogOverlayGuard() {
+    val dialogView = LocalView.current
+    DisposableEffect(dialogView) {
+        dialogView.filterTouchesWhenObscured = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            runCatching { dlgWindow?.setHideOverlayWindows(true) }
+        }
+        onDispose {}
+    }
 }
 
 @Composable
@@ -233,6 +249,7 @@ fun LenaNavHost(
             onDismissRequest = { vm.dismissShareImport() },
             title = { Text("确认导入外部分享文本？") },
             text = {
+                SecureDialogOverlayGuard()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (shared.title.isNotBlank()) {
                         Text("标题：${shared.title}", style = MaterialTheme.typography.titleSmall)
@@ -264,6 +281,7 @@ fun LenaNavHost(
             onDismissRequest = { vm.dismissBackupImport() },
             title = { Text("确认恢复此备份？") },
             text = {
+                SecureDialogOverlayGuard()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("备份包含：${p.wordCount} 个单词记录 · 词书「${BOOK_LABELS[p.book] ?: p.book}」· 已完成 ${p.completedRoutes} 条剧情路线 · ${p.readCount} 篇阅读 · ${p.goalCount} 个目标。")
                     Text(
@@ -293,7 +311,10 @@ fun LenaNavHost(
         AlertDialog(
             onDismissRequest = {},
             title = { Text("本地存档需要恢复") },
-            text = { Text(notice) },
+            text = {
+                SecureDialogOverlayGuard()
+                Text(notice)
+            },
             confirmButton = {
                 Button(onClick = onImportBackup) { Text("导入备份") }
             },

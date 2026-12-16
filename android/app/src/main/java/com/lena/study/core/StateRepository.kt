@@ -114,13 +114,18 @@ class StateRepository(private val filesDir: File) {
         }
     }
 
-    private fun enqueueWrite(file: File, label: String, encode: () -> String) {
+    private fun enqueueWrite(
+        file: File,
+        label: String,
+        rotateBak: Boolean = true,
+        encode: () -> String,
+    ) {
         if (writeProtectedFiles.contains(file.name)) return
         ioExecutor.execute {
             if (writeProtectedFiles.contains(file.name)) return@execute
             runCatching {
                 val encoded = encode()
-                writeAtomic(file, encoded)
+                writeAtomic(file, encoded, rotateBak = rotateBak)
             }.onFailure { err ->
                 onWriteError?.invoke("保存${label}失败：${err.message ?: "存储不可用"}")
             }
@@ -221,6 +226,12 @@ class StateRepository(private val filesDir: File) {
         }.getOrNull()
     }
 
+    private fun readBoundedUtf8Locked(file: File, maxBytes: Long = MAX_BACKUP_BYTES.toLong()): String {
+        val len = file.length()
+        require(len in 0L..maxBytes) { "本地存档体积超过安全上限" }
+        return file.readText(Charsets.UTF_8)
+    }
+
     private fun <T> loadWithRecoveryInternal(
         file: File,
         validateRaw: (String) -> Unit,
@@ -231,7 +242,8 @@ class StateRepository(private val filesDir: File) {
             val bak = bakFileOf(file)
             if (bak.exists()) {
                 val fromBak = runCatching {
-                    val raw = bak.readText(Charsets.UTF_8)
+                    val raw = readBoundedUtf8Locked(bak)
+                    validateJsonStructureBounds(raw)
                     validateRaw(raw)
                     sanitize(decode(raw))
                 }.getOrNull()
@@ -244,7 +256,8 @@ class StateRepository(private val filesDir: File) {
         }
 
         val primary = runCatching {
-            val raw = file.readText(Charsets.UTF_8)
+            val raw = readBoundedUtf8Locked(file)
+            validateJsonStructureBounds(raw)
             validateRaw(raw)
             sanitize(decode(raw))
         }
@@ -256,7 +269,8 @@ class StateRepository(private val filesDir: File) {
         val bak = bakFileOf(file)
         if (bak.exists()) {
             val fromBak = runCatching {
-                val raw = bak.readText(Charsets.UTF_8)
+                val raw = readBoundedUtf8Locked(bak)
+                validateJsonStructureBounds(raw)
                 validateRaw(raw)
                 sanitize(decode(raw))
             }.getOrNull()
@@ -334,8 +348,8 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveDailyWordle(record: DailyWordleRecord) {
-        writeProtectedFiles.remove(wordleFile.name)
-        enqueueWrite(wordleFile, "每日猜词记录") { json.encodeToString(record) }
+        val wasProtected = writeProtectedFiles.remove(wordleFile.name)
+        enqueueWrite(wordleFile, "每日猜词记录", rotateBak = !wasProtected) { json.encodeToString(record) }
     }
 
     fun loadNativePrefs(): NativePrefs = when (val res = loadWithRecovery<NativePrefs>(prefsFile)) {
@@ -344,8 +358,8 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveNativePrefs(prefs: NativePrefs) {
-        writeProtectedFiles.remove(prefsFile.name)
-        enqueueWrite(prefsFile, "本地偏好") { json.encodeToString(prefs) }
+        val wasProtected = writeProtectedFiles.remove(prefsFile.name)
+        enqueueWrite(prefsFile, "本地偏好", rotateBak = !wasProtected) { json.encodeToString(prefs) }
     }
 
     fun saveNativePrefsSync(prefs: NativePrefs, forceUnprotect: Boolean = false): Result<Unit> =
@@ -365,8 +379,8 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveImportedArticles(articles: List<ImportedArticle>) {
-        writeProtectedFiles.remove(importedFile.name)
-        enqueueWrite(importedFile, "自导入文章") { json.encodeToString(articles) }
+        val wasProtected = writeProtectedFiles.remove(importedFile.name)
+        enqueueWrite(importedFile, "自导入文章", rotateBak = !wasProtected) { json.encodeToString(articles) }
     }
 
     fun saveImportedArticlesSync(articles: List<ImportedArticle>, forceUnprotect: Boolean = false): Result<Unit> =
@@ -379,8 +393,8 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveVoiceConfig(config: VoiceConfig) {
-        writeProtectedFiles.remove(voiceConfigFile.name)
-        enqueueWrite(voiceConfigFile, "语音供应商配置") { json.encodeToString(config) }
+        val wasProtected = writeProtectedFiles.remove(voiceConfigFile.name)
+        enqueueWrite(voiceConfigFile, "语音供应商配置", rotateBak = !wasProtected) { json.encodeToString(config) }
     }
 
     fun hasPreImportSnapshot(): Boolean = preImportStateFile.exists()
@@ -412,21 +426,41 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun loadPreImportSnapshotFull(): Result<PreImportSnapshot> = runCatching {
-        require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
-        val st = sanitizeAppState(json.decodeFromString<AppState>(preImportStateFile.readText(Charsets.UTF_8))).first
-        val camp = if (preImportCampaignFile.exists()) {
-            runCatching { sanitizeBookCampaign(json.decodeFromString<BookCampaign>(preImportCampaignFile.readText(Charsets.UTF_8))) }.getOrNull()
-        } else null
-        val prefs = if (preImportPrefsFile.exists()) {
-            runCatching { json.decodeFromString<NativePrefs>(preImportPrefsFile.readText(Charsets.UTF_8)) }.getOrNull()
-        } else null
-        val imports = if (preImportImportsFile.exists()) {
-            runCatching { sanitizeImportedArticlesList(json.decodeFromString<List<ImportedArticle>>(preImportImportsFile.readText(Charsets.UTF_8))) }.getOrNull()
-        } else null
-        val contexts = if (preImportContextsFile.exists()) {
-            runCatching { sanitizeWordContexts(json.decodeFromString<Map<String, List<SavedWordContext>>>(preImportContextsFile.readText(Charsets.UTF_8))) }.getOrNull()
-        } else null
-        PreImportSnapshot(st, camp, prefs, imports, contexts)
+        synchronized(fileLock) {
+            require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
+            val stateRaw = readBoundedUtf8Locked(preImportStateFile)
+            validateJsonStructureBounds(stateRaw)
+            val st = sanitizeAppState(json.decodeFromString<AppState>(stateRaw)).first
+            val camp = if (preImportCampaignFile.exists()) {
+                runCatching {
+                    val raw = readBoundedUtf8Locked(preImportCampaignFile)
+                    validateJsonStructureBounds(raw)
+                    sanitizeBookCampaign(json.decodeFromString<BookCampaign>(raw))
+                }.getOrNull()
+            } else null
+            val prefs = if (preImportPrefsFile.exists()) {
+                runCatching {
+                    val raw = readBoundedUtf8Locked(preImportPrefsFile)
+                    validateJsonStructureBounds(raw)
+                    json.decodeFromString<NativePrefs>(raw)
+                }.getOrNull()
+            } else null
+            val imports = if (preImportImportsFile.exists()) {
+                runCatching {
+                    val raw = readBoundedUtf8Locked(preImportImportsFile)
+                    validateJsonStructureBounds(raw)
+                    sanitizeImportedArticlesList(json.decodeFromString<List<ImportedArticle>>(raw))
+                }.getOrNull()
+            } else null
+            val contexts = if (preImportContextsFile.exists()) {
+                runCatching {
+                    val raw = readBoundedUtf8Locked(preImportContextsFile)
+                    validateJsonStructureBounds(raw)
+                    sanitizeWordContexts(json.decodeFromString<Map<String, List<SavedWordContext>>>(raw))
+                }.getOrNull()
+            } else null
+            PreImportSnapshot(st, camp, prefs, imports, contexts)
+        }
     }
 
     fun loadPreImportSnapshot(): Result<Triple<AppState, BookCampaign?, NativePrefs?>> =
@@ -472,8 +506,8 @@ class StateRepository(private val filesDir: File) {
     }
 
     fun saveWordContexts(contexts: Map<String, List<SavedWordContext>>) {
-        writeProtectedFiles.remove(wordContextsFile.name)
-        enqueueWrite(wordContextsFile, "阅读原句收藏") { json.encodeToString(sanitizeWordContexts(contexts)) }
+        val wasProtected = writeProtectedFiles.remove(wordContextsFile.name)
+        enqueueWrite(wordContextsFile, "阅读原句收藏", rotateBak = !wasProtected) { json.encodeToString(sanitizeWordContexts(contexts)) }
     }
 
     fun saveWordContextsSync(contexts: Map<String, List<SavedWordContext>>, forceUnprotect: Boolean = false): Result<Unit> {
@@ -574,12 +608,65 @@ class StateRepository(private val filesDir: File) {
         private const val MAX_CHAT_MSGS = 200
         private const val MAX_MSG_OPTS = 8
         private const val MAX_JOURNAL_ENTRIES = 30_000
+        private const val MAX_JSON_PARSE_DEPTH = 24
+        private const val MAX_JSON_STRUCT_TOKENS = 1_200_000
         private const val MAX_JSON_DEPTH = 6
         private const val MAX_JSON_NODES = 600
         private const val MAX_JSON_BYTES = 64 * 1024
         private const val MAX_IMPORT_ARTICLE_CHARS = MAX_IMPORT_CHARS
         private const val MAX_IMPORT_ARTICLE_PARAS = 400
         private val WHITESPACE_RE = Regex("\\s+")
+
+        /**
+         * 零分配 O(N) 线性预检 JSON 嵌套深度与结构节点总数，在调用递归型 `parseToJsonElement` /
+         * `decodeFromString` 之前拦截超深 `[[[...`（防 ART/JVM StackOverflowError）与超密 `[0,0,...]` 内存放大攻击。
+         */
+        fun validateJsonStructureBounds(
+            raw: String,
+            maxDepth: Int = MAX_JSON_PARSE_DEPTH,
+            maxTokens: Int = MAX_JSON_STRUCT_TOKENS,
+        ) {
+            var inString = false
+            var escaped = false
+            var depth = 0
+            var tokens = 0
+            val n = raw.length
+            var i = 0
+            while (i < n) {
+                val c = raw[i]
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (c == '\\') {
+                        escaped = true
+                    } else if (c == '"') {
+                        inString = false
+                    }
+                } else {
+                    when (c) {
+                        '"' -> inString = true
+                        '{', '[' -> {
+                            depth++
+                            if (depth > maxDepth) {
+                                throw IllegalArgumentException("备份或存档 JSON 嵌套层级过深，已拒绝解析")
+                            }
+                            if (++tokens > maxTokens) {
+                                throw IllegalArgumentException("备份或存档 JSON 结构节点过多，已拒绝解析")
+                            }
+                        }
+                        '}', ']' -> {
+                            if (depth > 0) depth--
+                        }
+                        ',', ':' -> {
+                            if (++tokens > maxTokens) {
+                                throw IllegalArgumentException("备份或存档 JSON 结构节点过多，已拒绝解析")
+                            }
+                        }
+                    }
+                }
+                i++
+            }
+        }
 
         /** 零拷贝计算 UTF-8 字节长度，避免为校验 6 MB 备份上限额外分配 6 MB ByteArray。 */
         private fun utf8ByteLength(s: String): Int {
@@ -685,7 +772,131 @@ class StateRepository(private val filesDir: File) {
             listOf("commons", "charter", "retreat"),
         )
 
+        /**
+         * 按 Web `WorkspacePrefs` + Android `NativePrefs` 双端白名单结构化校验 `prefs`，
+         * 允许合法大容量映射（`readerProgress` ≤ 5000、`wordleDaily` ≤ 800、`arcadeBest` ≤ 200），
+         * 不再因超过 600 节点将合法 Web 备份偏好整块清零。
+         */
+        fun sanitizeWebPrefsJson(root: JsonElement?): JsonObject? {
+            val obj = root as? JsonObject ?: return null
+            val out = LinkedHashMap<String, JsonElement>()
+            var unknownCount = 0
+
+            for ((rawKey, value) in obj) {
+                val key = rawKey.trim()
+                if (key.isEmpty() || key.length > 64) continue
+                when (key) {
+                    "readerProgress" -> {
+                        val m = value as? JsonObject ?: continue
+                        val clean = LinkedHashMap<String, JsonElement>()
+                        for ((rk, rv) in m) {
+                            if (clean.size >= 5_000) break
+                            val ck = rk.trim()
+                            val v = runCatching { rv.jsonPrimitive.floatOrNull }.getOrNull()
+                            if (ck.isNotEmpty() && ck.length <= 64 && v != null && v.isFinite() && v in 0f..100f) {
+                                clean[ck] = JsonPrimitive(kotlin.math.round(v).toInt().coerceIn(0, 100))
+                            }
+                        }
+                        if (clean.isNotEmpty()) out[key] = JsonObject(clean)
+                    }
+                    "wordleDaily" -> {
+                        val m = value as? JsonObject ?: continue
+                        val clean = LinkedHashMap<String, JsonElement>()
+                        for ((dk, dv) in m) {
+                            if (clean.size >= 800) break
+                            val ck = dk.trim()
+                            val flag = runCatching { dv.jsonPrimitive.booleanOrNull }.getOrNull()
+                            if (ck.isNotEmpty() && ck.length <= 48 && flag == true) {
+                                clean[ck] = JsonPrimitive(true)
+                            }
+                        }
+                        if (clean.isNotEmpty()) out[key] = JsonObject(clean)
+                    }
+                    "arcadeBest" -> {
+                        val m = value as? JsonObject ?: continue
+                        val clean = LinkedHashMap<String, JsonElement>()
+                        for ((ak, av) in m) {
+                            if (clean.size >= 200) break
+                            val ck = ak.trim()
+                            val score = runCatching { av.jsonPrimitive.intOrNull }.getOrNull()
+                            if (ck.isNotEmpty() && ck.length <= 48 && score != null && score >= 0) {
+                                clean[ck] = JsonPrimitive(score.coerceAtMost(MAX_COUNTER))
+                            }
+                        }
+                        if (clean.isNotEmpty()) out[key] = JsonObject(clean)
+                    }
+                    "galWardrobe" -> {
+                        val m = value as? JsonObject ?: continue
+                        val clean = LinkedHashMap<String, JsonElement>()
+                        for ((wk, wv) in m) {
+                            if (clean.size >= 32) break
+                            val ck = wk.trim()
+                            val s = (wv as? JsonPrimitive)?.takeIf { it.isString }?.content
+                            if (ck.isNotEmpty() && ck.length <= 32 && s != null && s.length <= 64) {
+                                clean[ck] = JsonPrimitive(s)
+                            }
+                        }
+                        if (clean.isNotEmpty()) out[key] = JsonObject(clean)
+                    }
+                    "readerPrefs" -> {
+                        val m = value as? JsonObject ?: continue
+                        val sz = runCatching { m["size"]?.jsonPrimitive?.floatOrNull }.getOrNull()
+                            ?.takeIf { it.isFinite() }
+                        val ld = runCatching { m["leading"]?.jsonPrimitive?.floatOrNull }.getOrNull()
+                            ?.takeIf { it.isFinite() }
+                        val clean = LinkedHashMap<String, JsonElement>()
+                        if (sz != null) clean["size"] = JsonPrimitive(sz.toInt().coerceIn(0, 24))
+                        if (ld != null) clean["leading"] = JsonPrimitive(ld.coerceIn(0f, 2.2f))
+                        if (clean.isNotEmpty()) out[key] = JsonObject(clean)
+                    }
+                    "readerLast", "galOutfit" -> {
+                        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                        if (!s.isNullOrEmpty() && s.length <= 64) out[key] = JsonPrimitive(s)
+                    }
+                    "reviewStyle" -> {
+                        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        if (s == "flashcard" || s == "quiz") out[key] = JsonPrimitive(s)
+                    }
+                    "galArtStyle" -> {
+                        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        if (s == "anime" || s == "classic" || s == "live2d") out[key] = JsonPrimitive(s)
+                    }
+                    "galCastMode", "galAnimeCast", "galAnimeCastMode" -> {
+                        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        if (s == "auto" || s == "lena") out[key] = JsonPrimitive(s)
+                    }
+                    "galSprite", "galAnimeSprite", "galHideSprite", "galAnimeHideSprite", "galShowZh" -> {
+                        val b = runCatching { value.jsonPrimitive.booleanOrNull }.getOrNull()
+                        if (b != null) out[key] = JsonPrimitive(b)
+                    }
+                    "galBoxOpacity" -> {
+                        val f = runCatching { value.jsonPrimitive.floatOrNull }.getOrNull()
+                        if (f != null && f.isFinite()) out[key] = JsonPrimitive(f.coerceIn(0.15f, 0.90f))
+                    }
+                    "readerFontSize" -> {
+                        val v = runCatching { value.jsonPrimitive.intOrNull }.getOrNull()
+                        if (v != null) out[key] = JsonPrimitive(v.coerceIn(15, 24))
+                    }
+                    "readerLineScale" -> {
+                        val f = runCatching { value.jsonPrimitive.floatOrNull }.getOrNull()
+                        if (f != null && f.isFinite()) out[key] = JsonPrimitive(f.coerceIn(1.4f, 2.0f))
+                    }
+                    else -> {
+                        if (unknownCount < 32) {
+                            val safeUnknown = sanitizeBoundedJsonElement(value)
+                            if (safeUnknown != null) {
+                                out[key] = safeUnknown
+                                unknownCount++
+                            }
+                        }
+                    }
+                }
+            }
+            return JsonObject(out)
+        }
+
         private fun validateCoreStateJson(raw: String): JsonObject {
+            validateJsonStructureBounds(raw)
             val rootEl = runCatching { sharedJson.parseToJsonElement(raw) }.getOrElse {
                 throw IllegalArgumentException("文件不是合法的 JSON 格式")
             }
@@ -772,7 +983,7 @@ class StateRepository(private val filesDir: File) {
 
         fun sanitizeWordState(ws: WordState): WordState {
             val cleanBox = ws.box.coerceIn(0, SrsEngine.INTERVALS.lastIndex)
-            val cleanS = ws.s?.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(0.5, 240.0)
+            val cleanS = ws.s?.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(0.5, 365.0)
             val cleanD = ws.d?.takeIf { it.isFinite() }?.coerceIn(1.0, 10.0)
             return WordState(
                 box = cleanBox,
@@ -861,7 +1072,7 @@ class StateRepository(private val filesDir: File) {
                 .filter { it.name.isNotBlank() && ISO_DAY_RE.matches(it.date.take(10)) }
                 .map { g -> g.copy(id = g.id.trim().take(64), name = g.name.trim().take(80), date = g.date.take(10)) }
                 .distinctBy { it.id.ifBlank { "${it.name}:${it.date}" } }
-                .take(50)
+                .take(200)
 
             val cleanReads = LinkedHashMap<String, Int>()
             for ((k, v) in st.reads) {
@@ -907,7 +1118,7 @@ class StateRepository(private val filesDir: File) {
                 .takeLast(200)
 
             val safeStory = sanitizeBoundedJsonElement(st.story)
-            val safePrefs = sanitizeBoundedJsonElement(st.prefs)
+            val safePrefs = sanitizeWebPrefsJson(st.prefs)
             if (st.story != null && safeStory == null) {
                 warnings.add("备份中的番外进度结构异常，已自动忽略")
             }
@@ -1033,7 +1244,7 @@ class StateRepository(private val filesDir: File) {
                 val bucket = byLower.getOrPut(lower) { word to mutableListOf() }.second
                 for (item in list) {
                     val sent = item.sentence.trim().replace(WHITESPACE_RE, " ").take(280)
-                    val srcId = item.sourceId.trim().take(120)
+                    val srcId = item.sourceId.trim().take(96)
                     if (sent.length < 4 || srcId.isEmpty()) continue
                     val srcType = when (item.sourceType) {
                         "read", "feed", "story" -> item.sourceType
@@ -1042,7 +1253,7 @@ class StateRepository(private val filesDir: File) {
                     bucket.add(
                         SavedWordContext(
                             sentence = sent,
-                            surface = item.surface?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+                            surface = item.surface?.trim()?.takeIf { it.isNotEmpty() }?.take(64),
                             sourceType = srcType,
                             sourceId = srcId,
                             sourceTitle = item.sourceTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
@@ -1081,14 +1292,25 @@ class StateRepository(private val filesDir: File) {
             base["galAnimeHideSprite"] = JsonPrimitive(np.galAnimeHideSprite)
             base["galShowZh"] = JsonPrimitive(np.galShowZh)
             base["galBoxOpacity"] = JsonPrimitive(np.galBoxOpacity.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.90f) ?: 0.56f)
-            val safeLineScale = np.readerLineScale.takeIf { it.isFinite() }?.coerceIn(1.4f, 2.2f) ?: 1.6f
-            base["readerFontSize"] = JsonPrimitive(np.readerFontSize.coerceIn(15, 24))
+            val safeFontSize = np.readerFontSize.coerceIn(15, 24)
+            val safeLineScale = np.readerLineScale.takeIf { it.isFinite() }?.coerceIn(1.4f, 2.0f) ?: 1.6f
+            base["readerFontSize"] = JsonPrimitive(safeFontSize)
             base["readerLineScale"] = JsonPrimitive(safeLineScale)
-            // 同步写入 Web 标准 prefs 键名，保障 Android → Web 备份还原偏好互通
+            // 同步写入 Web 标准 prefs 档位索引（0=紧凑/小, 1=标准, 2=宽松/大），避免 Web 导入把字号像素截断为 2
+            val webSizeTier = when {
+                safeFontSize <= 16 -> 0
+                safeFontSize <= 19 -> 1
+                else -> 2
+            }
+            val webLeadingTier = when {
+                safeLineScale < 1.60f -> 0
+                safeLineScale < 1.78f -> 1
+                else -> 2
+            }
             base["readerPrefs"] = JsonObject(
                 mapOf(
-                    "size" to JsonPrimitive(np.readerFontSize.coerceIn(15, 24)),
-                    "leading" to JsonPrimitive(safeLineScale),
+                    "size" to JsonPrimitive(webSizeTier),
+                    "leading" to JsonPrimitive(webLeadingTier),
                 ),
             )
             base["galSprite"] = JsonPrimitive(!np.galHideSprite)
@@ -1110,8 +1332,25 @@ class StateRepository(private val filesDir: File) {
                 } else null
             }?.toMap()
             val readerPrefsObj = obj["readerPrefs"] as? JsonObject
-            val webFontSize = runCatching { readerPrefsObj?.get("size")?.jsonPrimitive?.intOrNull }.getOrNull()
-            val webLineScale = runCatching { readerPrefsObj?.get("leading")?.jsonPrimitive?.floatOrNull }.getOrNull()
+            val webFontSize = runCatching { readerPrefsObj?.get("size")?.jsonPrimitive?.intOrNull }.getOrNull()?.let { raw ->
+                when (raw) {
+                    0 -> 16
+                    1 -> 18
+                    2 -> 21
+                    in 15..24 -> raw
+                    else -> null
+                }
+            }
+            val webLineScale = runCatching { readerPrefsObj?.get("leading")?.jsonPrimitive?.floatOrNull }.getOrNull()?.let { raw ->
+                if (!raw.isFinite()) null
+                else when {
+                    raw == 0f -> 1.55f
+                    raw == 1f -> 1.65f
+                    raw == 2f -> 1.85f
+                    raw in 1.4f..2.0f -> raw
+                    else -> null
+                }
+            }
             val webHideClassic = runCatching { obj["galSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()?.let { !it }
             val webHideAnime = runCatching { obj["galAnimeSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()?.let { !it }
             val webAnimeCast = runCatching { obj["galAnimeCast"]?.jsonPrimitive?.content }.getOrNull()
@@ -1123,7 +1362,7 @@ class StateRepository(private val filesDir: File) {
                     ?.takeIf { it == "anime" || it == "classic" || it == "live2d" } ?: current.galArtStyle,
                 galCastMode = runCatching { obj["galCastMode"]?.jsonPrimitive?.content }.getOrNull()
                     ?.takeIf { it == "auto" || it == "lena" } ?: current.galCastMode,
-                galPinnedOutfit = runCatching { obj["galOutfit"]?.jsonPrimitive?.content }.getOrNull()
+                galPinnedOutfit = (obj["galOutfit"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?.trim()?.takeIf { it.isNotBlank() && it.length <= 64 } ?: current.galPinnedOutfit,
                 galHideSprite = runCatching { obj["galHideSprite"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
                     ?: webHideClassic

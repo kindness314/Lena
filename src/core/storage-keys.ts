@@ -30,6 +30,7 @@ export const STORAGE_KEY_REGISTRY = {
   feedOnline: { key: "lena.feed.online.v1", category: "cache" },
   offlineMarks: { key: "lena.offline.packs.v2", category: "device" },
   voiceProvider: { key: "lena.voice.provider.v1", category: "device" },
+  syncRev: { key: "lena.rev.v1", category: "device" },
 } as const satisfies Record<string, StorageKeySpec>;
 
 export type StorageKeyName = keyof typeof STORAGE_KEY_REGISTRY;
@@ -55,6 +56,7 @@ export const STORAGE_KEYS = {
   feedOnline: STORAGE_KEY_REGISTRY.feedOnline.key,
   offlineMarks: STORAGE_KEY_REGISTRY.offlineMarks.key,
   voiceProvider: STORAGE_KEY_REGISTRY.voiceProvider.key,
+  syncRev: STORAGE_KEY_REGISTRY.syncRev.key,
 } as const;
 
 /** 损坏主线存档转存前缀（归属本机恢复副件，不纳入备份）。 */

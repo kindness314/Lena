@@ -1,6 +1,7 @@
 import { importLegacyCampaign, newBookCampaign, sanitizeBookCampaign, type BookCampaign } from "./book-campaign";
 import { readWordContexts, sanitizeWordContexts, type WordContextMap } from "./contexts";
 import { readImportedArticles, sanitizeImportedArticles } from "./imports";
+import { validateJsonStructureBounds } from "./json-guard";
 import { readWorkspacePrefs, sanitizeWorkspacePrefs, type WorkspacePrefs } from "./prefs";
 import { sanitizeStateWithReport, type StateTruncationReport } from "./state";
 import type { Article, State } from "./types";
@@ -33,10 +34,21 @@ export function exportWorkspaceBackup(
   prefs?: WorkspacePrefs,
   imports?: readonly Article[],
   contexts?: WordContextMap,
+  opts?: { includePrivateImports?: boolean },
 ): string {
+  const includePrivate = opts?.includePrivateImports ?? true;
   const savedPrefs = prefs ?? readWorkspacePrefs();
-  const savedImports = imports !== undefined ? sanitizeImportedArticles(imports).items : readImportedArticles();
-  const savedContexts = contexts !== undefined ? sanitizeWordContexts(contexts).map : readWordContexts();
+  const savedImports = includePrivate
+    ? (imports !== undefined ? sanitizeImportedArticles(imports).items : readImportedArticles())
+    : [];
+  const rawContexts = contexts !== undefined ? sanitizeWordContexts(contexts).map : readWordContexts();
+  const savedContexts: WordContextMap = includePrivate
+    ? rawContexts
+    : Object.fromEntries(
+        Object.entries(rawContexts)
+          .map(([w, list]) => [w, list.filter((e) => !e.sourceId.startsWith("own") && !e.sourceId.startsWith("user_"))] as const)
+          .filter(([, list]) => list.length > 0),
+      );
   // 紧凑序列化：避免美化缩进造成 1.6–1.75× 体积膨胀触碰双端 6 MB 导入门禁
   return JSON.stringify({
     ...state,
@@ -61,6 +73,7 @@ export type WorkspaceBackup = {
 
 export function parseWorkspaceBackup(raw: string, current?: BookCampaign): WorkspaceBackup {
   if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) throw new Error("备份文件过大（超过 6 MB）");
+  validateJsonStructureBounds(raw);
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -97,7 +110,7 @@ export function parseWorkspaceBackup(raw: string, current?: BookCampaign): Works
     ...(truncated ? { truncated } : {}),
   };
   const { campaign } = record;
-  if (campaign && typeof campaign === "object" && "version" in campaign) {
+  if (campaign && typeof campaign === "object" && !Array.isArray(campaign) && Object.hasOwn(campaign, "version")) {
     const version = (campaign as { version?: unknown }).version;
     if (version === 1) {
       return {
@@ -113,10 +126,16 @@ export function parseWorkspaceBackup(raw: string, current?: BookCampaign): Works
         campaign: sanitizeBookCampaign(campaign),
       };
     }
+    const safeVersionLabel =
+      typeof version === "number" && Number.isFinite(version)
+        ? String(version).slice(0, 16)
+        : typeof version === "string"
+          ? version.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 16) || "?"
+          : "?";
     return {
       ...base,
       campaignMode: "retain",
-      warning: `备份中的主线剧情版本（v${String(version)}）不被当前版本识别，将保留本机现有主线进度。`,
+      warning: `备份中的主线剧情版本（v${safeVersionLabel}）不被当前版本识别，将保留本机现有主线进度。`,
     };
   }
   return { ...base, campaignMode: "retain" };

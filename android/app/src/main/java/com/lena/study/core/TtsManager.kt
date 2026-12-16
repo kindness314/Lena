@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -481,7 +482,7 @@ class TtsManager(
                 speakSystem(clean, safeRate, accent, gen, strictOffline = true, preset = null, systemVoiceName = "")
                 return@launch
             }
-            val downloaded = fetchStandardAudio(clean, accent, cacheFile)
+            val downloaded = fetchStandardAudio(clean, accent, cacheFile, gen)
             if (currentGen() != gen) {
                 completeGen(gen, false)
                 return@launch
@@ -623,7 +624,7 @@ class TtsManager(
         return try {
             val client = VoiceClient(req.config, req.token)
             val clip = client.speech(text, voiceOverride = req.voiceName)
-            if (clip.bytes.size < 256) return false
+            if (clip.bytes.size < 256 || !hasValidAudioMagic(clip.bytes)) return false
             tmp.writeBytes(clip.bytes)
             if (!tmp.renameTo(target)) {
                 target.writeBytes(clip.bytes)
@@ -642,7 +643,7 @@ class TtsManager(
         return words.size <= 3 && text.length <= 36 && !Regex("[.!?。！？,;:()]").containsMatchIn(text)
     }
 
-    private fun fetchStandardAudio(text: String, accent: String, target: File): Boolean {
+    private fun fetchStandardAudio(text: String, accent: String, target: File, gen: Long): Boolean {
         val urls = buildList {
             val encoded = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
             if (isShortPhrase(text)) {
@@ -653,7 +654,8 @@ class TtsManager(
             add("https://fanyi.baidu.com/gettts?lan=$lan&text=$encoded&spd=3&source=web")
         }
         for (urlStr in urls) {
-            if (downloadMp3(urlStr, target)) {
+            if (currentGen() != gen) return false
+            if (downloadMp3(urlStr, target, gen)) {
                 trimCacheIfNeeded()
                 return true
             }
@@ -661,7 +663,7 @@ class TtsManager(
         return false
     }
 
-    private fun downloadMp3(urlStr: String, target: File): Boolean {
+    private fun downloadMp3(urlStr: String, target: File, gen: Long): Boolean {
         var conn: HttpURLConnection? = null
         val tmp = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
         return try {
@@ -676,11 +678,14 @@ class TtsManager(
             val ct = conn.contentType.orEmpty().lowercase()
             if (!ct.contains("audio") && !ct.contains("mpeg") && !ct.contains("octet-stream")) return false
             val maxAudioBytes = 1_500_000
+            val declaredLen = conn.contentLengthLong
+            if (declaredLen > maxAudioBytes.toLong()) return false
             val baos = ByteArrayOutputStream()
             conn.inputStream.use { ins ->
                 val buf = ByteArray(8192)
                 var total = 0
                 while (true) {
+                    if (currentGen() != gen) return false
                     val r = ins.read(buf)
                     if (r <= 0) break
                     total += r
@@ -689,7 +694,7 @@ class TtsManager(
                 }
             }
             val bytes = baos.toByteArray()
-            if (bytes.size < 512) return false
+            if (bytes.size < 512 || !hasValidAudioMagic(bytes)) return false
             tmp.writeBytes(bytes)
             if (!tmp.renameTo(target)) {
                 target.writeBytes(bytes)
@@ -830,34 +835,45 @@ class TtsManager(
             completeGen(gen, false)
             return
         }
-        val hasVoice = applySystemVoice(accent, preset, strictOffline, systemVoiceName)
-        if (!hasVoice && strictOffline) {
-            onOfflineUnavailable?.invoke("本机未安装英文离线语音包，请在系统设置中下载英语离线语音")
-            completeGen(gen, false)
-            return
-        }
+        var offlineMissing = false
         synchronized(playerLock) {
             if (currentGen() != gen) {
                 completeGen(gen, false)
                 return
             }
-            if (!requestFocus()) {
-                completeGen(gen, false)
-                return
+            val hasVoice = applySystemVoice(accent, preset, strictOffline, systemVoiceName)
+            if (!hasVoice && strictOffline) {
+                offlineMissing = true
+            } else {
+                if (!requestFocus()) {
+                    completeGen(gen, false)
+                    return
+                }
+                val effectivePitch = (preset?.pitch ?: 1.0f).coerceIn(0.6f, 1.4f)
+                val effectiveRate = (rate * (preset?.rateMultiplier ?: 1.0f)).coerceIn(0.55f, 1.6f)
+                if (!lipSyncGate.setSystemDriverIfCurrent(gen, Live2dSpeechLipSync.HybridSpeechDriver(text, effectiveRate))) {
+                    completeGen(gen, false)
+                    return
+                }
+                engine.setPitch(effectivePitch)
+                engine.setSpeechRate(effectiveRate)
+                engine.stop()
+                val speakParams = if (strictOffline) {
+                    Bundle().apply {
+                        putString(TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS, "false")
+                    }
+                } else {
+                    null
+                }
+                val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, speakParams, "lena_$gen")
+                if (code != TextToSpeech.SUCCESS) {
+                    completeGen(gen, false)
+                }
             }
-            val effectivePitch = (preset?.pitch ?: 1.0f).coerceIn(0.6f, 1.4f)
-            val effectiveRate = (rate * (preset?.rateMultiplier ?: 1.0f)).coerceIn(0.55f, 1.6f)
-            if (!lipSyncGate.setSystemDriverIfCurrent(gen, Live2dSpeechLipSync.HybridSpeechDriver(text, effectiveRate))) {
-                completeGen(gen, false)
-                return
-            }
-            engine.setPitch(effectivePitch)
-            engine.setSpeechRate(effectiveRate)
-            engine.stop()
-            val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lena_$gen")
-            if (code != TextToSpeech.SUCCESS) {
-                completeGen(gen, false)
-            }
+        }
+        if (offlineMissing) {
+            onOfflineUnavailable?.invoke("本机未安装英文离线语音包，请在系统设置中下载英语离线语音")
+            completeGen(gen, false)
         }
     }
 
@@ -869,7 +885,7 @@ class TtsManager(
     }
 
     private fun isCachedAudioFile(file: File): Boolean =
-        (file.extension == "mp3" || file.extension == "wav") && file.name != "voice_reply_play.mp3"
+        (file.extension == "mp3" || file.extension == "wav") && !file.name.startsWith("voice_reply_")
 
     private fun trimCacheIfNeeded() {
         synchronized(cacheTrimLock) {
