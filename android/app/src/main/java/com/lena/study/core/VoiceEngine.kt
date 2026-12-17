@@ -422,131 +422,134 @@ class HttpVoiceTransport : VoiceTransport {
             }
         }
 
-        val task = Runnable {
-            try {
-                if (cancelled.get() || !cont.isActive) return@Runnable
-                val uri = URI(request.url)
-                val scheme = uri.scheme?.lowercase() ?: throw VoiceProviderException("API 基础地址协议无效。")
-                val originalHost = uri.host?.trim()?.lowercase()?.removePrefix("[")?.removeSuffix("]")?.trimEnd('.')
-                    ?: throw VoiceProviderException("API 基础地址缺少有效主机名。")
-                val resolved = InetAddress.getAllByName(originalHost)
-                if (cancelled.get() || !cont.isActive) return@Runnable
-                if (resolved.isEmpty() || resolved.any { isMetadataOrForbiddenVoiceAddress(it) }) {
-                    throw VoiceProviderException("目标地址解析到链路本地、元数据或受限网段，已拒绝连接。")
-                }
-                val pinnedAddr = resolved.first()
-                val ipLiteral = pinnedAddr.hostAddress?.substringBefore('%')
-                    ?: throw VoiceProviderException("无法确定目标服务器 IP。")
-                val pinnedHost = if (pinnedAddr is Inet6Address) "[$ipLiteral]" else ipLiteral
-                val pathPart = uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
-                val filePart = if (uri.rawQuery != null) "$pathPart?${uri.rawQuery}" else pathPart
-                val pinnedUrl = URL(scheme, pinnedHost, uri.port, filePart)
-                val defaultPort = if (scheme == "https") 443 else 80
-                val hostForHeader = if (originalHost.contains(':')) "[$originalHost]" else originalHost
-                val hostHeader = if (uri.port > 0 && uri.port != defaultPort) "$hostForHeader:${uri.port}" else hostForHeader
-                val conn = (pinnedUrl.openConnection() as HttpURLConnection).apply {
-                    requestMethod = request.method
-                    connectTimeout = request.connectTimeoutMs
-                    readTimeout = request.readTimeoutMs
-                    // 禁止自动重定向，避免携带 Bearer Token 跳转到非预期源站
-                    instanceFollowRedirects = false
-                    useCaches = false
-                    doInput = true
-                    setRequestProperty("Host", hostHeader)
-                    if (this is HttpsURLConnection) {
-                        val defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
-                        sslSocketFactory = PinnedHostSniSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), originalHost)
-                        hostnameVerifier = HostnameVerifier { _, session -> defaultVerifier.verify(originalHost, session) }
+        // 显式实现 Runnable 避免 Java SAM + finally/runCatching 触发 Kotlin 2.1.10 编译器死循环（KT-74242）
+        val task = object : Runnable {
+            override fun run() {
+                try {
+                    if (cancelled.get() || !cont.isActive) return
+                    val uri = URI(request.url)
+                    val scheme = uri.scheme?.lowercase() ?: throw VoiceProviderException("API 基础地址协议无效。")
+                    val originalHost = uri.host?.trim()?.lowercase()?.removePrefix("[")?.removeSuffix("]")?.trimEnd('.')
+                        ?: throw VoiceProviderException("API 基础地址缺少有效主机名。")
+                    val resolved = InetAddress.getAllByName(originalHost)
+                    if (cancelled.get() || !cont.isActive) return
+                    if (resolved.isEmpty() || resolved.any { isMetadataOrForbiddenVoiceAddress(it) }) {
+                        throw VoiceProviderException("目标地址解析到链路本地、元数据或受限网段，已拒绝连接。")
                     }
-                    for ((k, v) in request.headers) {
-                        setRequestProperty(k, v)
+                    val pinnedAddr = resolved.first()
+                    val ipLiteral = pinnedAddr.hostAddress?.substringBefore('%')
+                        ?: throw VoiceProviderException("无法确定目标服务器 IP。")
+                    val pinnedHost = if (pinnedAddr is Inet6Address) "[$ipLiteral]" else ipLiteral
+                    val pathPart = uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
+                    val filePart = if (uri.rawQuery != null) "$pathPart?${uri.rawQuery}" else pathPart
+                    val pinnedUrl = URL(scheme, pinnedHost, uri.port, filePart)
+                    val defaultPort = if (scheme == "https") 443 else 80
+                    val hostForHeader = if (originalHost.contains(':')) "[$originalHost]" else originalHost
+                    val hostHeader = if (uri.port > 0 && uri.port != defaultPort) "$hostForHeader:${uri.port}" else hostForHeader
+                    val conn = (pinnedUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = request.method
+                        connectTimeout = request.connectTimeoutMs
+                        readTimeout = request.readTimeoutMs
+                        // 禁止自动重定向，避免携带 Bearer Token 跳转到非预期源站
+                        instanceFollowRedirects = false
+                        useCaches = false
+                        doInput = true
+                        setRequestProperty("Host", hostHeader)
+                        if (this is HttpsURLConnection) {
+                            val defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+                            sslSocketFactory = PinnedHostSniSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), originalHost)
+                            hostnameVerifier = HostnameVerifier { _, session -> defaultVerifier.verify(originalHost, session) }
+                        }
+                        for ((k, v) in request.headers) {
+                            setRequestProperty(k, v)
+                        }
+                        if (request.body.isNotEmpty()) {
+                            doOutput = true
+                            setFixedLengthStreamingMode(request.body.size)
+                        }
+                    }
+                    synchronized(connLock) {
+                        if (cancelled.get() || !cont.isActive) {
+                            try { conn.disconnect() } catch (_: Throwable) {}
+                            return
+                        }
+                        connRef.set(conn)
+                    }
+                    // 先显式 connect() 并立即复核 cancelled，避免在连接建立瞬间与 disconnect 竞态后继续发送 body
+                    conn.connect()
+                    if (cancelled.get() || !cont.isActive) {
+                        try { conn.disconnect() } catch (_: Throwable) {}
+                        return
                     }
                     if (request.body.isNotEmpty()) {
-                        doOutput = true
-                        setFixedLengthStreamingMode(request.body.size)
-                    }
-                }
-                synchronized(connLock) {
-                    if (cancelled.get() || !cont.isActive) {
-                        runCatching { conn.disconnect() }
-                        return@Runnable
-                    }
-                    connRef.set(conn)
-                }
-                // 先显式 connect() 并立即复核 cancelled，避免在连接建立瞬间与 disconnect 竞态后继续发送 body
-                conn.connect()
-                if (cancelled.get() || !cont.isActive) {
-                    runCatching { conn.disconnect() }
-                    return@Runnable
-                }
-                if (request.body.isNotEmpty()) {
-                    conn.outputStream.use { os ->
-                        if (cancelled.get() || !cont.isActive) {
-                            runCatching { conn.disconnect() }
-                            return@Runnable
-                        }
-                        var off = 0
-                        while (off < request.body.size) {
+                        conn.outputStream.use { os ->
                             if (cancelled.get() || !cont.isActive) {
-                                runCatching { conn.disconnect() }
-                                return@Runnable
+                                try { conn.disconnect() } catch (_: Throwable) {}
+                                return
                             }
-                            val chunk = minOf(16 * 1024, request.body.size - off)
-                            os.write(request.body, off, chunk)
-                            off += chunk
+                            var off = 0
+                            while (off < request.body.size) {
+                                if (cancelled.get() || !cont.isActive) {
+                                    try { conn.disconnect() } catch (_: Throwable) {}
+                                    return
+                                }
+                                val chunk = minOf(16 * 1024, request.body.size - off)
+                                os.write(request.body, off, chunk)
+                                off += chunk
+                            }
+                            if (cancelled.get() || !cont.isActive) {
+                                try { conn.disconnect() } catch (_: Throwable) {}
+                                return
+                            }
+                            os.flush()
                         }
-                        if (cancelled.get() || !cont.isActive) {
-                            runCatching { conn.disconnect() }
-                            return@Runnable
+                    }
+                    if (cancelled.get() || !cont.isActive) return
+                    val code = conn.responseCode
+                    if (cancelled.get() || !cont.isActive) return
+                    if (code in 300..399) {
+                        throw VoiceProviderException("供应商返回了重定向（HTTP $code），为保护令牌已拦截，请填写最终 API 地址。", code)
+                    }
+                    val ct = conn.contentType.orEmpty()
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val bytes = if (stream != null) readBounded(stream, request.maxResponseBytes, cancelled) else ByteArray(0)
+                    if (!cancelled.get() && cont.isActive) {
+                        cont.resume(VoiceHttpResponse(code, ct, bytes))
+                    }
+                } catch (err: CancellationException) {
+                    if (cont.isActive) cont.resumeWithException(err)
+                } catch (err: VoiceProviderException) {
+                    if (!cancelled.get() && cont.isActive) cont.resumeWithException(err)
+                } catch (err: java.net.UnknownServiceException) {
+                    if (!cancelled.get() && cont.isActive) {
+                        val detail = err.message.orEmpty()
+                        val mapped = if (detail.contains("CLEARTEXT", ignoreCase = true)) {
+                            VoiceProviderException("Android 系统安全策略禁止非本机明文 HTTP，局域网服务请启用 HTTPS（仅本机 127.0.0.1 / 10.0.2.2 允许明文调试）。")
+                        } else {
+                            VoiceProviderException("无法连接供应商，请检查网络策略或 API 地址。")
                         }
-                        os.flush()
+                        cont.resumeWithException(mapped)
                     }
-                }
-                if (cancelled.get() || !cont.isActive) return@Runnable
-                val code = conn.responseCode
-                if (cancelled.get() || !cont.isActive) return@Runnable
-                if (code in 300..399) {
-                    throw VoiceProviderException("供应商返回了重定向（HTTP $code），为保护令牌已拦截，请填写最终 API 地址。", code)
-                }
-                val ct = conn.contentType.orEmpty()
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val bytes = if (stream != null) readBounded(stream, request.maxResponseBytes, cancelled) else ByteArray(0)
-                if (!cancelled.get() && cont.isActive) {
-                    cont.resume(VoiceHttpResponse(code, ct, bytes))
-                }
-            } catch (err: CancellationException) {
-                if (cont.isActive) cont.resumeWithException(err)
-            } catch (err: VoiceProviderException) {
-                if (!cancelled.get() && cont.isActive) cont.resumeWithException(err)
-            } catch (err: java.net.UnknownServiceException) {
-                if (!cancelled.get() && cont.isActive) {
-                    val detail = err.message.orEmpty()
-                    val mapped = if (detail.contains("CLEARTEXT", ignoreCase = true)) {
-                        VoiceProviderException("Android 系统安全策略禁止非本机明文 HTTP，局域网服务请启用 HTTPS（仅本机 127.0.0.1 / 10.0.2.2 允许明文调试）。")
-                    } else {
-                        VoiceProviderException("无法连接供应商，请检查网络策略或 API 地址。")
+                } catch (_: javax.net.ssl.SSLException) {
+                    if (!cancelled.get() && cont.isActive) {
+                        cont.resumeWithException(VoiceProviderException("HTTPS 安全证书校验失败，请检查服务端证书配置。"))
                     }
-                    cont.resumeWithException(mapped)
+                } catch (_: java.net.UnknownHostException) {
+                    if (!cancelled.get() && cont.isActive) {
+                        cont.resumeWithException(VoiceProviderException("无法解析供应商域名，请检查网络连接或 API 基础地址。"))
+                    }
+                } catch (_: java.net.SocketTimeoutException) {
+                    if (!cancelled.get() && cont.isActive) {
+                        cont.resumeWithException(VoiceProviderException("连接供应商超时，请检查网络、地址或稍后重试。"))
+                    }
+                } catch (_: Throwable) {
+                    if (!cancelled.get() && cont.isActive) {
+                        cont.resumeWithException(VoiceProviderException("无法连接供应商，请检查网络或 API 地址。"))
+                    }
+                } finally {
+                    val remaining = synchronized(connLock) { connRef.getAndSet(null) }
+                    try { remaining?.disconnect() } catch (_: Throwable) {}
                 }
-            } catch (_: javax.net.ssl.SSLException) {
-                if (!cancelled.get() && cont.isActive) {
-                    cont.resumeWithException(VoiceProviderException("HTTPS 安全证书校验失败，请检查服务端证书配置。"))
-                }
-            } catch (_: java.net.UnknownHostException) {
-                if (!cancelled.get() && cont.isActive) {
-                    cont.resumeWithException(VoiceProviderException("无法解析供应商域名，请检查网络连接或 API 基础地址。"))
-                }
-            } catch (_: java.net.SocketTimeoutException) {
-                if (!cancelled.get() && cont.isActive) {
-                    cont.resumeWithException(VoiceProviderException("连接供应商超时，请检查网络、地址或稍后重试。"))
-                }
-            } catch (_: Throwable) {
-                if (!cancelled.get() && cont.isActive) {
-                    cont.resumeWithException(VoiceProviderException("无法连接供应商，请检查网络或 API 地址。"))
-                }
-            } finally {
-                val remaining = synchronized(connLock) { connRef.getAndSet(null) }
-                runCatching { remaining?.disconnect() }
             }
         }
         try {
