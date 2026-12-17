@@ -2,6 +2,8 @@ package com.lena.study.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +23,7 @@ import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlin.random.Random
 
@@ -53,11 +56,25 @@ fun ReviewScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     var modeName by rememberSaveable { mutableStateOf(ReviewQueueMode.DUE.name) }
-    val mode = ReviewQueueMode.entries.firstOrNull { it.name == modeName } ?: ReviewQueueMode.DUE
+    val initialModeIdx = ReviewQueueMode.entries.indexOfFirst { it.name == modeName }.coerceAtLeast(0)
+    val pagerState = rememberPagerState(
+        initialPage = initialModeIdx,
+        pageCount = { ReviewQueueMode.entries.size },
+    )
+    val mode = ReviewQueueMode.entries[pagerState.currentPage]
+    val scope = rememberCoroutineScope()
     var audioOnly by rememberSaveable { mutableStateOf(false) }
     var roundKey by remember { mutableIntStateOf(0) }
     var autoSwitchedOnce by remember(ui.state.settings.book) { mutableStateOf(false) }
     val effectiveAudioOnly = audioOnly && ui.state.settings.sound
+
+    LaunchedEffect(pagerState.currentPage) {
+        val targetName = ReviewQueueMode.entries[pagerState.currentPage].name
+        if (modeName != targetName) {
+            modeName = targetName
+            roundKey++
+        }
+    }
 
     val quizStyle = ui.nativePrefs.reviewStyle == "quiz"
 
@@ -93,10 +110,12 @@ fun ReviewScreen(
                 when {
                     mistakeCount > 0 -> {
                         modeName = ReviewQueueMode.MISTAKES.name
+                        pagerState.scrollToPage(ReviewQueueMode.MISTAKES.ordinal)
                         roundKey++
                     }
                     recentCount > 0 -> {
                         modeName = ReviewQueueMode.RECENT.name
+                        pagerState.scrollToPage(ReviewQueueMode.RECENT.ordinal)
                         roundKey++
                     }
                 }
@@ -265,32 +284,55 @@ fun ReviewScreen(
         )
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
-        Column(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = mode == ReviewQueueMode.DUE,
-                    onClick = { modeName = ReviewQueueMode.DUE.name; roundKey++ },
-                    label = { Text("到期必刷 $dueCount") },
-                )
-                FilterChip(
-                    selected = mode == ReviewQueueMode.MISTAKES,
-                    onClick = { modeName = ReviewQueueMode.MISTAKES.name; roundKey++ },
-                    label = { Text("错词攻坚 $mistakeCount") },
-                )
-                FilterChip(
-                    selected = mode == ReviewQueueMode.RECENT,
-                    onClick = { modeName = ReviewQueueMode.RECENT.name; roundKey++ },
-                    label = { Text("今日巩固 $recentCount") },
-                )
-            }
+            FilterChip(
+                selected = mode == ReviewQueueMode.DUE,
+                onClick = {
+                    if (mode == ReviewQueueMode.DUE) roundKey++
+                    else scope.launch { pagerState.animateScrollToPage(ReviewQueueMode.DUE.ordinal) }
+                },
+                label = { Text("到期必刷 $dueCount") },
+            )
+            FilterChip(
+                selected = mode == ReviewQueueMode.MISTAKES,
+                onClick = {
+                    if (mode == ReviewQueueMode.MISTAKES) roundKey++
+                    else scope.launch { pagerState.animateScrollToPage(ReviewQueueMode.MISTAKES.ordinal) }
+                },
+                label = { Text("错词攻坚 $mistakeCount") },
+            )
+            FilterChip(
+                selected = mode == ReviewQueueMode.RECENT,
+                onClick = {
+                    if (mode == ReviewQueueMode.RECENT) roundKey++
+                    else scope.launch { pagerState.animateScrollToPage(ReviewQueueMode.RECENT.ordinal) }
+                },
+                label = { Text("今日巩固 $recentCount") },
+            )
+        }
 
-            if (queue.isEmpty()) {
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 0,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { page ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (page != pagerState.currentPage) {
+                    Box(modifier = Modifier.fillMaxSize())
+                } else if (queue.isEmpty()) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -685,6 +727,7 @@ fun ReviewScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

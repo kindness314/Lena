@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +39,7 @@ import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class ArcadeMode(val label: String) {
     BLITZ("词海连消"),
@@ -73,11 +76,21 @@ fun GameScreen(
     isPageActive: Boolean = true,
 ) {
     var modeName by rememberSaveable { mutableStateOf(ArcadeMode.BLITZ.name) }
-    val mode = ArcadeMode.entries.firstOrNull { it.name == modeName } ?: ArcadeMode.BLITZ
+    val initialIdx = ArcadeMode.entries.indexOfFirst { it.name == modeName }.coerceAtLeast(0)
+    val pagerState = rememberPagerState(
+        initialPage = initialIdx,
+        pageCount = { ArcadeMode.entries.size },
+    )
+    val mode = ArcadeMode.entries[pagerState.currentPage]
+    val scope = rememberCoroutineScope()
     val queueCount = ui.state.gameQueue.size
 
+    LaunchedEffect(pagerState.currentPage) {
+        modeName = ArcadeMode.entries[pagerState.currentPage].name
+    }
+
     BackHandler(enabled = isPageActive && mode != ArcadeMode.BLITZ) {
-        modeName = ArcadeMode.BLITZ.name
+        scope.launch { pagerState.animateScrollToPage(ArcadeMode.BLITZ.ordinal) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -98,45 +111,48 @@ fun GameScreen(
         )
 
         SecondaryTabRow(
-            selectedTabIndex = ArcadeMode.entries.indexOf(mode),
+            selectedTabIndex = pagerState.currentPage,
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ArcadeMode.entries.forEach { m ->
                 Tab(
                     selected = mode == m,
-                    onClick = { modeName = m.name },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(m.ordinal) } },
                     text = { Text(m.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                 )
             }
         }
 
-        if (mode == ArcadeMode.WORDLE || mode == ArcadeMode.SCRAMBLE) {
-            // 猜词破译与字母拼图共用全宽自适应容器：同规格 10 列键盘一屏直出、按钮等宽整齐
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                if (mode == ArcadeMode.WORDLE) {
-                    WordlePane(vm, ui)
-                } else {
-                    LetterScramblePane(vm, ui)
-                }
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(14.dp),
-            ) {
-                when (mode) {
-                    ArcadeMode.BLITZ -> WordBlitzPane(vm, ui, onJumpTab)
-                    ArcadeMode.AGENT -> PhraseAgentPane(vm, ui)
-                    ArcadeMode.SCRAMBLE, ArcadeMode.WORDLE -> Unit
-                }
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 0,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { page ->
+            when (ArcadeMode.entries[page]) {
+                ArcadeMode.WORDLE -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) { WordlePane(vm, ui) }
+                ArcadeMode.SCRAMBLE -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) { LetterScramblePane(vm, ui) }
+                ArcadeMode.BLITZ -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                ) { WordBlitzPane(vm, ui, onJumpTab) }
+                ArcadeMode.AGENT -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                ) { PhraseAgentPane(vm, ui) }
             }
         }
     }

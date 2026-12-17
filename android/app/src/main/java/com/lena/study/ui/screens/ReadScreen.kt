@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -205,7 +207,15 @@ fun ReadScreen(
     onReaderImmersiveChange: (Boolean) -> Unit = {},
 ) {
     var subTabName by rememberSaveable { mutableStateOf(ReadSubTab.BOOKS.name) }
-    val subTab = ReadSubTab.entries.firstOrNull { it.name == subTabName } ?: ReadSubTab.BOOKS
+    val initialSubIdx = ReadSubTab.entries.indexOfFirst { it.name == subTabName }.coerceAtLeast(0)
+    val subPagerState = rememberPagerState(
+        initialPage = initialSubIdx,
+        pageCount = { ReadSubTab.entries.size },
+    )
+    val subTab = ReadSubTab.entries[subPagerState.currentPage]
+    LaunchedEffect(subPagerState.currentPage) {
+        subTabName = ReadSubTab.entries[subPagerState.currentPage].name
+    }
     var openedArticleId by rememberSaveable { mutableStateOf<String?>(null) }
     var openedArticleSource by rememberSaveable { mutableStateOf("book") }
     var openedBookKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -290,6 +300,7 @@ fun ReadScreen(
         val targetId = ui.pendingOpenArticleId ?: return@LaunchedEffect
         vm.consumePendingOpenArticleId()
         subTabName = ReadSubTab.IMPORTED.name
+        subPagerState.scrollToPage(ReadSubTab.IMPORTED.ordinal)
         openArticleById(targetId, "imported")
     }
 
@@ -307,6 +318,10 @@ fun ReadScreen(
         } else if (openedBookKey != null) {
             openedBookKey = null
         }
+    }
+
+    BackHandler(enabled = openedArticleId == null && openedBookKey == null && !loadingArticle && subTab != ReadSubTab.BOOKS) {
+        scope.launch { subPagerState.animateScrollToPage(ReadSubTab.BOOKS.ordinal) }
     }
 
     if (openedArticle != null) {
@@ -368,13 +383,13 @@ fun ReadScreen(
         )
 
         SecondaryTabRow(
-            selectedTabIndex = ReadSubTab.entries.indexOf(subTab),
+            selectedTabIndex = subPagerState.currentPage,
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ReadSubTab.entries.forEach { tab ->
                 Tab(
                     selected = subTab == tab,
-                    onClick = { subTabName = tab.name },
+                    onClick = { scope.launch { subPagerState.animateScrollToPage(tab.ordinal) } },
                     text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
@@ -384,80 +399,90 @@ fun ReadScreen(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        if (ui.readerError != null && subTab != ReadSubTab.IMPORTED) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("加载失败：${ui.readerError}", color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { vm.ensureReaderLoaded(forceRetry = true) }) { Text("重新加载") }
+        HorizontalPager(
+            state = subPagerState,
+            beyondViewportPageCount = 0,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { page ->
+            val pageTab = ReadSubTab.entries[page]
+            if (ui.readerError != null && pageTab != ReadSubTab.IMPORTED) {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("加载失败：${ui.readerError}", color = MaterialTheme.colorScheme.error)
+                        Button(onClick = { vm.ensureReaderLoaded(forceRetry = true) }) { Text("重新加载") }
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    when (pageTab) {
+                        ReadSubTab.BOOKS -> BookshelfPane(
+                            ui = ui,
+                            totalBookCount = totalBookCount,
+                            query = shelfQuery,
+                            onQueryChange = { shelfQuery = it },
+                            eraName = shelfEraName,
+                            onEraChange = { shelfEraName = it },
+                            selectedCat = shelfCat,
+                            onCatChange = { shelfCat = it },
+                            selectedLevel = shelfLevel,
+                            onLevelChange = { shelfLevel = it },
+                            lengthName = shelfLengthName,
+                            onLengthChange = { shelfLengthName = it },
+                            statusName = shelfStatusName,
+                            onStatusChange = { shelfStatusName = it },
+                            onlyTranslated = shelfOnlyTranslated,
+                            onOnlyTranslatedChange = { shelfOnlyTranslated = it },
+                            sortName = shelfSortName,
+                            onSortChange = { shelfSortName = it },
+                            groupByBook = shelfGroupByBook,
+                            onGroupByBookChange = { shelfGroupByBook = it },
+                            showFilterPanel = shelfShowFilters,
+                            onShowFilterPanelChange = { shelfShowFilters = it },
+                            onResetFilters = {
+                                shelfQuery = ""
+                                shelfEraName = ShelfEraFilter.ALL.name
+                                shelfCat = "全部"
+                                shelfLevel = "全部"
+                                shelfLengthName = ShelfLengthFilter.ALL.name
+                                shelfStatusName = ShelfReadStatusFilter.ALL.name
+                                shelfOnlyTranslated = false
+                                shelfSortName = ShelfSortMode.MODERN_FIRST.name
+                            },
+                            onOpenBook = { key -> openedBookKey = key },
+                            onOpenId = { id, src -> openArticleById(id, src) },
+                        )
+                        ReadSubTab.FEED -> FeedListPane(
+                            ui = ui,
+                            onOpen = { entry ->
+                                openedArticleSource = "feed"
+                                openedArticle = Article(
+                                    id = entry.id,
+                                    title = entry.title,
+                                    author = entry.author,
+                                    source = entry.source,
+                                    url = entry.url,
+                                    license = entry.license,
+                                    category = entry.topic,
+                                    paragraphs = entry.paragraphs,
+                                )
+                                openedArticleId = entry.id
+                            },
+                        )
+                        ReadSubTab.IMPORTED -> ImportedArticlesPane(
+                            vm = vm,
+                            ui = ui,
+                            onImportTextFile = onImportTextFile,
+                            onOpen = { imp ->
+                                openedArticleSource = "imported"
+                                openedArticle = imp.toArticle()
+                                openedArticleId = imp.id
+                            },
+                        )
+                    }
                 }
             }
-            return
-        }
-
-        when (subTab) {
-            ReadSubTab.BOOKS -> BookshelfPane(
-                ui = ui,
-                totalBookCount = totalBookCount,
-                query = shelfQuery,
-                onQueryChange = { shelfQuery = it },
-                eraName = shelfEraName,
-                onEraChange = { shelfEraName = it },
-                selectedCat = shelfCat,
-                onCatChange = { shelfCat = it },
-                selectedLevel = shelfLevel,
-                onLevelChange = { shelfLevel = it },
-                lengthName = shelfLengthName,
-                onLengthChange = { shelfLengthName = it },
-                statusName = shelfStatusName,
-                onStatusChange = { shelfStatusName = it },
-                onlyTranslated = shelfOnlyTranslated,
-                onOnlyTranslatedChange = { shelfOnlyTranslated = it },
-                sortName = shelfSortName,
-                onSortChange = { shelfSortName = it },
-                groupByBook = shelfGroupByBook,
-                onGroupByBookChange = { shelfGroupByBook = it },
-                showFilterPanel = shelfShowFilters,
-                onShowFilterPanelChange = { shelfShowFilters = it },
-                onResetFilters = {
-                    shelfQuery = ""
-                    shelfEraName = ShelfEraFilter.ALL.name
-                    shelfCat = "全部"
-                    shelfLevel = "全部"
-                    shelfLengthName = ShelfLengthFilter.ALL.name
-                    shelfStatusName = ShelfReadStatusFilter.ALL.name
-                    shelfOnlyTranslated = false
-                    shelfSortName = ShelfSortMode.MODERN_FIRST.name
-                },
-                onOpenBook = { key -> openedBookKey = key },
-                onOpenId = { id, src -> openArticleById(id, src) },
-            )
-            ReadSubTab.FEED -> FeedListPane(
-                ui = ui,
-                onOpen = { entry ->
-                    openedArticleSource = "feed"
-                    openedArticle = Article(
-                        id = entry.id,
-                        title = entry.title,
-                        author = entry.author,
-                        source = entry.source,
-                        url = entry.url,
-                        license = entry.license,
-                        category = entry.topic,
-                        paragraphs = entry.paragraphs,
-                    )
-                    openedArticleId = entry.id
-                },
-            )
-            ReadSubTab.IMPORTED -> ImportedArticlesPane(
-                vm = vm,
-                ui = ui,
-                onImportTextFile = onImportTextFile,
-                onOpen = { imp ->
-                    openedArticleSource = "imported"
-                    openedArticle = imp.toArticle()
-                    openedArticleId = imp.id
-                },
-            )
         }
     }
 }

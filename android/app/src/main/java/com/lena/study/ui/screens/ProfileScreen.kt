@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +31,7 @@ import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
 import com.lena.study.ui.SecureDialogOverlayGuard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
@@ -66,10 +69,20 @@ fun ProfileScreen(
     isPageActive: Boolean = true,
 ) {
     var subTabName by rememberSaveable { mutableStateOf(ProfileSubTab.PROGRESS.name) }
-    val subTab = ProfileSubTab.entries.firstOrNull { it.name == subTabName } ?: ProfileSubTab.PROGRESS
+    val initialIdx = ProfileSubTab.entries.indexOfFirst { it.name == subTabName }.coerceAtLeast(0)
+    val pagerState = rememberPagerState(
+        initialPage = initialIdx,
+        pageCount = { ProfileSubTab.entries.size },
+    )
+    val subTab = ProfileSubTab.entries[pagerState.currentPage]
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pagerState.currentPage) {
+        subTabName = ProfileSubTab.entries[pagerState.currentPage].name
+    }
 
     BackHandler(enabled = isPageActive && subTab != ProfileSubTab.PROGRESS) {
-        subTabName = ProfileSubTab.PROGRESS.name
+        scope.launch { pagerState.animateScrollToPage(ProfileSubTab.PROGRESS.ordinal) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -79,37 +92,45 @@ fun ProfileScreen(
         )
 
         SecondaryTabRow(
-            selectedTabIndex = ProfileSubTab.entries.indexOf(subTab),
+            selectedTabIndex = pagerState.currentPage,
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ProfileSubTab.entries.forEach { tab ->
                 Tab(
                     selected = subTab == tab,
-                    onClick = { subTabName = tab.name },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(tab.ordinal) } },
                     text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
                 )
             }
         }
 
-        Column(
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 0,
             modifier = Modifier
                 .weight(1f)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (subTab) {
-                ProfileSubTab.PROGRESS -> ProgressPane(vm, ui, onJumpTab)
-                ProfileSubTab.BOOKS -> WordbooksPane(vm, ui, onJumpTab)
-                ProfileSubTab.SETTINGS -> SettingsPane(
-                    vm = vm,
-                    ui = ui,
-                    onExportBackup = onExportBackup,
-                    onImportBackup = onImportBackup,
-                    onImportKokoroArchive = onImportKokoroArchive,
-                    onRequestNotificationPermission = onRequestNotificationPermission,
-                )
+                .fillMaxWidth(),
+        ) { page ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (ProfileSubTab.entries[page]) {
+                    ProfileSubTab.PROGRESS -> ProgressPane(vm, ui, onJumpTab)
+                    ProfileSubTab.BOOKS -> WordbooksPane(vm, ui, onJumpTab)
+                    ProfileSubTab.SETTINGS -> SettingsPane(
+                        vm = vm,
+                        ui = ui,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
+                        onImportKokoroArchive = onImportKokoroArchive,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                    )
+                }
             }
         }
     }

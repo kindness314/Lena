@@ -17,14 +17,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +42,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.lena.study.R
 import com.lena.study.core.BOOK_LABELS
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.lena.study.ui.components.WordDetailSheet
 import com.lena.study.ui.screens.*
 
@@ -152,41 +150,21 @@ fun LenaNavHost(
 ) {
     val ui by vm.ui.collectAsState()
     val hostContext = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(
-        initialPage = MainTab.CHAT.ordinal,
-        pageCount = { MainTab.entries.size },
-    )
-    val activeTab = MainTab.entries[pagerState.currentPage]
+    var activeTabName by rememberSaveable { mutableStateOf(MainTab.CHAT.name) }
+    val activeTab = MainTab.entries.firstOrNull { it.name == activeTabName } ?: MainTab.CHAT
     val saveableHolder = rememberSaveableStateHolder()
     val tabHistory = remember { mutableStateListOf<MainTab>() }
-    var lastSettledTab by remember { mutableStateOf(MainTab.CHAT) }
-    var navigatingBack by remember { mutableStateOf(false) }
     var lastBackPressAtMs by remember { mutableLongStateOf(0L) }
-    var pagerLocked by remember { mutableStateOf(false) }
     var immersiveSubPage by remember { mutableStateOf(false) }
 
-    fun jumpToTab(target: MainTab) {
-        if (pagerState.currentPage == target.ordinal) return
-        scope.launch {
-            pagerState.animateScrollToPage(target.ordinal)
+    fun jumpToTab(target: MainTab, recordHistory: Boolean = true) {
+        if (target == activeTab) return
+        if (recordHistory && tabHistory.lastOrNull() != activeTab) {
+            tabHistory.add(activeTab)
+            if (tabHistory.size > 10) tabHistory.removeAt(0)
         }
-    }
-
-    LaunchedEffect(pagerState.settledPage) {
-        val settled = MainTab.entries[pagerState.settledPage]
-        if (settled != lastSettledTab) {
-            if (!navigatingBack) {
-                if (tabHistory.lastOrNull() != lastSettledTab) {
-                    tabHistory.add(lastSettledTab)
-                    if (tabHistory.size > 10) tabHistory.removeAt(0)
-                }
-            }
-            navigatingBack = false
-            lastSettledTab = settled
-            pagerLocked = false
-            immersiveSubPage = false
-        }
+        activeTabName = target.name
+        immersiveSubPage = false
     }
 
     var dueClockTick by remember { mutableIntStateOf(0) }
@@ -243,8 +221,7 @@ fun LenaNavHost(
     BackHandler(enabled = activeTab != MainTab.CHAT) {
         val prev = if (tabHistory.isNotEmpty()) tabHistory.removeAt(tabHistory.lastIndex) else MainTab.CHAT
         val target = if (prev == activeTab) MainTab.CHAT else prev
-        navigatingBack = true
-        jumpToTab(target)
+        jumpToTab(target, recordHistory = false)
     }
     BackHandler(enabled = activeTab == MainTab.CHAT) {
         val now = System.currentTimeMillis()
@@ -348,63 +325,48 @@ fun LenaNavHost(
                 .padding(padding)
                 .consumeWindowInsets(padding),
         ) {
-            HorizontalPager(
-                state = pagerState,
-                beyondViewportPageCount = 0,
-                userScrollEnabled = ui.wordSheet == null && !pagerLocked,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                val tab = MainTab.entries[page]
-                val isCurrentPage = pagerState.currentPage == page
-                saveableHolder.SaveableStateProvider(key = tab.name) {
-                    when (tab) {
-                        MainTab.CHAT -> ChatScreen(
-                            vm = vm,
-                            ui = ui,
-                            onJumpTab = ::jumpToTab,
-                            onRequestAudioPermission = onRequestAudioPermission,
-                            isPageActive = isCurrentPage,
-                        )
-                        MainTab.REVIEW -> ReviewScreen(
-                            vm = vm,
-                            ui = ui,
-                            onJumpTab = ::jumpToTab,
-                        )
-                        MainTab.GAME -> GameScreen(
-                            vm = vm,
-                            ui = ui,
-                            onJumpTab = ::jumpToTab,
-                            isPageActive = isCurrentPage,
-                        )
-                        MainTab.STORY -> StoryScreen(
-                            vm = vm,
-                            ui = ui,
-                            onImportStoryPackZip = onImportStoryPackZip,
-                            onImportLive2dModelZip = onImportLive2dModelZip,
-                            onImportLive2dCoreJs = onImportLive2dCoreJs,
-                        )
-                        MainTab.READ -> ReadScreen(
-                            vm = vm,
-                            ui = ui,
-                            onImportTextFile = onImportTextFile,
-                            onReaderImmersiveChange = { active ->
-                                if (isCurrentPage) {
-                                    pagerLocked = active
-                                    immersiveSubPage = active
-                                }
-                            },
-                        )
-                        MainTab.PROFILE -> ProfileScreen(
-                            vm = vm,
-                            ui = ui,
-                            onExportBackup = onExportBackup,
-                            onImportBackup = onImportBackup,
-                            onImportKokoroArchive = onImportKokoroArchive,
-                            onRequestNotificationPermission = onRequestNotificationPermission,
-                            onJumpTab = ::jumpToTab,
-                            isPageActive = isCurrentPage,
-                        )
-                    }
+            saveableHolder.SaveableStateProvider(key = activeTab.name) {
+                when (activeTab) {
+                    MainTab.CHAT -> ChatScreen(
+                        vm = vm,
+                        ui = ui,
+                        onJumpTab = { jumpToTab(it) },
+                        onRequestAudioPermission = onRequestAudioPermission,
+                    )
+                    MainTab.REVIEW -> ReviewScreen(
+                        vm = vm,
+                        ui = ui,
+                        onJumpTab = { jumpToTab(it) },
+                    )
+                    MainTab.GAME -> GameScreen(
+                        vm = vm,
+                        ui = ui,
+                        onJumpTab = { jumpToTab(it) },
+                    )
+                    MainTab.STORY -> StoryScreen(
+                        vm = vm,
+                        ui = ui,
+                        onImportStoryPackZip = onImportStoryPackZip,
+                        onImportLive2dModelZip = onImportLive2dModelZip,
+                        onImportLive2dCoreJs = onImportLive2dCoreJs,
+                    )
+                    MainTab.READ -> ReadScreen(
+                        vm = vm,
+                        ui = ui,
+                        onImportTextFile = onImportTextFile,
+                        onReaderImmersiveChange = { active ->
+                            immersiveSubPage = active
+                        },
+                    )
+                    MainTab.PROFILE -> ProfileScreen(
+                        vm = vm,
+                        ui = ui,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
+                        onImportKokoroArchive = onImportKokoroArchive,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        onJumpTab = { jumpToTab(it) },
+                    )
                 }
             }
         }

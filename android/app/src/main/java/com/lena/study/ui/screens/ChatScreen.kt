@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -43,6 +45,7 @@ import com.lena.study.ui.LenaViewModel
 import com.lena.study.ui.MainTab
 import com.lena.study.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
@@ -76,7 +79,16 @@ fun ChatScreen(
     isPageActive: Boolean = true,
 ) {
     var chatSubModeName by rememberSaveable { mutableStateOf(ChatSubMode.WORDS.name) }
-    val chatSubMode = ChatSubMode.entries.firstOrNull { it.name == chatSubModeName } ?: ChatSubMode.WORDS
+    val initialSubIdx = ChatSubMode.entries.indexOfFirst { it.name == chatSubModeName }.coerceAtLeast(0)
+    val subPagerState = rememberPagerState(
+        initialPage = initialSubIdx,
+        pageCount = { ChatSubMode.entries.size },
+    )
+    val chatSubMode = ChatSubMode.entries[subPagerState.currentPage]
+    val subScope = rememberCoroutineScope()
+    LaunchedEffect(subPagerState.currentPage) {
+        chatSubModeName = ChatSubMode.entries[subPagerState.currentPage].name
+    }
     var showVoiceConfigDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -255,7 +267,7 @@ fun ChatScreen(
     BackHandler(enabled = isPageActive && (showVoiceConfigDialog || chatSubMode == ChatSubMode.VOICE || shadowBarVisible)) {
         when {
             showVoiceConfigDialog -> showVoiceConfigDialog = false
-            chatSubMode == ChatSubMode.VOICE -> chatSubModeName = ChatSubMode.WORDS.name
+            chatSubMode == ChatSubMode.VOICE -> subScope.launch { subPagerState.animateScrollToPage(ChatSubMode.WORDS.ordinal) }
             shadowBarVisible -> shadowBarVisible = false
         }
     }
@@ -294,7 +306,7 @@ fun ChatScreen(
                         Text("Lena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = if (chatSubMode == ChatSubMode.VOICE) {
-                                if (ui.voiceConfig.isConfigured()) "语音对练 · ${ui.voiceTurns.size}/20 轮" else "语音对练 · 离线热身"
+                                if (ui.voiceConfig.isConfigured()) "语音对练 · ${ui.voiceTurns.size}/20 轮" else "语音对练 · 未配置"
                             } else {
                                 if (remaining > 0) "在线 · 今天还有 $remaining 条" else "在线 · 今日已完成"
                             },
@@ -349,7 +361,7 @@ fun ChatScreen(
                 ChatSubMode.entries.forEach { mode ->
                     FilterChip(
                         selected = chatSubMode == mode,
-                        onClick = { chatSubModeName = mode.name },
+                        onClick = { subScope.launch { subPagerState.animateScrollToPage(mode.ordinal) } },
                         label = { Text(mode.label) },
                     )
                 }
@@ -366,18 +378,26 @@ fun ChatScreen(
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
-        if (chatSubMode == ChatSubMode.VOICE) {
-            VoiceChatPane(
-                vm = vm,
-                ui = ui,
-                canvasBg = canvasBg,
-                selfBubbleBg = selfBubbleBg,
-                selfBubbleFg = selfBubbleFg,
-                showConfigDialog = showVoiceConfigDialog,
-                onShowConfigDialogChange = { showVoiceConfigDialog = it },
-                onRequestAudioPermission = onRequestAudioPermission,
-            )
-        } else {
+        HorizontalPager(
+            state = subPagerState,
+            beyondViewportPageCount = 0,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { page ->
+            if (ChatSubMode.entries[page] == ChatSubMode.VOICE) {
+                VoiceChatPane(
+                    vm = vm,
+                    ui = ui,
+                    canvasBg = canvasBg,
+                    selfBubbleBg = selfBubbleBg,
+                    selfBubbleFg = selfBubbleFg,
+                    showConfigDialog = showVoiceConfigDialog,
+                    onShowConfigDialogChange = { showVoiceConfigDialog = it },
+                    onRequestAudioPermission = onRequestAudioPermission,
+                )
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -701,6 +721,8 @@ fun ChatScreen(
                 }
             }
         }
+                }
+            }
         }
     }
 }
