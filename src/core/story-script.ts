@@ -21,7 +21,7 @@ export const GLOSSARY = {
 
 export type GlossaryWord = keyof typeof GLOSSARY;
 export type StorySpeaker = "旁白" | "我" | "Lena" | "信纸";
-export type StoryExpression = "calm" | "down" | "smile";
+export type StoryExpression = "calm" | "down" | "smile" | "think";
 export type StoryLine = readonly [StorySpeaker, string, (StoryExpression | null)?];
 export interface StoryChoice {
   label: string;
@@ -110,7 +110,7 @@ export const STORY: Readonly<Record<string, StoryScene>> = {
       ["旁白", "清单上却打着‘公开展出’的铅笔勾。五年前最后一个开放日是我登记的，活动老师说白色贴纸都是展品，我就一排勾了过去。白贴纸下，居然还有一小片红。"],
       ["Lena", "红色是本人撤回。她把信拿走，隔天又悄悄放了回来。我答应她只替她保管。", "down"],
       ["我", "你可以改清单。我给社区的人打电话。"],
-      ["Lena", "先等一下。秋子留的是不接电话的号码，只收短信。她有权 [withdraw] permission，也有权暂时什么都不决定。", "calm"],
+      ["Lena", "先等一下。秋子留的是不接电话的号码，只收短信。她有权 [withdraw] permission，也有权暂时什么都不决定。", "think"],
       ["旁白", "Lena把她自己的信也从展出栏里抽出来。‘请签下想念的人’是我写在白贴纸上的班级游戏题。她当年在题目旁画了一个问号。我现在才看见，问号下面还有一行小得挤不下去的字：写了就要让大家看吗？"],
       ["Lena", "明早我去陌生的城市报到。今晚再不把这份清单交出去，我怕自己连离开一晚都要写申请。", "down"],
       ["旁白", "现在能做的有两件。可以一起写一份允许寄件人逐项确认的交接单，也可以先按已有的约定撤下全部待确认件，各自完成能做的交接。"],
@@ -149,7 +149,7 @@ export const STORY: Readonly<Record<string, StoryScene>> = {
       ["旁白", "她在门内把外套扣到第二颗，留最上面那颗不扣。小时候也总这样，说那一颗一扣，坐车就想吐。"],
       ["Lena", "你那封信的名字被水洇了，雨伞那一行是我补的。你当年说到了新的地方再拆。雨停以前，我本来只打算问你的新 [address]，把它寄过去。", "down"],
       ["我", "你现在还想问吗？"],
-      ["Lena", "我想先听听，你今天想把它带到哪里。", "calm"],
+      ["Lena", "我想先听听，你今天想把它带到哪里。", "think"],
       ["旁白", "交钥匙的人在门外踩了两下垫子。我把自己的信、待领的箱子和杯子排成一行，腾出桌上一块能写字的地方。"],
     ],
     choices: [

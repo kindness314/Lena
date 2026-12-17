@@ -104,6 +104,8 @@ data class LenaUiState(
     val voiceHasSavedToken: Boolean = false,
     val voiceChatVerified: Boolean = false,
     val voiceTurns: List<Pair<String, String>> = emptyList(),
+    val voiceTargetWords: List<String> = emptyList(),
+    val voiceHitWords: Set<String> = emptySet(),
     val voiceCachedTokens: Int? = null,
     val voiceAudioStats: VoiceAudioCacheStats = VoiceAudioCacheStats(),
     val voiceBusyLabel: String? = null,
@@ -305,7 +307,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val sentences = sentencesDef.await()
                     val chatEx = chatExDef.await()
-                    val preparedState = ensureTodayChat(savedState, words, sentences, chatEx)
+                    val preparedState = ensureTodayChat(savedState, words, sentences, chatEx, lookup = lookup)
                     // 仅当存档非损坏态时才自动落盘，彻底杜绝损坏存档被空白状态覆盖
                     if (corruptionMsg == null && preparedState != savedState) {
                         stateRepo.saveState(preparedState)
@@ -1165,15 +1167,79 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         showToast("已清除已保存的访问令牌")
     }
 
+    private fun pickVoiceTargetWords(): List<String> {
+        val out = mutableListOf<String>()
+        val seen = HashSet<String>()
+        fun addWord(w: String) {
+            val clean = w.trim()
+            if (clean.isEmpty() || out.size >= 5 || !seen.add(clean.lowercase())) return
+            out.add(clean)
+        }
+        for (w in dueWords(scopeAll = true)) {
+            if (out.size >= 5) break
+            addWord(w.w)
+        }
+        for (m in _ui.value.state.chat.msgs) {
+            if (out.size >= 5) break
+            addWord(m.w)
+        }
+        for (w in _ui.value.words) {
+            if (out.size >= 5) break
+            addWord(w.w)
+        }
+        return out
+    }
+
+    fun ensureVoiceTargetWords() {
+        val existing = _ui.value.voiceTargetWords
+        if (existing.isNotEmpty()) {
+            voiceConversation.setTargetWords(existing)
+            return
+        }
+        val picked = pickVoiceTargetWords()
+        voiceConversation.setTargetWords(picked)
+        _ui.update { it.copy(voiceTargetWords = picked) }
+    }
+
+    private fun recordVoiceTargetHits(utterance: String) {
+        val targets = _ui.value.voiceTargetWords
+        if (targets.isEmpty()) return
+        val snap = _ui.value
+        val tokens = Regex("[a-z]+(?:[-'][a-z]+)*").findAll(utterance.lowercase()).map { it.value }.toList()
+        val lemmas = HashSet<String>()
+        for (tok in tokens) {
+            lemmas.add(tok)
+            WordDetailsHelper.resolveWord(tok, snap.forms, snap.lookup)?.let { lemmas.add(it.lowercase()) }
+        }
+        val prevHits = snap.voiceHitWords
+        val nextHits = prevHits.toMutableSet()
+        var newlyHit = 0
+        for (target in targets) {
+            val key = target.lowercase()
+            if (key !in nextHits && key in lemmas) {
+                nextHits.add(key)
+                rateWord(target, RecallRating.GOOD)
+                newlyHit++
+            }
+        }
+        if (newlyHit > 0) {
+            _ui.update { it.copy(voiceHitWords = nextHits) }
+        }
+    }
+
     fun clearVoiceConversation() {
         invalidateVoiceSession()
         voiceConversation.clear()
+        val nextTargets = pickVoiceTargetWords()
+        voiceConversation.setTargetWords(nextTargets)
         viewModelScope.launch {
             voiceAudioCache.clear()
             val stats = voiceAudioCache.stats()
             _ui.update {
                 it.copy(
                     voiceTurns = emptyList(),
+                    voiceTargetWords = nextTargets,
+                    voiceHitWords = emptySet(),
                     voiceCachedTokens = null,
                     voiceAudioStats = stats,
                     voiceBusyLabel = null,
@@ -1287,6 +1353,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         voiceOpJob?.cancel()
+        ensureVoiceTargetWords()
         val opGen = voiceSessionGen.get()
         _ui.update { it.copy(voiceBusyLabel = "正在等待 Lena 回复…", voiceStatusText = "已发给 AI：$clean") }
         voiceOpJob = viewModelScope.launch {
@@ -1296,6 +1363,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { reply ->
                 if (voiceSessionGen.get() != opGen) return@launch
                 voiceConversation.append(clean, reply.text)
+                recordVoiceTargetHits(clean)
                 onSent()
                 val cfg = _ui.value.voiceConfig
                 _ui.update {
@@ -1589,7 +1657,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
     private fun withVisitToday(st: AppState, now: Long): AppState {
         val day = SrsEngine.localDay(now)
         if (st.visitDays.contains(day)) return st
-        return st.copy(visitDays = (st.visitDays + day).distinct().sorted().takeLast(365))
+        return st.copy(visitDays = (st.visitDays + day).distinct().sorted().takeLast(SharedSpec.VISIT_DAYS_MAX))
     }
 
     fun touchTodayTask() {
@@ -1603,15 +1671,46 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 统计今天在所有词书里累计已聊过的总条数（跨词书不丢统计）。 */
-    fun todayTotalAnswered(now: Long = System.currentTimeMillis()): Int {
+    /** 统一统计今天全部学习作答数（优先计入 log 当日全来源：聊天/复习/游戏/语音，兼容无 log 旧存档）。 */
+    fun todayStudyBreakdown(now: Long = System.currentTimeMillis()): Triple<Int, Int, Int> {
         val st = _ui.value.state
         val day = SrsEngine.localDay(now)
         val cur = if (st.chat.day == day) st.chat.idx else 0
         val others = st.bookChats.values.sumOf { snap ->
             if (snap.chat.day == day) snap.chat.idx else 0
         }
-        return cur + others
+        val chatAnswered = cur + others
+        var logToday = 0
+        for (elem in st.log) {
+            val row = elem as? JsonArray ?: continue
+            val ts = (row.getOrNull(1) as? JsonPrimitive)?.longOrNull ?: continue
+            if (SrsEngine.localDay(ts) == day) logToday++
+        }
+        val total = maxOf(logToday, chatAnswered)
+        return Triple(total, chatAnswered, (total - chatAnswered).coerceAtLeast(0))
+    }
+
+    /** 统计今天累计学习作答总条数（跨词书、跨模式不丢统计）。 */
+    fun todayTotalAnswered(now: Long = System.currentTimeMillis()): Int =
+        todayStudyBreakdown(now).first
+
+    /** 全局解析单词：优先命中当前词书，其次回退全局 lookup 合成 Word，防止跨词书/生词本词汇在复习中丢失。 */
+    private fun resolveGlobalWord(
+        wordKey: String,
+        wordsByKey: Map<String, Word>,
+        lookup: Map<String, LookupEntry>,
+    ): Word? {
+        wordsByKey[wordKey]?.let { return it }
+        val entry = lookup[wordKey] ?: lookup[wordKey.lowercase()] ?: return null
+        if (entry.zh.isBlank()) return null
+        return Word(
+            id = wordKey,
+            w = wordKey,
+            ph = entry.ph,
+            pos = entry.pos,
+            zh = entry.zh,
+            freq = 99_999,
+        )
     }
 
     /** 今天尚未在聊天中回答过的词（避免在小游戏里提前剧透）。 */
@@ -1621,63 +1720,121 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return chat.msgs.drop(chat.idx).map { it.w }.toSet()
     }
 
-    /** O(N) 零分配零排序统计待复习数（替代高频路径调用 dueWords().size）。 */
-    fun countDueWords(now: Long = System.currentTimeMillis()): Int {
+    /** O(N) 零排序统计待复习数（默认全局已学词，避免换词书后旧词遗忘断链）。 */
+    fun countDueWords(now: Long = System.currentTimeMillis(), scopeAll: Boolean = true): Int {
         val snap = _ui.value
         val states = snap.state.words
+        val seen = HashSet<String>()
         var count = 0
         for (w in snap.words) {
             val ws = states[w.w]
-            if (SrsEngine.isTouched(ws) && ws != null && ws.due <= now) count++
+            if (SrsEngine.isTouched(ws) && ws != null && ws.due <= now && seen.add(w.w)) count++
+        }
+        if (scopeAll) {
+            for ((key, ws) in states) {
+                if (seen.contains(key)) continue
+                if (!SrsEngine.isTouched(ws) || ws.due > now) continue
+                val entry = snap.lookup[key] ?: snap.lookup[key.lowercase()]
+                if (entry != null && entry.zh.isNotBlank()) {
+                    seen.add(key)
+                    count++
+                }
+            }
         }
         return count
     }
 
-    /** O(N) 零分配查找最早下次到期时间（供导航角标定时刷新使用）。 */
-    fun minUpcomingDue(now: Long = System.currentTimeMillis()): Long? {
+    /** O(N) 查找最早下次到期时间（供导航角标定时刷新使用）。 */
+    fun minUpcomingDue(now: Long = System.currentTimeMillis(), scopeAll: Boolean = true): Long? {
         val snap = _ui.value
         val states = snap.state.words
         var minDue = Long.MAX_VALUE
+        val seen = HashSet<String>()
         for (w in snap.words) {
+            seen.add(w.w)
             val ws = states[w.w]
             if (SrsEngine.isTouched(ws) && ws != null && ws.due > now && ws.due < minDue) {
                 minDue = ws.due
             }
         }
+        if (scopeAll) {
+            for ((key, ws) in states) {
+                if (seen.contains(key)) continue
+                if (!SrsEngine.isTouched(ws) || ws.due <= now || ws.due >= minDue) continue
+                val entry = snap.lookup[key] ?: snap.lookup[key.lowercase()]
+                if (entry != null && entry.zh.isNotBlank()) minDue = ws.due
+            }
+        }
         return if (minDue == Long.MAX_VALUE) null else minDue
     }
 
-    fun dueWords(now: Long = System.currentTimeMillis()): List<Word> {
+    fun dueWords(now: Long = System.currentTimeMillis(), scopeAll: Boolean = true): List<Word> {
         val snap = _ui.value
-        return snap.words
-            .filter { w ->
-                val ws = snap.state.words[w.w]
-                SrsEngine.isTouched(ws) && ws != null && ws.due <= now
+        val byKey = LinkedHashMap<String, Word>()
+        val activeMap = snap.words.associateBy { it.w }
+        for (w in snap.words) {
+            val ws = snap.state.words[w.w]
+            if (SrsEngine.isTouched(ws) && ws != null && ws.due <= now) byKey[w.w] = w
+        }
+        if (scopeAll) {
+            for ((key, ws) in snap.state.words) {
+                if (byKey.containsKey(key) || !SrsEngine.isTouched(ws) || ws.due > now) continue
+                resolveGlobalWord(key, activeMap, snap.lookup)?.let { byKey[key] = it }
             }
-            .sortedBy { snap.state.words[it.w]?.due ?: Long.MAX_VALUE }
+        }
+        return byKey.values.sortedWith(
+            compareBy<Word>({ snap.state.words[it.w]?.due ?: Long.MAX_VALUE }, { it.freq }, { it.w }),
+        )
     }
 
-    fun mistakeWords(): List<Word> {
+    fun mistakeWords(scopeAll: Boolean = true): List<Word> {
         val snap = _ui.value
-        return snap.words
-            .filter { w ->
-                val ws = snap.state.words[w.w] ?: return@filter false
-                if (ws.wrong <= 0) return@filter false
-                val total = ws.seen + ws.wrong
-                val errRate = if (total > 0) ws.wrong.toDouble() / total else 1.0
-                !(ws.box >= 4 && errRate < 0.35)
+        val byKey = LinkedHashMap<String, Word>()
+        val activeMap = snap.words.associateBy { it.w }
+        fun accept(ws: WordState?): Boolean {
+            if (ws == null || ws.wrong <= 0) return false
+            val total = ws.seen + ws.wrong
+            val errRate = if (total > 0) ws.wrong.toDouble() / total else 1.0
+            return !(ws.box >= 4 && errRate < 0.35)
+        }
+        for (w in snap.words) {
+            if (accept(snap.state.words[w.w])) byKey[w.w] = w
+        }
+        if (scopeAll) {
+            for ((key, ws) in snap.state.words) {
+                if (byKey.containsKey(key) || !accept(ws)) continue
+                resolveGlobalWord(key, activeMap, snap.lookup)?.let { byKey[key] = it }
             }
-            .sortedByDescending { snap.state.words[it.w]?.wrong ?: 0 }
+        }
+        // 与 Web 一致：按历史错误率降序 -> 错误次数降序 -> 词频升序
+        return byKey.values.sortedWith(
+            compareByDescending<Word> {
+                val ws = snap.state.words[it.w]
+                if (ws == null) 0.0 else ws.wrong.toDouble() / maxOf(1, ws.seen + ws.wrong)
+            }.thenByDescending { snap.state.words[it.w]?.wrong ?: 0 }
+                .thenBy { it.freq }
+                .thenBy { it.w },
+        )
     }
 
-    fun recentWords(now: Long = System.currentTimeMillis()): List<Word> {
+    fun recentWords(now: Long = System.currentTimeMillis(), scopeAll: Boolean = true): List<Word> {
         val snap = _ui.value
-        return snap.words
-            .filter { w ->
-                val ws = snap.state.words[w.w]
-                SrsEngine.isTouched(ws) && ws != null && ws.due > now
+        val byKey = LinkedHashMap<String, Word>()
+        val activeMap = snap.words.associateBy { it.w }
+        for (w in snap.words) {
+            val ws = snap.state.words[w.w]
+            if (SrsEngine.isTouched(ws) && ws != null && ws.due > now) byKey[w.w] = w
+        }
+        if (scopeAll) {
+            for ((key, ws) in snap.state.words) {
+                if (byKey.containsKey(key) || !SrsEngine.isTouched(ws) || ws.due <= now) continue
+                resolveGlobalWord(key, activeMap, snap.lookup)?.let { byKey[key] = it }
             }
-            .sortedBy { snap.state.words[it.w]?.due ?: Long.MAX_VALUE }
+        }
+        // 与 Web 一致：先按 box 升序，再按 due 升序
+        return byKey.values.sortedWith(
+            compareBy<Word>({ snap.state.words[it.w]?.box ?: 0 }, { snap.state.words[it.w]?.due ?: Long.MAX_VALUE }, { it.freq }, { it.w }),
+        )
     }
 
     fun makeChatMsg(
@@ -1747,12 +1904,25 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         sentences: Map<String, List<List<String>>>,
         chatExamples: Map<String, List<ChatContextExample>>,
         now: Long = System.currentTimeMillis(),
+        lookup: Map<String, LookupEntry> = _ui.value.lookup,
     ): AppState {
         val day = SrsEngine.localDay(now)
         if (st.chat.day == day && st.chat.msgs.isNotEmpty()) return st
-        val quota = st.settings.quota.coerceIn(5, 30)
+        val quota = st.settings.quota.coerceIn(SharedSpec.QUOTA_MIN, SharedSpec.QUOTA_MAX)
         val newCap = st.settings.newCap.coerceIn(1, quota)
-        val fresh = words.filter { !SrsEngine.isTouched(st.words[it.w]) }.take(newCap)
+        val activeMap = words.associateBy { it.w }
+        val fresh = mutableListOf<Word>()
+        val freshSeen = HashSet<String>()
+        // 优先从持久生词本取未学词
+        for (item in st.inbox) {
+            if (fresh.size >= newCap) break
+            if (SrsEngine.isTouched(st.words[item.w]) || !freshSeen.add(item.w)) continue
+            resolveGlobalWord(item.w, activeMap, lookup)?.let { fresh.add(it) }
+        }
+        for (w in words) {
+            if (fresh.size >= newCap) break
+            if (!SrsEngine.isTouched(st.words[w.w]) && freshSeen.add(w.w)) fresh.add(w)
+        }
         val dueLimit = (quota - fresh.size).coerceAtLeast(0)
         val due = words
             .filter { w ->
@@ -1813,6 +1983,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     chat = chat.copy(msgs = updatedMsgs, idx = nextIdx),
                     bookChats = cleanedOthers,
                     gameQueue = synced.gameQueue.filterNot { it == msg.w },
+                    inbox = synced.inbox.filterNot { it.w == msg.w },
                     tasks = tasks,
                     log = nextLog,
                 ),
@@ -1835,10 +2006,19 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
             showToast("今日聊天词单已达 $MAX_CHAT_MSGS 词上限")
             return 0
         }
-        val existing = base.chat.msgs.map { it.w }.toSet()
-        val extras = snap.words
-            .filter { !SrsEngine.isTouched(base.words[it.w]) && !existing.contains(it.w) }
-            .take(count.coerceAtMost(room))
+        val existing = base.chat.msgs.map { it.w }.toMutableSet()
+        val limit = count.coerceAtMost(room)
+        val activeMap = snap.words.associateBy { it.w }
+        val extras = mutableListOf<Word>()
+        for (item in base.inbox) {
+            if (extras.size >= limit) break
+            if (SrsEngine.isTouched(base.words[item.w]) || !existing.add(item.w)) continue
+            resolveGlobalWord(item.w, activeMap, snap.lookup)?.let { extras.add(it) }
+        }
+        for (w in snap.words) {
+            if (extras.size >= limit) break
+            if (!SrsEngine.isTouched(base.words[w.w]) && existing.add(w.w)) extras.add(w)
+        }
         if (extras.isEmpty()) return 0
         val day = base.chat.day.ifEmpty { SrsEngine.localDay(now) }
         val newMsgs = extras.map { makeChatMsg(it, snap.words, snap.sentences, snap.chatExamples, "$day:more:${it.w}") }
@@ -1849,45 +2029,120 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return extras.size
     }
 
-    fun enqueueWordToChat(word: Word): Boolean = enqueueWordsToChat(listOf(word)) > 0
+    fun addToInbox(
+        wordKey: String,
+        source: String = "manual",
+        ctxEn: String? = null,
+        ctxZh: String? = null,
+    ): Boolean {
+        if (isStateTransitioning()) return false
+        val clean = wordKey.trim().take(80)
+        if (clean.isEmpty()) return false
+        val snap = _ui.value
+        if (snap.state.inbox.any { it.w == clean }) return false
+        val item = InboxItem(
+            w = clean,
+            addedAt = System.currentTimeMillis(),
+            source = source,
+            ctxEn = ctxEn?.trim()?.take(500)?.ifEmpty { null },
+            ctxZh = ctxZh?.trim()?.take(500)?.ifEmpty { null },
+        )
+        return updateState { st ->
+            st.copy(inbox = (st.inbox + item).takeLast(SharedSpec.INBOX_MAX))
+        }
+    }
 
-    /** 单次批量加入今日聊天队列（避免循环多次写盘）。 */
-    fun enqueueWordsToChat(wordsToAdd: List<Word>): Int {
+    fun removeFromInbox(wordKey: String): Boolean {
+        if (isStateTransitioning()) return false
+        val snap = _ui.value
+        if (snap.state.inbox.none { it.w == wordKey }) return false
+        return updateState { st ->
+            st.copy(inbox = st.inbox.filterNot { it.w == wordKey })
+        }
+    }
+
+    fun enqueueWordToChat(
+        word: Word,
+        source: String = "read",
+        ctxEn: String? = null,
+        ctxZh: String? = null,
+    ): Boolean = enqueueWordsToChat(listOf(word), source, ctxEn, ctxZh) > 0
+
+    /** 单次批量加入今日聊天队列并同步持久化到生词本（跨天不丢失）。 */
+    fun enqueueWordsToChat(
+        wordsToAdd: List<Word>,
+        source: String = "read",
+        ctxEn: String? = null,
+        ctxZh: String? = null,
+    ): Int {
         if (wordsToAdd.isEmpty()) return 0
         if (isStateTransitioning()) {
             showToast("正在切换或恢复存档，请稍候")
             return 0
         }
+        val now = System.currentTimeMillis()
         val snap = _ui.value
-        val day = SrsEngine.localDay()
-        val base = ensureTodayChat(snap.state, snap.words, snap.sentences, snap.chatExamples)
+        val day = SrsEngine.localDay(now)
+        val base = ensureTodayChat(snap.state, snap.words, snap.sentences, snap.chatExamples, now)
         val room = (MAX_CHAT_MSGS - base.chat.msgs.size).coerceAtLeast(0)
-        if (room == 0) {
-            showToast("今日聊天词单已达 $MAX_CHAT_MSGS 词上限")
-            return 0
-        }
         val existing = base.chat.msgs.map { it.w }.toMutableSet()
         val freshMsgs = mutableListOf<ChatMsg>()
+        val inboxExisting = base.inbox.map { it.w }.toMutableSet()
+        val addedInbox = mutableListOf<InboxItem>()
         for (word in wordsToAdd) {
-            if (freshMsgs.size >= room) break
+            if (!SrsEngine.isTouched(base.words[word.w]) && inboxExisting.add(word.w)) {
+                addedInbox.add(
+                    InboxItem(
+                        w = word.w,
+                        addedAt = now,
+                        source = source,
+                        ctxEn = ctxEn?.trim()?.take(500)?.ifEmpty { null },
+                        ctxZh = ctxZh?.trim()?.take(500)?.ifEmpty { null },
+                    ),
+                )
+            }
+            if (freshMsgs.size >= room) continue
             if (!existing.add(word.w)) continue
             freshMsgs.add(makeChatMsg(word, snap.words, snap.sentences, snap.chatExamples, "$day:add:${word.w}"))
         }
-        if (freshMsgs.isEmpty()) return 0
+        if (freshMsgs.isEmpty() && addedInbox.isEmpty()) return 0
+        val nextInbox = if (addedInbox.isEmpty()) base.inbox else (base.inbox + addedInbox).takeLast(SharedSpec.INBOX_MAX)
         if (!updateState(updateWidget = true) {
-                base.copy(chat = base.chat.copy(msgs = base.chat.msgs + freshMsgs))
+                base.copy(
+                    chat = base.chat.copy(msgs = base.chat.msgs + freshMsgs),
+                    inbox = nextInbox,
+                )
             }
         ) return 0
         return freshMsgs.size
     }
 
-    fun enqueueWordToGame(word: Word): Boolean {
+    fun enqueueWordToGame(
+        word: Word,
+        source: String = "game",
+        ctxEn: String? = null,
+        ctxZh: String? = null,
+    ): Boolean {
         if (isStateTransitioning()) return false
         val snap = _ui.value
-        if (snap.state.gameQueue.contains(word.w)) return false
-        return updateState { st ->
-            st.copy(gameQueue = (st.gameQueue + word.w).takeLast(200))
+        val inGame = snap.state.gameQueue.contains(word.w)
+        val needInbox = !SrsEngine.isTouched(snap.state.words[word.w]) && snap.state.inbox.none { it.w == word.w }
+        if (inGame && !needInbox) return false
+        val now = System.currentTimeMillis()
+        updateState { st ->
+            val nextInbox = if (needInbox) {
+                (st.inbox + InboxItem(
+                    w = word.w,
+                    addedAt = now,
+                    source = source,
+                    ctxEn = ctxEn?.trim()?.take(500)?.ifEmpty { null },
+                    ctxZh = ctxZh?.trim()?.take(500)?.ifEmpty { null },
+                )).takeLast(SharedSpec.INBOX_MAX)
+            } else st.inbox
+            val nextQueue = if (inGame) st.gameQueue else (st.gameQueue + word.w).takeLast(200)
+            st.copy(gameQueue = nextQueue, inbox = nextInbox)
         }
+        return !inGame
     }
 
     private fun buildReviewLogEntry(word: String, prev: WordState, ratingCode: Int, now: Long): JsonArray {
@@ -1930,6 +2185,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                     chat = trimmedChat,
                     bookChats = trimmedOtherBooks,
                     gameQueue = st.gameQueue.filterNot { it == word },
+                    inbox = st.inbox.filterNot { it.w == word },
                     log = nextLog,
                 ),
                 now,

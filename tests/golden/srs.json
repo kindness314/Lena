@@ -278,10 +278,10 @@
       "softLapse": false,
       "expected": {
         "box": 1,
-        "due": 1760120960000,
+        "due": 1760112320000,
         "seen": 4,
         "wrong": 0,
-        "s": 1.4,
+        "s": 1.3,
         "d": 5.5,
         "lapses": 0,
         "last": 1760000000000
@@ -512,10 +512,10 @@
       "softLapse": false,
       "expected": {
         "box": 2,
-        "due": 1760241920000,
+        "due": 1760224640000,
         "seen": 5,
         "wrong": 0,
-        "s": 2.8,
+        "s": 2.6,
         "d": 5.5,
         "lapses": 0,
         "last": 1760000000000
@@ -746,10 +746,10 @@
       "softLapse": false,
       "expected": {
         "box": 3,
-        "due": 1760423360000,
+        "due": 1760393120000,
         "seen": 6,
         "wrong": 0,
-        "s": 4.9,
+        "s": 4.6,
         "d": 5.5,
         "lapses": 1,
         "last": 1760000000000
@@ -980,10 +980,10 @@
       "softLapse": false,
       "expected": {
         "box": 4,
-        "due": 1760907200000,
+        "due": 1760842400000,
         "seen": 7,
         "wrong": 0,
-        "s": 10.5,
+        "s": 9.8,
         "d": 5.5,
         "lapses": 1,
         "last": 1760000000000
@@ -1214,10 +1214,10 @@
       "softLapse": false,
       "expected": {
         "box": 5,
-        "due": 1761814400000,
+        "due": 1761684800000,
         "seen": 8,
         "wrong": 0,
-        "s": 21,
+        "s": 19.5,
         "d": 5.5,
         "lapses": 1,
         "last": 1760000000000
@@ -1402,6 +1402,32 @@
         "s": 5,
         "d": 6.2,
         "lapses": 2,
+        "last": 1760000000000
+      }
+    },
+    {
+      "label": "mature240:hard",
+      "input": {
+        "box": 5,
+        "due": 1760000000000,
+        "seen": 20,
+        "wrong": 0,
+        "s": 240,
+        "d": 3.5,
+        "lapses": 0
+      },
+      "rating": "hard",
+      "now": 1760000000000,
+      "early": false,
+      "softLapse": false,
+      "expected": {
+        "box": 5,
+        "due": 1773478400000,
+        "seen": 21,
+        "wrong": 0,
+        "s": 156,
+        "d": 3.8,
+        "lapses": 0,
         "last": 1760000000000
       }
     }
@@ -1692,6 +1718,27 @@
         "s": 6,
         "d": 5.6,
         "lapses": 1,
+        "last": 1760000000000
+      }
+    },
+    {
+      "label": "brandNew:ok",
+      "input": {
+        "box": 0,
+        "due": 1760000000000,
+        "seen": 0,
+        "wrong": 0
+      },
+      "correct": true,
+      "now": 1760000000000,
+      "expected": {
+        "box": 0,
+        "due": 1760086400000,
+        "seen": 1,
+        "wrong": 0,
+        "s": 1,
+        "d": 4.9,
+        "lapses": 0,
         "last": 1760000000000
       }
     }

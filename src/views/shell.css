@@ -5,7 +5,7 @@
 .title-wrap { display: flex; flex-direction: column; justify-content: center; gap: 1px; }
 .shell-subtitle { color: var(--muted); font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
 .shell-action { flex: 0 1 auto; min-width: 0; max-width: 40%; display: flex; align-items: center; }
-.shell-action > :is(button, a) { max-width: 100%; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.shell-action > :is(button, a) { max-width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .shell-menu .nav-icon { transform: scaleX(-1); }
 .shell-rail { display: none; }
 .shell-control { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--fg); text-decoration: none; }

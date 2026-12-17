@@ -746,6 +746,7 @@ class StateRepository(private val filesDir: File) {
             storySceneId = state.storySceneId,
             bookChats = state.bookChats,
             gameQueue = state.gameQueue,
+            inbox = state.inbox,
             goals = state.goals,
             settings = state.settings,
             reads = safeReads,
@@ -1301,6 +1302,7 @@ class StateRepository(private val filesDir: File) {
                 storySceneId = backup.storySceneId,
                 bookChats = backup.bookChats,
                 gameQueue = backup.gameQueue,
+                inbox = backup.inbox,
                 goals = backup.goals,
                 settings = backup.settings,
                 reads = backup.reads,
@@ -1496,6 +1498,21 @@ class StateRepository(private val filesDir: File) {
                 .distinct()
                 .takeLast(200)
 
+            val validInboxSources = setOf("read", "chat", "voice", "game", "manual")
+            val seenInbox = HashSet<String>()
+            val cleanInbox = st.inbox.mapNotNull { item ->
+                val w = item.w.trim().take(80)
+                if (w.isEmpty() || !seenInbox.add(w)) return@mapNotNull null
+                val src = item.source?.trim()?.takeIf { it in validInboxSources }
+                InboxItem(
+                    w = w,
+                    addedAt = item.addedAt.coerceIn(0L, MAX_EPOCH_MS),
+                    source = src,
+                    ctxEn = item.ctxEn?.trim()?.take(500)?.ifEmpty { null },
+                    ctxZh = item.ctxZh?.trim()?.take(500)?.ifEmpty { null },
+                )
+            }.takeLast(SharedSpec.INBOX_MAX)
+
             val safeStory = sanitizeBoundedJsonElement(st.story)
             val safePrefs = sanitizeWebPrefsJson(st.prefs)
             if (st.story != null && safeStory == null) {
@@ -1513,6 +1530,7 @@ class StateRepository(private val filesDir: File) {
                 storySceneId = st.storySceneId.trim().take(120),
                 bookChats = cleanBookChats,
                 gameQueue = cleanQueue,
+                inbox = cleanInbox,
                 goals = cleanGoals,
                 settings = st.settings.copy(
                     quota = cleanQuota,

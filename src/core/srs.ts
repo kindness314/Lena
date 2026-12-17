@@ -75,6 +75,20 @@ export function answerBox(s: WordState, correct: boolean, now: number): WordStat
     };
   }
 
+  // 新词首次答对保持在 box 0（次日复查 1 天），抑制四选一 25% 盲猜直接升盒；第二次答对再进入 box 1
+  if (s.box === 0 && s.seen === 0 && s.wrong === 0) {
+    return {
+      box: 0,
+      due: now + DAY_MS,
+      seen: 1,
+      wrong: 0,
+      s: 1,
+      d: clamp(Math.round((prevD - 0.15) * 10) / 10, 1, 10),
+      lapses,
+      last: now,
+    };
+  }
+
   const nextBox = Math.min(s.box + 1, INTERVALS.length - 1);
   // box 5 熟词继续答对：按稳定度倍增，突破 30 天上限最高至 240 天
   if (s.box >= INTERVALS.length - 1) {
@@ -159,11 +173,16 @@ export function rateBox(s: WordState, rating: RecallRating, now: number, opts?: 
   }
 
   if (rating === "hard") {
-    // 保证 box 0 时 18h（严格大于 again 的 12h，小于 good 的 2d/1d），高盒位保持盒位并缩短至 ~70%
+    // box 0 固定 18h（12h < 18h < 1d/2d）；高盒位按 max(盒位间隔, prevS) × 65% 平滑收缩，避免 240 天熟词断崖跌至 21 天
     const box = clamp(s.box, 0, INTERVALS.length - 1);
+    const goodInterval = answerBox(s, true, now).due - now;
+    const baseMs = Math.max(INTERVALS[box]!, Math.round(prevS * DAY_MS));
     const interval = box === 0
       ? 18 * HOUR_MS
-      : Math.max(DAY_MS, Math.round(INTERVALS[box]! * 0.7));
+      : Math.min(
+          MAX_STABILITY_DAYS * DAY_MS,
+          Math.max(DAY_MS, Math.min(Math.round(baseMs * 0.65), Math.max(DAY_MS, goodInterval - DAY_MS))),
+        );
     return {
       box,
       due: now + interval,

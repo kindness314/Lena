@@ -33,7 +33,7 @@ private enum class ReviewQueueMode(val label: String) {
     RECENT("今日巩固"),
 }
 
-private data class ReviewItem(val word: Word, val isRetry: Boolean = false)
+private data class ReviewItem(val word: Word, val isRetry: Boolean = false, val retryCount: Int = 0)
 
 private data class ReviewUndo(
     val word: String,
@@ -77,16 +77,18 @@ fun ReviewScreen(
     }
 
     val quizStyle = ui.nativePrefs.reviewStyle == "quiz"
+    var scopeAll by rememberSaveable { mutableStateOf(true) }
+    val activeBookWordKeys = remember(ui.words) { ui.words.map { it.w }.toHashSet() }
 
-    // 单次 O(N) 零排序统计三类队列数量，避免每次打分都对 3 份 8000 词表重复过滤与排序
-    val queueCounts = remember(ui.words, ui.state.words, roundKey) {
+    // 单次 O(N) 零排序统计三类队列数量（默认全局已学词，避免换词书后旧词遗忘断链）
+    val queueCounts = remember(ui.words, ui.state.words, ui.lookup, scopeAll, roundKey) {
         val now = System.currentTimeMillis()
         var dueCnt = 0
         var mistakeCnt = 0
         var recentCnt = 0
         val states = ui.state.words
-        for (w in ui.words) {
-            val ws = states[w.w] ?: continue
+        val seen = HashSet<String>()
+        fun tally(ws: WordState) {
             if (SrsEngine.isTouched(ws)) {
                 if (ws.due <= now) dueCnt++ else recentCnt++
             }
@@ -96,6 +98,17 @@ fun ReviewScreen(
                 if (!(ws.box >= 4 && errRate < 0.35)) mistakeCnt++
             }
         }
+        for (w in ui.words) {
+            val ws = states[w.w] ?: continue
+            if (seen.add(w.w)) tally(ws)
+        }
+        if (scopeAll) {
+            for ((key, ws) in states) {
+                if (!seen.add(key)) continue
+                val entry = ui.lookup[key] ?: ui.lookup[key.lowercase()]
+                if (entry != null && entry.zh.isNotBlank()) tally(ws)
+            }
+        }
         Triple(dueCnt, mistakeCnt, recentCnt)
     }
     val dueCount = queueCounts.first
@@ -103,7 +116,7 @@ fun ReviewScreen(
     val recentCount = queueCounts.third
 
     // 首次进入若“到期必刷”为空，自动切到非空队列（错词攻坚 > 今日巩固），避免一进来就是空屏
-    LaunchedEffect(ui.state.settings.book, dueCount, mistakeCount, recentCount) {
+    LaunchedEffect(ui.state.settings.book, scopeAll, dueCount, mistakeCount, recentCount) {
         if (!autoSwitchedOnce) {
             autoSwitchedOnce = true
             if (mode == ReviewQueueMode.DUE && dueCount == 0) {
@@ -123,33 +136,33 @@ fun ReviewScreen(
         }
     }
 
-    // 仅在开新批次或切换队列/词书时排序取本批词单，单题打分期间不再反复排序
-    val sourceList = remember(mode, roundKey, ui.state.settings.book) {
+    // 仅在开新批次或切换队列/词书/范围时排序取本批词单，单题打分期间不再反复排序
+    val sourceList = remember(mode, roundKey, ui.state.settings.book, scopeAll) {
         when (mode) {
-            ReviewQueueMode.DUE -> vm.dueWords().take(SrsEngine.REVIEW_BATCH)
-            ReviewQueueMode.MISTAKES -> vm.mistakeWords().take(SrsEngine.REVIEW_BATCH)
-            ReviewQueueMode.RECENT -> vm.recentWords().take(SrsEngine.REVIEW_BATCH)
+            ReviewQueueMode.DUE -> vm.dueWords(scopeAll = scopeAll).take(SrsEngine.REVIEW_BATCH)
+            ReviewQueueMode.MISTAKES -> vm.mistakeWords(scopeAll = scopeAll).take(SrsEngine.REVIEW_BATCH)
+            ReviewQueueMode.RECENT -> vm.recentWords(scopeAll = scopeAll).take(SrsEngine.REVIEW_BATCH)
         }
     }
 
     // 固定本轮开局时的初始词数，避免结算卡片因 dueCount 变 0 而错误显示“本轮 0 个词”
-    val initialBatchSize = remember(mode, roundKey, ui.state.settings.book) { sourceList.size }
-    val queue = remember(mode, roundKey, ui.state.settings.book) {
+    val initialBatchSize = remember(mode, roundKey, ui.state.settings.book, scopeAll) { sourceList.size }
+    val queue = remember(mode, roundKey, ui.state.settings.book, scopeAll) {
         mutableStateListOf<ReviewItem>().apply { addAll(sourceList.map { ReviewItem(it) }) }
     }
-    var pos by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
-    var revealed by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
-    var showHint by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
-    var quizPicked by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf<Int?>(null) }
-    var quizWrongCommitted by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
-    var clozeInput by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf("") }
-    var clozeResultText by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf<String?>(null) }
-    var clozeResultGood by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
-    var lastUndo by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf<ReviewUndo?>(null) }
-    var missedCount by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
-    var lastTapAt by remember(mode, roundKey, ui.state.settings.book) { mutableLongStateOf(0L) }
-    var lastTapPos by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(-1) }
-    var lastTapWord by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf("") }
+    var pos by remember(mode, roundKey, ui.state.settings.book, scopeAll) { mutableIntStateOf(0) }
+    var revealed by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf(false) }
+    var showHint by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf(false) }
+    var quizPicked by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf<Int?>(null) }
+    var quizWrongCommitted by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf(false) }
+    var clozeInput by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf("") }
+    var clozeResultText by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf<String?>(null) }
+    var clozeResultGood by remember(mode, roundKey, ui.state.settings.book, scopeAll, pos) { mutableStateOf(false) }
+    var lastUndo by remember(mode, roundKey, ui.state.settings.book, scopeAll) { mutableStateOf<ReviewUndo?>(null) }
+    var missedCount by remember(mode, roundKey, ui.state.settings.book, scopeAll) { mutableIntStateOf(0) }
+    var lastTapAt by remember(mode, roundKey, ui.state.settings.book, scopeAll) { mutableLongStateOf(0L) }
+    var lastTapPos by remember(mode, roundKey, ui.state.settings.book, scopeAll) { mutableIntStateOf(-1) }
+    var lastTapWord by remember(mode, roundKey, ui.state.settings.book, scopeAll) { mutableStateOf("") }
 
     val currentItem = queue.getOrNull(pos)
     val currentSavedCtx = remember(currentItem?.word?.w, ui.wordContexts, quizStyle) {
@@ -185,9 +198,13 @@ fun ReviewScreen(
         if (!isRetry) vm.rateWord(word.w, rating)
         if (rating == RecallRating.AGAIN) {
             missedCount++
-            val insertAt = (pos + 3).coerceAtMost(queue.size)
-            queue.add(insertAt, ReviewItem(word, isRetry = true))
-            requeuedAt = insertAt
+            val curRetryCount = queue.getOrNull(pos)?.retryCount ?: 0
+            // 与 Web 对齐：单轮最多回流重考 2 次，避免顽固词无限卡死本轮
+            if (curRetryCount < SharedSpec.REVIEW_RETRY_MAX) {
+                val insertAt = (pos + 3).coerceAtMost(queue.size)
+                queue.add(insertAt, ReviewItem(word, isRetry = true, retryCount = curRetryCount + 1))
+                requeuedAt = insertAt
+            }
             vm.playSfx(SfxManager.Kind.BAD)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         } else {
@@ -261,10 +278,19 @@ fun ReviewScreen(
                 }
                 TextButton(
                     onClick = {
+                        scopeAll = !scopeAll
+                        roundKey++
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Text(if (scopeAll) "全库" else "本册", style = MaterialTheme.typography.labelMedium)
+                }
+                TextButton(
+                    onClick = {
                         val nextStyle = if (quizStyle) "flashcard" else "quiz"
                         vm.updateNativePrefs { it.copy(reviewStyle = nextStyle) }
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                 ) {
                     Text(if (quizStyle) "四选一" else "闪卡", style = MaterialTheme.typography.labelMedium)
                 }
@@ -333,15 +359,33 @@ fun ReviewScreen(
                 if (page != pagerState.currentPage) {
                     Box(modifier = Modifier.fillMaxSize())
                 } else if (queue.isEmpty()) {
+                val hasTouched = if (scopeAll) {
+                    ui.state.words.values.any { SrsEngine.isTouched(it) }
+                } else {
+                    ui.words.any { SrsEngine.isTouched(ui.state.words[it.w]) }
+                }
+                val nextDue = vm.minUpcomingDue(scopeAll = scopeAll)
+                val emptyTitle = when {
+                    !hasTouched -> "还没有复习记录。"
+                    mode == ReviewQueueMode.DUE -> "现在没有到期的词。"
+                    mode == ReviewQueueMode.MISTAKES -> "当前没有历史错词。"
+                    else -> "暂时没有可提前温习的新词。"
+                }
+                val emptyDesc = when {
+                    !hasTouched -> "先去聊天或小游戏刷几个词，之后就能在这里按遗忘曲线科学复习。"
+                    mode == ReviewQueueMode.DUE && nextDue != null ->
+                        "下一个词将在 ${SrsEngine.formatDue(nextDue, System.currentTimeMillis())}到期。你也可以切到上方「错词攻坚」或「今日巩固」随时开练。"
+                    else -> "去聊天或小游戏认识几个新词吧，练过的词会自动进入复习系统。"
+                }
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = if (mode == ReviewQueueMode.DUE) "当前没有到期的词。" else "这里还没有可复习的记录。",
+                            text = emptyTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "先去聊天或小游戏接触几个词，系统会自动按遗忘曲线安排 90 秒微批次复习。",
+                            text = emptyDesc,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -392,12 +436,25 @@ fun ReviewScreen(
                     else {
                         val correctZh = GameEngine.cleanZh(word.zh).ifEmpty { word.zh }
                         val rng = Random("${word.w}:$roundKey:$pos".hashCode())
-                        val distractors = ui.words.asSequence()
+                        val targetPos = word.pos.split(':').first().trimEnd('.').lowercase()
+                        val samePosPool = if (targetPos.isNotEmpty()) {
+                            ui.words.asSequence()
+                                .filter {
+                                    it.w != word.w &&
+                                        it.pos.split(':').first().trimEnd('.').lowercase() == targetPos &&
+                                        GameEngine.cleanZh(it.zh) != correctZh &&
+                                        it.zh.isNotBlank()
+                                }
+                                .map { GameEngine.cleanZh(it.zh) }
+                                .distinct()
+                                .toList()
+                        } else emptyList()
+                        val fallbackPool = ui.words.asSequence()
                             .filter { it.w != word.w && GameEngine.cleanZh(it.zh) != correctZh && it.zh.isNotBlank() }
                             .map { GameEngine.cleanZh(it.zh) }
                             .distinct()
-                            .take(40)
                             .toList()
+                        val distractors = (if (samePosPool.size >= 3) samePosPool else fallbackPool)
                             .shuffled(rng)
                             .take(3)
                         (distractors + correctZh).shuffled(rng)
@@ -420,8 +477,9 @@ fun ReviewScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val crossBookTag = if (word.w !in activeBookWordKeys) " · 其他词书/生词本" else ""
                             Text(
-                                text = if (currentItem.isRetry) "本轮错词重考" else SrsEngine.describeProgress(ws),
+                                text = (if (currentItem.isRetry) "本轮错词重考" else SrsEngine.describeProgress(ws)) + crossBookTag,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (currentItem.isRetry) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -26,6 +26,7 @@ import type { Article } from "../core/types";
 import { safeExternalUrl } from "../core/url";
 import { createVoiceClient, loadVoiceConfig, saveVoiceConfig } from "../core/voice";
 import { activeBookId, DEFAULT_BOOK } from "../core/wordbooks";
+import { SHARED_SPEC } from "../shared/spec";
 import { STORAGE_KEYS } from "../core/storage-keys";
 import { shell } from "./shell";
 import { openWordModal } from "./word-modal";
@@ -59,7 +60,57 @@ let shelfPage = 1;
 let shelfQuery = "";
 const SHELF_PAGE = 30;
 let showTranslation = false;
-let onlyUnmasteredHighlight = false;
+let onlyUnmasteredHighlight: boolean = SHARED_SPEC.readOnlyUnknownDefault;
+
+// 仅在 #/read 路由内复用本会话翻译令牌；离开 #/read 或 pagehide 立即清空，不入本地存储
+let readSessionTranslateToken = "";
+let readSessionCleanupBound = false;
+function clearReadSessionToken(): void {
+  readSessionTranslateToken = "";
+}
+function ensureReadSessionTokenGuard(): void {
+  if (readSessionCleanupBound || typeof window === "undefined") return;
+  readSessionCleanupBound = true;
+  window.addEventListener("pagehide", clearReadSessionToken);
+  window.addEventListener("route:before", () => {
+    if (!location.hash.startsWith("#/read")) clearReadSessionToken();
+  });
+}
+
+function splitLongImportParagraphs(raw: string): string[] {
+  const normalized = raw.replace(/\r\n/g, "\n").trim();
+  if (!normalized) return [];
+  let blocks = normalized.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+  // 若全文只用单个换行分隔导致巨大单块，则按单换行拆段
+  if (blocks.length === 1 && blocks[0]!.length > SHARED_SPEC.importParagraphMaxChars && normalized.includes("\n")) {
+    blocks = normalized.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  }
+  const out: string[] = [];
+  const maxChars = SHARED_SPEC.importParagraphMaxChars;
+  const targetChars = SHARED_SPEC.importParagraphTargetChars;
+  for (const block of blocks) {
+    if (block.length <= maxChars) {
+      out.push(block);
+      continue;
+    }
+    const sentences = block.split(/(?<=[.!?。！？])\s+/);
+    let buf = "";
+    for (const s of sentences) {
+      if (buf && buf.length + 1 + s.length > targetChars) {
+        out.push(buf.trim());
+        buf = s;
+      } else {
+        buf = buf ? `${buf} ${s}` : s;
+      }
+      while (buf.length > maxChars) {
+        out.push(buf.slice(0, targetChars).trim());
+        buf = buf.slice(targetChars).trim();
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+  }
+  return out.filter(Boolean);
+}
 
 const READER_PREFS_KEY = STORAGE_KEYS.readerPrefs;
 const READER_PROGRESS_KEY = STORAGE_KEYS.readerProgress;
@@ -306,11 +357,11 @@ export function reader(
   });
   const pEls: HTMLElement[] = [];
   let matchParagraph: HTMLElement | undefined;
-  for (let index = 0; index < paras.length; index++) {
-    const p = paras[index];
+  const renderParagraphAt = (index: number): void => {
+    const p = paras[index]!;
     const tokens = annotate(p, ctx.forms, ctx.lookup, highlight);
     const pEl = h("p", { class: index === 0 ? "reader-lead" : "", attrs: { lang: "en" } });
-    pEls.push(pEl);
+    pEls[index] = pEl;
     const paragraphMatch = match?.paragraphIndex === index ? match : undefined;
     if (paragraphMatch) {
       pEl.tabIndex = -1;
@@ -355,6 +406,39 @@ export function reader(
       container.append(zhEl);
       zhEls.push(zhEl);
     }
+  };
+
+  // 长文档按段懒渲染（首批立即可见，滚动时用 IntersectionObserver 分批追加，避免首屏生成数万 span 卡顿）
+  const INITIAL_PARAS = Math.max(18, match ? match.paragraphIndex + 6 : 18);
+  const canLazyRender = typeof IntersectionObserver !== "undefined" && paras.length > INITIAL_PARAS;
+  let renderedCount = 0;
+  const appendBatch = (limit: number) => {
+    const end = Math.min(paras.length, limit);
+    while (renderedCount < end) {
+      renderParagraphAt(renderedCount++);
+    }
+  };
+  appendBatch(canLazyRender ? INITIAL_PARAS : paras.length);
+  let lazyObserver: IntersectionObserver | null = null;
+  if (canLazyRender && renderedCount < paras.length) {
+    const sentinel = h("div", { class: "muted tiny", text: "继续下滑加载后续段落…" });
+    container.append(sentinel);
+    lazyObserver = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      sentinel.remove();
+      appendBatch(renderedCount + 16);
+      if (renderedCount < paras.length) {
+        container.append(sentinel);
+      } else {
+        lazyObserver?.disconnect();
+        lazyObserver = null;
+      }
+    }, { rootMargin: "320px 0px" });
+    lazyObserver.observe(sentinel);
+    window.addEventListener("route:before", () => {
+      lazyObserver?.disconnect();
+      lazyObserver = null;
+    }, { once: true });
   }
   let hasZh = Boolean(article.paragraphsZh?.length);
   const zhButton = h("button", {
@@ -363,6 +447,7 @@ export function reader(
     attrs: { type: "button", "aria-pressed": String(hasZh && showTranslation) },
   }) as HTMLButtonElement;
 
+  ensureReadSessionTokenGuard();
   const translateDlg = h("dialog", { class: "sheet", attrs: { "aria-label": "AI 双语翻译设置" } }) as HTMLDialogElement;
   const savedVoice = loadVoiceConfig();
   const trBase = h("input", {
@@ -372,7 +457,12 @@ export function reader(
     attrs: { type: "text", placeholder: "gpt-4o-mini / deepseek-chat", value: savedVoice?.chatModel ?? "", autocomplete: "off" },
   }) as HTMLInputElement;
   const trToken = h("input", {
-    attrs: { type: "password", placeholder: "本次会话 API Key（不写入本地存储）", autocomplete: "new-password", "data-1p-ignore": "true" },
+    attrs: {
+      type: "password",
+      placeholder: readSessionTranslateToken ? "已沿用本阅读会话令牌（留空即可继续使用）" : "本次阅读会话 API Key（离页即清，不入本地存储）",
+      autocomplete: "new-password",
+      "data-1p-ignore": "true",
+    },
   }) as HTMLInputElement;
   const trStatus = h("p", { class: "muted tiny", attrs: { role: "status" } });
   const trRunBtn = h("button", { class: "chip", text: "开始翻译本篇", attrs: { type: "button" } }) as HTMLButtonElement;
@@ -432,15 +522,18 @@ export function reader(
   window.addEventListener("pagehide", cleanupTranslateOnLeave, { signal: ac.signal });
 
   const applyTranslatedZh = (list: string[]): void => {
+    zhParas.length = 0;
+    zhParas.push(...list);
     zhEls.forEach((el) => el.remove());
     zhEls.length = 0;
     showTranslation = true;
     hasZh = true;
     for (let i = 0; i < pEls.length; i++) {
+      const pEl = pEls[i];
       const zh = list[i];
-      if (!zh) continue;
+      if (!pEl || !zh) continue;
       const zhEl = h("p", { class: "reader-zh", text: zh, attrs: { lang: "zh-CN" } });
-      pEls[i]!.after(zhEl);
+      pEl.after(zhEl);
       zhEls.push(zhEl);
     }
     article.paragraphsZh = list;
@@ -455,10 +548,15 @@ export function reader(
     if (translating) return;
     const baseUrl = trBase.value.trim();
     const chatModel = trModel.value.trim();
-    const token = trToken.value.trim();
+    const enteredToken = trToken.value.trim();
+    const token = enteredToken || readSessionTranslateToken;
     if (!baseUrl || !chatModel) {
       trStatus.textContent = "请填写 HTTPS API 基础地址和对话模型名称。";
       return;
+    }
+    if (enteredToken) {
+      readSessionTranslateToken = enteredToken;
+      trToken.placeholder = "已沿用本阅读会话令牌（留空即可继续使用）";
     }
     const mySeq = ++translateSeq;
     const myAc = new AbortController();
@@ -856,12 +954,19 @@ function importer(ctx: Ctx, articleIndex?: ArticleSummary[]): HTMLElement {
     attrs: { type: "button" },
     on: {
       click: () => {
-        const paragraphs = text.value
-          .split(/\n\s*\n/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const paragraphs = splitLongImportParagraphs(text.value);
         if (paragraphs.length === 0) {
           note.textContent = "先粘贴一段英文。";
+          return;
+        }
+        const cleanTitle = title.value.trim() || "我导入的文章";
+        const bodyKey = paragraphs.join("\n");
+        const dup = getImportedList().find(
+          (item) => item.title.trim() === cleanTitle && item.paragraphs.join("\n") === bodyKey,
+        );
+        if (dup) {
+          note.textContent = "检测到相同内容的已导入文档，已为你直接打开。";
+          location.hash = `#/read/${dup.id}`;
           return;
         }
         let article: Article;

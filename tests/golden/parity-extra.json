@@ -1,0 +1,186 @@
+{
+  "sharedSpec": {
+    "quotaMin": 5,
+    "quotaMax": 30,
+    "quotaPresets": [
+      5,
+      8,
+      12,
+      16,
+      20
+    ],
+    "visitDaysMax": 365,
+    "inboxMax": 500,
+    "reviewRetryMax": 2,
+    "blitzWavePairs": 6,
+    "blitzTotalSec": 60,
+    "blitzComboBonusMinStreak": 3,
+    "blitzComboBonusSec": 1.2,
+    "blitzClearBonusSec": 5,
+    "agentQuestionSec": 15,
+    "wordleGoodMaxAttempts": 4,
+    "wordleGoodMaxHints": 1,
+    "readOnlyUnknownDefault": true,
+    "importParagraphMaxChars": 3000,
+    "importParagraphTargetChars": 2400
+  },
+  "eyeSamples": [
+    {
+      "blink": 0,
+      "expected": {
+        "drawGaze": true,
+        "gazeRecenterScale": 1,
+        "eyesHalfAlpha": 0,
+        "eyesClosedAlpha": 0
+      }
+    },
+    {
+      "blink": 0.02,
+      "expected": {
+        "drawGaze": true,
+        "gazeRecenterScale": 1,
+        "eyesHalfAlpha": 0,
+        "eyesClosedAlpha": 0
+      }
+    },
+    {
+      "blink": 0.05,
+      "expected": {
+        "drawGaze": true,
+        "gazeRecenterScale": 0.4999999999999999,
+        "eyesHalfAlpha": 0,
+        "eyesClosedAlpha": 0
+      }
+    },
+    {
+      "blink": 0.08,
+      "expected": {
+        "drawGaze": false,
+        "gazeRecenterScale": 0,
+        "eyesHalfAlpha": 0,
+        "eyesClosedAlpha": 0
+      }
+    },
+    {
+      "blink": 0.25,
+      "expected": {
+        "drawGaze": false,
+        "gazeRecenterScale": 0,
+        "eyesHalfAlpha": 0.45837620027434833,
+        "eyesClosedAlpha": 0
+      }
+    },
+    {
+      "blink": 0.44,
+      "expected": {
+        "drawGaze": false,
+        "gazeRecenterScale": 0,
+        "eyesHalfAlpha": 1,
+        "eyesClosedAlpha": 0
+      }
+    },
+    {
+      "blink": 0.7,
+      "expected": {
+        "drawGaze": false,
+        "gazeRecenterScale": 0,
+        "eyesHalfAlpha": 1,
+        "eyesClosedAlpha": 0.597271307635407
+      }
+    },
+    {
+      "blink": 0.9,
+      "expected": {
+        "drawGaze": false,
+        "gazeRecenterScale": 0,
+        "eyesHalfAlpha": 1,
+        "eyesClosedAlpha": 1
+      }
+    },
+    {
+      "blink": 1,
+      "expected": {
+        "drawGaze": false,
+        "gazeRecenterScale": 0,
+        "eyesHalfAlpha": 1,
+        "eyesClosedAlpha": 1
+      }
+    }
+  ],
+  "wordleCases": [
+    {
+      "guess": "allee",
+      "target": "apple",
+      "expected": [
+        "correct",
+        "present",
+        "absent",
+        "absent",
+        "correct"
+      ]
+    },
+    {
+      "guess": "crane",
+      "target": "trace",
+      "expected": [
+        "present",
+        "correct",
+        "correct",
+        "absent",
+        "correct"
+      ]
+    },
+    {
+      "guess": "boost",
+      "target": "robot",
+      "expected": [
+        "present",
+        "correct",
+        "present",
+        "absent",
+        "correct"
+      ]
+    },
+    {
+      "guess": "apple",
+      "target": "apple",
+      "expected": [
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ]
+    }
+  ],
+  "comboCases": [
+    {
+      "streak": 0,
+      "expected": 1
+    },
+    {
+      "streak": 1,
+      "expected": 1
+    },
+    {
+      "streak": 2,
+      "expected": 1
+    },
+    {
+      "streak": 3,
+      "expected": 2
+    },
+    {
+      "streak": 5,
+      "expected": 2
+    },
+    {
+      "streak": 8,
+      "expected": 3
+    },
+    {
+      "streak": 12,
+      "expected": 4
+    }
+  ]
+}

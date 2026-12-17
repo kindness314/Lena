@@ -28,6 +28,7 @@ fun WordDetailSheet(
     onSpeak: (text: String, forceOffline: Boolean) -> Unit,
     onAddChat: (Word) -> Boolean,
     onAddGame: (Word) -> Boolean,
+    onAddInbox: (String) -> Boolean = { false },
     onDismiss: () -> Unit,
 ) {
     val resolvedLemma = WordDetailsHelper.resolveWord(request.word, ui.forms, ui.lookup) ?: request.word
@@ -40,6 +41,9 @@ fun WordDetailSheet(
     }
     val headword = targetWord?.w ?: lookupKey
     val ph = targetWord?.ph?.ifEmpty { entry?.ph.orEmpty() } ?: entry?.ph.orEmpty()
+    val resolvedForQueue: Word? = targetWord ?: entry?.takeIf { it.zh.isNotBlank() }?.let {
+        Word(id = headword, w = headword, ph = it.ph, pos = it.pos, zh = it.zh, freq = 99_999)
+    }
     val info = WordDetailsHelper.getWordInfo(headword, ui.lookup, ui.details, targetWord?.zh ?: entry?.zh)
     val ws = ui.state.words[headword]
 
@@ -51,15 +55,24 @@ fun WordDetailSheet(
         sentPair?.getOrNull(2)?.let { SENTENCE_SOURCE_LABELS[it] }
     } else "本文语境"
 
-    val initiallyInChat = targetWord != null && ui.state.chat.msgs.any { it.w == targetWord.w }
-    val initiallyInGame = targetWord != null && ui.state.gameQueue.contains(targetWord.w)
+    val initiallyInChat = resolvedForQueue != null && ui.state.chat.msgs.any { it.w == resolvedForQueue.w }
+    val initiallyInGame = resolvedForQueue != null && ui.state.gameQueue.contains(resolvedForQueue.w)
+    val initiallyInInbox = ui.state.inbox.any { it.w == headword }
     var chatBtnDone by remember(headword, initiallyInChat) { mutableStateOf(initiallyInChat) }
-    var chatBtnText by remember(headword, initiallyInChat) {
-        mutableStateOf(if (initiallyInChat) "今天列表里已有" else "加进聊天")
+    var chatBtnText by remember(headword, initiallyInChat, targetWord) {
+        mutableStateOf(
+            if (initiallyInChat) "今天列表里已有"
+            else if (targetWord != null) "加进聊天"
+            else "加入生词本并加进聊天",
+        )
     }
     var gameBtnDone by remember(headword, initiallyInGame) { mutableStateOf(initiallyInGame) }
     var gameBtnText by remember(headword, initiallyInGame) {
         mutableStateOf(if (initiallyInGame) "小游戏队列里已有" else "加进小游戏")
+    }
+    var inboxBtnDone by remember(headword, initiallyInInbox) { mutableStateOf(initiallyInInbox) }
+    var inboxBtnText by remember(headword, initiallyInInbox) {
+        mutableStateOf(if (initiallyInInbox) "已在生词本里" else "加入生词本")
     }
 
     val context = LocalContext.current
@@ -221,7 +234,15 @@ fun WordDetailSheet(
                 }
             }
 
-            if (targetWord != null) {
+            if (targetWord == null) {
+                Text(
+                    text = "该词不在当前词书中；加入生词本后会自动安排进每日新词与全局复习。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (resolvedForQueue != null) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -230,20 +251,29 @@ fun WordDetailSheet(
                     Button(
                         enabled = !chatBtnDone,
                         onClick = {
-                            val ok = onAddChat(targetWord)
+                            val ok = onAddChat(resolvedForQueue)
                             chatBtnDone = true
-                            chatBtnText = if (ok) "已加进聊天" else "今天列表里已有"
+                            chatBtnText = if (ok) "已加进聊天与生词本" else "今天列表里已有"
                         },
                     ) { Text(chatBtnText) }
                     OutlinedButton(
                         enabled = !gameBtnDone,
                         onClick = {
-                            val ok = onAddGame(targetWord)
+                            val ok = onAddGame(resolvedForQueue)
                             gameBtnDone = true
                             gameBtnText = if (ok) "已加进小游戏" else "小游戏队列里已有"
                         },
                     ) { Text(gameBtnText) }
                 }
+            } else if (headword.isNotBlank()) {
+                Button(
+                    enabled = !inboxBtnDone,
+                    onClick = {
+                        val ok = onAddInbox(headword)
+                        inboxBtnDone = true
+                        inboxBtnText = if (ok) "已加入生词本" else "已在生词本里"
+                    },
+                ) { Text(inboxBtnText) }
             }
         }
     }

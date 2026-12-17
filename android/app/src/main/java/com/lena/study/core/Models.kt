@@ -135,6 +135,15 @@ data class Settings(
 )
 
 @Serializable
+data class InboxItem(
+    val w: String,
+    val addedAt: Long = 0L,
+    val source: String? = null,
+    val ctxEn: String? = null,
+    val ctxZh: String? = null,
+)
+
+@Serializable
 data class AppState(
     val v: Int = 1,
     val words: Map<String, WordState> = emptyMap(),
@@ -143,6 +152,7 @@ data class AppState(
     val storySceneId: String = "",
     val bookChats: Map<String, BookChatSnapshot> = emptyMap(),
     val gameQueue: List<String> = emptyList(),
+    val inbox: List<InboxItem> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val settings: Settings = Settings(),
     val reads: Map<String, Int> = emptyMap(),
@@ -189,6 +199,7 @@ data class WorkspaceBackup(
     val storySceneId: String = "",
     val bookChats: Map<String, BookChatSnapshot> = emptyMap(),
     val gameQueue: List<String> = emptyList(),
+    val inbox: List<InboxItem> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val settings: Settings = Settings(),
     val reads: Map<String, Int> = emptyMap(),

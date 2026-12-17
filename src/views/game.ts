@@ -24,6 +24,7 @@ import type { Word } from "../core/types";
 import { getWordInfo } from "../core/word-details";
 import { activeBookId } from "../core/wordbooks";
 import { shell, updateReviewBadge } from "./shell";
+import { SHARED_SPEC } from "../shared/spec";
 import { STORAGE_KEYS } from "../core/storage-keys";
 import "./game.css";
 
@@ -243,17 +244,19 @@ function drawWords(ctx: Ctx, mode: Mode, count: number, exclude: ReadonlySet<str
  * ========================================================================== */
 function blitzMatchGame(ctx: Ctx): HTMLElement {
   const sound = sfxEnabled(ctx);
-  const TOTAL_SEC = 60;
-  let timeLeft = TOTAL_SEC;
+  const TOTAL_SEC: number = SHARED_SPEC.blitzTotalSec;
+  let timeLeft: number = TOTAL_SEC;
   let score = 0;
   let streak = 0;
   let bestStreak = 0;
   let wave = 1;
   let clearedTotal = 0;
   let started = false;
+  let pausedByVisibility = false;
   let finished = false;
   const usedWords = new Set<string>();
   const missedWords: Word[] = [];
+  const mismatchedWordKeys = new Set<string>();
   const recordedWords = new Set<string>();
   let timerId: number | undefined;
 
@@ -272,12 +275,33 @@ function blitzMatchGame(ctx: Ctx): HTMLElement {
     }
   };
 
-  registerGameCleanup(stopTimer);
+  const onVisChange = () => {
+    if (document.hidden && started && !finished) {
+      stopTimer();
+      pausedByVisibility = true;
+      toast.className = "arcade-toast";
+      toast.textContent = "切后台已自动暂停倒计时，点任意卡片继续";
+    }
+  };
+  document.addEventListener("visibilitychange", onVisChange);
+
+  registerGameCleanup(() => {
+    stopTimer();
+    document.removeEventListener("visibilitychange", onVisChange);
+  });
 
   const finish = () => {
     if (finished) return;
     finished = true;
     stopTimer();
+    document.removeEventListener("visibilitychange", onVisChange);
+    // 将本局配错且最终未能配对成功的词按软降档记入 SRS，与下方结算文案保持一致
+    for (const w of missedWords) {
+      if (!recordedWords.has(w.w)) {
+        recordedWords.add(w.w);
+        recordSrs(ctx, w, "again", true);
+      }
+    }
     playSfx("win", sound);
     const { best, isNew } = updateHighScore(ctx, "match", score);
     toast.className = "arcade-toast good";
@@ -304,8 +328,11 @@ function blitzMatchGame(ctx: Ctx): HTMLElement {
   };
 
   const ensureStarted = () => {
-    if (started || finished) return;
+    if (finished) return;
+    if (started && !pausedByVisibility) return;
     started = true;
+    pausedByVisibility = false;
+    stopTimer();
     timerId = window.setInterval(() => {
       if (!stage.isConnected) {
         stopTimer();
@@ -321,7 +348,7 @@ function blitzMatchGame(ctx: Ctx): HTMLElement {
   };
 
   const renderWave = () => {
-    const batch = drawWords(ctx, "match", 6, usedWords);
+    const batch = drawWords(ctx, "match", SHARED_SPEC.blitzWavePairs, usedWords);
     const pairs = buildBlitzPairs(batch, ctx.details);
     for (const p of pairs) usedWords.add(p.word.w);
 
@@ -352,21 +379,26 @@ function blitzMatchGame(ctx: Ctx): HTMLElement {
         const mult = comboMultiplier(streak);
         const pts = 10 * mult;
         score += pts;
-        if (streak >= 3) timeLeft = Math.min(TOTAL_SEC, +(timeLeft + 1.2).toFixed(1));
+        if (streak >= SHARED_SPEC.blitzComboBonusMinStreak) {
+          timeLeft = Math.min(TOTAL_SEC, +(timeLeft + SHARED_SPEC.blitzComboBonusSec).toFixed(1));
+        }
         scoreEl.textContent = String(score);
         comboEl.textContent = `×${mult} · ${streak} 连击`;
-        playSfx(streak >= 3 ? "combo" : "good", sound, streak);
+        playSfx(streak >= SHARED_SPEC.blitzComboBonusMinStreak ? "combo" : "good", sound, streak);
         toast.className = "arcade-toast good";
-        toast.textContent = streak >= 3 ? `+${pts} 分 · 连击回时 +1.2s！` : `+${pts} 分`;
+        toast.textContent = streak >= SHARED_SPEC.blitzComboBonusMinStreak
+          ? `+${pts} 分 · 连击回时 +${SHARED_SPEC.blitzComboBonusSec}s！`
+          : `+${pts} 分`;
         if (!recordedWords.has(enPick.pair.word.w)) {
           recordedWords.add(enPick.pair.word.w);
-          recordSrs(ctx, enPick.pair.word, true);
+          // 先配错、后配对成功的词按 hard 记账，避免高估熟练度；与 Android 端保持一致
+          recordSrs(ctx, enPick.pair.word, mismatchedWordKeys.has(enPick.pair.word.w) ? "hard" : "good");
         }
         if (remaining === 0 && !finished) {
           wave += 1;
-          timeLeft = Math.min(TOTAL_SEC, +(timeLeft + 5).toFixed(1));
+          timeLeft = Math.min(TOTAL_SEC, +(timeLeft + SHARED_SPEC.blitzClearBonusSec).toFixed(1));
           waveEl.textContent = `第 ${wave} 波`;
-          toast.textContent = `清盘！奖励 +5 秒，进入第 ${wave} 波！`;
+          toast.textContent = `清盘！奖励 +${SHARED_SPEC.blitzClearBonusSec} 秒，进入第 ${wave} 波！`;
           window.setTimeout(() => {
             if (!finished && stage.isConnected) renderWave();
           }, 260);
@@ -378,7 +410,7 @@ function blitzMatchGame(ctx: Ctx): HTMLElement {
         enPick.el.classList.add("wrong");
         zhPick.el.classList.add("wrong");
         missedWords.push(enPick.pair.word);
-        // 高压快消模式手滑不惩罚已掌握熟词（只入局末复盘清单）
+        mismatchedWordKeys.add(enPick.pair.word.w);
         toast.className = "arcade-toast bad";
         toast.textContent = `${enPick.pair.en} 的意思是「${enPick.pair.zh}」`;
         window.setTimeout(() => {
@@ -839,20 +871,33 @@ function phraseAgentGame(ctx: Ctx): HTMLElement {
   let keyHandler: ((e: KeyboardEvent) => void) | null = null;
   window.addEventListener("keydown", (e) => keyHandler?.(e), { signal: ac.signal });
 
-  const nextQuestionObj = (): AgentQuestion | undefined => {
+  // 每局预计算一次候选词池，避免每出一题全量过滤并打乱整本词书
+  const precomputedCandidates: Word[] = (() => {
     const now = Date.now();
     const chatPending = pendingChatWords(ctx, now);
     const dueSet = new Set(dueWords(ctx.words, ctx.state.words, now).map((w) => w.w));
     const prioritySet = new Set(ctx.state.gameQueue);
-    const eligible = ctx.words.filter((w) => !usedWords.has(w.w) && !chatPending.has(w.w) && !dueSet.has(w.w));
-    const pool = eligible.length >= 6 ? eligible : ctx.words.filter((w) => !usedWords.has(w.w));
-    const queued = pool.filter((w) => prioritySet.has(w.w));
-    const prioritized = shuffle(pool.filter((w) => !prioritySet.has(w.w) && hasValidAgentPhrases(w, ctx.details)));
-    const fallback = shuffle(pool);
-    const tried = new Set<string>();
-    for (const cand of [...queued, ...prioritized, ...fallback]) {
-      if (tried.has(cand.w)) continue;
-      tried.add(cand.w);
+    const eligible = ctx.words.filter((w) => !chatPending.has(w.w) && !dueSet.has(w.w));
+    const primary = eligible.length >= 6 ? eligible : ctx.words;
+    const queued = primary.filter((w) => prioritySet.has(w.w));
+    const prioritized = shuffle(primary.filter((w) => !prioritySet.has(w.w) && hasValidAgentPhrases(w, ctx.details)));
+    const rest = shuffle(primary.filter((w) => !prioritySet.has(w.w)));
+    const broad = eligible.length >= 6 ? shuffle(ctx.words.filter((w) => chatPending.has(w.w) || dueSet.has(w.w))) : [];
+    const seen = new Set<string>();
+    const ordered: Word[] = [];
+    for (const w of [...queued, ...prioritized, ...rest, ...broad]) {
+      if (seen.has(w.w)) continue;
+      seen.add(w.w);
+      ordered.push(w);
+    }
+    return ordered;
+  })();
+  let candidateCursor = 0;
+
+  const nextQuestionObj = (): AgentQuestion | undefined => {
+    while (candidateCursor < precomputedCandidates.length) {
+      const cand = precomputedCandidates[candidateCursor++]!;
+      if (usedWords.has(cand.w)) continue;
       const q = buildAgentQuestion(cand, ctx.words, ctx.sentences, ctx.details);
       if (q) {
         usedWords.add(cand.w);
@@ -1160,8 +1205,13 @@ function wordleGame(ctx: Ctx): HTMLElement {
     if (effectiveDaily) markDailyWordleDone(dailyKey);
     const score = won ? Math.max(10, (MAX_ROWS - guesses.length + 1) * 20 - hintLevel * 10) : 0;
     const { best, isNew } = updateHighScore(ctx, "sprint", score);
-    if (won) recordSrs(ctx, word, "good");
-    else recordSrs(ctx, word, false, true);
+    if (won) {
+      const strongRecall =
+        guesses.length <= SHARED_SPEC.wordleGoodMaxAttempts && hintLevel <= SHARED_SPEC.wordleGoodMaxHints;
+      recordSrs(ctx, word, strongRecall ? "good" : "hard");
+    } else {
+      recordSrs(ctx, word, false, true);
+    }
     speakWord(word.w, ttsSound);
     const playNextWord = () => {
       if (effectiveDaily) wordleDailyMode = false;
@@ -1318,12 +1368,18 @@ function wordleGame(ctx: Ctx): HTMLElement {
     on: { click: unlockHint },
   });
 
+  const dailyDoneNow = isDailyWordleDone(dailyKey);
   const modeBtn = h("button", {
     class: "chip quiet",
-    text: wordleDailyMode ? "切换：自由刷词" : "切换：每日一词",
-    attrs: { type: "button" },
+    text: effectiveDaily
+      ? "切换：自由刷词"
+      : dailyDoneNow
+        ? "今日挑战已完成，明天再来"
+        : "切换：每日一词",
+    attrs: { type: "button", ...(dailyDoneNow && !effectiveDaily ? { disabled: "" } : {}) },
     on: {
       click: () => {
+        if (!effectiveDaily && isDailyWordleDone(dailyKey)) return;
         wordleDailyMode = !wordleDailyMode;
         rerender(ctx, "sprint");
       },

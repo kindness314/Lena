@@ -89,16 +89,20 @@ describe("wordbook integration", () => {
     expect(restored.state.words[first.w]).toEqual(learned);
   });
 
-  it("uses shared SRS only for words in the selected book and keeps lookup available everywhere", () => {
+  it("keeps shared SRS active globally across books and supports book-only scope", () => {
     const ctx = context();
     const learned = { box: 2, due: 1, seen: 3, wrong: 0 };
     ctx.state.words.deteriorate = learned;
     ctx.state.words.abbreviate = learned;
-    expect(reviewQueue(ctx, 2).map((msg) => msg.w)).toEqual(["deteriorate"]);
-    ctx.selectBook("toefl");
+    // 默认全局复习池：即使当前在 cet6，其他词书已学到期的 abbreviate 也不会断链
     expect(reviewQueue(ctx, 2).map((msg) => msg.w).sort()).toEqual(["abbreviate", "deteriorate"]);
+    // 显式按当前词书筛选时只返回 cet6 内的 deteriorate
+    expect(reviewQueue(ctx, 2, 8, "book").map((msg) => msg.w)).toEqual(["deteriorate"]);
+    ctx.selectBook("toefl");
+    expect(reviewQueue(ctx, 2, 8, "book").map((msg) => msg.w).sort()).toEqual(["abbreviate", "deteriorate"]);
     ctx.selectBook("zk");
-    expect(reviewQueue(ctx, 2)).toEqual([]);
+    expect(reviewQueue(ctx, 2).map((msg) => msg.w).sort()).toEqual(["abbreviate", "deteriorate"]);
+    expect(reviewQueue(ctx, 2, 8, "book")).toEqual([]);
     expect(ctx.state.words.deteriorate).toEqual(learned);
     expect(resolveWord("abbreviating", ctx.forms, ctx.lookup)).toBe("abbreviate");
     expect(ctx.lookup.abbreviate.zh).toContain("缩写");

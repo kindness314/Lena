@@ -27,6 +27,14 @@ export class VoiceConversation {
 
   constructor(private readonly limit = voiceTurnLimit) {}
 
+  setTargetWords(words: readonly string[]): void {
+    const clean = words.map((w) => w.trim()).filter(Boolean).slice(0, 5);
+    const content = clean.length
+      ? `${instruction} When it fits naturally, weave 1-2 of these target words into your replies and invite the learner to use them: ${clean.join(", ")}.`
+      : instruction;
+    this.history[0] = { role: "system", content };
+  }
+
   get full(): boolean {
     return (this.history.length - 1) / 2 >= this.limit;
   }

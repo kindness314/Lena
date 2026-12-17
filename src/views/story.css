@@ -88,6 +88,51 @@
   object-position: bottom center;
   transform: translateX(-50%);
   filter: drop-shadow(0 4px 9px #18202b66);
+  transition: opacity 0.22s ease;
+}
+
+.vn-locked-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  opacity: 0.62;
+  cursor: not-allowed;
+  color: var(--vn-muted);
+}
+
+.vn-lock-hint {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--vn-muted);
+}
+
+.vn-more-menu {
+  position: relative;
+}
+
+.vn-more-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.vn-more-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  min-width: 7rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--vn-paper);
+  border: 1px solid var(--vn-rule);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow);
+}
+
+.vn-log-row {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--vn-rule);
 }
 
 .vn-sprite.is-anime {

@@ -18,6 +18,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -501,6 +503,41 @@ fun VoiceChatPane(
             }
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+        LaunchedEffect(isConfigured, ui.state.settings.book) {
+            if (isConfigured) vm.ensureVoiceTargetWords()
+        }
+
+        if (isConfigured && ui.voiceTargetWords.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item(key = "target_label") {
+                    Text(
+                        text = "目标词 ${ui.voiceHitWords.size}/${ui.voiceTargetWords.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(ui.voiceTargetWords, key = { "vt_$it" }) { w ->
+                    val hit = w.lowercase() in ui.voiceHitWords
+                    FilterChip(
+                        selected = hit,
+                        onClick = {
+                            vm.addToInbox(w, source = "voice")
+                            vm.openWordModal(w)
+                        },
+                        label = { Text(if (hit) "✓ $w" else w, style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        }
 
         if (!isConfigured) {
             // 未配置接口：居中干净引导卡

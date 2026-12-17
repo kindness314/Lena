@@ -1,4 +1,5 @@
-import type { Goal, Msg, ReviewLogEntry, State, WordState } from "./types";
+import type { Goal, InboxItem, InboxSource, Msg, ReviewLogEntry, State, WordState } from "./types";
+import { SHARED_SPEC } from "../shared/spec";
 import { isSafeDictKey, validateJsonStructureBounds } from "./json-guard";
 import { freshStory, sanitizeStory } from "./story-model";
 import { STORAGE_KEYS } from "./storage-keys";
@@ -13,6 +14,7 @@ export interface StateTruncationReport {
   goals: number;
   visitDays: number;
   gameQueue: number;
+  inbox: number;
   log: number;
 }
 
@@ -85,7 +87,9 @@ const MAX_READS = 5_000;
 const MAX_TASKS = 5_000;
 const MAX_GOALS = 200;
 const MAX_VISIT_DAYS = 400;
+const MAX_INBOX = SHARED_SPEC.inboxMax;
 export const MAX_REVIEW_LOG = 5_000;
+const VALID_INBOX_SOURCES = new Set<InboxSource>(["read", "chat", "voice", "game", "manual"]);
 
 function sanitizeWordState(value: unknown): WordState | null {
   if (!isRecord(value)) return null;
@@ -154,6 +158,7 @@ export function sanitizeStateWithReport(
     goals: 0,
     visitDays: 0,
     gameQueue: 0,
+    inbox: 0,
     log: 0,
   };
 
@@ -266,8 +271,43 @@ export function sanitizeStateWithReport(
     }
   }
 
+  const inbox: InboxItem[] = [];
+  if (Array.isArray(value.inbox)) {
+    const validInbox: InboxItem[] = [];
+    const seenInbox = new Set<string>();
+    for (const raw of value.inbox) {
+      if (!isRecord(raw) || typeof raw.w !== "string") {
+        dropped.inbox++;
+        continue;
+      }
+      const w = raw.w.trim().slice(0, 80);
+      if (!w || !isSafeDictKey(w, 80) || seenInbox.has(w)) {
+        dropped.inbox++;
+        continue;
+      }
+      seenInbox.add(w);
+      const addedAt =
+        typeof raw.addedAt === "number" && Number.isFinite(raw.addedAt) && raw.addedAt >= 0
+          ? Math.min(MAX_EPOCH_MS, Math.trunc(raw.addedAt))
+          : 0;
+      const item: InboxItem = { w, addedAt };
+      if (typeof raw.source === "string" && VALID_INBOX_SOURCES.has(raw.source as InboxSource)) {
+        item.source = raw.source as InboxSource;
+      }
+      if (typeof raw.ctxEn === "string" && raw.ctxEn.trim()) item.ctxEn = raw.ctxEn.trim().slice(0, 500);
+      if (typeof raw.ctxZh === "string" && raw.ctxZh.trim()) item.ctxZh = raw.ctxZh.trim().slice(0, 500);
+      validInbox.push(item);
+    }
+    if (validInbox.length > MAX_INBOX) {
+      dropped.inbox += validInbox.length - MAX_INBOX;
+      inbox.push(...validInbox.slice(validInbox.length - MAX_INBOX));
+    } else {
+      inbox.push(...validInbox);
+    }
+  }
+
   const rawQuota = value.settings.quota;
-  const quota = rawQuota === 5 || rawQuota === 8 || rawQuota === 12 ? rawQuota : fallback.settings.quota;
+  const quota = numberIn(rawQuota, SHARED_SPEC.quotaMin, SHARED_SPEC.quotaMax, fallback.settings.quota);
   const settings = {
     quota,
     newCap: numberIn(value.settings.newCap, 1, quota, Math.min(fallback.settings.newCap, quota)),
@@ -342,6 +382,7 @@ export function sanitizeStateWithReport(
       tasks,
       ...(visitDays.length > 0 ? { visitDays } : {}),
       gameQueue,
+      ...(inbox.length > 0 ? { inbox } : {}),
       ...(log.length > 0 ? { log } : {}),
     },
     dropped,

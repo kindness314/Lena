@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -163,7 +164,8 @@ fun GameScreen(
 private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTab) -> Unit) {
     val haptic = LocalHapticFeedback.current
     var seed by remember { mutableIntStateOf(0) }
-    var timeLeft by remember(seed) { mutableIntStateOf(60) }
+    var timeTenths by remember(seed) { mutableIntStateOf(SharedSpec.BLITZ_TOTAL_SEC * 10) }
+    val timeLeft = (timeTenths + 9) / 10
     var running by remember(seed) { mutableStateOf(false) }
     var finished by remember(seed) { mutableStateOf(false) }
     var score by remember(seed) { mutableIntStateOf(0) }
@@ -176,7 +178,8 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
     val seenWaveWords = remember(seed) { mutableSetOf<String>() }
     val missedWords = remember(seed) { mutableStateListOf<Word>() }
     val mistakenWordKeys = remember(seed) { mutableSetOf<String>() }
-    var toast by remember(seed) { mutableStateOf("点击任意一对英汉（含高频短语）立即开始 60 秒连消") }
+    val recordedWords = remember(seed) { mutableSetOf<String>() }
+    var toast by remember(seed) { mutableStateOf("点击任意一对英汉（含高频短语）立即开始 ${SharedSpec.BLITZ_TOTAL_SEC} 秒连消") }
 
     // 切后台时自动暂停倒计时，绑定 seed 防止第二局仍持有第一局闭包
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -193,9 +196,12 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
 
     val bestScore = ui.nativePrefs.arcadeBest["blitz"] ?: 0
 
-    val pairs = remember(seed, wave, ui.words) {
-        val sample = prioritizedGamePool(ui, vm, exclude = seenWaveWords).take(14)
-        val built = GameEngine.buildBlitzPairs(sample, ui.details).take(5)
+    // 每局预计算一次词池，避免每波全量过滤并打乱词书
+    val sessionPool = remember(seed, ui.words) { prioritizedGamePool(ui, vm) }
+    val pairs = remember(seed, wave, sessionPool) {
+        val sample = sessionPool.filter { it.w !in seenWaveWords }.take(16)
+            .ifEmpty { sessionPool.take(16) }
+        val built = GameEngine.buildBlitzPairs(sample, ui.details).take(SharedSpec.BLITZ_WAVE_PAIRS)
         built.forEach { seenWaveWords.add(it.word.w) }
         built
     }
@@ -203,11 +209,16 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
 
     LaunchedEffect(running, finished) {
         while (running && !finished) {
-            delay(1000L)
-            timeLeft = (timeLeft - 1).coerceAtLeast(0)
-            if (timeLeft == 0) {
+            delay(200L)
+            timeTenths = (timeTenths - 2).coerceAtLeast(0)
+            if (timeTenths == 0) {
                 finished = true
                 running = false
+                missedWords.forEach { w ->
+                    if (recordedWords.add(w.w)) {
+                        vm.rateWord(w.w, RecallRating.AGAIN, softLapse = true)
+                    }
+                }
                 newRecord = vm.updateHighScore("blitz", score)
                 vm.playSfx(SfxManager.Kind.WIN)
             }
@@ -223,11 +234,18 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
             streak++
             val mult = GameEngine.comboMultiplier(streak)
             score += 10 * mult
-            if (streak % 4 == 0) timeLeft = (timeLeft + 2).coerceAtMost(60)
-            toast = "连击 ×$mult · +${10 * mult} 分"
-            vm.playSfx(if (streak >= 3) SfxManager.Kind.COMBO else SfxManager.Kind.GOOD, streak)
+            val bonusTenths = (SharedSpec.BLITZ_COMBO_BONUS_SEC * 10).toInt()
+            if (streak >= SharedSpec.BLITZ_COMBO_BONUS_MIN_STREAK) {
+                timeTenths = (timeTenths + bonusTenths).coerceAtMost(SharedSpec.BLITZ_TOTAL_SEC * 10)
+            }
+            toast = if (streak >= SharedSpec.BLITZ_COMBO_BONUS_MIN_STREAK) {
+                "连击 ×$mult · +${10 * mult} 分 · 回时 +${SharedSpec.BLITZ_COMBO_BONUS_SEC}s"
+            } else {
+                "连击 ×$mult · +${10 * mult} 分"
+            }
+            vm.playSfx(if (streak >= SharedSpec.BLITZ_COMBO_BONUS_MIN_STREAK) SfxManager.Kind.COMBO else SfxManager.Kind.GOOD, streak)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (pair != null) {
+            if (pair != null && recordedWords.add(pair.word.w)) {
                 val rating = if (pair.word.w in mistakenWordKeys) RecallRating.HARD else RecallRating.GOOD
                 vm.rateWord(pair.word.w, rating)
             }
@@ -235,6 +253,8 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
             selectedZhId = null
             if (matchedIds.size >= pairs.size) {
                 wave++
+                timeTenths = (timeTenths + SharedSpec.BLITZ_CLEAR_BONUS_SEC * 10).coerceAtMost(SharedSpec.BLITZ_TOTAL_SEC * 10)
+                toast = "清盘！奖励 +${SharedSpec.BLITZ_CLEAR_BONUS_SEC} 秒，进入第 $wave 波"
                 matchedIds = emptySet()
             }
         } else {
@@ -242,9 +262,11 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
             if (wrongPair != null) {
                 mistakenWordKeys.add(wrongPair.word.w)
                 if (missedWords.none { it.w == wrongPair.word.w }) missedWords.add(wrongPair.word)
+                toast = "${wrongPair.en} 的意思是「${wrongPair.zh}」"
+            } else {
+                toast = "配对不对，再试一次"
             }
             streak = 0
-            toast = "配对不对，再试一次"
             vm.playSfx(SfxManager.Kind.BAD)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             selectedEnId = null
@@ -802,11 +824,16 @@ private fun PhraseAgentPane(vm: LenaViewModel, ui: LenaUiState) {
     val missedWords = remember(seed) { mutableStateListOf<Word>() }
     val bestScore = ui.nativePrefs.arcadeBest["agent"] ?: 0
 
-    val question = remember(seed, qKey, ui.words) {
-        val pool = prioritizedGamePool(ui, vm, exclude = seenWords)
+    // 每局预计算一次有序题池，避免每换一题全量过滤并打乱整本词书
+    val orderedPool = remember(seed, ui.words) {
+        val pool = prioritizedGamePool(ui, vm)
         val (phrasePool, fallbackPool) = pool.partition { GameEngine.hasValidPhrases(it, ui.details) }
-        (phrasePool + fallbackPool).firstNotNullOfOrNull { w ->
-            GameEngine.buildAgentQuestion(w, ui.words, ui.sentences, ui.details)
+        phrasePool + fallbackPool
+    }
+    val question = remember(seed, qKey, orderedPool) {
+        orderedPool.firstNotNullOfOrNull { w ->
+            if (w.w in seenWords) null
+            else GameEngine.buildAgentQuestion(w, ui.words, ui.sentences, ui.details)
         }?.also { seenWords.add(it.word.w) }
     }
     if (question == null) {
@@ -1006,7 +1033,8 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
             vm.playSfx(SfxManager.Kind.WIN)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (dailyMode) vm.markDailyWordleDone(sessionDailyKey)
-            vm.rateWord(word.w, RecallRating.GOOD)
+            val strongRecall = guesses.size <= SharedSpec.WORDLE_GOOD_MAX_ATTEMPTS && !showZh
+            vm.rateWord(word.w, if (strongRecall) RecallRating.GOOD else RecallRating.HARD)
             vm.speak(word.w)
             toast = "破译成功！答案正是 ${word.w} · 连胜 $winStreak"
         } else if (guesses.size >= 6) {
@@ -1086,7 +1114,11 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                             },
                     ) {
                         Text(
-                            text = if (dailyMode) "每日挑战 · ${len}字母" else "自由刷词 · 最高连胜 ${maxOf(bestStreak, winStreak)}",
+                            text = when {
+                                dailyMode -> "每日挑战 · ${len}字母"
+                                dailyCompleted -> "今日挑战已完成 · 自由刷词 · 最高连胜 ${maxOf(bestStreak, winStreak)}"
+                                else -> "自由刷词 · 最高连胜 ${maxOf(bestStreak, winStreak)}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1252,19 +1284,23 @@ private fun WordlePane(vm: LenaViewModel, ui: LenaUiState) {
                                     )
                                 }
                             }
+                            val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                            val correctBg = if (isDarkSurface) Color(0xFF2E9A62) else Color(0xFF1F7A4D)
+                            val presentBg = if (isDarkSurface) Color(0xFFC08312) else Color(0xFF966200)
+                            val absentBg = if (isDarkSurface) Color(0xFF52505A) else Color(0xFF6B6770)
                             row.forEach { ch ->
                                 val km = keyRank[ch]
                                 val keyColors = when (km) {
                                     WordleMark.CORRECT -> ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color(0xFF1F7A4D),
+                                        containerColor = correctBg,
                                         contentColor = Color.White,
                                     )
                                     WordleMark.PRESENT -> ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color(0xFF966200),
+                                        containerColor = presentBg,
                                         contentColor = Color.White,
                                     )
                                     WordleMark.ABSENT -> ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color(0xFF6B6770),
+                                        containerColor = absentBg,
                                         contentColor = Color.White,
                                     )
                                     null -> ButtonDefaults.filledTonalButtonColors()
@@ -1335,6 +1371,10 @@ private fun WordleBoard(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val tileCorrectBg = if (isDarkSurface) Color(0xFF2E9A62) else Color(0xFF1F7A4D)
+    val tilePresentBg = if (isDarkSurface) Color(0xFFC08312) else Color(0xFF966200)
+    val tileAbsentBg = if (isDarkSurface) Color(0xFF52505A) else Color(0xFF6B6770)
     val tileFontSp = with(density) { (tileSize * 0.44f).coerceIn(12.dp, 20.dp).toSp() }
     val hintFontSp = with(density) { (tileSize * 0.2f).coerceIn(7.dp, 9.dp).toSp() }
     Column(
@@ -1357,9 +1397,9 @@ private fun WordleBoard(
                     val ch = rowWord.getOrNull(c)?.lowercaseChar()?.toString().orEmpty()
                     val m = rowMarks?.getOrNull(c)
                     val bg = when (m) {
-                        WordleMark.CORRECT -> Color(0xFF1F7A4D)
-                        WordleMark.PRESENT -> Color(0xFF966200)
-                        WordleMark.ABSENT -> Color(0xFF6B6770)
+                        WordleMark.CORRECT -> tileCorrectBg
+                        WordleMark.PRESENT -> tilePresentBg
+                        WordleMark.ABSENT -> tileAbsentBg
                         null -> MaterialTheme.colorScheme.surface
                     }
                     val stateDesc = when (m) {

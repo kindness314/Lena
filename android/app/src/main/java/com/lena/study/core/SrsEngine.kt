@@ -97,6 +97,20 @@ object SrsEngine {
             )
         }
 
+        // 新词首次答对保持在 box 0（次日复查 1 天），抑制四选一 25% 盲猜直接升盒；第二次答对再进入 box 1
+        if (safeBox == 0 && s.seen == 0 && s.wrong == 0) {
+            return WordState(
+                box = 0,
+                due = safeAddMs(now, DAY_MS),
+                seen = 1,
+                wrong = 0,
+                s = 1.0,
+                d = clamp(round1(prevD - 0.15), 1.0, 10.0),
+                lapses = lapses,
+                last = now,
+            )
+        }
+
         val nextBox = min(safeBox + 1, INTERVALS.lastIndex)
         if (safeBox >= INTERVALS.lastIndex) {
             val factor = clamp(2.1 - (prevD - 5.0) * 0.08, 1.4, 2.3)
@@ -203,7 +217,17 @@ object SrsEngine {
 
         if (rating == RecallRating.HARD) {
             val box = s.box.coerceIn(0, INTERVALS.lastIndex)
-            val interval = if (box == 0) 18 * HOUR_MS else max(DAY_MS, (INTERVALS[box] * 0.7).roundToLong())
+            val goodInterval = (answerBox(s, true, now).due - now).coerceAtLeast(DAY_MS)
+            val baseMs = max(INTERVALS[box], jsRound(prevS * DAY_MS).roundToLong())
+            val maxInterval = (MAX_STABILITY_DAYS * DAY_MS).roundToLong()
+            val interval = if (box == 0) {
+                18 * HOUR_MS
+            } else {
+                min(
+                    maxInterval,
+                    max(DAY_MS, min(jsRound(baseMs * 0.65).roundToLong(), max(DAY_MS, goodInterval - DAY_MS))),
+                )
+            }
             return WordState(
                 box = box,
                 due = safeAddMs(now, interval),

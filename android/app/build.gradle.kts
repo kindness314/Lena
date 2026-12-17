@@ -13,9 +13,28 @@ android {
         applicationId = "com.lena.study"
         minSdk = 26
         targetSdk = 35
+        val gitCommitCount = runCatching {
+            val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
+                .directory(rootProject.projectDir.parentFile)
+                .redirectErrorStream(true)
+                .start()
+            proc.inputStream.bufferedReader().readText().trim().toIntOrNull()
+        }.getOrNull()
+        val gitTagName = runCatching {
+            val proc = ProcessBuilder("git", "describe", "--tags", "--abbrev=0")
+                .directory(rootProject.projectDir.parentFile)
+                .redirectErrorStream(true)
+                .start()
+            val text = proc.inputStream.bufferedReader().readText().trim()
+            if (proc.waitFor() == 0 && text.isNotBlank()) text.removePrefix("v") else null
+        }.getOrNull()
         val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-        versionCode = if (ciRunNumber != null) 44 + ciRunNumber else 44
-        versionName = "3.2.2-native"
+        versionCode = when {
+            gitCommitCount != null && gitCommitCount > 0 -> 200 + gitCommitCount
+            ciRunNumber != null -> 200 + ciRunNumber
+            else -> 200
+        }
+        versionName = gitTagName ?: "3.3.0-native"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -75,6 +94,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     androidResources {

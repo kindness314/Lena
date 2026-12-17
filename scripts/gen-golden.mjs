@@ -16,6 +16,9 @@ async function loadCore() {
     export { defaultState } from "./src/core/state.ts";
     export { exportWorkspaceBackup, parseWorkspaceBackup } from "./src/core/workspace-backup.ts";
     export { voiceBase } from "./src/core/voice.ts";
+    export { computeWebEyeRenderWeights } from "./src/core/live2d-stage.ts";
+    export { comboMultiplier, evaluateWordleGuess } from "./src/core/game-arcade.ts";
+    export { SHARED_SPEC } from "./src/shared/spec.ts";
   `;
   await build({
     stdin: { contents: entry, resolveDir: ROOT, loader: "ts" },
@@ -86,6 +89,20 @@ function buildSrsGolden(core) {
       });
     }
   }
+
+  // 补充新词首次答对与 240 天熟词 HARD 向量，防止双端漂移
+  const brandNew = { box: 0, due: now, seen: 0, wrong: 0 };
+  answerCases.push({ label: "brandNew:ok", input: brandNew, correct: true, now, expected: core.answerBox(brandNew, true, now) });
+  const mature240 = { box: 5, due: now, seen: 20, wrong: 0, s: 240, d: 3.5, lapses: 0 };
+  rateCases.push({
+    label: "mature240:hard",
+    input: mature240,
+    rating: "hard",
+    now,
+    early: false,
+    softLapse: false,
+    expected: core.rateBox(mature240, "hard", now, { early: false, softLapse: false }),
+  });
 
   const leechCases = [
     { input: { box: 0, due: now, seen: 2, wrong: 3 }, expected: core.isLeech({ box: 0, due: now, seen: 2, wrong: 3 }) },
@@ -158,13 +175,14 @@ function buildCampaignGolden(core) {
 function buildBackupGolden(core) {
   const st = core.defaultState();
   st.settings.book = "ielts";
-  st.settings.quota = 8;
-  st.settings.newCap = 5;
+  st.settings.quota = 16;
+  st.settings.newCap = 10;
   st.words.perch = { box: 2, due: 1_760_100_000_000, seen: 4, wrong: 1, s: 4.5, d: 5.1, lapses: 0 };
   st.goals = [{ id: "g1", name: "六级", date: "2026-12-20" }];
   st.reads = { "11": 5 };
   st.tasks = { "2026-12-15": true };
   st.visitDays = ["2026-12-14", "2026-12-15"];
+  st.inbox = [{ w: "serendipity", addedAt: 1_760_000_000_000, source: "read", ctxEn: "Pure serendipity." }];
 
   let camp = core.newBookCampaign();
   camp = core.advanceBook(camp, "ielts", 0);
@@ -194,6 +212,7 @@ function buildBackupGolden(core) {
       expectedWordsCount: Object.keys(parsed.state.words).length,
       expectedBook: parsed.state.settings.book,
       expectedQuota: parsed.state.settings.quota,
+      expectedInboxWords: (parsed.state.inbox ?? []).map((item) => item.w),
       expectedIeltsPath: parsed.campaign?.books.ielts?.path ?? [],
       expectedJournalCount: parsed.campaign?.journal.length ?? 0,
     },
@@ -227,6 +246,33 @@ function buildVoiceUrlsGolden(core) {
   return { validHttps, rejectedBoth };
 }
 
+function buildParityExtraGolden(core) {
+  const eyeSamples = [0, 0.02, 0.05, 0.08, 0.25, 0.44, 0.7, 0.9, 1.0].map((blink) => ({
+    blink,
+    expected: core.computeWebEyeRenderWeights(blink),
+  }));
+  const wordleCases = [
+    ["allee", "apple"],
+    ["crane", "trace"],
+    ["boost", "robot"],
+    ["apple", "apple"],
+  ].map(([guess, target]) => ({
+    guess,
+    target,
+    expected: core.evaluateWordleGuess(guess, target),
+  }));
+  const comboCases = [0, 1, 2, 3, 5, 8, 12].map((streak) => ({
+    streak,
+    expected: core.comboMultiplier(streak),
+  }));
+  return {
+    sharedSpec: core.SHARED_SPEC,
+    eyeSamples,
+    wordleCases,
+    comboCases,
+  };
+}
+
 async function main() {
   const core = await loadCore();
   const files = new Map([
@@ -234,6 +280,7 @@ async function main() {
     ["campaign.json", `${JSON.stringify(buildCampaignGolden(core), null, 2)}\n`],
     ["backup.json", `${JSON.stringify(buildBackupGolden(core), null, 2)}\n`],
     ["voice-urls.json", `${JSON.stringify(buildVoiceUrlsGolden(core), null, 2)}\n`],
+    ["parity-extra.json", `${JSON.stringify(buildParityExtraGolden(core), null, 2)}\n`],
   ]);
 
   const checkOnly = process.argv.includes("--check");

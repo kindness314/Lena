@@ -1828,6 +1828,18 @@ private fun StoryLettersPane(
     val lettersArtStyle = ui.nativePrefs.galArtStyle
     val isLive2dStyle = lettersArtStyle == StoryCgCatalog.ART_STYLE_LIVE2D
     val isLettersSpeaking by vm.tts.isSpeaking.collectAsState()
+    var lettersMouthPulse by remember(sceneId, safeLineIdx) { mutableStateOf(false) }
+    LaunchedEffect(sceneId, safeLineIdx, speaker, isLive2dStyle, effectiveMood) {
+        if (isLive2dStyle && speaker == "Lena" && effectiveMood != null) {
+            lettersMouthPulse = true
+            val pulseMs = (plainText.length * 65L).coerceIn(900L, 3200L)
+            kotlinx.coroutines.delay(pulseMs)
+            lettersMouthPulse = false
+        } else {
+            lettersMouthPulse = false
+        }
+    }
+    val lettersEffectiveSpeaking = isLettersSpeaking || lettersMouthPulse
     val lettersParallaxState = rememberGyroParallax(enabled = isLive2dStyle)
     val lettersLive2dModels by vm.live2dModels.models.collectAsState()
     val lettersActiveLive2dId by vm.live2dModels.activeModelId.collectAsState()
@@ -1860,6 +1872,7 @@ private fun StoryLettersPane(
             when (effectiveMood) {
                 "smile" -> "anime_sprites/lena_winter_smile.webp"
                 "down" -> "anime_sprites/lena_winter_sad.webp"
+                "think" -> "anime_sprites/lena_winter_think.webp"
                 else -> "anime_sprites/lena_winter_neutral.webp"
             }
         } else {
@@ -1947,7 +1960,7 @@ private fun StoryLettersPane(
                     modelData = "file:///android_asset/art/story/$spriteFile",
                     cacheKey = "letters:$spriteFile",
                     mood = effectiveMood ?: "neutral",
-                    isSpeaking = isLettersSpeaking,
+                    isSpeaking = lettersEffectiveSpeaking,
                     parallaxState = lettersParallaxState,
                     onDecoded = {},
                     modifier = lettersStandeeMod,
@@ -1974,7 +1987,7 @@ private fun StoryLettersPane(
                     entry = lettersActiveMoc3,
                     coreRev = lettersCoreRev,
                     mood = effectiveMood ?: "neutral",
-                    isSpeaking = isLettersSpeaking,
+                    isSpeaking = lettersEffectiveSpeaking,
                     parallaxState = lettersParallaxState,
                     visible = lettersShowCubism,
                     onReady = { lettersMoc3ReadyKey = lettersMoc3Key },
@@ -2162,6 +2175,14 @@ private fun StoryLettersPane(
                                     color = Color(0xCCF6F2EB),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
+                                letters.endings.entries.forEach { (eid, title) ->
+                                    val unlocked = eid in endings
+                                    Text(
+                                        text = if (unlocked) "• $title" else "• ???（未解锁结局）",
+                                        color = if (unlocked) Color(0xFFF6F2EB) else Color(0x99F6F2EB),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),

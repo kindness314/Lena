@@ -27,6 +27,7 @@ import { STORAGE_KEY } from "../core/state";
 import { hasBlockedStateLoad } from "../core/storage";
 import { evictRegenerableCache, STORAGE_KEYS } from "../core/storage-keys";
 import { SENTENCE_SOURCE_LABEL, type SentenceSource, type ThemeMode } from "../core/types";
+import { SHARED_SPEC } from "../shared/spec";
 import { activeBookId, BOOK_LABELS, DEFAULT_BOOK, type BookId } from "../core/wordbooks";
 import { exportWorkspaceBackup, parseWorkspaceBackup, totalDroppedCount } from "../core/workspace-backup";
 import { shell } from "./shell";
@@ -308,13 +309,15 @@ export function renderSettings(ctx: Ctx): HTMLElement {
   };
   syncNewCapOptions();
 
+  const quotaChoices = [...new Set([...SHARED_SPEC.quotaPresets, st.settings.quota])].sort((a, b) => a - b);
   const quota = h(
     "select",
     {
       attrs: { "aria-label": "每天默认几条" },
       on: {
         change: () => {
-          st.settings.quota = Number((quota as HTMLSelectElement).value) as 5 | 8 | 12;
+          const v = Number((quota as HTMLSelectElement).value);
+          st.settings.quota = Math.min(SHARED_SPEC.quotaMax, Math.max(SHARED_SPEC.quotaMin, Math.trunc(v) || 12));
           st.settings.newCap = Math.min(st.settings.newCap, st.settings.quota);
           syncNewCapOptions();
           ctx.save();
@@ -322,7 +325,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         },
       },
     },
-    ...[5, 8, 12].map((n) =>
+    ...quotaChoices.map((n) =>
       h("option", { text: `${n} 条`, attrs: { value: String(n), ...(st.settings.quota === n ? { selected: "" } : {}) } }),
     ),
   );
@@ -763,8 +766,8 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       sourceRow("Project Gutenberg 文章", "书架收录来自 Project Gutenberg 的英文选段，按类别浏览；原作在美国属于公有领域，选段做了删节。", "https://www.gutenberg.org/"),
       sourceRow("英文资讯 · 科学报道", "NASA Earth Observatory 英文原文与逐篇来源链接。", "https://science.nasa.gov/earth/earth-observatory/"),
       sourceRow("英文资讯 · 论坛", "Stack Exchange 英文问题原帖，逐条署名并标注 CC BY-SA 版本。", "https://stackoverflow.com/help/licensing"),
-      sourceRow("剧情立绘与场景美术", "收录 8 位角色 143 种动作/服装/表情组合（LisadiKaprio CC BY 4.0、Aeihu CC BY 3.0、YunaRoe CC BY）及场景插画。", `${import.meta.env.BASE_URL}art/story/CREDITS.md`),
-      sourceRow("书架原著历史封面", "86 本公有领域经典原著封面，源自 Project Gutenberg 与 Wikimedia Commons。", `${import.meta.env.BASE_URL}art/covers/CREDITS.md`),
+      sourceRow("剧情立绘与场景美术", "收录 8 位角色 143 种动作/服装/表情组合（LisadiKaprio CC BY 4.0、Aeihu CC BY 3.0、YunaRoe 作者自定条款）、场景插画与项目自制/AI 辅助二次元图包。", `${import.meta.env.BASE_URL}art/story/CREDITS.md`),
+      sourceRow("书架原著历史封面", "296 本公有领域经典原著封面，源自 Project Gutenberg 与 Wikimedia Commons。", `${import.meta.env.BASE_URL}art/covers/CREDITS.md`),
     ),
     h("p", { class: "muted center tiny", text: "Lena · 无账号 · 无追踪" }),
   );

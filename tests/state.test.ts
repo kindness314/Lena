@@ -123,9 +123,14 @@ describe("state sanitizing", () => {
         { id: "bad", name: "无日期", date: "not-a-date" },
         null,
       ],
-      settings: { quota: 7, newCap: 99, sound: "yes" },
+      settings: { quota: 16, newCap: 99, sound: "yes" },
       reads: { a: -1, b: 4.6, c: "nope" },
       tasks: { done: true, no: 1 },
+      inbox: [
+        { w: "ubiquitous", addedAt: 1000, source: "read", ctxEn: "It is ubiquitous." },
+        { w: "ubiquitous", addedAt: 2000, source: "read" },
+        { w: "__proto__", addedAt: 3000 },
+      ],
     };
     const restored = importJson(JSON.stringify(bad));
     expect(restored.words).toEqual({ good: { box: 5, due: 123, seen: 0, wrong: 0 } });
@@ -135,9 +140,12 @@ describe("state sanitizing", () => {
     expect(restored.storySeen).toBe(1);
     expect(restored.storySceneId).toBe("");
     expect(restored.goals).toHaveLength(1);
-    expect(restored.settings).toEqual({ quota: 12, newCap: 12, sound: true });
+    expect(restored.settings).toEqual({ quota: 16, newCap: 16, sound: true });
     expect(restored.reads).toEqual({ b: 4 });
     expect(restored.tasks).toEqual({ done: true });
+    expect(restored.inbox).toEqual([
+      { w: "ubiquitous", addedAt: 1000, source: "read", ctxEn: "It is ubiquitous." },
+    ]);
   });
 
   it("blocks prototype pollution keys during importJson", () => {

@@ -4,7 +4,9 @@ import { computeLearningReport, type DueForecastDay, type RetentionBucket } from
 import { coverage } from "../core/game";
 import { progressStats } from "../core/progress";
 import { localDay } from "../core/random";
-import { dueCount, touchVisitDay } from "../core/review";
+import { dueCount, todayStudyProgress, touchVisitDay } from "../core/review";
+import { enqueueWord, removeInbox } from "../core/session";
+import { resolveWordEntry } from "../core/word-resolver";
 import type { Goal } from "../core/types";
 import { activeBookId, BOOK_LABELS, DEFAULT_BOOK } from "../core/wordbooks";
 import { shell } from "./shell";
@@ -211,6 +213,7 @@ function renderFootprintCard(ctx: Ctx, now: number): HTMLElement {
   const visited = new Set<string>([
     ...(ctx.state.visitDays ?? []),
     ...Object.entries(ctx.state.tasks).filter(([, ok]) => ok).map(([d]) => d),
+    ...(ctx.state.log ?? []).map((entry) => localDay(entry[1])),
   ]);
   const today = localDay(now);
   const days: { day: string; label: string; visited: boolean; isToday: boolean }[] = [];
@@ -249,19 +252,21 @@ export function renderGoals(ctx: Ctx): HTMLElement {
   const day = localDay(now);
   if (st.chat.day !== day) ctx.regen(day);
   const quota = st.settings.quota;
-  let answered = st.chat.idx;
   const activeBook = activeBookId(st);
-  for (const [book, saved] of Object.entries(st.bookChats ?? {})) {
-    if (book !== activeBook && saved?.chat.day === day) answered += saved.chat.idx;
-  }
+  const studyToday = todayStudyProgress(st, now);
+  const answered = studyToday.total;
+  const breakdown =
+    studyToday.other > 0
+      ? `（聊天 ${studyToday.chat} · 复习/游戏 ${studyToday.other}）`
+      : "";
   const progressText =
     answered >= quota
-      ? `今天已回 ${answered} 条，随时可以停`
-      : `今天已回 ${answered} 条 · 轻松目标 ${quota} 条`;
-  const marked = st.tasks[day] === true;
+      ? `今天已学 ${answered} 词${breakdown}，随时可以停`
+      : `今天已学 ${answered} 词${breakdown} · 轻松目标 ${quota} 词`;
+  const marked = st.tasks[day] === true || answered > 0;
   const status = h("p", {
     class: "muted",
-    text: marked ? `${progressText} · 今日已标记` : progressText,
+    text: marked ? `${progressText} · 今日已留下足迹` : progressText,
     attrs: { role: "status" },
   });
   const footprintSlot = h("div", {}, renderFootprintCard(ctx, now));
@@ -278,19 +283,84 @@ export function renderGoals(ctx: Ctx): HTMLElement {
         mark.setAttribute("aria-pressed", String(next));
         mark.classList.toggle("quiet", !next);
         mark.textContent = next ? "已标记今日" : "标记今日";
-        status.textContent = next ? `${progressText} · 今日已标记` : progressText;
+        status.textContent = next ? `${progressText} · 今日已留下足迹` : progressText;
         footprintSlot.replaceChildren(renderFootprintCard(ctx, now));
       },
     },
   });
   const due = dueCount(ctx, now);
 
+  const inboxSlot = h("div");
+  const renderInboxCard = () => {
+    const items = st.inbox ?? [];
+    if (items.length === 0) {
+      inboxSlot.replaceChildren();
+      return;
+    }
+    const listEl = h(
+      "ul",
+      { class: "report-leech-list" },
+      ...items.slice(-20).reverse().map((item) => {
+        const resolved = resolveWordEntry(item.w, ctx.words, ctx.lookup);
+        const row = h(
+          "li",
+          { class: "report-leech-item" },
+          h(
+            "span",
+            {},
+            h("strong", { text: item.w, attrs: { lang: "en" } }),
+            resolved?.zh ? h("span", { class: "muted", text: ` · ${resolved.zh.slice(0, 28)}` }) : null,
+          ),
+          h(
+            "span",
+            { class: "row" },
+            resolved
+              ? h("button", {
+                  class: "chip quiet",
+                  text: "去聊",
+                  attrs: { type: "button" },
+                  on: {
+                    click: () => {
+                      enqueueWord(ctx, resolved, true, { source: item.source, ctxEn: item.ctxEn, ctxZh: item.ctxZh });
+                      location.hash = "#/chat";
+                    },
+                  },
+                })
+              : null,
+            h("button", {
+              class: "chip quiet",
+              text: "移除",
+              attrs: { type: "button" },
+              on: {
+                click: () => {
+                  removeInbox(ctx, item.w);
+                  renderInboxCard();
+                },
+              },
+            }),
+          ),
+        );
+        return row;
+      }),
+    );
+    inboxSlot.replaceChildren(
+      h(
+        "section",
+        { class: "card stack" },
+        h("h2", { text: `我的生词本 · ${items.length} 词` }),
+        h("p", { class: "muted tiny", text: "阅读、查词或游戏收集的生词会跨天保留，优先进入每日新词，学过后自动移出。" }),
+        listEl,
+      ),
+    );
+  };
+  renderInboxCard();
+
   const body = h("div", { class: "page goals-page" });
   body.append(
     h(
       "section",
       { class: "card stack today-card" },
-      h("h2", { text: "今日聊天进度" }),
+      h("h2", { text: "今日学习进度" }),
       h(
         "div",
         { class: "meter", attrs: { "aria-hidden": "true" } },
@@ -308,6 +378,7 @@ export function renderGoals(ctx: Ctx): HTMLElement {
         }),
       ),
     ),
+    inboxSlot,
   );
 
   const cov = coverage(ctx.words, st.words);

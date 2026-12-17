@@ -31,6 +31,7 @@ const ANIME_LENA_SPRITES = {
   calm: "anime_sprites/lena_winter_neutral.webp",
   smile: "anime_sprites/lena_winter_smile.webp",
   down: "anime_sprites/lena_winter_sad.webp",
+  think: "anime_sprites/lena_winter_think.webp",
 } as const;
 
 function readLettersArtStyle(): GalArtStyle {
@@ -110,6 +111,25 @@ function novel(ctx: Ctx): HTMLElement {
   let lettersLive2d: WebLive2dProController | null = null;
   let live2dLoading: Promise<WebLive2dProController | null> | null = null;
   let disposed = false;
+  let autoPlay = false;
+  let autoTimer: number | undefined;
+  let mouthTimer: number | undefined;
+  const historyLog: Array<{ speaker: string; text: string }> = [];
+  const stopAuto = () => {
+    autoPlay = false;
+    if (autoTimer !== undefined) {
+      window.clearTimeout(autoTimer);
+      autoTimer = undefined;
+    }
+    autoBtn.textContent = "自动";
+    autoBtn.setAttribute("aria-pressed", "false");
+  };
+  const stopMouthPulse = () => {
+    if (mouthTimer !== undefined) {
+      window.clearTimeout(mouthTimer);
+      mouthTimer = undefined;
+    }
+  };
   const ensureLettersLive2d = (): Promise<WebLive2dProController | null> => {
     if (lettersLive2d) return Promise.resolve(lettersLive2d);
     if (disposed) return Promise.resolve(null);
@@ -157,19 +177,87 @@ function novel(ctx: Ctx): HTMLElement {
       },
     },
   });
-  const sceneMeta = h("div", { class: "vn-scene-meta" }, place, styleBtn);
+  const autoBtn = h("button", {
+    class: "chip quiet vn-style-btn",
+    text: "自动",
+    attrs: { type: "button", "aria-pressed": "false" },
+    on: {
+      click: () => {
+        if (autoPlay) {
+          stopAuto();
+        } else {
+          autoPlay = true;
+          autoBtn.textContent = "停止自动";
+          autoBtn.setAttribute("aria-pressed", "true");
+          if (nextAction) {
+            autoTimer = window.setTimeout(() => {
+              if (!disposed && autoPlay && nextAction) nextAction();
+            }, 2600);
+          } else {
+            stopAuto();
+          }
+        }
+      },
+    },
+  });
+  const logDlg = h("dialog", { class: "sheet", attrs: { "aria-label": "对话回看记录" } }) as HTMLDialogElement;
+  const logBody = h("div", { class: "stack" });
+  logDlg.append(
+    h("div", { class: "row", attrs: { style: "justify-content:space-between;align-items:center" } },
+      h("h3", { text: "对话记录", attrs: { style: "margin:0" } }),
+      button("关闭", () => logDlg.close(), "chip quiet"),
+    ),
+    logBody,
+  );
+  const logBtn = h("button", {
+    class: "chip quiet vn-style-btn",
+    text: "回看",
+    attrs: { type: "button" },
+    on: {
+      click: () => {
+        stopAuto();
+        logBody.replaceChildren(
+          ...(historyLog.length
+            ? historyLog.slice(-40).map((entry) =>
+                h("div", { class: "vn-log-row" },
+                  h("strong", { text: `${entry.speaker}：` }),
+                  h("span", { text: entry.text }),
+                ),
+              )
+            : [h("p", { class: "muted", text: "还没有阅读记录。" })]),
+        );
+        if (typeof logDlg.showModal === "function") logDlg.showModal();
+        else logDlg.setAttribute("open", "");
+      },
+    },
+  });
+  const moreMenu = h("details", { class: "vn-more-menu" },
+    h("summary", { class: "chip quiet vn-style-btn", text: "⋯", attrs: { "aria-label": "更多与素材署名" } }),
+    h("div", { class: "vn-more-popover" },
+      h("a", { text: "素材署名", attrs: { href: `${art}CREDITS.md`, target: "_blank", rel: "noreferrer" } }),
+    ),
+  );
+  const sceneMeta = h("div", { class: "vn-scene-meta" }, place, styleBtn, autoBtn, logBtn, moreMenu);
   const sceneInfo = h("header", { class: "vn-scene-info" }, chapter, sceneMeta);
   const content = h("section", { class: "vn-content", attrs: { "aria-labelledby": "vn-speaker" } });
   const note = h("aside", { class: "vn-definition", attrs: { id: "vn-definition", hidden: "", "aria-live": "polite" } });
-  const footer = h("footer", { class: "vn-footer" }, h("a", {
-    text: "素材署名", attrs: { href: `${art}CREDITS.md`, target: "_blank", rel: "noreferrer" },
-  }));
-  root.append(sceneInfo, stage, content, note, footer);
+  root.append(sceneInfo, stage, content, logDlg);
+
+  // 移动端点击画面区域任意处直接推进下一句（有抉择或结局时除外）
+  stage.addEventListener("click", () => {
+    if (nextAction) {
+      stopAuto();
+      nextAction();
+    }
+  });
 
   const ac = new AbortController();
   window.addEventListener("route:before", () => {
     disposed = true;
+    stopAuto();
+    stopMouthPulse();
     cancelSpeech();
+    if (logDlg.open) logDlg.close();
     lettersLive2d?.destroy();
     lettersLive2d = null;
     ac.abort();
@@ -195,8 +283,14 @@ function novel(ctx: Ctx): HTMLElement {
 
   function render(focus: boolean): void {
     const progress = ctx.state.story;
-    const { scene, line, expression, choices, ending } = currentStory(progress);
+    const { scene, line, expression, choices, lockedChoices, ending } = currentStory(progress);
     const [speaker, text] = line;
+    const plainText = stripGlossaryBrackets(text);
+    const lastLog = historyLog[historyLog.length - 1];
+    if (!lastLog || lastLog.speaker !== speaker || lastLog.text !== plainText) {
+      historyLog.push({ speaker, text: plainText });
+      if (historyLog.length > 120) historyLog.shift();
+    }
     const isEpilogueLater = scene.chapter === CHAPTERS.length - 1 && expression === null;
     const isAnime = artStyle !== "classic";
     const isLive2d = artStyle === "live2d";
@@ -209,24 +303,33 @@ function novel(ctx: Ctx): HTMLElement {
     const backdropUrl = `${art}${bgFile}`;
     if (backdrop.getAttribute("src") !== backdropUrl) backdrop.src = backdropUrl;
     sprite.classList.toggle("is-anime", isAnime);
+    const classicExpr = expression === "think" ? "calm" : expression;
     const spriteUrl = expression
-      ? `${art}${isAnime ? ANIME_LENA_SPRITES[expression] : `lena-${expression}.webp`}`
+      ? `${art}${isAnime ? ANIME_LENA_SPRITES[expression] : `lena-${classicExpr}.webp`}`
       : null;
     sprite.hidden = expression === null || isLive2d;
     if (spriteUrl && sprite.getAttribute("src") !== spriteUrl) {
       sprite.src = spriteUrl;
     }
+    stopMouthPulse();
     if (isLive2d) {
       if (lettersLive2d) {
         const mod = getLoadedLive2dModule();
+        const isLenaLine = speaker === "Lena" && expression !== null;
         lettersLive2d.updateState({
           enabled: true,
           spriteSrc: spriteUrl,
-          mood: expression === "smile" ? "smile" : expression === "down" ? "sad" : "neutral",
-          speaking: false,
+          mood: expression === "smile" ? "smile" : expression === "down" ? "sad" : expression === "think" ? "think" : "neutral",
+          speaking: isLenaLine,
           weather: mod ? mod.classifyWebSceneWeather(bgFile) : "none",
           useCubismForCurrent: Boolean(expression !== null && lettersLive2d.hasLoadedCubismModel()),
         });
+        if (isLenaLine) {
+          const pulseMs = Math.min(3200, Math.max(900, plainText.length * 65));
+          mouthTimer = window.setTimeout(() => {
+            if (!disposed) lettersLive2d?.updateState({ speaking: false });
+          }, pulseMs);
+        }
       } else {
         void ensureLettersLive2d().then((ctrl) => {
           if (ctrl && !disposed && artStyle === "live2d") render(false);
@@ -266,24 +369,47 @@ function novel(ctx: Ctx): HTMLElement {
       class: speaker === "信纸" ? "vn-prose vn-letter" : "vn-prose",
       attrs: { tabindex: "-1", ...(speaker === "信纸" ? { lang: "en" } : {}) },
     }, ...renderLine(ctx, text, note));
+    // 点击正文非词条区域可直接推进下一句，提升手机单手阅读体验
+    prose.addEventListener("click", (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest("button, a")) return;
+      if (nextAction) {
+        stopAuto();
+        nextAction();
+      }
+    });
     const speakerLabel = h("div", { class: "row" },
       h("h3", { class: "vn-speaker", text: speaker, attrs: { id: "vn-speaker" } }),
       speakLetterBtn,
     );
-    content.replaceChildren(speakerLabel, prose);
+    // 生词释义紧跟正文下方、位于操作按钮之上，点击生词后立即映入眼帘
+    content.replaceChildren(speakerLabel, prose, note);
 
     nextAction = null;
-    prevAction = progress.page > 0 ? () => commit({ ...progress, page: progress.page - 1 }) : null;
+    prevAction = progress.page > 0 ? () => { stopAuto(); commit({ ...progress, page: progress.page - 1 }); } : null;
 
     if (choices) {
+      stopAuto();
       const list = h("div", { class: "vn-decision-list", attrs: { role: "group", "aria-label": "决定接下来怎么做" } });
       choices.forEach(({ label }, index) => list.append(button(label, () => commit(advanceStory(progress, index)))));
+      lockedChoices?.forEach(({ label }) => {
+        const lockedBtn = h("button", {
+          class: "vn-button vn-locked-choice",
+          attrs: { type: "button", disabled: "", "aria-disabled": "true" },
+        },
+          h("span", { text: label }),
+          h("small", { class: "vn-lock-hint", text: "未解锁 · 需先在前两章做出坦诚选择" }),
+        );
+        list.append(lockedBtn);
+      });
       content.append(list);
       if (prevAction) content.append(button("回看上一句", prevAction, "chip quiet"));
     } else if (ending) {
+      stopAuto();
       const discovered = h("ul", { class: "vn-endings", attrs: { "aria-label": "已读结局" } });
       for (const [id, title] of Object.entries(ENDINGS)) {
-        if (progress.endings.some((item) => item === id)) discovered.append(h("li", { text: title }));
+        const seen = progress.endings.some((item) => item === id);
+        discovered.append(h("li", { text: seen ? title : "???（未解锁结局）" }));
       }
       const actions = h("div", { class: "row" });
       if (prevAction) actions.append(button("回看上一句", prevAction, "chip quiet"));
@@ -298,8 +424,15 @@ function novel(ctx: Ctx): HTMLElement {
       nextAction = () => commit(advanceStory(progress));
       const row = h("div", { class: "row" });
       if (prevAction) row.append(button("上一句", prevAction, "chip quiet"));
-      row.append(button("继续阅读", nextAction, "vn-button vn-next"));
+      row.append(button("继续阅读", () => { stopAuto(); nextAction?.(); }, "vn-button vn-next"));
       content.append(row);
+      if (autoPlay) {
+        if (autoTimer !== undefined) window.clearTimeout(autoTimer);
+        const delayMs = Math.min(5500, Math.max(2200, plainText.length * 75));
+        autoTimer = window.setTimeout(() => {
+          if (!disposed && autoPlay && nextAction) nextAction();
+        }, delayMs);
+      }
     }
     if (focus) prose.focus({ preventScroll: true });
   }

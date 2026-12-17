@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lena.study.BuildConfig
 import com.lena.study.R
 import com.lena.study.core.*
 import com.lena.study.ui.LenaUiState
@@ -33,6 +34,9 @@ import com.lena.study.ui.SecureDialogOverlayGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -145,9 +149,13 @@ private fun ProgressPane(
 ) {
     val st = ui.state
     val today = remember(st.chat.day) { SrsEngine.localDay() }
-    val answered = remember(st.chat, st.bookChats, today) { vm.todayTotalAnswered() }
+    val studyBreakdown = remember(st.chat, st.bookChats, st.log, today) { vm.todayStudyBreakdown() }
+    val answered = studyBreakdown.first
+    val chatToday = studyBreakdown.second
+    val otherToday = studyBreakdown.third
     val quota = st.settings.quota
-    val marked = st.tasks[today] == true
+    val marked = st.tasks[today] == true || answered > 0
+    val globalDueCount = remember(ui.words, st.words, ui.lookup, today) { vm.countDueWords(scopeAll = true) }
 
     val summary = remember(ui.words, st.words, st.visitDays, today) {
         val totalInBook = ui.words.size.coerceAtLeast(1)
@@ -156,12 +164,16 @@ private fun ProgressPane(
         var familiar = 0
         var mastered = 0
         var due = 0
+        var bookSeen = 0L
+        var bookWrong = 0L
         val now = System.currentTimeMillis()
         for (w in ui.words) {
             val ws = st.words[w.w]
-            if (SrsEngine.isTouched(ws)) {
+            if (SrsEngine.isTouched(ws) && ws != null) {
                 touched++
-                if (ws != null && ws.due <= now) due++
+                bookSeen += ws.seen.toLong().coerceAtLeast(0L)
+                bookWrong += ws.wrong.toLong().coerceAtLeast(0L)
+                if (ws.due <= now) due++
                 when (SrsEngine.stageOf(ws)) {
                     WordStage.LEARNING -> learning++
                     WordStage.FAMILIAR -> familiar++
@@ -170,10 +182,8 @@ private fun ProgressPane(
                 }
             }
         }
-        val totalSeen = st.words.values.sumOf { it.seen.toLong().coerceAtLeast(0L) }
-        val totalWrong = st.words.values.sumOf { it.wrong.toLong().coerceAtLeast(0L) }
-        val totalAnswers = totalSeen + totalWrong
-        val accPct = if (totalAnswers > 0L) ((totalSeen * 100L) / totalAnswers).toInt() else null
+        val totalAnswers = bookSeen + bookWrong
+        val accPct = if (totalAnswers > 0L) ((bookSeen * 100L) / totalAnswers).toInt() else null
         listOf(totalInBook, touched, learning, familiar, mastered, due, accPct ?: -1)
     }
     val totalInBook = summary[0]
@@ -204,24 +214,64 @@ private fun ProgressPane(
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("今日聊天进度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("今日学习进度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             LinearProgressIndicator(
                 progress = { (answered.toFloat() / quota.coerceAtLeast(1)).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            val detail = if (otherToday > 0) "（聊天 $chatToday · 复习/游戏 $otherToday）" else ""
             Text(
-                text = if (answered > quota) "今天累计已回 $answered 条，随时可以停"
-                else "今天累计已回 $answered 条 · 轻松目标 $quota 条${if (marked) " · 今日已标记" else ""}",
+                text = if (answered >= quota) "今天累计已学 $answered 词$detail，随时可以停"
+                else "今天累计已学 $answered 词$detail · 轻松目标 $quota 词${if (marked) " · 今日已留足迹" else ""}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (marked) {
+                if (st.tasks[today] == true) {
                     Button(onClick = { vm.touchTodayTask() }) { Text("已标记今日") }
                 } else {
                     OutlinedButton(onClick = { vm.touchTodayTask() }) { Text("标记今日") }
                 }
                 OutlinedButton(onClick = { onJumpTab(MainTab.REVIEW) }) {
-                    Text(if (dueCount > 0) "复习 · $dueCount 个到期" else "去复习")
+                    Text(if (globalDueCount > 0) "复习 · $globalDueCount 个到期" else "去复习")
+                }
+            }
+        }
+    }
+
+    if (st.inbox.isNotEmpty()) {
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("我的生词本 · ${st.inbox.size} 词", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "阅读、查词或游戏收集的生词会跨天保留，优先进入每日新词，学过后自动移出。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                st.inbox.takeLast(12).reversed().forEach { item ->
+                    val entry = ui.lookup[item.w] ?: ui.lookup[item.w.lowercase()]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.w, fontWeight = FontWeight.SemiBold)
+                            if (entry != null && entry.zh.isNotBlank()) {
+                                Text(
+                                    text = entry.zh.take(32),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = {
+                                vm.openWordModal(item.w, contextEn = item.ctxEn, contextZh = item.ctxZh)
+                            }) { Text("查看") }
+                            TextButton(onClick = { vm.removeFromInbox(item.w) }) { Text("移除") }
+                        }
+                    }
                 }
             }
         }
@@ -260,9 +310,19 @@ private fun ProgressPane(
         }
     }
 
-    // 近 30 天足迹（不设断签清零，随日期自动刷新）
+    // 近 30 天足迹（不设断签清零，合并 visitDays / tasks / log 与 Web 口径完全一致）
     val days = remember(today) { SrsEngine.last30Days() }
-    val visitSet = remember(st.visitDays) { st.visitDays.toSet() }
+    val visitSet = remember(st.visitDays, st.tasks, st.log) {
+        buildSet {
+            addAll(st.visitDays)
+            st.tasks.forEach { (d, ok) -> if (ok) add(d) }
+            st.log.forEach { elem ->
+                val row = elem as? JsonArray ?: return@forEach
+                val ts = (row.getOrNull(1) as? JsonPrimitive)?.longOrNull ?: return@forEach
+                add(SrsEngine.localDay(ts))
+            }
+        }
+    }
     val visitedInWindow = remember(days, visitSet) { days.count { it.toString() in visitSet } }
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -830,7 +890,7 @@ private fun SettingsPane(
     val appVersion = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "3.2.2-native"
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
     }
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -880,17 +940,17 @@ private fun SettingsPane(
                 ) {
                     CreditSection(
                         title = "词表与例句语料",
-                        body = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC（联合国平行语料）、WikiMatrix（CC BY-SA 4.0）、OpenSubtitles v2024（ODC-BY）",
+                        body = "词表与释义：ECDICT（MIT）\n例句语料：Tatoeba（CC BY 2.0 FR）、UNPC（Ziemski et al., 2016，联合国平行语料）、WikiMatrix（CC BY-SA 4.0）、OpenSubtitles v2024（ODC-BY）",
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     CreditSection(
                         title = "阅读原文与资讯",
-                        body = "英文书库与历史封面：Project Gutenberg 公版名作\n英文资讯：NASA Earth Observatory、Stack Exchange（CC BY-SA）",
+                        body = "英文书库与历史封面：Project Gutenberg 公版名作（296 本封面）\n英文资讯：NASA Earth Observatory、Stack Exchange（CC BY-SA）",
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     CreditSection(
                         title = "立绘与场景美术",
-                        body = "人物立绘：LisadiKaprio（CC BY 4.0）、Aeihu（CC BY 3.0）、YunaRoe、THE13RUIN（CC BY-SA 4.0）\n场景插画：きまぐれアフター、OpenGameArt（CC BY 3.0）及项目自制 / AI 辅助二次元图包",
+                        body = "人物立绘：LisadiKaprio（CC BY 4.0）、Aeihu（CC BY 3.0）、YunaRoe（作者自定条款）\n场景插画：きまぐれアフター、OpenGameArt（CC BY 3.0）及项目自制 / AI 辅助二次元图包",
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     CreditSection(

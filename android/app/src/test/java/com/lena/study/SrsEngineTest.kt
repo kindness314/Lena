@@ -77,5 +77,21 @@ class SrsEngineTest {
         assertTrue(goodMax.due <= easyMax.due)
         assertTrue(easyMax.due - now <= 240L * SrsEngine.DAY_MS)
         assertTrue((easyMax.s ?: 0.0) <= 240.0)
+        // 熟词 240 天点 HARD 应平滑按 prevS 收缩（>100天），而非断崖跌至 21 天
+        assertTrue(hardMax.due - now > 100L * SrsEngine.DAY_MS)
+    }
+
+    @Test
+    fun newWordFirstHitStaysBox0For1DayThenPromotes() {
+        val now = 1_000_000L
+        val first = SrsEngine.answerBox(WordState(box = 0, due = now, seen = 0, wrong = 0), true, now)
+        assertEquals(0, first.box)
+        assertEquals(now + SrsEngine.DAY_MS, first.due)
+        assertEquals(1, first.seen)
+
+        val second = SrsEngine.answerBox(first, true, first.due)
+        assertEquals(1, second.box)
+        assertEquals(first.due + SrsEngine.INTERVALS[1], second.due)
+        assertEquals(2, second.seen)
     }
 }

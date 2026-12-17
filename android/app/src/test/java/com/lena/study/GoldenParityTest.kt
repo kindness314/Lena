@@ -4,6 +4,7 @@ import com.lena.study.core.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -157,6 +158,8 @@ class GoldenParityTest {
         assertEquals(rt["expectedWordsCount"]!!.jsonPrimitive.int, st.words.size)
         assertEquals(rt["expectedBook"]!!.jsonPrimitive.content, st.settings.book)
         assertEquals(rt["expectedQuota"]!!.jsonPrimitive.int, st.settings.quota)
+        val expectedInbox = rt["expectedInboxWords"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(expectedInbox, st.inbox.map { it.w })
         val expectedIeltsPath = rt["expectedIeltsPath"]!!.jsonArray.map { it.jsonPrimitive.int }
         assertEquals(expectedIeltsPath, camp!!.books["ielts"]!!.path)
         assertEquals(rt["expectedJournalCount"]!!.jsonPrimitive.int, camp.journal.size)
@@ -192,6 +195,46 @@ class GoldenParityTest {
             } catch (_: VoiceProviderException) {
                 // expected
             }
+        }
+    }
+
+    @Test
+    fun matchesWebParityExtraGoldenVectors() {
+        val root = json.parseToJsonElement(goldenFile("parity-extra.json").readText(Charsets.UTF_8)).jsonObject
+        val spec = root["sharedSpec"]!!.jsonObject
+        assertEquals(spec["quotaMin"]!!.jsonPrimitive.int, SharedSpec.QUOTA_MIN)
+        assertEquals(spec["quotaMax"]!!.jsonPrimitive.int, SharedSpec.QUOTA_MAX)
+        assertEquals(spec["visitDaysMax"]!!.jsonPrimitive.int, SharedSpec.VISIT_DAYS_MAX)
+        assertEquals(spec["inboxMax"]!!.jsonPrimitive.int, SharedSpec.INBOX_MAX)
+        assertEquals(spec["reviewRetryMax"]!!.jsonPrimitive.int, SharedSpec.REVIEW_RETRY_MAX)
+        assertEquals(spec["blitzWavePairs"]!!.jsonPrimitive.int, SharedSpec.BLITZ_WAVE_PAIRS)
+        assertEquals(spec["wordleGoodMaxAttempts"]!!.jsonPrimitive.int, SharedSpec.WORDLE_GOOD_MAX_ATTEMPTS)
+
+        for (el in root["eyeSamples"]!!.jsonArray) {
+            val obj = el.jsonObject
+            val blink = obj["blink"]!!.jsonPrimitive.double.toFloat()
+            val exp = obj["expected"]!!.jsonObject
+            val act = computeEyeRenderWeights(blink)
+            assertEquals("eye($blink).drawGaze", exp["drawGaze"]!!.jsonPrimitive.boolean, act.drawGaze)
+            assertEquals("eye($blink).gazeRecenterScale", exp["gazeRecenterScale"]!!.jsonPrimitive.double, act.gazeRecenterScale.toDouble(), 0.001)
+            assertEquals("eye($blink).eyesHalfAlpha", exp["eyesHalfAlpha"]!!.jsonPrimitive.double, act.eyesHalfAlpha.toDouble(), 0.001)
+            assertEquals("eye($blink).eyesClosedAlpha", exp["eyesClosedAlpha"]!!.jsonPrimitive.double, act.eyesClosedAlpha.toDouble(), 0.001)
+        }
+
+        for (el in root["wordleCases"]!!.jsonArray) {
+            val obj = el.jsonObject
+            val guess = obj["guess"]!!.jsonPrimitive.content
+            val target = obj["target"]!!.jsonPrimitive.content
+            val expected = obj["expected"]!!.jsonArray.map { it.jsonPrimitive.content }
+            val actual = GameEngine.evaluateWordleGuess(guess, target).map { it.name.lowercase() }
+            assertEquals("wordle($guess,$target)", expected, actual)
+        }
+
+        for (el in root["comboCases"]!!.jsonArray) {
+            val obj = el.jsonObject
+            val streak = obj["streak"]!!.jsonPrimitive.int
+            val expected = obj["expected"]!!.jsonPrimitive.int
+            assertEquals("combo($streak)", expected, GameEngine.comboMultiplier(streak))
         }
     }
 }

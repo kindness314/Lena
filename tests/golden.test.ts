@@ -14,6 +14,9 @@ import { answerBox, isLeech, rateBox, type RecallRating } from "../src/core/srs"
 import type { WordState } from "../src/core/types";
 import { voiceBase } from "../src/core/voice";
 import { parseWorkspaceBackup } from "../src/core/workspace-backup";
+import { computeWebEyeRenderWeights } from "../src/core/live2d-stage";
+import { comboMultiplier, evaluateWordleGuess } from "../src/core/game-arcade";
+import { SHARED_SPEC } from "../src/shared/spec";
 
 function readGolden<T>(name: string): T {
   return JSON.parse(readFileSync(path.join(process.cwd(), "tests", "golden", name), "utf8")) as T;
@@ -81,6 +84,7 @@ describe("cross-platform golden parity (Web side)", () => {
         expectedWordsCount: number;
         expectedBook: string;
         expectedQuota: number;
+        expectedInboxWords: string[];
         expectedIeltsPath: number[];
         expectedJournalCount: number;
       };
@@ -97,6 +101,7 @@ describe("cross-platform golden parity (Web side)", () => {
     expect(Object.keys(parsed.state.words).length).toBe(fixture.roundTrip.expectedWordsCount);
     expect(parsed.state.settings.book).toBe(fixture.roundTrip.expectedBook);
     expect(parsed.state.settings.quota).toBe(fixture.roundTrip.expectedQuota);
+    expect((parsed.state.inbox ?? []).map((i) => i.w)).toEqual(fixture.roundTrip.expectedInboxWords);
     expect(parsed.campaign?.books.ielts?.path ?? []).toEqual(fixture.roundTrip.expectedIeltsPath);
     expect(parsed.campaign?.journal.length ?? 0).toBe(fixture.roundTrip.expectedJournalCount);
 
@@ -120,6 +125,26 @@ describe("cross-platform golden parity (Web side)", () => {
     }
     for (const bad of fixture.rejectedBoth) {
       expect(() => voiceBase(bad)).toThrow();
+    }
+  });
+
+  it("matches SharedSpec, Live2D eye weights, Wordle, and combo vectors in parity-extra.json", () => {
+    const fixture = readGolden<{
+      sharedSpec: typeof SHARED_SPEC;
+      eyeSamples: Array<{ blink: number; expected: ReturnType<typeof computeWebEyeRenderWeights> }>;
+      wordleCases: Array<{ guess: string; target: string; expected: string[] }>;
+      comboCases: Array<{ streak: number; expected: number }>;
+    }>("parity-extra.json");
+
+    expect(SHARED_SPEC).toEqual(fixture.sharedSpec);
+    for (const s of fixture.eyeSamples) {
+      expect(computeWebEyeRenderWeights(s.blink)).toEqual(s.expected);
+    }
+    for (const w of fixture.wordleCases) {
+      expect(evaluateWordleGuess(w.guess, w.target)).toEqual(w.expected);
+    }
+    for (const c of fixture.comboCases) {
+      expect(comboMultiplier(c.streak)).toBe(c.expected);
     }
   });
 });

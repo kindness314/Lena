@@ -38,6 +38,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
 import com.lena.study.R
 import com.lena.study.core.ChatMsg
+import com.lena.study.core.RecallRating
+import com.lena.study.core.SfxManager
 import com.lena.study.core.VoicePresetCatalog
 import com.lena.study.core.WordDetailsHelper
 import com.lena.study.ui.LenaUiState
@@ -68,6 +70,13 @@ private enum class ChatSubMode(val label: String) {
     WORDS("聊词"),
     VOICE("语音对话"),
 }
+
+private data class ChatTimelineNote(
+    val id: Long,
+    val afterMsgIdx: Int,
+    val isSelf: Boolean,
+    val text: String,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,10 +115,18 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val sessionKey = "${ui.state.settings.book}:${ui.state.chat.day}"
     var inputText by rememberSaveable(sessionKey) { mutableStateOf("") }
-    var extraNotes by remember(sessionKey) { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+    var extraNotes by remember(sessionKey) { mutableStateOf<List<ChatTimelineNote>>(emptyList()) }
+    var nextNoteId by remember(sessionKey) { mutableLongStateOf(1L) }
+    var revisitQueue by remember(sessionKey) { mutableStateOf<List<ChatMsg>>(emptyList()) }
+    var revisitIdx by remember(sessionKey) { mutableIntStateOf(0) }
     var challengeWord by rememberSaveable(sessionKey) { mutableStateOf<String?>(null) }
     var blindRevealedId by remember(sessionKey) { mutableStateOf<String?>(null) }
     var lastAnswerAtMs by remember { mutableLongStateOf(0L) }
+
+    fun appendNote(isSelf: Boolean, text: String) {
+        val anchor = (chat.idx).coerceAtMost(chat.msgs.size)
+        extraNotes = extraNotes + ChatTimelineNote(id = nextNoteId++, afterMsgIdx = anchor, isSelf = isSelf, text = text)
+    }
 
     // 离线跟读录音对比（纯原生 MediaRecorder + MediaPlayer，不上传任何音频）
     var shadowBarVisible by remember { mutableStateOf(false) }
@@ -409,11 +426,27 @@ fun ChatScreen(
             item(key = "greeting") {
                 val greet = remember { greetingPrefix() }
                 LenaBubble {
-                    Text("$greet，挑了 ${chat.msgs.size} 个词发你，像平时聊天那样点下面回复就好，也可以直接发英文词问我。")
+                    Text(
+                        if (chat.msgs.isNotEmpty()) {
+                            "$greet，挑了 ${chat.msgs.size} 个词发你，像平时聊天那样点下面回复就好，也可以直接发英文词或短语问我。"
+                        } else {
+                            "$greet，这会儿没有待练的词，有不认识的英文词或短语直接发给我就行，或者去复习巩固已学词。"
+                        },
+                    )
                 }
             }
 
-            itemsIndexed(visibleMsgs, key = { _, m -> "chat_msg_${m.id}" }) { idx, msg ->
+            // 按插入位置交错展示聊天题目与自由查词/造句消息，保证时间线不乱序
+            val notesByAnchor = extraNotes.groupBy { it.afterMsgIdx.coerceIn(0, visibleMsgs.size) }
+            notesByAnchor[0].orEmpty().forEach { note ->
+                item(key = "note_${note.id}") {
+                    if (note.isSelf) SelfBubble(bg = selfBubbleBg, fg = selfBubbleFg, text = note.text)
+                    else LenaBubble { Text(note.text) }
+                }
+            }
+
+            visibleMsgs.forEachIndexed { idx, msg ->
+                item(key = "chat_msg_${msg.id}") {
                 val isCurrent = idx == chat.idx
                 val isBlindHidden = isCurrent && ui.state.settings.blindChat && blindRevealedId != msg.id
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -531,31 +564,66 @@ fun ChatScreen(
                         }
                     }
                 }
+                }
+                notesByAnchor[idx + 1].orEmpty().forEach { note ->
+                    item(key = "note_${note.id}") {
+                        if (note.isSelf) SelfBubble(bg = selfBubbleBg, fg = selfBubbleFg, text = note.text)
+                        else LenaBubble { Text(note.text) }
+                    }
+                }
             }
 
-            itemsIndexed(extraNotes, key = { i, _ -> "note_$i" }) { _, (isSelf, text) ->
-                if (isSelf) SelfBubble(bg = selfBubbleBg, fg = selfBubbleFg, text = text)
-                else LenaBubble { Text(text) }
-            }
-
-            if (currentMsg == null) {
+            val activeRevisit = revisitQueue.getOrNull(revisitIdx)
+            if (currentMsg == null && activeRevisit != null) {
+                item(key = "revisit_${revisitIdx}_${activeRevisit.w}") {
+                    LenaBubble {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "错词复盘（${revisitIdx + 1}/${revisitQueue.size}）：「${activeRevisit.w}」还记得是什么意思吗？",
+                                fontWeight = FontWeight.Medium,
+                            )
+                            if (activeRevisit.en.isNotBlank()) {
+                                Text(activeRevisit.en, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif))
+                            }
+                        }
+                    }
+                }
+            } else if (currentMsg == null) {
                 item(key = "done_actions") {
                     val lastAnswered = chat.msgs.lastOrNull()
+                    val misses = chat.msgs.take(chat.idx).filter { it.picked != null && it.picked != it.correct }
                     LenaBubble {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("今天的这组都聊完啦，随时可以停，或者挑个轻松的事接着玩。")
+                            Text(
+                                if (chat.msgs.isNotEmpty()) "今天的这组都聊完啦，随时可以停，或者挑个轻松的事接着玩。"
+                                else "可以点下面拉一组新词，或去复习巩固。",
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    challengeWord = null
-                                    val added = vm.addMoreChat(5)
-                                    if (added == 0) vm.showToast("当前词书新词已全部排完，去复习或小游戏吧")
-                                }) { Text("再聊 5 个词") }
+                                if (misses.isNotEmpty()) {
+                                    Button(onClick = {
+                                        revisitQueue = misses
+                                        revisitIdx = 0
+                                    }) { Text("再聊 ${misses.size} 个错词") }
+                                }
+                                if (misses.isEmpty()) {
+                                    Button(onClick = {
+                                        challengeWord = null
+                                        val added = vm.addMoreChat(5)
+                                        if (added == 0) vm.showToast("当前词书新词已全部排完，去复习或小游戏吧")
+                                    }) { Text("再聊 5 个词") }
+                                } else {
+                                    OutlinedButton(onClick = {
+                                        challengeWord = null
+                                        val added = vm.addMoreChat(5)
+                                        if (added == 0) vm.showToast("当前词书新词已全部排完，去复习或小游戏吧")
+                                    }) { Text("再聊 5 个词") }
+                                }
                                 OutlinedButton(onClick = { onJumpTab(MainTab.REVIEW) }) { Text("去复习") }
                             }
                             if (lastAnswered != null) {
                                 OutlinedButton(onClick = {
                                     challengeWord = lastAnswered.w
-                                    extraNotes = extraNotes + (false to "随便写一句包含「${lastAnswered.w}」的英文短句发给我，长短不限。")
+                                    appendNote(false, "随便写一句包含「${lastAnswered.w}」的英文短句发给我，长短不限。")
                                 }) {
                                     Text("用 ${lastAnswered.w} 造个短句")
                                 }
@@ -636,7 +704,8 @@ fun ChatScreen(
             }
         }
 
-        // 底部快速四选一选项区（380ms 连点保护 + 触觉反馈）
+        // 底部快速四选一选项区（支持正常出题与「再聊错词」复盘，均含 380ms 连点保护 + SRS 写入）
+        val revisitItem = if (currentMsg == null) revisitQueue.getOrNull(revisitIdx) else null
         if (currentMsg != null) {
             Surface(tonalElevation = 2.dp) {
                 Column(
@@ -664,6 +733,60 @@ fun ChatScreen(
                                         haptic.performHapticFeedback(
                                             if (right) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
                                         )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                ) {
+                                    Text(opt, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (revisitItem != null) {
+            Surface(tonalElevation = 2.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    revisitItem.opts.chunked(2).forEachIndexed { rowIdx, row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            row.forEachIndexed { colIdx, opt ->
+                                val optIndex = rowIdx * 2 + colIdx
+                                OutlinedButton(
+                                    onClick = {
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastAnswerAtMs < 380L) return@OutlinedButton
+                                        lastAnswerAtMs = now
+                                        val right = optIndex == revisitItem.correct
+                                        vm.rateWord(
+                                            revisitItem.w,
+                                            if (right) RecallRating.HARD else RecallRating.AGAIN,
+                                            softLapse = true,
+                                        )
+                                        vm.playSfx(if (right) SfxManager.Kind.GOOD else SfxManager.Kind.BAD)
+                                        haptic.performHapticFeedback(
+                                            if (right) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
+                                        )
+                                        appendNote(true, opt)
+                                        appendNote(
+                                            false,
+                                            if (right) "记住啦！「${revisitItem.w}」就是「${revisitItem.zh}」，已加固复习安排。"
+                                            else "还是「${revisitItem.zh}」，已安排进近期复习再见一面。",
+                                        )
+                                        if (revisitIdx + 1 >= revisitQueue.size) {
+                                            revisitQueue = emptyList()
+                                            revisitIdx = 0
+                                        } else {
+                                            revisitIdx++
+                                        }
                                     },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
@@ -713,7 +836,7 @@ fun ChatScreen(
                             ui = ui,
                             vm = vm,
                             onClearChallenge = { challengeWord = null },
-                            onAppend = { isSelf, msg -> extraNotes = extraNotes + (isSelf to msg) },
+                            onAppend = { isSelf, msg -> appendNote(isSelf, msg) },
                         )
                     },
                 ) {
@@ -772,17 +895,52 @@ private fun handleChatSubmit(
         }
     }
 
-    // 3. 英文查词/短语直接弹统一词卡
+    // 3. 英文查词/短语直接弹统一词卡（含多词短语优先精确匹配 -> 候选列表，避免退化成只查首词）
     if (Regex("^[A-Za-z][A-Za-z\\s'-]{0,40}$").matches(raw)) {
         onAppend(true, raw)
-        val firstToken = raw.trim().split(Regex("\\s+")).first()
-        val resolved = WordDetailsHelper.resolveWord(raw.trim(), ui.forms, ui.lookup)
+        val trimmed = raw.trim()
+        val lowerQuery = trimmed.lowercase()
+        if (trimmed.contains(' ')) {
+            val exactMatches = mutableListOf<Triple<String, String, String>>()
+            val fuzzyMatches = mutableListOf<Triple<String, String, String>>()
+            for ((head, detail) in ui.details) {
+                for (pair in detail.p) {
+                    val en = pair.getOrNull(0)?.trim().orEmpty()
+                    val zh = pair.getOrNull(1)?.trim().orEmpty()
+                    if (en.isEmpty() || zh.isEmpty()) continue
+                    val enLower = en.lowercase()
+                    if (enLower == lowerQuery) {
+                        exactMatches.add(Triple(head, en, zh))
+                    } else if (enLower.contains(lowerQuery) && fuzzyMatches.size < 4) {
+                        fuzzyMatches.add(Triple(head, en, zh))
+                    }
+                }
+                if (exactMatches.isNotEmpty() && fuzzyMatches.size >= 4) break
+            }
+            if (exactMatches.isNotEmpty()) {
+                val (head, en, zh) = exactMatches.first()
+                onAppend(false, "短语「$en」：$zh（关联词：$head，已打开词卡）")
+                vm.openWordModal(head)
+                return
+            }
+            if (fuzzyMatches.isNotEmpty()) {
+                val lines = fuzzyMatches.joinToString("\n") { (_, en, zh) -> "• $en — $zh" }
+                onAppend(false, "找到相关短语：\n$lines")
+                vm.openWordModal(fuzzyMatches.first().first)
+                return
+            }
+        }
+        val firstToken = trimmed.split(Regex("\\s+")).first()
+        val resolved = WordDetailsHelper.resolveWord(trimmed, ui.forms, ui.lookup)
             ?: WordDetailsHelper.resolveWord(firstToken, ui.forms, ui.lookup)
-            ?: raw.trim()
+            ?: trimmed
         val info = WordDetailsHelper.getWordInfo(resolved, ui.lookup, ui.details)
         if (info.senses.isNotEmpty()) {
             val summary = info.senses.take(2).joinToString("；") { (p, z) -> "${if (p.isNotBlank()) "$p " else ""}$z" }
-            onAppend(false, "$resolved：$summary（已为你打开完整词卡）")
+            val fallbackHint = if (trimmed.contains(' ') && !resolved.equals(trimmed, ignoreCase = true)) {
+                "未收录短语「$trimmed」，先为你查核心词 $resolved："
+            } else "$resolved："
+            onAppend(false, "$fallbackHint$summary（已为你打开完整词卡）")
             vm.openWordModal(resolved)
         } else {
             onAppend(false, "词典里暂时没查到「$raw」，可以试试输入单词原形。")

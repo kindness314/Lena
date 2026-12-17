@@ -249,6 +249,7 @@ fun mapVoiceHttpError(status: Int): String = when (status) {
 /** 固定 20 轮上限的口语会话历史管理（保留完整前缀以便供应商命中提示词缓存）。 */
 class VoiceConversation(val limit: Int = VOICE_TURN_LIMIT) {
     private val history = mutableListOf<Pair<String, String>>()
+    private var targetWords: List<String> = emptyList()
 
     val turnCount: Int
         get() = history.size
@@ -256,13 +257,24 @@ class VoiceConversation(val limit: Int = VOICE_TURN_LIMIT) {
     val full: Boolean
         get() = history.size >= limit
 
+    fun setTargetWords(words: List<String>) {
+        targetWords = words.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(5)
+    }
+
+    fun targetWords(): List<String> = targetWords
+
     fun turns(): List<Pair<String, String>> = history.toList()
 
     fun request(userText: String): List<VoiceChatMessage> {
         val clean = userText.trim()
         if (clean.isEmpty()) throw VoiceProviderException("请输入或录一句英文再发送。")
         if (full) throw VoiceProviderException("已达 $limit 轮上限，请点击「新对话」继续练习。")
-        val msgs = mutableListOf(VoiceChatMessage("system", LENA_VOICE_SYSTEM_PROMPT))
+        val sysPrompt = if (targetWords.isEmpty()) {
+            LENA_VOICE_SYSTEM_PROMPT
+        } else {
+            "$LENA_VOICE_SYSTEM_PROMPT When it fits naturally, weave 1-2 of these target words into your replies and invite the learner to use them: ${targetWords.joinToString(", ")}."
+        }
+        val msgs = mutableListOf(VoiceChatMessage("system", sysPrompt))
         for ((u, a) in history) {
             msgs.add(VoiceChatMessage("user", u))
             msgs.add(VoiceChatMessage("assistant", a))

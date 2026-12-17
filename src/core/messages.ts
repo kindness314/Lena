@@ -321,8 +321,10 @@ export interface BuildInput {
   quota: number;
   newCap: number;
   seed: string;
-  /** 六级按聊天主题选词，其余词书使用整册词汇。 */
+  /** 六级按聊天主题选词，其余词书使用整册词汇；主题池耗尽时回落到整本词书。 */
   themeWords?: string[];
+  /** 持久生词本优先出词（未学过的新词优先占用每日新词名额）。 */
+  inboxWords?: Word[];
 }
 
 export function buildDay(input: BuildInput): Msg[] {
@@ -335,14 +337,33 @@ export function buildDay(input: BuildInput): Msg[] {
     })
     .sort((a, b) => wordState(a.w)!.due - wordState(b.w)!.due || a.w.localeCompare(b.w));
 
-  const theme = input.themeWords;
-  const wordMap = theme && new Map(words.map((w) => [w.w, w]));
-  const candidates = theme && wordMap ? theme.map((key) => wordMap.get(key)) : words;
   const fresh: Word[] = [];
-  for (const w of candidates) {
+  const freshSet = new Set<string>();
+  const tryAddFresh = (w: Word | undefined): void => {
+    if (!w || fresh.length >= newCap || freshSet.has(w.w)) return;
+    const s = wordState(w.w);
+    if (!s || !isTouched(s)) {
+      fresh.push(w);
+      freshSet.add(w.w);
+    }
+  };
+
+  for (const w of input.inboxWords ?? []) {
+    tryAddFresh(w);
+  }
+
+  const theme = input.themeWords;
+  if (theme) {
+    const wordMap = new Map(words.map((w) => [w.w, w]));
+    for (const key of theme) {
+      if (fresh.length >= newCap) break;
+      tryAddFresh(wordMap.get(key));
+    }
+  }
+  // 主题池耗尽或未设主题池时，统一从当前词书补足每日新词名额
+  for (const w of words) {
     if (fresh.length >= newCap) break;
-    const s = w ? wordState(w.w) : undefined;
-    if (w && (!s || !isTouched(s)) && !fresh.includes(w)) fresh.push(w);
+    tryAddFresh(w);
   }
 
   // 新词先占住自己的名额，到期词只填剩下的位置；装不下的到期词交给复习页连刷。

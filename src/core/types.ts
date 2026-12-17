@@ -93,8 +93,18 @@ export interface WordState {
   last?: number;
 }
 
-export type Quota = 5 | 8 | 12;
+export type Quota = number;
 export type ThemeMode = "auto" | "light" | "dark";
+
+export type InboxSource = "read" | "chat" | "voice" | "game" | "manual";
+
+export interface InboxItem {
+  w: string;
+  addedAt: number;
+  source?: InboxSource;
+  ctxEn?: string;
+  ctxZh?: string;
+}
 
 export type StoryEnding = "exchange" | "archive" | "return";
 
@@ -136,6 +146,8 @@ export interface State {
   visitDays?: string[];
   /** 小说里点进小游戏的词，下一轮优先出题。 */
   gameQueue: string[];
+  /** 持久生词本（跨天保留，优先进入每日新词；一旦学过自动移出）。 */
+  inbox?: InboxItem[];
   /** 环形作答日志（最多保留最近 5,000 条），用于本地计算真实记忆保持率与后续调度评估。 */
   log?: ReviewLogEntry[];
 }

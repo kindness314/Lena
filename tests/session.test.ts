@@ -142,7 +142,7 @@ describe("queue mapping", () => {
     expect(ctx.state.chat.msgs.at(-1)?.w).toBe("outside-word");
   });
 
-  it("adds five unseen words from the day's scene pool only", () => {
+  it("adds five unseen words prioritizing the day's scene pool then falling back to book words", () => {
     const poolWords = SCENES[0].theme.slice(0, 10).map((word, i) => w(word, 10 + i));
     const outsider = w("outside-word", 5);
     const ctx = makeCtx([msg(poolWords[0])], 0, [...poolWords, outsider]);
@@ -156,9 +156,9 @@ describe("queue mapping", () => {
     expect(added.every((word) => SCENES[0].theme.includes(word))).toBe(true);
     expect(new Set(added).size).toBe(5);
 
-    // 池子抽干后不再借用池外词（那些词归小游戏）
-    expect(addMore(ctx, 20)).toBe(3);
+    // 池子抽干后平滑回落到本册剩余新词（含 outside-word），不再误报“已全部聊完”
+    expect(addMore(ctx, 20)).toBe(4);
     expect(addMore(ctx)).toBe(0);
-    expect(ctx.state.chat.msgs.map((m) => m.w)).not.toContain("outside-word");
+    expect(ctx.state.chat.msgs.map((m) => m.w)).toContain("outside-word");
   });
 });

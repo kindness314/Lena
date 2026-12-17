@@ -15,6 +15,7 @@ import {
   REVIEW_BATCH,
   reviewQueueForMode,
   type ReviewMode,
+  type ReviewScope,
 } from "../core/review";
 import { describeProgress, isTouched, progressStats } from "../core/progress";
 import { feedbackText } from "../core/session";
@@ -30,6 +31,7 @@ type ReviewStyle = "flashcard" | "quiz";
 
 const STYLE_KEY = STORAGE_KEYS.reviewStyle;
 let activeMode: ReviewMode | null = null;
+let activeScope: ReviewScope = "all";
 let audioOnlyMode = false;
 let activeReviewAc: AbortController | null = null;
 
@@ -190,9 +192,11 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
   window.addEventListener("route:before", () => ac.abort(), { once: true, signal: ac.signal });
 
   const now = Date.now();
-  const dueTotal = dueCount(ctx, now);
-  const mistakeTotal = mistakeWords(ctx.words, ctx.state.words).length;
-  const recentTotal = recentWords(ctx.words, ctx.state.words, now).length;
+  const scope = activeScope;
+  const scopeLookup = scope === "all" ? ctx.lookup : undefined;
+  const dueTotal = dueCount(ctx, now, scope);
+  const mistakeTotal = mistakeWords(ctx.words, ctx.state.words, scopeLookup).length;
+  const recentTotal = recentWords(ctx.words, ctx.state.words, now, scopeLookup).length;
   const stats = progressStats(ctx.words, ctx.state.words, now);
 
   let mode: ReviewMode = forcedMode ?? activeMode ?? (dueTotal > 0 ? "due" : mistakeTotal > 0 ? "mistakes" : recentTotal > 0 ? "recent" : "due");
@@ -273,19 +277,43 @@ export function renderReview(ctx: Ctx, forcedMode?: ReviewMode): HTMLElement {
       })
     : null;
 
+  const scopeSwitch = h(
+    "div",
+    { class: "review-style-switch", attrs: { role: "group", "aria-label": "复习词库范围" } },
+    ...([
+      ["all", "全部已学"],
+      ["book", "仅当前词书"],
+    ] as const).map(([sc, label]) =>
+      h("button", {
+        class: sc === scope ? "review-style-btn active" : "review-style-btn",
+        text: label,
+        attrs: { type: "button", "aria-pressed": String(sc === scope) },
+        on: {
+          click: () => {
+            if (activeScope === sc) return;
+            activeScope = sc;
+            rerender(ctx, mode);
+          },
+        },
+      }),
+    ),
+  );
+
   body.append(
     h(
       "div",
       { class: "review-controls" },
       tabBar,
-      h("div", { class: "review-mode-right" }, styleSwitch, audioBtn ? h("div", { class: "review-style-switch" }, audioBtn) : null),
+      h("div", { class: "review-mode-right" }, scopeSwitch, styleSwitch, audioBtn ? h("div", { class: "review-style-switch" }, audioBtn) : null),
     ),
   );
 
-  const initialMsgs = reviewQueueForMode(ctx, mode, now, REVIEW_BATCH);
+  const initialMsgs = reviewQueueForMode(ctx, mode, now, REVIEW_BATCH, scope);
   if (initialMsgs.length === 0) {
-    const seen = stats.touched;
-    const next = nextDueAt(ctx.words, ctx.state.words, now);
+    const seen = scope === "all"
+      ? Object.values(ctx.state.words).filter((ws) => isTouched(ws)).length
+      : stats.touched;
+    const next = nextDueAt(ctx.words, ctx.state.words, now, scopeLookup);
     const title =
       seen === 0
         ? "还没有复习记录。"

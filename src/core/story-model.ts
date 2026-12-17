@@ -17,6 +17,7 @@ export function currentStory(progress: StoryProgress): {
   line: StoryLine;
   expression: StoryExpression | null;
   choices?: readonly StoryChoice[];
+  lockedChoices?: readonly StoryChoice[];
   ending?: StoryEnding;
 } {
   const scene = Object.hasOwn(STORY, progress.scene) ? STORY[progress.scene] : STORY[STORY_START];
@@ -34,7 +35,17 @@ export function currentStory(progress: StoryProgress): {
   const choices = scene.choices?.filter(({ requires }) =>
     !requires || requires.every((choice) => progress.decisions.includes(choice)),
   );
-  return { scene, line, expression, choices, ending: scene.ending };
+  const lockedChoices = scene.choices?.filter(({ requires }) =>
+    Boolean(requires && !requires.every((choice) => progress.decisions.includes(choice))),
+  );
+  return {
+    scene,
+    line,
+    expression,
+    choices,
+    ...(lockedChoices?.length ? { lockedChoices } : {}),
+    ending: scene.ending,
+  };
 }
 
 export function advanceStory(progress: StoryProgress, choice?: number): StoryProgress {

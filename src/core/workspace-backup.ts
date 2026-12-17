@@ -22,6 +22,7 @@ export function totalDroppedCount(report: BackupTruncationReport | undefined): n
     report.goals +
     report.visitDays +
     report.gameQueue +
+    report.inbox +
     report.log +
     report.imports +
     report.contexts

@@ -12,8 +12,12 @@ import com.lena.study.MainActivity
 import com.lena.study.R
 import com.lena.study.core.AppState
 import com.lena.study.core.BOOK_LABELS
+import com.lena.study.core.SharedSpec
 import com.lena.study.core.SrsEngine
 import com.lena.study.core.StateRepository
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 class LenaWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -52,8 +56,15 @@ class LenaWidgetProvider : AppWidgetProvider() {
             val otherAnswered = state.bookChats.values.sumOf { snap ->
                 if (snap.chat.day == today) snap.chat.idx else 0
             }
-            val answered = currentAnswered + otherAnswered
-            val targetQuota = state.settings.quota.coerceIn(5, 30)
+            val chatAnswered = currentAnswered + otherAnswered
+            var logToday = 0
+            for (elem in state.log) {
+                val row = elem as? JsonArray ?: continue
+                val ts = (row.getOrNull(1) as? JsonPrimitive)?.longOrNull ?: continue
+                if (SrsEngine.localDay(ts) == today) logToday++
+            }
+            val answered = maxOf(logToday, chatAnswered)
+            val targetQuota = state.settings.quota.coerceIn(SharedSpec.QUOTA_MIN, SharedSpec.QUOTA_MAX)
             val dueAll = state.words.values.count { ws ->
                 SrsEngine.isTouched(ws) && ws.due <= now
             }
@@ -72,7 +83,7 @@ class LenaWidgetProvider : AppWidgetProvider() {
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.lena_widget).apply {
                     setTextViewText(R.id.widget_title, "Lena · $bookLabel")
-                    setTextViewText(R.id.widget_progress, "今日已聊 $answered 条 · 目标 $targetQuota 条")
+                    setTextViewText(R.id.widget_progress, "今日已学 $answered 词 · 目标 $targetQuota 词")
                     setTextViewText(
                         R.id.widget_due,
                         if (dueAll > 0) "全词库到期 $dueAll 个词 · 点此继续" else "全词库到期词已清空 · 点此续聊",

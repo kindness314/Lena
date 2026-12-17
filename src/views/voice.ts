@@ -1,7 +1,8 @@
 import type { Ctx } from "../app";
-import { annotate } from "../core/annotate";
+import { annotate, resolveWord } from "../core/annotate";
 import { h } from "../core/dom";
-import { dueCount } from "../core/review";
+import { dueCount, dueWords, recordWordOutcome } from "../core/review";
+import { enqueueInbox } from "../core/session";
 import { AudioCache, createVoiceClient, isVoiceSessionRoute, loadVoiceConfig, saveVoiceConfig, VoiceConversation, voiceDraftLimit, voiceHintLimit, voiceSlideCancels, voiceTurnLimit } from "../core/voice";
 import type { VoiceClient, VoiceConfig } from "../core/voice";
 import { shell } from "./shell";
@@ -28,6 +29,10 @@ type VoiceSession = {
   cache: AudioCache;
   provider?: { client: VoiceClient; config: VoiceConfig; origin: string; chatVerified: boolean; token: string };
   cachedTokens?: number | null;
+  targetWords?: string[];
+  hitWords?: Set<string>;
+  autoSend?: boolean;
+  autoSpeak?: boolean;
 };
 
 let activeSession: VoiceSession | undefined;
@@ -172,7 +177,21 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   const hintField = h("div", { class: "voice-provider-field" }, h("label", { text: "转写提示词（可选）", attrs: { for: "voice-hint" } }), hint);
   const privacy = h("details", { class: "voice-privacy" },
     h("summary", { text: "数据与隐私说明" }),
-    h("p", { class: "voice-meta", text: "录音、转写提示和消息仅直接发往你填写的供应商地址。地址、模型和音色保存在此浏览器，令牌仅留内存，离开聊天板块或关闭页面即清，不进学习备份。" }),
+    h("p", { class: "voice-meta", text: "录音、转写提示、本轮目标练习词和消息仅直接发往你填写的供应商地址。地址、模型和音色保存在此浏览器，令牌仅留内存，离开聊天板块或关闭页面即清，不进学习备份。" }),
+  );
+  const autoSendCheckbox = h("input", { attrs: { type: "checkbox", id: "voice-auto-send" } }) as HTMLInputElement;
+  autoSendCheckbox.checked = session.autoSend ?? true;
+  autoSendCheckbox.addEventListener("change", () => {
+    session.autoSend = autoSendCheckbox.checked;
+  });
+  const autoSpeakCheckbox = h("input", { attrs: { type: "checkbox", id: "voice-auto-speak" } }) as HTMLInputElement;
+  autoSpeakCheckbox.checked = session.autoSpeak ?? true;
+  autoSpeakCheckbox.addEventListener("change", () => {
+    session.autoSpeak = autoSpeakCheckbox.checked;
+  });
+  const flowSwitches = h("div", { class: "row" },
+    h("label", { class: "voice-meta" }, autoSendCheckbox, " 转写后自动发送"),
+    h("label", { class: "voice-meta" }, autoSpeakCheckbox, " 自动朗读回复（本机语音）"),
   );
   const promptStats = h("p", { class: "voice-meta" });
   const audioStats = h("p", { class: "voice-meta" });
@@ -188,6 +207,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   );
   const sectionSpeech = h("fieldset", { class: "voice-section" },
     h("legend", { text: "2. 语音转写与朗读" }),
+    flowSwitches,
     h("div", { class: "voice-section-grid" },
       h("div", { class: "voice-transcription" }, stt.field, h("div", { class: "voice-presets" }, whisperModel, accurateModel)),
       tts.field,
@@ -311,10 +331,91 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     h("p", { class: "voice-meta", text: "按住下方说话，或选一个话题立刻开聊" }),
     starterRow,
   );
+  // 选取本轮 3–5 个目标练习词（优先到期词 + 今日聊天词）注入系统提示词，并在用户说出时计入 SRS
+  const pickTargetWords = (): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const add = (w: string) => {
+      const clean = w.trim();
+      if (!clean || seen.has(clean.toLowerCase()) || out.length >= 5) return;
+      seen.add(clean.toLowerCase());
+      out.push(clean);
+    };
+    for (const w of dueWords(ctx.words, ctx.state.words, Date.now(), ctx.lookup)) add(w.w);
+    for (const m of ctx.state.chat.msgs) add(m.w);
+    for (const w of ctx.words) add(w.w);
+    return out;
+  };
+  if (!session.targetWords?.length) session.targetWords = pickTargetWords();
+  session.hitWords ??= new Set<string>();
+  conversation.setTargetWords(session.targetWords);
+
+  const targetBar = h("div", { class: "voice-content row", attrs: { "aria-label": "本轮目标词" } });
+  const renderTargetBar = () => {
+    const targets = session.targetWords ?? [];
+    const hits = session.hitWords ?? new Set<string>();
+    if (!targets.length) {
+      targetBar.hidden = true;
+      return;
+    }
+    targetBar.hidden = false;
+    targetBar.replaceChildren(
+      h("span", { class: "voice-meta", text: `目标词 ${hits.size}/${targets.length}：` }),
+      ...targets.map((w) => {
+        const hit = hits.has(w.toLowerCase());
+        return h("button", {
+          class: hit ? "chip" : "chip quiet",
+          text: hit ? `✓ ${w}` : w,
+          attrs: { type: "button", lang: "en", title: hit ? "本轮已说出并计入复习" : "点击查词或加入生词本" },
+          on: {
+            click: () => {
+              enqueueInbox(ctx, w, { source: "voice" });
+              openWordModal(ctx, { word: w });
+            },
+          },
+        });
+      }),
+    );
+  };
+  renderTargetBar();
+
+  const recordTargetHits = (utterance: string) => {
+    const targets = session.targetWords ?? [];
+    if (!targets.length) return;
+    const hits = (session.hitWords ??= new Set<string>());
+    const tokens = utterance.toLowerCase().match(/[a-z]+(?:[-'][a-z]+)*/g) ?? [];
+    const lemmas = new Set<string>();
+    for (const tok of tokens) {
+      lemmas.add(tok);
+      const resolved = resolveWord(tok, ctx.forms, ctx.lookup);
+      if (resolved) lemmas.add(resolved.toLowerCase());
+    }
+    let changed = false;
+    for (const target of targets) {
+      const key = target.toLowerCase();
+      if (!hits.has(key) && lemmas.has(key)) {
+        hits.add(key);
+        recordWordOutcome(ctx, target, "good", Date.now());
+        changed = true;
+      }
+    }
+    if (changed) renderTargetBar();
+  };
+
+  const speakLocalReply = (text: string) => {
+    if (!ctx.state.settings.sound || typeof speechSynthesis === "undefined") return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    } catch { /* ignore */ }
+  };
+
   const emptyState = h("div", { class: "voice-empty" }, onboardingCard, welcomeCard);
   const log = h("ol", { class: "voice-log", attrs: { role: "log", "aria-label": "英文对话", "aria-relevant": "additions" } });
   const transcript = h("div", { class: "voice-transcript", attrs: { role: "region", "aria-label": "对话记录", tabindex: "0" } },
-    h("div", { class: "voice-content voice-transcript-content" }, emptyState, log),
+    h("div", { class: "voice-content voice-transcript-content" }, targetBar, emptyState, log),
   );
   const draft = h("textarea", {
     attrs: {
@@ -416,6 +517,10 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   function clearConversation(): void {
     stopPlayback();
     conversation.clear();
+    session.targetWords = pickTargetWords();
+    session.hitWords = new Set<string>();
+    conversation.setTargetWords(session.targetWords);
+    renderTargetBar();
     hint.value = "";
     log.replaceChildren();
     replayButtons.length = 0;
@@ -457,12 +562,14 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       const { text: reply, cachedTokens } = await providerClient.chat(conversation.request(text), requests.signal);
       if (disposed) return;
       conversation.append(text, reply);
+      recordTargetHits(text);
       appendTurn(text, reply);
       if (clearDraft) draft.value = "";
       scrollToLatest();
       session.cachedTokens = cachedTokens;
       showPromptStats();
       status.textContent = conversation.full ? `已完成 ${voiceTurnLimit} 轮。点击「新对话」继续练习。` : "";
+      if (autoSpeakCheckbox.checked) speakLocalReply(reply);
     }).then(() => {
       if (!disposed && inputMode === "text" && !draft.disabled) draft.focus();
     });
@@ -544,15 +651,26 @@ export function renderVoice(ctx: Ctx): HTMLElement {
           update();
           return;
         }
+        let autoSendText = "";
         void perform("正在转写英文录音…", async () => {
           const text = await providerClient.transcribe(clip, requests.signal, prompt);
           if (disposed) return;
           const combined = [draft.value.trim(), text].filter(Boolean).join(" ");
           if (combined.length > voiceDraftLimit) throw new Error("草稿空间不足。请先发送或缩短草稿，再录音。");
-          draft.value = combined;
-          inputMode = "text";
-          status.textContent = "已转写，确认后按回车或点击发送。";
-        }).then(() => { if (!disposed && !draft.disabled) draft.focus(); });
+          if (autoSendCheckbox.checked && combined.trim() && !conversation.full) {
+            autoSendText = combined.trim();
+            draft.value = "";
+            status.textContent = "已转写，正在自动发送…";
+          } else {
+            draft.value = combined;
+            inputMode = "text";
+            status.textContent = "已转写，确认后按回车或点击发送。";
+          }
+        }).then(() => {
+          if (disposed) return;
+          if (autoSendText) sendMessage(autoSendText, true);
+          else if (!draft.disabled) draft.focus();
+        });
       };
       recorder.onerror = () => cancelRecording("录音失败，请重试或切换打字输入。");
       current.recorder = recorder;

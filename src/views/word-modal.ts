@@ -4,7 +4,8 @@ import { saveWordContext, type ContextSourceType } from "../core/contexts";
 import { h } from "../core/dom";
 import { isImportedArticleId } from "../core/imports";
 import { describeProgress } from "../core/progress";
-import { enqueueGame, enqueueWord } from "../core/session";
+import { enqueueGame, enqueueInbox, enqueueWord } from "../core/session";
+import { resolveWordEntry } from "../core/word-resolver";
 import { isLeech } from "../core/srs";
 import { SENTENCE_SOURCE_LABEL, type Word } from "../core/types";
 import { getWordInfo, resolveEntryKey } from "../core/word-details";
@@ -209,20 +210,36 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
     });
   };
 
-  if (targetWord) {
+  const resolvedForQueue: Word | null = targetWord ?? resolveWordEntry(headword, ctx.words, ctx.lookup);
+  const inboxMeta = {
+    source: (opts.sourceType === "feed" || opts.sourceType === "read" ? "read" : "manual") as "read" | "manual",
+    ctxEn: opts.contextEn,
+    ctxZh: opts.contextZh,
+  };
+
+  if (!targetWord) {
+    body.append(
+      h("p", {
+        class: "muted tiny",
+        text: "该词不在当前词书中；加入生词本后会自动安排进每日新词与全局复习。",
+      }),
+    );
+  }
+
+  if (resolvedForQueue) {
     const addChatBtn = h("button", {
       class: "chip",
-      text: "加进聊天",
+      text: targetWord ? "加进聊天" : "加入生词本并加进聊天",
       attrs: { type: "button" },
       on: {
         click: () => {
-          const ok = enqueueWord(ctx, targetWord, true);
+          const ok = enqueueWord(ctx, resolvedForQueue, true, inboxMeta);
           const ctxSaved = captureReadingContext();
-          addChatBtn.textContent = ok ? "已加进聊天" : "今天列表里已有";
+          addChatBtn.textContent = ok ? "已加进聊天与生词本" : "今天列表里已有";
           addChatBtn.disabled = true;
           const ctxHint = ctxSaved ? "，已记住这句原文语境用于原句填空复习" : "";
           statusEl.textContent = ok
-            ? `已把 ${headword} 排进今天的聊天列表${ctxHint}。`
+            ? `已把 ${headword} 排进今天聊天并写入生词本（跨天不丢失）${ctxHint}。`
             : `${headword} 已经在今天的聊天列表里${ctxHint}。`;
         },
       },
@@ -233,7 +250,7 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
       attrs: { type: "button" },
       on: {
         click: () => {
-          const ok = enqueueGame(ctx, targetWord, true);
+          const ok = enqueueGame(ctx, resolvedForQueue, true, inboxMeta);
           const ctxSaved = captureReadingContext();
           addGameBtn.textContent = ok ? "已加进小游戏" : "小游戏队列里已有";
           addGameBtn.disabled = true;
@@ -245,6 +262,25 @@ export function openWordModal(ctx: Ctx, opts: WordModalOptions): HTMLDialogEleme
       },
     });
     actions.append(addChatBtn, addGameBtn);
+  } else if (headword) {
+    const addInboxBtn = h("button", {
+      class: "chip",
+      text: "加入生词本",
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          const ok = enqueueInbox(ctx, headword, inboxMeta);
+          const ctxSaved = captureReadingContext();
+          addInboxBtn.textContent = ok ? "已加入生词本" : "已在生词本里";
+          addInboxBtn.disabled = true;
+          const ctxHint = ctxSaved ? "，已记住原文语境" : "";
+          statusEl.textContent = ok
+            ? `已把 ${headword} 收入生词本${ctxHint}。`
+            : `${headword} 已在你的生词本里${ctxHint}。`;
+        },
+      },
+    });
+    actions.append(addInboxBtn);
   }
 
   dlg.append(header, body);

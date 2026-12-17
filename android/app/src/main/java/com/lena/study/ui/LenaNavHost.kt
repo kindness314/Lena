@@ -15,8 +15,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +31,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -244,10 +249,11 @@ fun LenaNavHost(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .height(50.dp)
-                                .padding(horizontal = 6.dp),
+                                .heightIn(min = 52.dp)
+                                .selectableGroup()
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             MainTab.entries.forEach { tab ->
                                 val selected = activeTab == tab
@@ -258,22 +264,29 @@ fun LenaNavHost(
                                 }
                                 Box(
                                     modifier = Modifier
+                                        .weight(if (selected) 1.55f else 1f)
+                                        .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
                                             if (selected) MaterialTheme.colorScheme.primaryContainer
                                             else Color.Transparent,
                                         )
-                                        .clickable { jumpToTab(tab) }
+                                        .semantics { contentDescription = tab.label }
+                                        .selectable(
+                                            selected = selected,
+                                            role = Role.Tab,
+                                            onClick = { jumpToTab(tab) },
+                                        )
                                         .animateContentSize()
                                         .padding(
-                                            horizontal = if (selected) 12.dp else 10.dp,
-                                            vertical = 7.dp,
+                                            horizontal = if (selected) 8.dp else 4.dp,
+                                            vertical = 6.dp,
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         if (tab == MainTab.REVIEW && dueCount > 0) {
                                             BadgedBox(
@@ -296,9 +309,9 @@ fun LenaNavHost(
                                                 text = tab.label,
                                                 color = fg,
                                                 fontSize = 12.sp,
-                                                lineHeight = 14.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
@@ -388,11 +401,15 @@ fun LenaNavHost(
             onSpeak = { text, offline -> vm.speak(text, forceOffline = offline) },
             onAddChat = {
                 recordReadingContext(it.w)
-                vm.enqueueWordToChat(it)
+                vm.enqueueWordToChat(it, source = req.sourceType ?: "read", ctxEn = req.contextEn, ctxZh = req.contextZh)
             },
             onAddGame = {
                 recordReadingContext(it.w)
-                vm.enqueueWordToGame(it)
+                vm.enqueueWordToGame(it, source = req.sourceType ?: "game", ctxEn = req.contextEn, ctxZh = req.contextZh)
+            },
+            onAddInbox = { w ->
+                recordReadingContext(w)
+                vm.addToInbox(w, source = req.sourceType ?: "manual", ctxEn = req.contextEn, ctxZh = req.contextZh)
             },
             onDismiss = { vm.closeWordModal() },
         )

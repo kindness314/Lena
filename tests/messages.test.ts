@@ -76,30 +76,36 @@ describe("buildDay", () => {
     expect(msgs.map((m) => m.w)).toEqual(["delta", "epsilon"]);
   });
 
-  it("adds no new words once the pool is exhausted instead of borrowing unthemed words", () => {
+  it("falls back to full book words once the theme pool is exhausted", () => {
     const msgs = buildDay({ ...base, now: 0, wordsState: {}, themeWords: ["delta"] });
-    // delta 是池里最后一个词：freq 更高的 alpha/beta 属于小游戏，不进剧情队列
-    expect(msgs.map((m) => m.w)).toEqual(["delta"]);
-    expect(buildDay({ ...base, now: 0, wordsState: {}, themeWords: [] })).toEqual([]);
+    // delta 优先出列，主题池耗尽后从整本词书补足剩余 newCap 名额
+    expect(msgs.map((m) => m.w)).toEqual(["delta", "alpha"]);
+    expect(buildDay({ ...base, now: 0, wordsState: {}, themeWords: [] }).map((m) => m.w)).toEqual(["alpha", "beta"]);
   });
 
-  it("ignores theme words that are already learned or unknown", () => {
+  it("ignores theme words that are already learned or unknown and fills from book", () => {
     const wordsState: Record<string, WordState> = {
       gamma: { box: 1, due: 99, seen: 1, wrong: 0 },
     };
     const msgs = buildDay({ ...base, now: 10, wordsState, themeWords: ["gamma", "delta", "no-such-word"] });
-    // gamma 已学（未到期，不进 due）→ 跳过；未知词忽略；只剩 delta
-    expect(msgs.map((m) => m.w)).toEqual(["delta"]);
+    // gamma 已学跳过，未知词忽略；delta 优先，剩余 1 个名额由词书首词 alpha 补齐
+    expect(msgs.map((m) => m.w)).toEqual(["delta", "alpha"]);
   });
 
-  it("keeps due reviews unaffected by theme words", () => {
+  it("keeps due reviews ahead of fresh words and prioritizes theme + book fallback", () => {
     const wordsState: Record<string, WordState> = {
       epsilon: { box: 1, due: 5, seen: 1, wrong: 0 },
       delta: { box: 1, due: 8, seen: 1, wrong: 0 },
     };
     const msgs = buildDay({ ...base, now: 10, wordsState, themeWords: ["epsilon", "delta", "alpha"] });
-    // 到期词按 due 排序在队首；alpha 是唯一的池内新词，排在后面
-    expect(msgs.map((m) => m.w)).toEqual(["epsilon", "delta", "alpha"]);
+    // quota=3, newCap=2：新词占 2 席（alpha 来自主题池 + beta 来自词书补足），剩余 1 席给最早到期词 epsilon
+    expect(msgs.map((m) => m.w)).toEqual(["epsilon", "alpha", "beta"]);
+  });
+
+  it("prioritizes persistent inbox words ahead of theme and book order", () => {
+    const inboxWord = w("ubiquitous", 999);
+    const msgs = buildDay({ ...base, now: 0, wordsState: {}, themeWords: ["delta"], inboxWords: [inboxWord] });
+    expect(msgs.map((m) => m.w)).toEqual(["ubiquitous", "delta"]);
   });
 
   it("reserves the new-word quota so reviews cannot starve it", () => {

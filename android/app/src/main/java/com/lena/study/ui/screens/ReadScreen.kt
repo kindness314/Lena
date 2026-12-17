@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1788,14 +1789,15 @@ private fun ArticleReaderView(
     }
     var translating by remember(article.id) { mutableStateOf(false) }
     var translateHint by remember(article.id) { mutableStateOf("") }
-    var onlyUnknown by rememberSaveable(article.id) { mutableStateOf(true) }
+    var onlyUnknown by rememberSaveable(article.id) { mutableStateOf(SharedSpec.READ_ONLY_UNKNOWN_DEFAULT) }
     var collected by remember(article.id) { mutableStateOf(false) }
     var collecting by remember(article.id) { mutableStateOf(false) }
     val readerScope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
 
     val fontSizeSp = ui.nativePrefs.readerFontSize.coerceIn(15, 24)
     val lineScale = ui.nativePrefs.readerLineScale.coerceIn(1.4f, 2.0f)
-    val hasMetaHeader = article.author.isNotBlank() || article.source.isNotBlank()
+    val hasMetaHeader = article.author.isNotBlank() || article.source.isNotBlank() || article.license.isNotBlank() || article.url.isNotBlank()
     val headerOffset = if (hasMetaHeader) 1 else 0
     val isUserImported = sourceType == "imported" || article.id.startsWith("user_") || article.id.startsWith("own")
 
@@ -1971,11 +1973,44 @@ private fun ArticleReaderView(
         ) {
             if (hasMetaHeader) {
                 item(key = "meta_header") {
-                    Text(
-                        text = listOf(article.author, article.source).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val metaLine = listOf(article.author, article.source, article.license)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        if (metaLine.isNotBlank()) {
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val safeUrl = article.url.trim().takeIf { it.startsWith("https://", ignoreCase = true) }
+                        if (safeUrl != null || dynamicZh.isNotEmpty()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (safeUrl != null) {
+                                    Text(
+                                        text = "查看原文与许可来源 ↗",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        textDecoration = TextDecoration.Underline,
+                                        modifier = Modifier.clickable {
+                                            runCatching { uriHandler.openUri(safeUrl) }
+                                        },
+                                    )
+                                }
+                                if (dynamicZh.isNotEmpty() && !isUserImported) {
+                                    Text(
+                                        text = "译文：机器翻译辅助",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

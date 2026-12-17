@@ -6,13 +6,28 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
 describe("answerBox & rateBox", () => {
-  it("promotes a correct answer to the next interval", () => {
+  it("keeps a brand-new word at box 0 (1d) on first hit, then promotes on second hit", () => {
     const now = 1_000_000;
-    const next = answerBox({ box: 0, due: now, seen: 0, wrong: 0 }, true, now);
-    expect(next.box).toBe(1);
-    expect(next.due).toBe(now + INTERVALS[1]);
-    expect(next.seen).toBe(1);
-    expect(next.wrong).toBe(0);
+    const first = answerBox({ box: 0, due: now, seen: 0, wrong: 0 }, true, now);
+    expect(first.box).toBe(0);
+    expect(first.due).toBe(now + INTERVALS[0]);
+    expect(first.seen).toBe(1);
+    expect(first.wrong).toBe(0);
+
+    const second = answerBox(first, true, first.due);
+    expect(second.box).toBe(1);
+    expect(second.due).toBe(first.due + INTERVALS[1]);
+    expect(second.seen).toBe(2);
+  });
+
+  it("scales mature HARD smoothly by prevS instead of cliff-dropping to 21 days", () => {
+    const now = 1_000_000;
+    const mature: WordState = { box: 5, due: now - 1_000, seen: 12, wrong: 0, s: 240, d: 4.0 };
+    const hard = rateBox(mature, "hard", now);
+    expect(hard.box).toBe(5);
+    expect(hard.s).toBeGreaterThan(100);
+    expect(hard.due - now).toBeGreaterThan(100 * DAY_MS);
+    expect(hard.due).toBeLessThan(rateBox(mature, "good", now).due);
   });
 
   it("grows mature box 5 stability past 30 days up to 240 days", () => {

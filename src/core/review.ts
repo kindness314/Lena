@@ -1,37 +1,67 @@
 import type { Ctx } from "../app";
+import { SHARED_SPEC } from "../shared/spec";
 import { isSafeDictKey } from "./json-guard";
 import { makeMsg } from "./messages";
 import { isTouched } from "./progress";
 import { localDay } from "./random";
 import { answerBox, rateBox, type RateOptions, type RecallRating } from "./srs";
 import { MAX_REVIEW_LOG } from "./state";
-import type { Msg, ReviewLogEntry, State, Word, WordState } from "./types";
-import { BOOK_IDS } from "./wordbooks";
+import type { Lookup, Msg, ReviewLogEntry, State, Word, WordState } from "./types";
+import { BOOK_IDS, activeBookId } from "./wordbooks";
+import { buildWordIndex, resolveWordEntry } from "./word-resolver";
 
 export type ReviewMode = "due" | "mistakes" | "recent";
+export type ReviewScope = "all" | "book";
 
-/** 记录今日来访足迹（无断签惩罚，只保留最近 90 天来过的日期）。 */
+/** 记录今日来访足迹（无断签惩罚，双端统一保留最近 365 天来过的日期）。 */
 export function touchVisitDay(state: State, now = Date.now()): void {
   const day = localDay(now);
   const list = state.visitDays ?? (state.visitDays = []);
   if (list[list.length - 1] === day || list.includes(day)) return;
   list.push(day);
-  if (list.length > 90) list.splice(0, list.length - 90);
+  if (list.length > SHARED_SPEC.visitDaysMax) list.splice(0, list.length - SHARED_SPEC.visitDaysMax);
+}
+
+/** 统一今日学习作答统计：优先计入 log 当日全来源作答（聊天/复习/游戏/语音），兼容无 log 旧存档。 */
+export function todayStudyProgress(state: State, now = Date.now()): { total: number; chat: number; other: number } {
+  const day = localDay(now);
+  let chatAnswered = state.chat.day === day ? state.chat.idx : 0;
+  const activeBook = activeBookId(state);
+  for (const [book, saved] of Object.entries(state.bookChats ?? {})) {
+    if (book !== activeBook && saved?.chat.day === day) chatAnswered += saved.chat.idx;
+  }
+  let logToday = 0;
+  for (const entry of state.log ?? []) {
+    if (localDay(entry[1]) === day) logToday++;
+  }
+  const total = Math.max(logToday, chatAnswered);
+  return { total, chat: chatAnswered, other: Math.max(0, total - chatAnswered) };
 }
 
 export function dueWords(
   words: Word[],
   wordsState: Record<string, WordState>,
   now: number,
+  lookup?: Record<string, Lookup>,
 ): Word[] {
   const byWord = new Map<string, Word>();
+  const idx = lookup ? buildWordIndex(words) : undefined;
   for (const word of words) {
     const state = Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined;
     if (state && isTouched(state) && state.due <= now) byWord.set(word.w, word);
   }
+  if (lookup) {
+    for (const key in wordsState) {
+      if (!Object.hasOwn(wordsState, key) || byWord.has(key)) continue;
+      const state = wordsState[key];
+      if (!state || !isTouched(state) || state.due > now) continue;
+      const resolved = resolveWordEntry(key, words, lookup, idx);
+      if (resolved) byWord.set(key, resolved);
+    }
+  }
   return [...byWord.values()].sort((a, b) => {
-    const da = wordsState[a.w].due;
-    const db = wordsState[b.w].due;
+    const da = wordsState[a.w]!.due;
+    const db = wordsState[b.w]!.due;
     return da - db || a.freq - b.freq || a.w.localeCompare(b.w);
   });
 }
@@ -40,14 +70,26 @@ export function dueWords(
 export function mistakeWords(
   words: Word[],
   wordsState: Record<string, WordState>,
+  lookup?: Record<string, Lookup>,
 ): Word[] {
   const byWord = new Map<string, Word>();
+  const idx = lookup ? buildWordIndex(words) : undefined;
+  const accept = (state: WordState | undefined): boolean => {
+    if (!state || state.wrong <= 0) return false;
+    const errRate = state.wrong / Math.max(1, state.seen + state.wrong);
+    return !(state.box >= 4 && errRate < 0.35);
+  };
   for (const word of words) {
     const state = Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined;
-    if (!state || state.wrong <= 0) continue;
-    const errRate = state.wrong / Math.max(1, state.seen + state.wrong);
-    if (state.box >= 4 && errRate < 0.35) continue;
-    byWord.set(word.w, word);
+    if (accept(state)) byWord.set(word.w, word);
+  }
+  if (lookup) {
+    for (const key in wordsState) {
+      if (!Object.hasOwn(wordsState, key) || byWord.has(key)) continue;
+      if (!accept(wordsState[key])) continue;
+      const resolved = resolveWordEntry(key, words, lookup, idx);
+      if (resolved) byWord.set(key, resolved);
+    }
   }
   return [...byWord.values()].sort((a, b) => {
     const sa = wordsState[a.w]!;
@@ -63,11 +105,22 @@ export function recentWords(
   words: Word[],
   wordsState: Record<string, WordState>,
   now: number,
+  lookup?: Record<string, Lookup>,
 ): Word[] {
   const byWord = new Map<string, Word>();
+  const idx = lookup ? buildWordIndex(words) : undefined;
   for (const word of words) {
     const state = Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined;
     if (state && isTouched(state) && state.due > now) byWord.set(word.w, word);
+  }
+  if (lookup) {
+    for (const key in wordsState) {
+      if (!Object.hasOwn(wordsState, key) || byWord.has(key)) continue;
+      const state = wordsState[key];
+      if (!state || !isTouched(state) || state.due <= now) continue;
+      const resolved = resolveWordEntry(key, words, lookup, idx);
+      if (resolved) byWord.set(key, resolved);
+    }
   }
   return [...byWord.values()].sort((a, b) => {
     const sa = wordsState[a.w]!;
@@ -84,7 +137,7 @@ export function pendingChatWords(ctx: Ctx, now = Date.now()): Set<string> {
 /** 90 秒微批次复习默认题量：先轻松刷完 8 个词，随时可再来一组或无压停下。 */
 export const REVIEW_BATCH = 8;
 
-export function dueCount(ctx: Ctx, now = Date.now()): number {
+export function dueCount(ctx: Ctx, now = Date.now(), scope: ReviewScope = "all"): number {
   const wordsState = ctx.state.words;
   const seen = new Set<string>();
   let count = 0;
@@ -96,11 +149,27 @@ export function dueCount(ctx: Ctx, now = Date.now()): number {
       count++;
     }
   }
+  if (scope === "all") {
+    for (const key in wordsState) {
+      if (!Object.hasOwn(wordsState, key) || seen.has(key)) continue;
+      const state = wordsState[key];
+      if (!state || !isTouched(state) || state.due > now) continue;
+      const entry = Object.hasOwn(ctx.lookup, key)
+        ? ctx.lookup[key]
+        : Object.hasOwn(ctx.lookup, key.toLowerCase())
+          ? ctx.lookup[key.toLowerCase()]
+          : undefined;
+      if (entry?.zh) {
+        seen.add(key);
+        count++;
+      }
+    }
+  }
   return count;
 }
 
-export function reviewQueue(ctx: Ctx, now = Date.now(), limit = REVIEW_BATCH): Msg[] {
-  return reviewQueueForMode(ctx, "due", now, limit);
+export function reviewQueue(ctx: Ctx, now = Date.now(), limit = REVIEW_BATCH, scope: ReviewScope = "all"): Msg[] {
+  return reviewQueueForMode(ctx, "due", now, limit, scope);
 }
 
 export function reviewQueueForMode(
@@ -108,13 +177,15 @@ export function reviewQueueForMode(
   mode: ReviewMode,
   now = Date.now(),
   limit = REVIEW_BATCH,
+  scope: ReviewScope = "all",
 ): Msg[] {
+  const lookup = scope === "all" ? ctx.lookup : undefined;
   const pool =
     mode === "mistakes"
-      ? mistakeWords(ctx.words, ctx.state.words)
+      ? mistakeWords(ctx.words, ctx.state.words, lookup)
       : mode === "recent"
-        ? recentWords(ctx.words, ctx.state.words, now)
-        : dueWords(ctx.words, ctx.state.words, now);
+        ? recentWords(ctx.words, ctx.state.words, now, lookup)
+        : dueWords(ctx.words, ctx.state.words, now, lookup);
   return pool
     .slice(0, limit)
     .map((word) =>
@@ -153,6 +224,13 @@ export function removePendingChat(
   }
   const qIdx = ctx.state.gameQueue.indexOf(word);
   if (qIdx >= 0) ctx.state.gameQueue.splice(qIdx, 1);
+  if (ctx.state.inbox?.length) {
+    const idx = ctx.state.inbox.findIndex((item) => item.w === word);
+    if (idx >= 0) {
+      ctx.state.inbox.splice(idx, 1);
+      if (ctx.state.inbox.length === 0) delete ctx.state.inbox;
+    }
+  }
   return removed;
 }
 
@@ -244,11 +322,27 @@ export function nextDueAt(
   words: Word[],
   wordsState: Record<string, WordState>,
   now: number,
+  lookup?: Record<string, Lookup>,
 ): number | null {
   let next = Infinity;
+  const seen = new Set<string>();
   for (const word of words) {
+    seen.add(word.w);
     const state = Object.hasOwn(wordsState, word.w) ? wordsState[word.w] : undefined;
     if (state && isTouched(state) && state.due > now) next = Math.min(next, state.due);
+  }
+  if (lookup) {
+    for (const key in wordsState) {
+      if (!Object.hasOwn(wordsState, key) || seen.has(key)) continue;
+      const state = wordsState[key];
+      if (!state || !isTouched(state) || state.due <= now) continue;
+      const entry = Object.hasOwn(lookup, key)
+        ? lookup[key]
+        : Object.hasOwn(lookup, key.toLowerCase())
+          ? lookup[key.toLowerCase()]
+          : undefined;
+      if (entry?.zh) next = Math.min(next, state.due);
+    }
   }
   return Number.isFinite(next) ? next : null;
 }

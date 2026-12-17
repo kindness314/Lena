@@ -16,6 +16,7 @@ import { ensureDay } from "./core/state";
 import { localDay } from "./core/random";
 import { sceneForState } from "./core/scenes";
 import { activeBookId, addWordbookLookup, bookWords, DEFAULT_BOOK, wordbookOptions, type BookId, type WordbookOption, type Wordbooks } from "./core/wordbooks";
+import { buildWordIndex, resolveWordEntry } from "./core/word-resolver";
 
 export { IMPORT_KEY, IMPORTS_KEY };
 
@@ -99,9 +100,19 @@ export function removeImported(id: string): boolean {
   return writeImportedArticles(next);
 }
 
-export function generate(state: State, words: Word[], sentences: Sentences, day = localDay(Date.now())): void {
-  ensureDay(state, day, () =>
-    buildDay({
+export function generate(
+  state: State,
+  words: Word[],
+  sentences: Sentences,
+  day = localDay(Date.now()),
+  lookup: Record<string, Lookup> = {},
+): void {
+  ensureDay(state, day, () => {
+    const idx = buildWordIndex(words);
+    const inboxWords = (state.inbox ?? [])
+      .map((item) => resolveWordEntry(item.w, words, lookup, idx))
+      .filter((w): w is Word => w !== null);
+    return buildDay({
       now: Date.now(),
       words,
       sentences,
@@ -110,8 +121,9 @@ export function generate(state: State, words: Word[], sentences: Sentences, day 
       newCap: state.settings.newCap,
       seed: day,
       themeWords: activeBookId(state) === DEFAULT_BOOK ? sceneForState(state, day).theme : undefined,
-    }),
-  );
+      inboxWords,
+    });
+  });
   refreshPendingChatExamples(state.chat, words, sentences);
 }
 
@@ -167,7 +179,7 @@ export function makeCtx(
     },
     save: () => saveState(state),
     regen: (day?: string) => {
-      generate(state, ctx.words, sentences, day);
+      generate(state, ctx.words, sentences, day, lookup);
       ctx.save();
     },
   };

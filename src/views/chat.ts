@@ -11,7 +11,7 @@ import {
 } from "../core/messages";
 import { getWordInfo } from "../core/word-details";
 import type { Msg, Word } from "../core/types";
-import { dueCount } from "../core/review";
+import { dueCount, recordWordOutcome } from "../core/review";
 import { addMore, answerCurrent, answerTapAllowed, enqueueWord } from "../core/session";
 import { highlight } from "./parts";
 import { shell, updateReviewBadge } from "./shell";
@@ -688,6 +688,11 @@ export function renderChat(ctx: Ctx, storyExamples: ReadonlyMap<string, ChatCont
         if (refreshDay() || !prompt.isConnected) return;
         activeAnswerHandler = null;
         prompt.remove();
+        const isRight = pick === original.correct;
+        recordWordOutcome(ctx, original.w, isRight ? "hard" : "again", Date.now(), {
+          softLapse: true,
+          keepChat: true,
+        });
         msgsWrap.append(...history(ctx, { ...original, picked: pick }, storyContext, true));
         flashTyping();
         cursor++;

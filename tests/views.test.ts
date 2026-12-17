@@ -212,8 +212,9 @@ describe("view interactions", () => {
     const addBtn = [...document.querySelectorAll<HTMLButtonElement>(".sheet button")].find(b => b.textContent?.includes("加进聊天"));
     expect(addBtn).toBeDefined();
     addBtn!.click();
-    expect(addBtn!.textContent).toBe("已加进聊天");
+    expect(addBtn!.textContent).toBe("已加进聊天与生词本");
     expect(ctx.state.chat.msgs.some(m => m.w === "harbor")).toBe(true);
+    expect(ctx.state.inbox?.some(item => item.w === "harbor")).toBe(true);
     const savesAfterFirst = saveSpy.mock.calls.length;
     addBtn!.click();
     expect(saveSpy.mock.calls.length).toBe(savesAfterFirst);
@@ -377,7 +378,8 @@ describe("view interactions", () => {
     zkRadio.checked = true;
     zkRadio.dispatchEvent(new Event("change"));
     const reviewLink = view.querySelector<HTMLAnchorElement>(".shell-links [data-review]")!;
-    expect(reviewLink.getAttribute("aria-label")).toBe("复习");
+    // 全局复习池：切到 zk 后，其他词书已学到期的 anchor 仍保留在到期角标中
+    expect(reviewLink.getAttribute("aria-label")).toBe("复习（1 个到期）");
 
     const toeflRadio = view.querySelector<HTMLInputElement>('input[value="toefl"]')!;
     toeflRadio.checked = true;
