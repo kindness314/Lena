@@ -1987,12 +1987,26 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         return if (changed) next else contexts
     }
 
-    /** 在线公版书库检索（Gutenberg / Wikisource），严格遵守离线隐私开关与公版白名单。 */
+    private fun buildOnlineZhHints(): List<OnlineZhHint> {
+        val seen = HashSet<String>()
+        val out = mutableListOf<OnlineZhHint>()
+        val gidRegex = Regex("gutenberg\\.org/ebooks/(\\d+)")
+        for (a in _ui.value.articlesIndex) {
+            val en = a.bookTitle.ifBlank { a.title }.trim()
+            val zh = a.bookTitleZh.trim()
+            if (en.isEmpty() || zh.isEmpty() || !seen.add(en)) continue
+            val gid = gidRegex.find(a.url)?.groupValues?.getOrNull(1)
+            out.add(OnlineZhHint(titleEn = en, titleZh = zh, author = a.author, gutenbergId = gid))
+        }
+        return out
+    }
+
+    /** 在线公版书库中英双语检索（Gutenberg / Wikisource），严格遵守离线隐私开关与公版白名单。 */
     suspend fun searchOnlineNovels(source: OnlineNovelSource, query: String): Result<List<OnlineNovelItem>> = runCatching {
         if (_ui.value.nativePrefs.strictOfflineVoice) {
             throw IllegalStateException("已开启离线隐私模式，禁止联网检索在线书库")
         }
-        OnlineNovelRepository.search(source, query)
+        OnlineNovelRepository.search(source, query, buildOnlineZhHints())
     }.fold(
         onSuccess = { Result.success(it) },
         onFailure = { err ->
@@ -2001,7 +2015,40 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         },
     )
 
-    /** 拉取在线公版小说章节并收入本地自导入书架（支持离线反复阅读与按需 BYOK 双语翻译）。 */
+    /** 加载指定在线公版书目的章节目录（Gutenberg 自动分章；Wikisource 分页枚举全部章节）。 */
+    suspend fun fetchOnlineBookChapters(item: OnlineNovelItem): Result<OnlineBookDirectory> = runCatching {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            throw IllegalStateException("已开启离线隐私模式，禁止联网加载在线书目目录")
+        }
+        OnlineNovelRepository.fetchBookChapters(item)
+    }.fold(
+        onSuccess = { Result.success(it) },
+        onFailure = { err ->
+            if (err is CancellationException) throw err
+            Result.failure(IllegalStateException(safeUserError(err, "加载书目章节目录失败，请稍后重试")))
+        },
+    )
+
+    /** 拉取在线公版小说指定章节并收入本地自导入书架（支持离线反复阅读与按需 BYOK 双语翻译）。 */
+    suspend fun pullOnlineBookChapter(item: OnlineNovelItem, entry: OnlineBookChapterEntry): Result<ImportedArticle> = runCatching {
+        if (_ui.value.nativePrefs.strictOfflineVoice) {
+            throw IllegalStateException("已开启离线隐私模式，禁止联网拉取在线小说")
+        }
+        val chapter = OnlineNovelRepository.fetchChapterContent(item, entry)
+        val rawBody = chapter.paragraphs.joinToString("\n\n")
+        val saved = withContext(Dispatchers.Main) {
+            importUserArticle(title = chapter.title, rawBody = rawBody, openReaderTab = false)
+        } ?: error("未能保存到本机书架，请检查存储空间")
+        saved
+    }.fold(
+        onSuccess = { Result.success(it) },
+        onFailure = { err ->
+            if (err is CancellationException) throw err
+            Result.failure(IllegalStateException(safeUserError(err, "拉取在线章节失败，请稍后重试")))
+        },
+    )
+
+    /** 拉取在线公版小说首章并收入本地自导入书架（兼容直接拉取入口）。 */
     suspend fun pullOnlineNovel(item: OnlineNovelItem): Result<ImportedArticle> = runCatching {
         if (_ui.value.nativePrefs.strictOfflineVoice) {
             throw IllegalStateException("已开启离线隐私模式，禁止联网拉取在线小说")

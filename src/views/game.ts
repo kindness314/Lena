@@ -6,6 +6,7 @@ import {
   buildBlitzPairs,
   comboMultiplier,
   evaluateWordleGuess,
+  hasValidAgentPhrases,
   isValidEnglishGuess,
   pickWordleCandidate,
   type AgentQuestion,
@@ -549,29 +550,36 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
 
     const slotsWrap = h("div", { class: "scramble-slots" });
     const kbWrap = h("div", { class: "wordle-kb" });
-    const actionRow = h("div", { class: "row" });
+    const actionRow = h("div", { class: "scramble-actions" });
 
     const paint = () => {
-      slotsWrap.replaceChildren(
-        ...slots.map((slot) => {
-          const cls =
-            "scramble-slot" +
-            (solved ? " good" : slot.locked ? " locked" : slot.ch ? " filled" : "");
-          return h("button", {
-            class: cls,
-            text: slot.ch,
-            attrs: { type: "button", ...(slot.locked || solved ? { disabled: "" } : {}) },
-            on: {
-              click: () => {
-                if (solved || slot.locked || !slot.ch) return;
-                playSfx("tap", sound);
-                slot.ch = "";
-                paint();
-              },
+      const makeSlotBtn = (slot: { ch: string; locked: boolean }) => {
+        const cls =
+          "scramble-slot" +
+          (solved ? " good" : slot.locked ? " locked" : slot.ch ? " filled" : "");
+        return h("button", {
+          class: cls,
+          text: slot.ch,
+          attrs: { type: "button", ...(slot.locked || solved ? { disabled: "" } : {}) },
+          on: {
+            click: () => {
+              if (solved || slot.locked || !slot.ch) return;
+              playSfx("tap", sound);
+              slot.ch = "";
+              paint();
             },
-          });
-        }),
-      );
+          },
+        });
+      };
+      if (slots.length > 9) {
+        const firstCount = Math.ceil(slots.length / 2);
+        slotsWrap.replaceChildren(
+          h("div", { class: "scramble-slot-row" }, ...slots.slice(0, firstCount).map(makeSlotBtn)),
+          h("div", { class: "scramble-slot-row" }, ...slots.slice(firstCount).map(makeSlotBtn)),
+        );
+      } else {
+        slotsWrap.replaceChildren(h("div", { class: "scramble-slot-row" }, ...slots.map(makeSlotBtn)));
+      }
       kbWrap.hidden = solved;
     };
 
@@ -583,6 +591,7 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
     };
 
     const checkComplete = (fromSubmit = false) => {
+      if (solved) return;
       if (slots.some((s) => !s.ch)) {
         if (fromSubmit) {
           playSfx("bad", sound);
@@ -746,17 +755,21 @@ function scrambleSpellGame(ctx: Ctx): HTMLElement {
     paint();
     stage.replaceChildren(
       h(
-        "section",
-        { class: "card scramble-card" },
+        "div",
+        { class: "wordle-wrap scramble-wrap" },
         h(
-          "div",
-          { class: "scramble-clue" },
-          h("span", { class: "muted tiny", text: `${word.pos || "词"} · ${target.length} 个字母` }),
-          h("h3", { class: "scramble-zh", text: info.senses[0]?.[1] ?? cleanZh(word.zh) }),
+          "section",
+          { class: "card scramble-card" },
+          h(
+            "div",
+            { class: "scramble-clue" },
+            h("span", { class: "muted tiny", text: `${word.pos || "词"} · ${target.length} 个字母` }),
+            h("h3", { class: "scramble-zh", text: info.senses[0]?.[1] ?? cleanZh(word.zh) }),
+          ),
+          slotsWrap,
         ),
-        slotsWrap,
-        kbWrap,
         actionRow,
+        kbWrap,
       ),
     );
   };
@@ -834,9 +847,12 @@ function phraseAgentGame(ctx: Ctx): HTMLElement {
     const eligible = ctx.words.filter((w) => !usedWords.has(w.w) && !chatPending.has(w.w) && !dueSet.has(w.w));
     const pool = eligible.length >= 6 ? eligible : ctx.words.filter((w) => !usedWords.has(w.w));
     const queued = pool.filter((w) => prioritySet.has(w.w));
-    const prioritized = shuffle(pool.filter((w) => !prioritySet.has(w.w) && Object.hasOwn(ctx.details, w.w) && ctx.details[w.w]?.p?.length));
+    const prioritized = shuffle(pool.filter((w) => !prioritySet.has(w.w) && hasValidAgentPhrases(w, ctx.details)));
     const fallback = shuffle(pool);
-    for (const cand of [...queued, ...prioritized.slice(0, 20), ...fallback.slice(0, 30)]) {
+    const tried = new Set<string>();
+    for (const cand of [...queued, ...prioritized, ...fallback]) {
+      if (tried.has(cand.w)) continue;
+      tried.add(cand.w);
       const q = buildAgentQuestion(cand, ctx.words, ctx.sentences, ctx.details);
       if (q) {
         usedWords.add(cand.w);

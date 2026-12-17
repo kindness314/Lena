@@ -9,7 +9,16 @@ import { isCrossTabStale } from "../core/cross-tab";
 import type { FeedMatch } from "../core/feed";
 import { isImportedArticleId } from "../core/imports";
 import { isSafeDictKey } from "../core/json-guard";
-import { fetchOnlineNovelChapter, searchOnlineNovels, translateParagraphsWithByok } from "../core/novels-online";
+import {
+  fetchOnlineBookChapters,
+  fetchOnlineNovelChapter,
+  listCuratedOnlineBooks,
+  ONLINE_BOOK_CATEGORIES,
+  searchOnlineNovels,
+  translateParagraphsWithByok,
+  type OnlineNovelHit,
+  type OnlineZhHint,
+} from "../core/novels-online";
 import { stageOf } from "../core/progress";
 import { dueCount } from "../core/review";
 import { enqueueWords } from "../core/session";
@@ -741,7 +750,7 @@ export function reader(
   return shell({ title: article.title, eyebrow: article.category ?? "阅读", back: returnTo, body, tab: "read", localHref: returnTo, due: dueCount(ctx) });
 }
 
-function importer(ctx: Ctx): HTMLElement {
+function importer(ctx: Ctx, articleIndex?: ArticleSummary[]): HTMLElement {
   const title = h("input", { attrs: { id: "import-title", type: "text", placeholder: "标题（可选）" } });
   const text = h("textarea", { attrs: { id: "import-body", rows: "12", placeholder: "粘贴英文文章，段落之间空一行；也可直接上传 .txt / .md 文件" } });
   const statsPreview = h("p", { class: "muted tiny", attrs: { role: "status" } });
@@ -834,53 +843,153 @@ function importer(ctx: Ctx): HTMLElement {
       },
     },
   });
+  const onlineSearchBtn = h("button", { class: "chip", text: "搜索书库", attrs: { type: "button" } }) as HTMLButtonElement;
   const onlineAc = new AbortController();
-  window.addEventListener("route:before", () => onlineAc.abort(), { once: true });
-  const onlineInput = h("input", {
-    attrs: { type: "search", placeholder: "搜索公版英文小说章节，如 Pride and Prejudice / Sherlock Holmes", autocomplete: "off" },
-  }) as HTMLInputElement;
-  const onlineStatus = h("p", { class: "muted tiny", text: "直连 Wikisource 维基文库公开公版接口（CC BY-SA / 公版），拉取后可在阅读页点「AI 双语翻译」生成双语对照。", attrs: { role: "status" } });
-  const onlineResults = h("div", { class: "stack" });
-  const onlineSearchBtn = h("button", { class: "chip", text: "搜索公版库", attrs: { type: "button" } }) as HTMLButtonElement;
+  let activeReqAc: AbortController | null = null;
+  let onlineReqSeq = 0;
+  const cancelActiveOnlineRequest = () => {
+    onlineReqSeq++;
+    activeReqAc?.abort();
+    activeReqAc = null;
+    if (onlineSearchBtn.isConnected) onlineSearchBtn.disabled = false;
+  };
+  const startOnlineRequest = (): { seq: number; signal: AbortSignal } => {
+    cancelActiveOnlineRequest();
+    const seq = onlineReqSeq;
+    const child = new AbortController();
+    activeReqAc = child;
+    const onParentAbort = () => child.abort();
+    if (onlineAc.signal.aborted) child.abort();
+    else onlineAc.signal.addEventListener("abort", onParentAbort, { once: true });
+    child.signal.addEventListener("abort", () => onlineAc.signal.removeEventListener("abort", onParentAbort), { once: true });
+    return { seq, signal: child.signal };
+  };
+  window.addEventListener("route:before", () => {
+    onlineReqSeq++;
+    activeReqAc?.abort();
+    onlineAc.abort();
+  }, { once: true });
+  const extraHints: OnlineZhHint[] = [];
+  const seenHintTitle = new Set<string>();
+  const hintSource: readonly (Article | ArticleSummary)[] = articleIndex?.length ? articleIndex : ctx.articles;
+  for (const a of hintSource) {
+    const enTitle = a.bookTitle || a.title;
+    if (!a.bookTitleZh || !enTitle || seenHintTitle.has(enTitle)) continue;
+    seenHintTitle.add(enTitle);
+    const gid = a.url?.match(/gutenberg\.org\/ebooks\/(\d+)/)?.[1];
+    extraHints.push({ titleEn: enTitle, titleZh: a.bookTitleZh, author: a.author, gutenbergId: gid });
+  }
 
-  const runOnlineSearch = async (queryText: string) => {
-    const q = queryText.trim();
-    if (!q) return;
-    onlineInput.value = q;
-    onlineSearchBtn.disabled = true;
-    onlineStatus.textContent = `正在搜索「${q}」…`;
+  let onlineCat: string = ONLINE_BOOK_CATEGORIES[0];
+  let currentBookList: OnlineNovelHit[] = listCuratedOnlineBooks(onlineCat);
+  let selectedBook: OnlineNovelHit | null = null;
+
+  const onlineInput = h("input", {
+    attrs: {
+      type: "search",
+      placeholder: "搜中/英文书名或作者（如 傲慢与偏见 / 福尔摩斯 / Dickens）",
+      autocomplete: "off",
+    },
+  }) as HTMLInputElement;
+  const onlineStatus = h("p", {
+    class: "muted tiny",
+    text: "支持中英文混搜公版名著与作者，点击「看目录」可浏览全书章节并按章拉取，进阅读页后可一键 AI 双语翻译。",
+    attrs: { role: "status" },
+  });
+  const catRow = h("div", { class: "row" });
+  const onlineResults = h("div", { class: "stack" });
+
+  const renderBookList = (hits: readonly OnlineNovelHit[]) => {
+    selectedBook = null;
+    onlineResults.replaceChildren();
+    if (hits.length === 0) {
+      onlineResults.append(h("p", { class: "muted tiny", text: "暂无匹配书目，可尝试输入中文名著、英文书名或作者名。" }));
+      return;
+    }
+    for (const hit of hits) {
+      const displayTitle = hit.titleZh ? `${hit.titleZh} · ${hit.title}` : hit.title;
+      const meta = [hit.author, hit.source, hit.snippet].filter(Boolean).join(" · ");
+      const dirBtn = h("button", {
+        class: "chip quiet",
+        text: "看目录",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            void openBookDirectory(hit);
+          },
+        },
+      }) as HTMLButtonElement;
+      onlineResults.append(
+        h(
+          "div",
+          { class: "source-row" },
+          h(
+            "div",
+            {},
+            h("div", { class: "source-name", text: displayTitle }),
+            meta ? h("div", { class: "muted tiny", text: meta }) : null,
+          ),
+          dirBtn,
+        ),
+      );
+    }
+  };
+
+  const openBookDirectory = async (book: OnlineNovelHit) => {
+    const { seq, signal } = startOnlineRequest();
+    selectedBook = book;
+    const label = book.titleZh ? `《${book.titleZh}》（${book.title}）` : `《${book.title}》`;
+    onlineStatus.textContent = `正在加载 ${label} 的章节目录…`;
     onlineResults.replaceChildren();
     try {
-      const hits = await searchOnlineNovels(q, onlineAc.signal);
-      if (!onlineResults.isConnected || onlineAc.signal.aborted) return;
-      if (hits.length === 0) {
-        onlineStatus.textContent = "未找到匹配的公版章节，建议换英文书名或作者名试试。";
-        return;
-      }
-      onlineStatus.textContent = `找到 ${hits.length} 条公版目录，点击「拉取并阅读」直接收入本机书架：`;
-      for (const hit of hits) {
+      const dir = await fetchOnlineBookChapters(book.wikisourceRoot || book.title, signal);
+      if (onlineReqSeq !== seq || signal.aborted || !onlineResults.isConnected || selectedBook?.id !== book.id) return;
+      const chapters = dir.chapters;
+      const suffix = dir.note ? `（${dir.note}）` : "";
+      onlineStatus.textContent = `${label} · 共找到 ${chapters.length} 节${suffix}，点选任意章节拉取并阅读：`;
+      const backBtn = h("button", {
+        class: "chip quiet",
+        text: "← 返回书目列表",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            cancelActiveOnlineRequest();
+            onlineStatus.textContent = "已返回双语书目列表，点击任意书目查看章节目录。";
+            renderBookList(currentBookList);
+          },
+        },
+      });
+      onlineResults.append(h("div", { class: "row" }, backBtn));
+      for (const ch of chapters) {
         const pullBtn = h("button", {
           class: "chip quiet",
-          text: "拉取并阅读",
+          text: "拉取本章",
           attrs: { type: "button" },
           on: {
             click: async () => {
+              const pullReq = startOnlineRequest();
               pullBtn.disabled = true;
               pullBtn.textContent = "拉取中…";
-              onlineStatus.textContent = `正在拉取《${hit.title}》…`;
+              onlineStatus.textContent = `正在拉取 ${label} · ${ch.label}…`;
               try {
-                const chapter = await fetchOnlineNovelChapter(hit.title, onlineAc.signal);
-                if (onlineAc.signal.aborted) return;
-                const article = addImported(chapter.title, chapter.paragraphs);
+                const pulled = await fetchOnlineNovelChapter(ch.pageTitle, pullReq.signal);
+                if (onlineReqSeq !== pullReq.seq || pullReq.signal.aborted) return;
+                const baseSavedTitle = book.titleZh ? `${book.titleZh} · ${ch.label}` : `${book.title} · ${ch.title}`;
+                const savedTitle = pulled.truncated ? `${baseSavedTitle.slice(0, 108)}（节选）` : baseSavedTitle.slice(0, 118);
+                const article = addImported(savedTitle, pulled.paragraphs);
                 delete ctx.state.reads[article.id];
                 writeProgress(article.id, 0);
                 ctx.save();
                 location.hash = `#/read/${article.id}`;
               } catch (err) {
-                if (onlineAc.signal.aborted || !pullBtn.isConnected) return;
-                pullBtn.disabled = false;
-                pullBtn.textContent = "拉取并阅读";
-                onlineStatus.textContent = err instanceof Error ? err.message : "拉取章节失败，请稍后重试。";
+                if (onlineReqSeq !== pullReq.seq || pullReq.signal.aborted || !pullBtn.isConnected) return;
+                onlineStatus.textContent = err instanceof Error ? err.message : "拉取章节失败，请尝试其他章节。";
+              } finally {
+                // 无论失败还是被新章节请求取消，按钮必须恢复可点击，避免永久锁死在「拉取中…」
+                if (pullBtn.isConnected) {
+                  pullBtn.disabled = false;
+                  pullBtn.textContent = "拉取本章";
+                }
               }
             },
           },
@@ -889,21 +998,73 @@ function importer(ctx: Ctx): HTMLElement {
           h(
             "div",
             { class: "source-row" },
-            h(
-              "div",
-              {},
-              h("div", { class: "source-name", text: hit.title }),
-              hit.snippet ? h("div", { class: "muted tiny", text: hit.snippet }) : null,
-            ),
+            h("div", {}, h("div", { class: "source-name", text: ch.label })),
             pullBtn,
           ),
         );
       }
     } catch (err) {
-      if (onlineAc.signal.aborted || !onlineStatus.isConnected) return;
+      if (onlineReqSeq !== seq || signal.aborted || !onlineResults.isConnected) return;
+      onlineStatus.textContent = err instanceof Error ? err.message : "加载章节目录失败，请稍后重试。";
+      renderBookList(currentBookList);
+    }
+  };
+
+  const renderCategoryChips = () => {
+    catRow.replaceChildren(
+      ...ONLINE_BOOK_CATEGORIES.map((cat) =>
+        h("button", {
+          class: `filter-chip${onlineCat === cat && !onlineInput.value.trim() ? " active" : ""}`,
+          text: cat,
+          attrs: { type: "button" },
+          on: {
+            click: () => {
+              cancelActiveOnlineRequest();
+              onlineCat = cat;
+              onlineInput.value = "";
+              currentBookList = listCuratedOnlineBooks(cat);
+              onlineStatus.textContent = `精选双语公版书目 · ${cat}（${currentBookList.length} 本），点击「看目录」按章拉取：`;
+              renderCategoryChips();
+              renderBookList(currentBookList);
+            },
+          },
+        }),
+      ),
+    );
+  };
+
+  const runOnlineSearch = async (queryText: string) => {
+    const q = queryText.trim();
+    if (!q) {
+      cancelActiveOnlineRequest();
+      currentBookList = listCuratedOnlineBooks(onlineCat);
+      onlineStatus.textContent = `精选双语公版书目 · ${onlineCat}（${currentBookList.length} 本），点击「看目录」按章拉取：`;
+      renderCategoryChips();
+      renderBookList(currentBookList);
+      return;
+    }
+    const { seq, signal } = startOnlineRequest();
+    onlineInput.value = q;
+    onlineSearchBtn.disabled = true;
+    onlineStatus.textContent = `正在中英双语检索「${q}」…`;
+    onlineResults.replaceChildren();
+    renderCategoryChips();
+    try {
+      const hits = await searchOnlineNovels(q, signal, extraHints);
+      if (onlineReqSeq !== seq || signal.aborted || !onlineResults.isConnected) return;
+      currentBookList = hits;
+      if (hits.length === 0) {
+        onlineStatus.textContent = "未找到匹配的公版书目，建议换中文名著名、英文书名或作者名重试。";
+        renderBookList([]);
+        return;
+      }
+      onlineStatus.textContent = `找到 ${hits.length} 本公版书目（配中英双语标题），点「看目录」选章拉取：`;
+      renderBookList(hits);
+    } catch (err) {
+      if (onlineReqSeq !== seq || signal.aborted || !onlineStatus.isConnected) return;
       onlineStatus.textContent = err instanceof Error ? err.message : "搜索失败，请检查网络连接。";
     } finally {
-      if (onlineSearchBtn.isConnected) onlineSearchBtn.disabled = false;
+      if (onlineReqSeq === seq && onlineSearchBtn.isConnected) onlineSearchBtn.disabled = false;
     }
   };
   onlineSearchBtn.addEventListener("click", () => void runOnlineSearch(onlineInput.value));
@@ -913,11 +1074,13 @@ function importer(ctx: Ctx): HTMLElement {
       void runOnlineSearch(onlineInput.value);
     }
   });
-  const quickKeywords = ["Pride and Prejudice Chapter", "Sherlock Holmes", "Alice's Adventures in Wonderland", "Oscar Wilde", "Aesop's Fables"];
+  const quickKeywords = ["傲慢与偏见", "福尔摩斯", "爱丽丝", "狄更斯", "王尔德", "阿加莎"];
+  renderCategoryChips();
+  renderBookList(currentBookList);
   const onlineCard = h(
     "div",
     { class: "card stack" },
-    h("h2", { text: "在线公版书库动态拉取" }),
+    h("h2", { text: "在线公版双语书库（书目与分章拉取）" }),
     h("div", { class: "row" }, onlineInput, onlineSearchBtn),
     h(
       "div",
@@ -926,6 +1089,7 @@ function importer(ctx: Ctx): HTMLElement {
         h("button", { class: "filter-chip", text: kw, attrs: { type: "button" }, on: { click: () => void runOnlineSearch(kw) } }),
       ),
     ),
+    catRow,
     onlineStatus,
     onlineResults,
   );
@@ -1071,7 +1235,7 @@ function renderBookDirectory(ctx: Ctx, chapters: Array<Article | ArticleSummary>
 }
 
 export function renderRead(ctx: Ctx, param?: string, articleIndex?: ArticleSummary[]): HTMLElement {
-  if (param === "import") return importer(ctx);
+  if (param === "import") return importer(ctx, articleIndex);
   const imported = getImportedList();
   const catalog: Array<Article | ArticleSummary> = articleIndex?.length ? articleIndex : ctx.articles;
   const all: Array<Article | ArticleSummary> = imported.length ? [...imported, ...catalog] : catalog;

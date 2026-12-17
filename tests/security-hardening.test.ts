@@ -408,11 +408,12 @@ describe("security hardening regressions", () => {
   });
 
   it("extracts safe Wikisource paragraphs and parses numbered BYOK translation batches", () => {
-    const html = `<div class="ws-noexport">Header junk</div><script>alert(1)</script><p>It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</p><p>Short.</p>`;
+    const html = `<div class="ws-noexport">Header junk</div><script>alert(1)</script><p>123</p><p>It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</p><p>"Yes."</p>`;
     const paras = extractWikisourceParagraphs(html);
-    expect(paras).toHaveLength(1);
+    expect(paras).toHaveLength(2);
     expect(paras[0]).toContain("truth universally acknowledged");
     expect(paras[0]).not.toContain("alert");
+    expect(paras[1]).toBe(`"Yes."`);
 
     expect(parseNumberedTranslationBatch("[[[0]]] 第一段译文。\n\n[[[1]]] 第二段译文。", 2)).toEqual([
       "第一段译文。",

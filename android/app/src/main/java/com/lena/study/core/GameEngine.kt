@@ -25,10 +25,67 @@ data class AgentQuestion(
 
 object GameEngine {
     private val PURE_ALPHA = Regex("^[a-zA-Z]+$")
-    private val ALPHA_HYPHEN_RE = Regex("^[A-Za-z-]+$")
-    private val VALID_PHRASE_RE = Regex("^[A-Za-z][A-Za-z' -]+[A-Za-z]$")
+    private val LOWER_WORD_RE = Regex("^[a-z][a-z-]+$")
+    private val LOWER_SENT_TARGET_RE = Regex("^[a-z][a-z-]{2,}$")
+    private val VALID_PHRASE_RE = Regex("^[a-z][a-z' -]+[a-z]$")
     private val WS_SPLIT_RE = Regex("\\s+")
-    private val JUNK_PHRASES = setOf("ha ha", "bye bye", "oh no", "oh my")
+    private val JUNK_PHRASES = setOf(
+        "ha ha", "bye bye", "oh no", "oh my", "bye now", "not a", "not an", "not the",
+        "not absolutely", "he is", "he has", "she is", "she has", "it is", "there is",
+        "there are", "this is", "that is", "very well", "very good", "very fast",
+        "very much", "so many", "so much", "too bad", "how many", "how much", "how long",
+        "how old", "how far", "allow me", "follow me", "excuse me", "pardon me",
+        "good morning", "good night", "good evening", "thank you", "no more", "no less",
+        "any more", "mean to",
+    )
+    private val WEAK_PHRASE_RE = Regex(
+        "^(?:(?:he|she|it|we|they|you|there|this|that)\\s+(?:is|are|was|were|has|have|had|can|will|do|does|did)|(?:very|too|so|how)\\s+(?:well|good|bad|fast|slow|much|many|long|big|small|old|new|far)|not\\s+(?:a|an|the|very|so|too))$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TRAILING_DET_RE = Regex("\\s+(?:a|an|the)$", RegexOption.IGNORE_CASE)
+    private val PLACEHOLDER_PHRASE_RE = Regex("\\b(?:sb|sth|oneself|one's|somebody|something)\\b", RegexOption.IGNORE_CASE)
+    private val STOPWORD_ONLY_SET = setOf(
+        "a", "an", "the", "is", "are", "was", "were", "be", "am", "he", "she", "it",
+        "we", "they", "you", "i", "me", "him", "her", "us", "them", "this", "that",
+        "these", "those", "there", "here", "not", "no", "yes", "very", "so", "too",
+        "how", "what", "who", "which", "when", "where", "why", "my", "your", "his",
+        "its", "our", "their", "of", "to", "in", "on", "at", "for", "by", "with",
+    )
+    private val DIRTY_CLUE_RE = Regex("[\\r\\n=]|[A-Za-z]{3}|(?:的变形|interj\\.|abbr\\.)", RegexOption.IGNORE_CASE)
+    private val LEADING_PUNCT_RE = Regex("^[，,；;：:。]")
+    private val ALL_CAPS_RE = Regex("^[A-Z]{2,}$")
+    private val HONORIFIC_BEFORE_RE = Regex(
+        "\\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Lord|Lady|King|Queen|Prince|Princess|Captain|Capt|Uncle|Aunt|Saint|St|Mount|Mt|President|Mayor|General|Col|Colonel|Rev)\\.?$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SENTENCE_START_RE = Regex("(?:^|[.!?][\"'”’)]?\\s+|^\\s*[\"'“‘(]\\s*)$")
+    private val AFTER_CAP_WORD_RE = Regex("^\\s+[A-Z][a-z]+")
+    private val AFTER_PRONOUN_I_RE = Regex("^\\s+I(?:'|\\b)")
+    private val TRAILING_PREP_RE = Regex(
+        "\\s+(?:in|on|at|to|for|with|of|from|by|into|onto|over|about|after|against|between|through|under|up|down|off|out)$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val LEADING_PREP_RE = Regex(
+        "^(?:in|on|at|by|for|with|as|from|under|over|into|onto|after|before|between|through|without|within|out|up|down|off)\\s+",
+        RegexOption.IGNORE_CASE,
+    )
+    private val NOUN_MODIFIER_BEFORE_RE = Regex(
+        "\\b(?:a|an|the|this|that|these|those|my|your|his|her|its|our|their|some|any|no|each|every|another|other|much|many|most|more|less|few|several|what|which|whose|important|major|main|key|big|small|good|bad|best|worst|great|new|old|high|low|long|short|strong|weak|deep|real|true|special|certain|different|same|first|last|next|only|own|whole|entire|single|total|full|primary|central|critical|crucial|essential|significant|beautiful|pretty|ugly|familiar|strange|friendly|pale|red|sad|happy)\\s+$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val PARENT_PHRASE_PREFIX_RE = Regex(
+        "\\b(?:in|on|at|by|for|with|into|onto|go|went|gone|come|came|have a|had a|has a|take a|took a|make a|made a|give a|gave a|get a|got a)\\s+$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val NEXT_PREP_RE = Regex("^\\s+(?:with|to|of|for|from)\\b", RegexOption.IGNORE_CASE)
+    private val PARTICLE_PREP_RE = Regex(
+        "^(?:down|up|out|off|back|away|over)\\s+(?:on|in|at|to|of|for|with|from|into|by)$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val LINKING_VERB_BEFORE_RE = Regex(
+        "\\b(?:be|is|am|are|was|were|been|being|get|got|gets|seem|seems|seemed|feel|feels|felt|stay|stays|stayed)\\s+(?:so\\s+|very\\s+|too\\s+|really\\s+)?$",
+        RegexOption.IGNORE_CASE,
+    )
     private val AMBIGUOUS_PROPER_NAMES = setOf(
         "may", "mark", "bill", "frank", "grace", "grant", "jack", "rose", "will", "rob", "sue", "pat",
         "art", "dean", "drew", "faith", "hope", "joy", "lily", "max", "miles", "nick", "ray", "reed",
@@ -46,27 +103,71 @@ object GameEngine {
         "fox", "wolf", "lamb", "bird", "fish", "bear",
     )
     private val PERSON_SUBJECT_FOLLOW_RE = Regex(
-        "^(?:['’]s\\b|\\s+(?:said|told|asked|replied|smiled|cried|shouted|laughed|whispered|nodded|answered|knows|knew|wants|wanted|likes|liked|loves|loved|lives|lived|works|worked|went|came|has|had|was|is|can|will|would|could|should|did|didn't|doesn't)\\b)",
+        "^(?:['’]s\\b|\\s+(?:said|told|asked|replied|smiled|cried|shouted|laughed|whispered|nodded|answered|frowned|sighed|grinned|stared|glanced|married|divorced)\\b)",
         RegexOption.IGNORE_CASE,
     )
+    private val CURLY_APOS_RE = Regex("[’‘`]")
+
+    fun clueLeaksAnswer(clue: String, answer: String): Boolean {
+        val normAns = answer.lowercase().replace(CURLY_APOS_RE, "'").replace(WS_SPLIT_RE, " ").trim()
+        val normClue = clue.lowercase().replace(CURLY_APOS_RE, "'").replace(WS_SPLIT_RE, " ").trim()
+        if (normAns.isEmpty() || normClue.isEmpty()) return false
+        val re = Regex("(?<![a-z0-9-])${Regex.escape(normAns)}(?![a-z0-9-])", RegexOption.IGNORE_CASE)
+        return re.containsMatchIn(normClue)
+    }
 
     fun isValidAgentPhrase(phrase: String, zh: String): Boolean {
         val clean = phrase.trim()
         val cleanClue = zh.trim()
         if (clean.length !in 5..42 || cleanClue.length < 2) return false
         if (!VALID_PHRASE_RE.matches(clean)) return false
+        if (PLACEHOLDER_PHRASE_RE.containsMatchIn(clean)) return false
         val parts = clean.split(WS_SPLIT_RE)
         if (parts.size !in 2..5) return false
-        return clean.lowercase() !in JUNK_PHRASES
+        val low = clean.lowercase()
+        if (low in JUNK_PHRASES || WEAK_PHRASE_RE.matches(low) || TRAILING_DET_RE.containsMatchIn(low)) return false
+        if (parts.all { it in STOPWORD_ONLY_SET }) return false
+        val zhCount = cleanClue.count { it in '\u4E00'..'\u9FFF' }
+        if (zhCount < 2) return false
+        if (DIRTY_CLUE_RE.containsMatchIn(cleanClue) || LEADING_PUNCT_RE.containsMatchIn(cleanClue)) return false
+        return true
+    }
+
+    private fun capitalizeFirst(text: String): String =
+        if (text.isEmpty()) text else text[0].uppercaseChar() + text.substring(1)
+
+    private fun isSentenceStartBlank(before: String): Boolean =
+        before.isEmpty() || SENTENCE_START_RE.containsMatchIn(before)
+
+    private fun isAwkwardPhraseCut(before: String, after: String, cleanPhrase: String): Boolean {
+        val parts = cleanPhrase.split(WS_SPLIT_RE)
+        val endsWithPrep = TRAILING_PREP_RE.containsMatchIn(cleanPhrase)
+        val startsWithPrep = LEADING_PREP_RE.containsMatchIn(cleanPhrase)
+        if (parts.size == 2 && endsWithPrep && NOUN_MODIFIER_BEFORE_RE.containsMatchIn(before)) return true
+        if (!startsWithPrep && endsWithPrep && PARENT_PHRASE_PREFIX_RE.containsMatchIn(before)) return true
+        if (startsWithPrep && !endsWithPrep && parts.size <= 4 && NEXT_PREP_RE.containsMatchIn(after)) return true
+        if (parts.size == 2 && PARTICLE_PREP_RE.matches(cleanPhrase) && !LINKING_VERB_BEFORE_RE.containsMatchIn(before)) return true
+        return false
     }
 
     fun isLikelyProperNameMatch(sentence: String, matchIndex: Int, matchedText: String, baseTarget: String): Boolean {
-        val baseFirst = baseTarget.trim().firstOrNull() ?: return false
+        val baseTrim = baseTarget.trim()
+        val baseFirst = baseTrim.firstOrNull() ?: return false
         val matchedFirst = matchedText.firstOrNull() ?: return false
-        if (baseFirst !in 'a'..'z' || matchedFirst !in 'A'..'Z') return false
-        if (matchIndex > 0) return true
-        if (baseTarget.trim().lowercase() in AMBIGUOUS_PROPER_NAMES) return true
-        val after = sentence.substring((matchIndex + matchedText.length).coerceAtMost(sentence.length))
+        if (baseFirst in 'A'..'Z') return true
+        if (ALL_CAPS_RE.matches(matchedText)) return true
+        if (matchedText.split(WS_SPLIT_RE).drop(1).any { tok ->
+                tok.firstOrNull()?.let { it in 'A'..'Z' } == true && tok != "I" && !tok.startsWith("I'")
+            }
+        ) return true
+        val safeIdx = matchIndex.coerceIn(0, sentence.length)
+        val before = sentence.substring(0, safeIdx)
+        val after = sentence.substring((safeIdx + matchedText.length).coerceAtMost(sentence.length))
+        if (HONORIFIC_BEFORE_RE.containsMatchIn(before.trimEnd())) return true
+        if (matchedFirst !in 'A'..'Z') return false
+        if (!isSentenceStartBlank(before)) return true
+        if (AFTER_CAP_WORD_RE.containsMatchIn(after) && !AFTER_PRONOUN_I_RE.containsMatchIn(after)) return true
+        if (baseTrim.lowercase() in AMBIGUOUS_PROPER_NAMES) return true
         return PERSON_SUBJECT_FOLLOW_RE.containsMatchIn(after)
     }
 
@@ -189,17 +290,33 @@ object GameEngine {
                 val clean = pair[0].trim()
                 val low = clean.lowercase()
                 val zLow = pair[1].trim().lowercase()
-                if (!seen.add(low) || !seenZh.add(zLow)) continue
+                if (low in seen || zLow in seenZh) continue
+                seen.add(low)
+                seenZh.add(zLow)
                 if (kotlin.math.abs(low.split(WS_SPLIT_RE).size - ansWordCount) <= 1) sameLen.add(clean)
                 else otherLen.add(clean)
                 break
             }
         }
 
-        for (w in pool.shuffled(rng)) {
-            val k = WordDetailsHelper.resolveEntryKey(details, w.w)
-            consider(w.w, k?.let { details[it]?.p })
-            if (sameLen.size >= 12) break
+        val poolSize = pool.size
+        if (poolSize <= 160) {
+            for (w in pool.shuffled(rng)) {
+                val k = WordDetailsHelper.resolveEntryKey(details, w.w)
+                consider(w.w, k?.let { details[it]?.p })
+                if (sameLen.size >= 12) break
+            }
+        } else {
+            val visited = HashSet<Int>(160)
+            var step = 0
+            while (step < 160 && sameLen.size < 12) {
+                step++
+                val idx = rng.nextInt(poolSize)
+                if (!visited.add(idx)) continue
+                val w = pool[idx]
+                val k = WordDetailsHelper.resolveEntryKey(details, w.w)
+                consider(w.w, k?.let { details[it]?.p })
+            }
         }
         if (sameLen.size + otherLen.size < 3) {
             for ((k, v) in details) {
@@ -220,12 +337,16 @@ object GameEngine {
         val detailKey = WordDetailsHelper.resolveEntryKey(details, word.w)
         val validPhrases = detailKey?.let { details[it]?.p }.orEmpty()
             .filter { it.size >= 2 && isValidAgentPhrase(it[0], it[1]) }
+            .sortedWith(
+                compareByDescending<List<String>> { it[0].trim().split(WS_SPLIT_RE).size }
+                    .thenByDescending { it[0].trim().length },
+            )
 
         if (validPhrases.isNotEmpty()) {
             val sentKey = WordDetailsHelper.resolveEntryKey(sentences, word.w)
             val sentList = sentKey?.let { sentences[it] }.orEmpty()
 
-            // 1. 优先：例句中完整包含多词短语，整条抠空
+            // 1. 优先：例句中完整包含多词短语，按最长搭配优先整条抠空并同步句首大小写
             for (pair in validPhrases) {
                 val cleanPhrase = pair[0].trim()
                 val zh = pair[1].trim()
@@ -241,18 +362,25 @@ object GameEngine {
                     val before = en.substring(0, m.range.first)
                     val after = en.substring(m.range.last + 1)
                     if ((before + after).count { it in 'A'..'Z' || it in 'a'..'z' } < 8) continue
-                    val distractors = buildPhraseDistractors(word, m.value, zh, pool, details, rng)
-                    if (distractors.size < 3) continue
-                    val options = (distractors + m.value).shuffled(rng)
+                    if (isAwkwardPhraseCut(before, after, cleanPhrase)) continue
+                    val safeSentZh = if (sentZh.isNotBlank() && !clueLeaksAnswer(sentZh, cleanPhrase)) sentZh else ""
+                    val finalClueZh = if (safeSentZh.isNotBlank()) "$safeSentZh（短语：$zh）" else zh
+                    if (clueLeaksAnswer(finalClueZh, cleanPhrase)) continue
+                    val rawDistractors = buildPhraseDistractors(word, cleanPhrase, zh, pool, details, rng)
+                    if (rawDistractors.size < 3) continue
+                    val atStart = isSentenceStartBlank(before)
+                    val answerDisplay = if (atStart) capitalizeFirst(cleanPhrase) else cleanPhrase
+                    val distractors = if (atStart) rawDistractors.map { capitalizeFirst(it) } else rawDistractors
+                    val options = (distractors + answerDisplay).shuffled(rng)
                     return AgentQuestion(
                         word = word,
                         kind = "phrase-sentence",
                         before = before,
-                        answer = m.value,
+                        answer = answerDisplay,
                         after = after,
-                        clueZh = if (sentZh.isNotBlank()) "$sentZh（短语：$zh）" else zh,
+                        clueZh = finalClueZh,
                         options = options,
-                        correctIndex = options.indexOf(m.value),
+                        correctIndex = options.indexOf(answerDisplay),
                     )
                 }
             }
@@ -261,6 +389,7 @@ object GameEngine {
             for (pair in validPhrases) {
                 val cleanPhrase = pair[0].trim()
                 val zh = pair[1].trim()
+                if (clueLeaksAnswer(zh, cleanPhrase)) continue
                 val distractors = buildPhraseDistractors(word, cleanPhrase, zh, pool, details, rng)
                 if (distractors.size < 3) continue
                 val options = (distractors + cleanPhrase).shuffled(rng)
@@ -277,31 +406,42 @@ object GameEngine {
             }
         }
 
-        // 3. 回退：真语料双语例句挖空（严格防人名/专有名词、重复出现与连字符误抠）
-        val wordRegex = Regex("(?<![A-Za-z'-])${Regex.escape(word.w)}(?![A-Za-z'-])", RegexOption.IGNORE_CASE)
-        val sentKey = WordDetailsHelper.resolveEntryKey(sentences, word.w)
-        val sentList = sentKey?.let { sentences[it] }.orEmpty()
-        for (pair in sentList) {
-            if (pair.size < 2) continue
-            val en = pair[0]
-            val zh = pair[1]
-            val matches = wordRegex.findAll(en).toList()
-            if (matches.size != 1) continue
-            val m = matches[0]
-            if (isLikelyProperNameMatch(en, m.range.first, m.value, word.w)) continue
-            val distractors = buildDistractors(word, pool, m.value, rng)
-            if (distractors.size < 3) continue
-            val options = (distractors + m.value).shuffled(rng)
-            return AgentQuestion(
-                word = word,
-                kind = "sentence",
-                before = en.substring(0, m.range.first),
-                answer = m.value,
-                after = en.substring(m.range.last + 1),
-                clueZh = zh,
-                options = options,
-                correctIndex = options.indexOf(m.value),
-            )
+        // 3. 回退：真语料双语例句挖空（仅匹配原形词 + 大小写同步 + 严禁中文线索泄题与人名/专名/短词）
+        val baseWord = word.w.trim()
+        if (LOWER_SENT_TARGET_RE.matches(baseWord)) {
+            val wordRegex = Regex("(?<![A-Za-z'-])${Regex.escape(baseWord)}(?![A-Za-z'-])", RegexOption.IGNORE_CASE)
+            val sentKey = WordDetailsHelper.resolveEntryKey(sentences, baseWord)
+            val sentList = sentKey?.let { sentences[it] }.orEmpty()
+            for (pair in sentList) {
+                if (pair.size < 2) continue
+                val en = pair[0]
+                val zh = pair[1]
+                val matches = wordRegex.findAll(en).toList()
+                if (matches.size != 1) continue
+                val m = matches[0]
+                if (isLikelyProperNameMatch(en, m.range.first, m.value, baseWord)) continue
+                val before = en.substring(0, m.range.first)
+                val after = en.substring(m.range.last + 1)
+                if ((before + after).count { it in 'A'..'Z' || it in 'a'..'z' } < 8) continue
+                val finalClueZh = zh.ifBlank { cleanZh(word.zh) }
+                if (clueLeaksAnswer(finalClueZh, baseWord)) continue
+                val rawDistractors = buildDistractors(word, pool, baseWord, rng)
+                if (rawDistractors.size < 3) continue
+                val atStart = isSentenceStartBlank(before)
+                val answerDisplay = if (atStart) capitalizeFirst(baseWord) else baseWord
+                val distractors = if (atStart) rawDistractors.map { capitalizeFirst(it) } else rawDistractors
+                val options = (distractors + answerDisplay).shuffled(rng)
+                return AgentQuestion(
+                    word = word,
+                    kind = "sentence",
+                    before = before,
+                    answer = answerDisplay,
+                    after = after,
+                    clueZh = finalClueZh,
+                    options = options,
+                    correctIndex = options.indexOf(answerDisplay),
+                )
+            }
         }
         return null
     }
@@ -312,10 +452,10 @@ object GameEngine {
         val samePos = pool.filter {
             it.w != target.w && it.w.lowercase() != ansLow &&
                 it.pos.split(':').first().trimEnd('.').lowercase() == pos &&
-                ALPHA_HYPHEN_RE.matches(it.w)
+                LOWER_WORD_RE.matches(it.w)
         }
         val fallback = pool.filter {
-            it.w != target.w && it.w.lowercase() != ansLow && ALPHA_HYPHEN_RE.matches(it.w)
+            it.w != target.w && it.w.lowercase() != ansLow && LOWER_WORD_RE.matches(it.w)
         }
         val source = if (samePos.size >= 3) samePos else fallback
         if (source.isEmpty()) return emptyList()

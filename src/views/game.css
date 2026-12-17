@@ -181,13 +181,32 @@
   border-radius: 3px;
 }
 
-/* 2. 字母拼图（瓷砖拼词） */
+/* 2. 字母拼图（纯键盘盲打，键盘规格与按钮排布严格对标猜词破译） */
+.scramble-wrap {
+  gap: 10px;
+}
+
 .scramble-card {
+  width: 100%;
+  max-width: 30rem;
   display: flex;
   flex-direction: column;
   gap: 14px;
   align-items: center;
   text-align: center;
+}
+
+.scramble-actions {
+  width: 100%;
+  max-width: 30rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  gap: 8px;
+}
+
+.scramble-actions > button {
+  width: 100%;
+  justify-content: center;
 }
 
 .scramble-clue {
@@ -206,7 +225,13 @@
 
 .scramble-slots {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.scramble-slot-row {
+  display: flex;
   justify-content: center;
   gap: 6px;
 }
@@ -478,6 +503,10 @@
   border-color: #54545c;
   background: #54545c;
   color: #ffffff;
+}
+
+.wordle-kb[hidden] {
+  display: none;
 }
 
 .wordle-kb {

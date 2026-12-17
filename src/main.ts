@@ -319,7 +319,10 @@ function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?
   void ensureBookSentences(ctx, book);
 
   if (readView && coreFormsLoaded) {
-    if (id === "import") return readView(ctx, "import");
+    if (id === "import") {
+      const idx = cachedArticleIndex();
+      if (idx) return readView(ctx, "import", idx);
+    }
     if (importedHit) return readView(ctx, id);
     if (id?.startsWith("book:")) {
       const idx = cachedArticleIndex();
@@ -341,7 +344,11 @@ function showRead(ctx: Ctx, baseWords: Word[], books: Wordbooks | undefined, id?
       readView ? Promise.resolve(readView) : import("./views/read").then((m) => (readView = m.renderRead)),
       ensureCoreForms(ctx, baseWords, books),
     ]);
-    if (id === "import" || importedHit) return () => view(ctx, id);
+    if (id === "import") {
+      const idx = cachedArticleIndex() ?? await loadArticleIndex().catch(() => undefined);
+      return () => view(ctx, "import", idx);
+    }
+    if (importedHit) return () => view(ctx, id);
     if (id?.startsWith("book:")) {
       const idx = cachedArticleIndex() ?? await loadArticleIndex();
       return () => view(ctx, id, idx);

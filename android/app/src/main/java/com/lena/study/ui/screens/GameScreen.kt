@@ -104,15 +104,19 @@ fun GameScreen(
             }
         }
 
-        if (mode == ArcadeMode.WORDLE) {
-            // 猜词破译独占整屏自适应容器：顶部状态 + 6 行棋盘 + 底部完整键盘永远一屏直出，无需上下滑动
+        if (mode == ArcadeMode.WORDLE || mode == ArcadeMode.SCRAMBLE) {
+            // 猜词破译与字母拼图共用全宽自适应容器：同规格 10 列键盘一屏直出、按钮等宽整齐
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
-                WordlePane(vm, ui)
+                if (mode == ArcadeMode.WORDLE) {
+                    WordlePane(vm, ui)
+                } else {
+                    LetterScramblePane(vm, ui)
+                }
             }
         } else {
             Box(
@@ -124,9 +128,8 @@ fun GameScreen(
             ) {
                 when (mode) {
                     ArcadeMode.BLITZ -> WordBlitzPane(vm, ui, onJumpTab)
-                    ArcadeMode.SCRAMBLE -> LetterScramblePane(vm, ui)
                     ArcadeMode.AGENT -> PhraseAgentPane(vm, ui)
-                    ArcadeMode.WORDLE -> Unit
+                    ArcadeMode.SCRAMBLE, ArcadeMode.WORDLE -> Unit
                 }
             }
         }
@@ -334,7 +337,6 @@ private fun WordBlitzPane(vm: LenaViewModel, ui: LenaUiState, onJumpTab: (MainTa
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
     val haptic = LocalHapticFeedback.current
@@ -346,9 +348,9 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
 
     val word = remember(seed, ui.words) {
         val pool = prioritizedGamePool(ui, vm, exclude = usedWords)
-            .filter { it.w.length in 4..10 && Regex("^[a-zA-Z]+$").matches(it.w) }
+            .filter { it.w.length in 3..14 && Regex("^[a-zA-Z]+$").matches(it.w) }
         val picked = pool.firstOrNull()
-            ?: ui.words.filter { it.w.length in 4..10 && Regex("^[a-zA-Z]+$").matches(it.w) }.randomOrNull()
+            ?: ui.words.filter { it.w.length in 3..14 && Regex("^[a-zA-Z]+$").matches(it.w) }.randomOrNull()
         picked?.also { usedWords.add(it.w) }
     } ?: return
 
@@ -422,62 +424,260 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
     }
 
     val kbRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-    val fontScale = density.fontScale.coerceAtLeast(1f)
-    val keyH = 40.dp * fontScale.coerceAtMost(1.2f)
-    val actionKeyFontSp = with(density) { 11.5.dp.toSp() }
-    val letterKeyFontSp = with(density) { 14.dp.toSp() }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val fontScale = density.fontScale.coerceAtLeast(1f)
+        // 键盘高度、间距与字号严格对标猜词破译（WordlePane）
+        val baseKeyH = when {
+            availH >= 520.dp -> 40.dp
+            availH >= 430.dp -> 37.dp
+            else -> 34.dp
+        }
+        val keyH = baseKeyH * fontScale.coerceAtMost(1.25f)
+        val outerGap = if (availH >= 480.dp) 8.dp else 5.dp
+        val actionKeyFontSp = with(density) { (11.5.dp * fontScale.coerceAtMost(1.12f)).toSp() }
+        val letterKeyFontSp = with(density) { (14.dp * fontScale.coerceAtMost(1.15f)).toSp() }
+        val stackButtons = fontScale >= 1.35f || availW < 310.dp
+        val cardInnerW = (availW - 32.dp).coerceAtLeast(180.dp)
+        val maxSlotsPerRow = ((cardInnerW + 5.dp) / 31.dp).toInt().coerceIn(5, 10)
+        val slotRowCount = if (target.length > maxSlotsPerRow) 2 else 1
+        val actionBtnCount = if (solved) 2 else if (ui.state.settings.sound) 3 else 2
+        val estActionH = if (stackButtons) {
+            (44.dp * fontScale.coerceAtMost(1.35f)) * actionBtnCount + 6.dp * (actionBtnCount - 1)
+        } else {
+            44.dp * fontScale.coerceAtMost(1.35f)
+        }
+        val estKbH = if (solved) 0.dp else (keyH * 3 + 8.dp)
+        // 按最坏情况（2 行中文释义 + 2 行提示 + 卡片内边距与槽位行高）估算，避免临界高度裁切
+        val estCardMinH = (168.dp + 46.dp * slotRowCount) * fontScale.coerceAtMost(1.35f)
+        val estTopBarH = 38.dp * fontScale.coerceAtMost(1.35f)
+        val useWholeScroll = availH < (estTopBarH + estCardMinH + estActionH + estKbH + outerGap * 4)
+
+        val outerMod = if (useWholeScroll) {
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxSize()
+        }
+
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = outerMod,
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(outerGap),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("连胜 $streak", style = MaterialTheme.typography.labelLarge)
-                Text("最高连胜 ${maxOf(bestStreak, streak)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
-            Text(
-                text = "${word.pos.ifBlank { "词" }} · ${target.length} 个字母",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(GameEngine.cleanZh(word.zh), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(toast, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (i in target.indices) {
-                    val (ch, locked) = slots[i]
+            // 顶栏状态胶囊，对标猜词破译
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = when {
-                            solved -> MaterialTheme.colorScheme.secondary
-                            locked -> MaterialTheme.colorScheme.primaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clickable(enabled = !solved && !locked && ch != null) {
-                                vm.playSfx(SfxManager.Kind.TAP)
-                                slots[i] = null to false
-                            },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = ch?.lowercaseChar()?.toString().orEmpty(),
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    solved -> MaterialTheme.colorScheme.onSecondary
-                                    locked -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                            )
+                        Text(
+                            text = "连胜 $streak · ${word.pos.ifBlank { "词" }} · ${target.length}字母",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(
+                        text = "最高连胜 ${maxOf(bestStreak, streak)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            // 中部释义 + 拼写槽位区：弹性居中；极端临界高度下中部自身也可兜底滚动，永不裁切
+            val centerMod = if (useWholeScroll) {
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            } else {
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            }
+            Box(modifier = centerMod, contentAlignment = Alignment.Center) {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = GameEngine.cleanZh(word.zh),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = toast,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        // 按卡片实际内容宽度与词长自适应单排或均衡双排（如 14 字母排为 7+7），避免窄屏挤压或溢出
+                        val slotGap = if (target.length >= 9 && slotRowCount == 1) 4.dp else 6.dp
+                        val rowsIndices = if (slotRowCount == 2) {
+                            val firstCount = (target.length + 1) / 2
+                            listOf(0 until firstCount, firstCount until target.length)
+                        } else {
+                            listOf(target.indices)
+                        }
+                        val widestRowLen = rowsIndices.maxOf { it.count() }
+                        val maxSlotW = (cardInnerW - slotGap * (widestRowLen - 1)) / widestRowLen.toFloat()
+                        val slotW = minOf(40.dp, maxSlotW).coerceAtLeast(24.dp)
+                        val slotH = (slotW * 1.12f).coerceIn(30.dp, 44.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            rowsIndices.forEach { range ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(slotGap, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    for (i in range) {
+                                        val (ch, locked) = slots[i]
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = when {
+                                                solved -> MaterialTheme.colorScheme.secondary
+                                                locked -> MaterialTheme.colorScheme.primaryContainer
+                                                else -> MaterialTheme.colorScheme.surfaceVariant
+                                            },
+                                            border = if (!solved && !locked && ch != null) {
+                                                androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                            } else {
+                                                null
+                                            },
+                                            modifier = Modifier
+                                                .width(slotW)
+                                                .height(slotH)
+                                                .clickable(enabled = !solved && !locked && ch != null) {
+                                                    vm.playSfx(SfxManager.Kind.TAP)
+                                                    slots[i] = null to false
+                                                },
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = ch?.lowercaseChar()?.toString().orEmpty(),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = letterKeyFontSp,
+                                                    color = when {
+                                                        solved -> MaterialTheme.colorScheme.onSecondary
+                                                        locked -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                        else -> MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
+            // 整齐等宽操作按钮栏
             if (!solved) {
+                val btnPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                if (stackButtons) {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (ui.state.settings.sound) {
+                            OutlinedButton(
+                                onClick = { vm.speak(word.w) },
+                                contentPadding = btnPadding,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("听发音", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        OutlinedButton(onClick = { revealOneHint() }, contentPadding = btnPadding, modifier = Modifier.fillMaxWidth()) {
+                            Text("提示一位", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                for (i in target.indices) {
+                                    slots[i] = target[i] to true
+                                }
+                                solved = true
+                                streak = 0
+                                toast = "答案是 ${word.w}（已记入复习）"
+                                vm.playSfx(SfxManager.Kind.BAD)
+                                vm.rateWord(word.w, RecallRating.AGAIN, softLapse = true)
+                                vm.speak(word.w)
+                            },
+                            contentPadding = btnPadding,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("看答案", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (ui.state.settings.sound) {
+                            OutlinedButton(
+                                onClick = { vm.speak(word.w) },
+                                contentPadding = btnPadding,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("听发音", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { revealOneHint() },
+                            contentPadding = btnPadding,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("提示一位", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                for (i in target.indices) {
+                                    slots[i] = target[i] to true
+                                }
+                                solved = true
+                                streak = 0
+                                toast = "答案是 ${word.w}（已记入复习）"
+                                vm.playSfx(SfxManager.Kind.BAD)
+                                vm.rateWord(word.w, RecallRating.AGAIN, softLapse = true)
+                                vm.speak(word.w)
+                            },
+                            contentPadding = btnPadding,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("看答案", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+
+                // 全宽 10 列 QWERTY 键盘，规格与猜词破译完全一致
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                     kbRows.forEachIndexed { rowIdx, row ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -532,32 +732,33 @@ private fun LetterScramblePane(vm: LenaViewModel, ui: LenaUiState) {
                         }
                     }
                 }
-            }
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (ui.state.settings.sound) {
-                    OutlinedButton(onClick = { vm.speak(word.w) }) {
-                        Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("听发音")
-                    }
+            } else if (stackButtons) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { seed++ },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("下一个词", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(
+                        onClick = { vm.openWordModal(word.w) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("看词卡", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                if (!solved) {
-                    OutlinedButton(onClick = { revealOneHint() }) { Text("提示一位") }
-                    OutlinedButton(onClick = {
-                        for (i in target.indices) {
-                            slots[i] = target[i] to true
-                        }
-                        solved = true
-                        streak = 0
-                        toast = "答案是 ${word.w}（已记入复习）"
-                        vm.playSfx(SfxManager.Kind.BAD)
-                        vm.rateWord(word.w, RecallRating.AGAIN, softLapse = true)
-                        vm.speak(word.w)
-                    }) { Text("看答案") }
-                } else {
-                    Button(onClick = { seed++ }) { Text("下一个词") }
-                    OutlinedButton(onClick = { vm.openWordModal(word.w) }) { Text("看词卡") }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { seed++ },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("下一个词", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(
+                        onClick = { vm.openWordModal(word.w) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("看词卡", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }

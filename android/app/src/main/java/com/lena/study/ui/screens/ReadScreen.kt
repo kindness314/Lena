@@ -1342,29 +1342,98 @@ private fun ImportedArticlesPane(
     var pasteTitle by remember { mutableStateOf("") }
     var pasteBody by remember { mutableStateOf("") }
     var onlineSource by rememberSaveable { mutableStateOf(OnlineNovelSource.GUTENBERG) }
+    var onlineCategory by rememberSaveable { mutableStateOf("全部") }
     var onlineQuery by rememberSaveable { mutableStateOf("") }
     var onlineSearching by remember { mutableStateOf(false) }
-    var onlinePullingId by remember { mutableStateOf<String?>(null) }
-    var onlineHits by remember { mutableStateOf<List<OnlineNovelItem>>(emptyList()) }
-    var onlineStatus by remember { mutableStateOf("支持直连 Project Gutenberg（7 万+ 公版书）与 Wikisource 维基文库拉取章节，拉取后可在阅读页一键 AI 双语翻译。") }
+    var onlineLoadingDirId by remember { mutableStateOf<String?>(null) }
+    var onlinePullingChapterIdx by remember { mutableStateOf<Int?>(null) }
+    var onlineHits by remember {
+        mutableStateOf(OnlineNovelRepository.listCuratedBooks(onlineCategory, onlineSource))
+    }
+    var selectedOnlineBook by remember { mutableStateOf<OnlineNovelItem?>(null) }
+    var selectedBookChapters by remember { mutableStateOf<List<OnlineBookChapterEntry>>(emptyList()) }
+    var onlineStatus by remember {
+        mutableStateOf("支持中英文混搜公版名著与作者，点击「看目录」可查看全书章节按章拉取，进阅读页后可一键 AI 双语翻译。")
+    }
     val paneScope = rememberCoroutineScope()
-    val quickOnlineQueries = remember { listOf("Sherlock Holmes", "Pride and Prejudice", "Alice", "Oscar Wilde", "Grimm") }
+    var onlineJob by remember { mutableStateOf<Job?>(null) }
+    var onlineReqSeq by remember { mutableIntStateOf(0) }
+    val quickOnlineQueries = remember { listOf("傲慢与偏见", "福尔摩斯", "爱丽丝", "狄更斯", "王尔德", "阿加莎") }
 
-    fun runOnlineSearch(queryText: String) {
+    fun cancelOnlineJob() {
+        onlineReqSeq++
+        onlineJob?.cancel()
+        onlineJob = null
+        onlineSearching = false
+        onlineLoadingDirId = null
+        onlinePullingChapterIdx = null
+    }
+
+    fun resetToCurated(cat: String = onlineCategory, src: OnlineNovelSource = onlineSource) {
+        cancelOnlineJob()
+        onlineCategory = cat
+        onlineSource = src
+        onlineQuery = ""
+        selectedOnlineBook = null
+        selectedBookChapters = emptyList()
+        onlineHits = OnlineNovelRepository.listCuratedBooks(cat, src)
+        onlineStatus = "精选双语公版书目 · $cat（${onlineHits.size} 本），点击「看目录」按章拉取："
+    }
+
+    fun runOnlineSearch(queryText: String, sourceOverride: OnlineNovelSource = onlineSource) {
         val q = queryText.trim()
-        if (q.isEmpty() || onlineSearching) return
+        if (q.isEmpty()) {
+            resetToCurated(src = sourceOverride)
+            return
+        }
+        cancelOnlineJob()
+        val mySeq = onlineReqSeq
         onlineQuery = q
         onlineSearching = true
-        onlineStatus = "正在检索「$q」…"
+        selectedOnlineBook = null
+        selectedBookChapters = emptyList()
+        onlineStatus = "正在中英双语检索「$q」…"
         onlineHits = emptyList()
-        paneScope.launch {
-            val res = vm.searchOnlineNovels(onlineSource, q)
-            onlineSearching = false
-            res.onSuccess { list ->
-                onlineHits = list
-                onlineStatus = if (list.isEmpty()) "未找到匹配的公版英文书目，请换英文关键词重试。" else "找到 ${list.size} 本公版资源，点「拉取」收入本地书架："
-            }.onFailure { err ->
-                onlineStatus = err.message ?: "在线检索失败，请检查网络连接"
+        onlineJob = paneScope.launch {
+            try {
+                val res = vm.searchOnlineNovels(sourceOverride, q)
+                if (onlineReqSeq != mySeq) return@launch
+                res.onSuccess { list ->
+                    onlineHits = list
+                    onlineStatus = if (list.isEmpty()) {
+                        "未找到匹配的公版书目，请尝试中文名著名、英文书名或作者名。"
+                    } else {
+                        "找到 ${list.size} 本公版书目（配中英双语标题），点「看目录」按章拉取："
+                    }
+                }.onFailure { err ->
+                    onlineStatus = err.message ?: "在线检索失败，请检查网络连接"
+                }
+            } finally {
+                if (onlineReqSeq == mySeq) onlineSearching = false
+            }
+        }
+    }
+
+    fun openOnlineBookDirectory(book: OnlineNovelItem) {
+        cancelOnlineJob()
+        val mySeq = onlineReqSeq
+        onlineLoadingDirId = book.id
+        val label = if (book.titleZh.isNotBlank()) "《${book.titleZh}》（${book.title}）" else "《${book.title}》"
+        onlineStatus = "正在解析 $label 的章节目录…"
+        onlineJob = paneScope.launch {
+            try {
+                val res = vm.fetchOnlineBookChapters(book)
+                if (onlineReqSeq != mySeq) return@launch
+                res.onSuccess { dir ->
+                    selectedOnlineBook = book
+                    selectedBookChapters = dir.chapters
+                    val suffix = if (dir.note.isNotBlank()) "（${dir.note}）" else ""
+                    onlineStatus = "$label · 共 ${dir.chapters.size} 节$suffix，点选任意章节拉取并阅读："
+                }.onFailure { err ->
+                    onlineStatus = err.message ?: "加载章节目录失败，请稍后重试"
+                }
+            } finally {
+                if (onlineReqSeq == mySeq) onlineLoadingDirId = null
             }
         }
     }
@@ -1377,12 +1446,19 @@ private fun ImportedArticlesPane(
         item(key = "online_public_novels") {
             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("在线公版英文书库（动态拉取）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("在线公版双语书库（书目与分章拉取）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OnlineNovelSource.entries.forEach { src ->
                             FilterChip(
                                 selected = onlineSource == src,
-                                onClick = { onlineSource = src },
+                                onClick = {
+                                    onlineSource = src
+                                    if (onlineQuery.isBlank()) {
+                                        resetToCurated(cat = onlineCategory, src = src)
+                                    } else {
+                                        runOnlineSearch(onlineQuery, sourceOverride = src)
+                                    }
+                                },
                                 label = { Text(src.label) },
                             )
                         }
@@ -1390,10 +1466,10 @@ private fun ImportedArticlesPane(
                     CompactSearchBar(
                         value = onlineQuery,
                         onValueChange = { onlineQuery = it },
-                        placeholder = "输入英文书名或作者（如 Sherlock Holmes）",
+                        placeholder = "搜中/英文书名或作者（如 傲慢与偏见 / 福尔摩斯 / Dickens）",
                         trailingAction = {
                             Button(
-                                enabled = onlineQuery.isNotBlank() && !onlineSearching && onlinePullingId == null,
+                                enabled = !onlineSearching && onlineLoadingDirId == null && onlinePullingChapterIdx == null,
                                 onClick = { runOnlineSearch(onlineQuery) },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) { Text(if (onlineSearching) "搜索中" else "搜索") }
@@ -1407,51 +1483,142 @@ private fun ImportedArticlesPane(
                             )
                         }
                     }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(OnlineNovelRepository.BOOK_CATEGORIES) { cat ->
+                            FilterChip(
+                                selected = onlineQuery.isBlank() && selectedOnlineBook == null && onlineCategory == cat,
+                                onClick = { resetToCurated(cat = cat) },
+                                label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
                     Text(
                         text = onlineStatus,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    onlineHits.take(8).forEach { hit ->
-                        val isPulling = onlinePullingId == hit.id
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+
+                    val activeBook = selectedOnlineBook
+                    if (activeBook != null) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                            OutlinedButton(
+                                enabled = onlinePullingChapterIdx == null,
+                                onClick = {
+                                    selectedOnlineBook = null
+                                    selectedBookChapters = emptyList()
+                                    onlineStatus = "已返回双语书目列表，点击任意书目查看章节目录。"
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            ) { Text("← 返回书目列表") }
+                            Text(
+                                text = "共 ${selectedBookChapters.size} 节",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        selectedBookChapters.forEach { ch ->
+                            val isPulling = onlinePullingChapterIdx == ch.index
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(hit.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
-                                        text = listOf(hit.author, hit.summary).filter { it.isNotBlank() }.joinToString(" · "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = ch.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     )
-                                }
-                                FilledTonalButton(
-                                    enabled = onlinePullingId == null,
-                                    onClick = {
-                                        onlinePullingId = hit.id
-                                        onlineStatus = "正在拉取《${hit.title}》…"
-                                        paneScope.launch {
-                                            val res = vm.pullOnlineNovel(hit)
-                                            onlinePullingId = null
-                                            res.onSuccess { saved ->
-                                                onlineStatus = "已收入本机书架：《${saved.title}》（${saved.paragraphs.size} 段）"
-                                                onOpen(saved)
-                                            }.onFailure { err ->
-                                                onlineStatus = err.message ?: "拉取失败，请换一本书重试"
+                                    FilledTonalButton(
+                                        enabled = onlinePullingChapterIdx == null,
+                                        onClick = {
+                                            cancelOnlineJob()
+                                            val mySeq = onlineReqSeq
+                                            onlinePullingChapterIdx = ch.index
+                                            onlineStatus = "正在拉取 ${ch.label}…"
+                                            onlineJob = paneScope.launch {
+                                                try {
+                                                    val res = vm.pullOnlineBookChapter(activeBook, ch)
+                                                    if (onlineReqSeq != mySeq) return@launch
+                                                    res.onSuccess { saved ->
+                                                        onlineStatus = "已收入本机书架：《${saved.title}》（${saved.paragraphs.size} 段）"
+                                                        onOpen(saved)
+                                                    }.onFailure { err ->
+                                                        onlineStatus = err.message ?: "拉取章节失败，请尝试其他章节"
+                                                    }
+                                                } finally {
+                                                    if (onlineReqSeq == mySeq) onlinePullingChapterIdx = null
+                                                }
                                             }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ) { Text(if (isPulling) "拉取中…" else "拉取本章") }
+                                }
+                            }
+                        }
+                    } else {
+                        onlineHits.forEach { hit ->
+                            val isLoadingDir = onlineLoadingDirId == hit.id
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        if (hit.titleZh.isNotBlank()) {
+                                            Text(
+                                                text = hit.titleZh,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = hit.title,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Serif),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        } else {
+                                            Text(
+                                                text = hit.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                ) { Text(if (isPulling) "拉取中…" else "拉取") }
+                                        Text(
+                                            text = listOf(hit.author, hit.summary).filter { it.isNotBlank() }.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        enabled = onlineLoadingDirId == null && onlinePullingChapterIdx == null,
+                                        onClick = { openOnlineBookDirectory(hit) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ) { Text(if (isLoadingDir) "加载中…" else "看目录") }
+                                }
                             }
                         }
                     }

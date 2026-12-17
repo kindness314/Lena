@@ -942,4 +942,131 @@ describe("view interactions", () => {
     ctrl.updateState({ enabled: true, useCubismForCurrent: true, spriteSrc: "/art/story/anime_sprites/lena_winter_neutral.webp" });
     expect(ctrl.cubismFrame.querySelector("iframe")).toBeNull();
   });
+
+  it("prevents Letter Puzzle double scoring after solving or revealing the answer", () => {
+    const ctx = createTestCtx("cet6");
+    ctx.words = [makeWord("harbor", "港口", 1)];
+    const view = renderGame(ctx, "spell");
+    document.body.append(view);
+
+    const submitBtn = [...view.querySelectorAll<HTMLButtonElement>(".wordle-key")].find((b) => b.textContent === "提交")!;
+    expect(submitBtn).toBeDefined();
+
+    // 1. 正常拼对后，即使强行再次点击提交也不得重复加分或重复记录 SRS
+    for (const ch of "harbor") {
+      const btn = [...view.querySelectorAll<HTMLButtonElement>(".wordle-key")].find((b) => b.textContent === ch)!;
+      btn.click();
+    }
+    const scoreAfterSolve = view.querySelectorAll(".arcade-stat strong")[1]?.textContent;
+    const seenAfterSolve = ctx.state.words.harbor?.seen ?? 0;
+    expect(Number(scoreAfterSolve)).toBeGreaterThan(0);
+    expect(seenAfterSolve).toBe(1);
+
+    submitBtn.click();
+    submitBtn.click();
+    expect(view.querySelectorAll(".arcade-stat strong")[1]?.textContent).toBe(scoreAfterSolve);
+    expect(ctx.state.words.harbor?.seen).toBe(1);
+
+    // 2. 点击「看答案」后，强行点提交也不得把已揭晓槽位判对加分
+    const view2 = renderGame(ctx, "spell");
+    document.body.append(view2);
+    const revealBtn = [...view2.querySelectorAll<HTMLButtonElement>(".scramble-actions button")].find((b) => b.textContent === "看答案")!;
+    const submitBtn2 = [...view2.querySelectorAll<HTMLButtonElement>(".wordle-key")].find((b) => b.textContent === "提交")!;
+    revealBtn.click();
+    const scoreAfterReveal = view2.querySelectorAll(".arcade-stat strong")[1]?.textContent;
+    const wrongAfterReveal = ctx.state.words.harbor?.wrong ?? 0;
+    submitBtn2.click();
+    expect(view2.querySelectorAll(".arcade-stat strong")[1]?.textContent).toBe(scoreAfterReveal);
+    expect(ctx.state.words.harbor?.wrong).toBe(wrongAfterReveal);
+
+    // 3. 14 字母长词必须均衡分为 7+7 两行槽位
+    ctx.words = [makeWord("administration", "行政管理", 1)];
+    const viewLong = renderGame(ctx, "spell");
+    document.body.append(viewLong);
+    const slotRows = [...viewLong.querySelectorAll(".scramble-slot-row")];
+    expect(slotRows).toHaveLength(2);
+    expect(slotRows[0]!.querySelectorAll(".scramble-slot")).toHaveLength(7);
+    expect(slotRows[1]!.querySelectorAll(".scramble-slot")).toHaveLength(7);
+  });
+
+  it("cancels stale Web online book requests, restores cancelled pull buttons, and blocks late imports", async () => {
+    const ctx = createTestCtx("cet6");
+    let resolvePull1!: (value: Response) => void;
+    let resolvePull2!: (value: Response) => void;
+    const pullPromise1 = new Promise<Response>((r) => { resolvePull1 = r; });
+    const pullPromise2 = new Promise<Response>((r) => { resolvePull2 = r; });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("list=allpages")) {
+          const bytes = new TextEncoder().encode(
+            JSON.stringify({
+              query: {
+                allpages: [
+                  { title: "Pride and Prejudice/Chapter 1" },
+                  { title: "Pride and Prejudice/Chapter 2" },
+                ],
+              },
+            }),
+          );
+          return new Response(bytes, { status: 200, headers: { "content-type": "application/json" } });
+        }
+        return url.includes("Chapter+1") || url.includes("Chapter%201") ? pullPromise1 : pullPromise2;
+      }),
+    );
+
+    try {
+      const view = renderRead(ctx, "import", [
+        {
+          id: "moby_1",
+          title: "Moby-Dick",
+          bookTitle: "Moby-Dick",
+          bookTitleZh: "白鲸",
+          author: "Herman Melville",
+          url: "https://www.gutenberg.org/ebooks/2701",
+          wordCount: 500,
+          catFile: "classic.json",
+          source: "Project Gutenberg",
+          license: "Public Domain",
+        },
+      ]);
+      document.body.append(view);
+
+      // 点击「看目录」进入傲慢与偏见目录
+      const firstDirBtn = [...view.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "看目录")!;
+      firstDirBtn.click();
+      await vi.waitFor(() => {
+        expect([...view.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent === "拉取本章").length).toBe(2);
+      });
+
+      const pullBtns = [...view.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent === "拉取本章");
+      const pullBtn1 = pullBtns[0]!;
+      const pullBtn2 = pullBtns[1]!;
+      const backBtn = [...view.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "← 返回书目列表")!;
+      const beforeImports = getImportedList().length;
+
+      // 先点第 1 章拉取，再立刻改点第 2 章拉取：第 1 章被取消后按钮必须立刻恢复可点
+      pullBtn1.click();
+      expect(pullBtn1.disabled).toBe(true);
+      pullBtn2.click();
+
+      const htmlBytes = new TextEncoder().encode(
+        JSON.stringify({ parse: { title: "Pride and Prejudice/Chapter 1", text: { "*": "<p>It is a truth universally acknowledged.</p>" } } }),
+      );
+      resolvePull1(new Response(htmlBytes, { status: 200, headers: { "content-type": "application/json" } }));
+      await vi.waitFor(() => {
+        expect(pullBtn1.disabled).toBe(false);
+        expect(pullBtn1.textContent).toBe("拉取本章");
+      });
+
+      // 第 2 章尚未返回前点击「← 返回书目列表」，延迟到达后严禁写入书架
+      backBtn.click();
+      resolvePull2(new Response(htmlBytes, { status: 200, headers: { "content-type": "application/json" } }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(getImportedList().length).toBe(beforeImports);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

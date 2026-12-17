@@ -3,6 +3,7 @@ package com.lena.study
 import com.lena.study.core.GameEngine
 import com.lena.study.core.LookupEntry
 import com.lena.study.core.OnlineNovelRepository
+import com.lena.study.core.OnlineNovelSource
 import com.lena.study.core.Word
 import com.lena.study.core.WordDetail
 import com.lena.study.core.WordleMark
@@ -70,10 +71,96 @@ class GameEngineTest {
             details = emptyMap(),
         )
         assertNull(blocked)
+
+        // 句首挖空时 4 个选项必须同步首字母大写，杜绝泄题
+        val resWord = Word(id = "result", w = "result", zh = "结果")
+        val qCap = GameEngine.buildAgentQuestion(
+            word = resWord,
+            pool = listOf(resWord) + pool,
+            sentences = mapOf("result" to listOf(listOf("As a result, we stayed home for two days.", "结果我们在家待了两天。"))),
+            details = details + ("result" to WordDetail(p = listOf(listOf("as a result", "结果")))),
+        )
+        assertNotNull(qCap)
+        assertEquals("As a result", qCap!!.answer)
+        assertTrue(qCap.options.all { it.firstOrNull()?.isUpperCase() == true })
+
+        // 禁止把 "As a result of ..." 半截切出 "As a result"
+        val qHalf = GameEngine.buildAgentQuestion(
+            word = resWord,
+            pool = listOf(resWord) + pool,
+            sentences = mapOf("result" to listOf(listOf("As a result of the rain, we stayed home.", "由于下雨我们待在家里。"))),
+            details = details + ("result" to WordDetail(p = listOf(listOf("as a result", "结果")))),
+        )
+        assertNotNull(qHalf)
+        assertEquals("phrase", qHalf!!.kind)
+
+        // 禁止中文线索直接泄露英文答案（含单引号包裹形式 'lorry'）
+        val lorryWord = Word(id = "lorry", w = "lorry", zh = "卡车")
+        assertNull(
+            GameEngine.buildAgentQuestion(
+                word = lorryWord,
+                pool = listOf(lorryWord) + pool,
+                sentences = mapOf("lorry" to listOf(listOf("In Britain a truck is referred to as a lorry.", "英国人把货车叫作 'lorry'。"))),
+                details = emptyMap(),
+            ),
+        )
+        assertTrue(GameEngine.clueLeaksAnswer("英式英语的 ‘get the sack’ 表示解雇。", "get the sack"))
+
+        // 普通句首名词 + is 不应误判为人名；句首 White House 应被内部大写规则拦截
+        val repWord = Word(id = "repetition", w = "repetition", zh = "重复")
+        val qRep = GameEngine.buildAgentQuestion(
+            word = repWord,
+            pool = listOf(repWord) + pool,
+            sentences = mapOf("repetition" to listOf(listOf("Repetition is the mother of memory.", "重复是记忆之母。"))),
+            details = emptyMap(),
+        )
+        assertNotNull(qRep)
+        assertEquals("sentence", qRep!!.kind)
+        assertTrue(GameEngine.isLikelyProperNameMatch("White House officials announced it.", 0, "White House", "white house"))
+
+        // 拦截跨词性误切与脏短语
+        val factorWord = Word(id = "factor", w = "factor", zh = "因素")
+        val qFactor = GameEngine.buildAgentQuestion(
+            word = factorWord,
+            pool = listOf(factorWord) + pool,
+            sentences = mapOf("factor" to listOf(listOf("Honesty was the most important factor in his success.", "诚实是他成功最重要的因素。"))),
+            details = details + ("factor" to WordDetail(p = listOf(listOf("factor in", "把…计算在内")))),
+        )
+        assertNotNull(qFactor)
+        assertEquals("phrase", qFactor!!.kind)
+        assertFalse(GameEngine.isValidAgentPhrase("he is", "他是"))
+        assertFalse(GameEngine.isValidAgentPhrase("attach oneself to", "依附，参与"))
     }
 
     @Test
-    fun onlineNovelParsersExtractCleanTextAndNumberedTranslations() {
+    fun onlineNovelParsersExtractCleanTextSplitChaptersAndMatchBilingualCatalog() {
+        val (zhHits, enQuery) = OnlineNovelRepository.matchLocalBilingualBooks("傲慢与偏见", OnlineNovelSource.GUTENBERG)
+        assertTrue(zhHits.isNotEmpty())
+        assertEquals("Pride and Prejudice", zhHits[0].title)
+        assertEquals("傲慢与偏见", zhHits[0].titleZh)
+        assertEquals("Pride and Prejudice", enQuery)
+
+        // 作者检索不能被改写为单本书名
+        val (_, agathaQuery) = OnlineNovelRepository.matchLocalBilingualBooks("阿加莎", OnlineNovelSource.GUTENBERG)
+        assertEquals("Agatha Christie", agathaQuery)
+
+        // 多级自然排序 + 裸罗马数字 /IX
+        val sortedPaths = listOf(
+            "Book/Volume 2/Chapter 1",
+            "Book/Volume 1/Chapter 10",
+            "Book/Volume 1/Chapter 2",
+            "Book/Volume 1/IX",
+        ).sortedWith { a, b -> OnlineNovelRepository.compareChapterPaths(a, b, "Book") }
+        assertEquals(
+            listOf(
+                "Book/Volume 1/Chapter 2",
+                "Book/Volume 1/IX",
+                "Book/Volume 1/Chapter 10",
+                "Book/Volume 2/Chapter 1",
+            ),
+            sortedPaths,
+        )
+
         val opds = """
             <feed><entry><id>https://www.gutenberg.org/ebooks/1661.opds</id><title>The Adventures of Sherlock Holmes</title><author><name>Arthur Conan Doyle</name></author></entry></feed>
         """.trimIndent()
@@ -86,14 +173,53 @@ class GameEngineTest {
             Header boilerplate
             *** START OF THE PROJECT GUTENBERG EBOOK DEMO ***
 
+            CHAPTER I
+
+            "Yes."
+
             To Sherlock Holmes she is always the woman. I have seldom heard him mention her under any other name.
+
+            CHAPTER II
+
+            One night—it was on the twentieth of March, 1888—I was returning from a journey to a patient in the city across London.
 
             *** END OF THE PROJECT GUTENBERG EBOOK DEMO ***
             Footer license
         """.trimIndent()
         val gutParas = OnlineNovelRepository.extractGutenbergParagraphs(gutRaw)
-        assertEquals(1, gutParas.size)
-        assertTrue(gutParas[0].contains("Sherlock Holmes"))
+        assertTrue(gutParas.any { it == "\"Yes.\"" })
+        assertTrue(gutParas.any { it.contains("Sherlock Holmes") })
+
+        // 保留短对白与单段短章
+        val chapters = OnlineNovelRepository.splitGutenbergChapters(gutRaw)
+        assertEquals(2, chapters.size)
+        assertEquals("CHAPTER I", chapters[0].title)
+        assertEquals("CHAPTER II", chapters[1].title)
+        assertEquals(2, chapters[0].paragraphs?.size)
+        assertEquals(1, chapters[1].paragraphs?.size)
+
+        // 65 章书籍不静默丢弃第 61–65 章，且截断标志准确透出
+        val manyChaptersRaw = buildString {
+            append("*** START OF THE PROJECT GUTENBERG EBOOK LONG ***\n\n")
+            for (i in 1..65) {
+                append("CHAPTER $i\n\n")
+                append("This is a complete literary paragraph for chapter $i with enough detail to be preserved cleanly.\n\n")
+            }
+            append("*** END OF THE PROJECT GUTENBERG EBOOK LONG ***\n")
+        }
+        val manyDir = OnlineNovelRepository.splitGutenbergDirectory(manyChaptersRaw, sourceTruncated = false)
+        assertEquals(65, manyDir.chapters.size)
+        assertFalse(manyDir.truncated)
+        val truncDir = OnlineNovelRepository.splitGutenbergDirectory(manyChaptersRaw, sourceTruncated = true)
+        assertTrue(truncDir.truncated)
+        assertEquals(64, truncDir.chapters.size)
+
+        // 超长单段（> 3600 字符）按句边界无损拆分，尾部不丢失
+        val longSentence = "Sherlock Holmes examined the lantern carefully beside the river harbor. "
+        val longPara = longSentence.repeat(60) + "FINAL_SENTENCE_PRESERVED."
+        val longParas = OnlineNovelRepository.extractGutenbergParagraphs("*** START OF THE PROJECT GUTENBERG EBOOK T ***\n\n$longPara\n\n*** END OF THE PROJECT GUTENBERG EBOOK T ***")
+        assertTrue(longParas.size >= 2)
+        assertTrue(longParas.last().endsWith("FINAL_SENTENCE_PRESERVED."))
 
         val tr = OnlineNovelRepository.parseNumberedTranslationBatch("[[[0]]] 第一段。\n\n[[[1]]] 第二段。", 2)
         assertEquals(listOf("第一段。", "第二段。"), tr)
