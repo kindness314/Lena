@@ -202,6 +202,7 @@ fun ReadScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
     onImportTextFile: () -> Unit,
+    onReaderImmersiveChange: (Boolean) -> Unit = {},
 ) {
     var subTabName by rememberSaveable { mutableStateOf(ReadSubTab.BOOKS.name) }
     val subTab = ReadSubTab.entries.firstOrNull { it.name == subTabName } ?: ReadSubTab.BOOKS
@@ -290,6 +291,12 @@ fun ReadScreen(
         vm.consumePendingOpenArticleId()
         subTabName = ReadSubTab.IMPORTED.name
         openArticleById(targetId, "imported")
+    }
+
+    val readerImmersive = openedArticle != null
+    DisposableEffect(readerImmersive) {
+        onReaderImmersiveChange(readerImmersive)
+        onDispose { onReaderImmersiveChange(false) }
     }
 
     BackHandler(enabled = openedArticleId != null || openedBookKey != null || loadingArticle) {

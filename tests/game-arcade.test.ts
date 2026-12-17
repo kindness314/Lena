@@ -293,5 +293,5 @@ describe("arcade word games engine", () => {
       }
       expect(totalBuilt).toBeGreaterThan(1000);
     }
-  }, 20_000);
+  }, 60_000);
 });

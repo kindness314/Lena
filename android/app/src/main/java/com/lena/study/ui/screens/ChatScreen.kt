@@ -3,6 +3,7 @@ package com.lena.study.ui.screens
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -72,6 +73,7 @@ fun ChatScreen(
     ui: LenaUiState,
     onJumpTab: (MainTab) -> Unit,
     onRequestAudioPermission: ((Boolean) -> Unit) -> Unit,
+    isPageActive: Boolean = true,
 ) {
     var chatSubModeName by rememberSaveable { mutableStateOf(ChatSubMode.WORDS.name) }
     val chatSubMode = ChatSubMode.entries.firstOrNull { it.name == chatSubModeName } ?: ChatSubMode.WORDS
@@ -248,6 +250,14 @@ fun ChatScreen(
             stopShadowPlayer()
         }
         vm.stopTts()
+    }
+
+    BackHandler(enabled = isPageActive && (showVoiceConfigDialog || chatSubMode == ChatSubMode.VOICE || shadowBarVisible)) {
+        when {
+            showVoiceConfigDialog -> showVoiceConfigDialog = false
+            chatSubMode == ChatSubMode.VOICE -> chatSubModeName = ChatSubMode.WORDS.name
+            shadowBarVisible -> shadowBarVisible = false
+        }
     }
 
     LaunchedEffect(chat.idx, ui.state.settings.blindChat, chatSubMode) {

@@ -1,27 +1,49 @@
 package com.lena.study.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.view.MotionEvent
 import android.view.Window
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.lena.study.R
 import com.lena.study.core.BOOK_LABELS
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.lena.study.ui.components.WordDetailSheet
 import com.lena.study.ui.screens.*
 
@@ -86,20 +108,31 @@ internal fun SecureDialogOverlayGuard() {
     }
 }
 
+private fun Context.findHostActivity(): Activity? {
+    var cur: Context? = this
+    while (cur is ContextWrapper) {
+        if (cur is Activity) return cur
+        cur = cur.baseContext
+    }
+    return cur as? Activity
+}
+
 @Composable
-private fun TabIcon(tab: MainTab) {
+private fun TabIcon(tab: MainTab, size: Dp = 20.dp, tint: Color = LocalContentColor.current) {
     val res = tab.drawableRes
     if (res != null) {
         Icon(
             painter = painterResource(res),
             contentDescription = tab.label,
-            modifier = Modifier.size(22.dp),
+            tint = tint,
+            modifier = Modifier.size(size),
         )
     } else if (tab.vectorIcon != null) {
         Icon(
             imageVector = tab.vectorIcon,
             contentDescription = tab.label,
-            modifier = Modifier.size(22.dp),
+            tint = tint,
+            modifier = Modifier.size(size),
         )
     }
 }
@@ -118,9 +151,44 @@ fun LenaNavHost(
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
-    var activeTabName by rememberSaveable { mutableStateOf(MainTab.CHAT.name) }
-    val activeTab = MainTab.entries.firstOrNull { it.name == activeTabName } ?: MainTab.CHAT
+    val hostContext = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = MainTab.CHAT.ordinal,
+        pageCount = { MainTab.entries.size },
+    )
+    val activeTab = MainTab.entries[pagerState.currentPage]
     val saveableHolder = rememberSaveableStateHolder()
+    val tabHistory = remember { mutableStateListOf<MainTab>() }
+    var lastSettledTab by remember { mutableStateOf(MainTab.CHAT) }
+    var navigatingBack by remember { mutableStateOf(false) }
+    var lastBackPressAtMs by remember { mutableLongStateOf(0L) }
+    var pagerLocked by remember { mutableStateOf(false) }
+    var immersiveSubPage by remember { mutableStateOf(false) }
+
+    fun jumpToTab(target: MainTab) {
+        if (pagerState.currentPage == target.ordinal) return
+        scope.launch {
+            pagerState.animateScrollToPage(target.ordinal)
+        }
+    }
+
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = MainTab.entries[pagerState.settledPage]
+        if (settled != lastSettledTab) {
+            if (!navigatingBack) {
+                if (tabHistory.lastOrNull() != lastSettledTab) {
+                    tabHistory.add(lastSettledTab)
+                    if (tabHistory.size > 10) tabHistory.removeAt(0)
+                }
+            }
+            navigatingBack = false
+            lastSettledTab = settled
+            pagerLocked = false
+            immersiveSubPage = false
+        }
+    }
+
     var dueClockTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(ui.words, ui.state.words) {
         while (true) {
@@ -136,7 +204,7 @@ fun LenaNavHost(
     LaunchedEffect(ui.pendingOpenTab) {
         val target = ui.pendingOpenTab
         if (target != null) {
-            activeTabName = target.name
+            jumpToTab(target)
             vm.consumePendingOpenTab()
         }
     }
@@ -171,31 +239,104 @@ fun LenaNavHost(
         return
     }
 
+    // 顶层系统返回手势（子页内的 BackHandler 注册在后面，优先级高于此处）
+    BackHandler(enabled = activeTab != MainTab.CHAT) {
+        val prev = if (tabHistory.isNotEmpty()) tabHistory.removeAt(tabHistory.lastIndex) else MainTab.CHAT
+        val target = if (prev == activeTab) MainTab.CHAT else prev
+        navigatingBack = true
+        jumpToTab(target)
+    }
+    BackHandler(enabled = activeTab == MainTab.CHAT) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressAtMs < 2_000L) {
+            hostContext.findHostActivity()?.finish()
+        } else {
+            lastBackPressAtMs = now
+            vm.showToast("再滑一次退出 Lena")
+        }
+    }
+
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            Column {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
+            AnimatedVisibility(
+                visible = !imeVisible && !immersiveSubPage,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
                 ) {
-                    MainTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = activeTab == tab,
-                            onClick = { activeTabName = tab.name },
-                            icon = {
-                                if (tab == MainTab.REVIEW && dueCount > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (dueCount > 99) "99+" else dueCount.toString()) } }) {
-                                        TabIcon(tab)
-                                    }
+                    Column {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .height(50.dp)
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            MainTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                val fg = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
-                                    TabIcon(tab)
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
-                            },
-                            label = { Text(tab.label) },
-                            alwaysShowLabel = true,
-                        )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primaryContainer
+                                            else Color.Transparent,
+                                        )
+                                        .clickable { jumpToTab(tab) }
+                                        .animateContentSize()
+                                        .padding(
+                                            horizontal = if (selected) 12.dp else 10.dp,
+                                            vertical = 7.dp,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        if (tab == MainTab.REVIEW && dueCount > 0) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge {
+                                                        Text(
+                                                            text = if (dueCount > 99) "99+" else dueCount.toString(),
+                                                            fontSize = 9.sp,
+                                                        )
+                                                    }
+                                                },
+                                            ) {
+                                                TabIcon(tab, size = if (selected) 18.dp else 20.dp, tint = fg)
+                                            }
+                                        } else {
+                                            TabIcon(tab, size = if (selected) 18.dp else 20.dp, tint = fg)
+                                        }
+                                        if (selected) {
+                                            Text(
+                                                text = tab.label,
+                                                color = fg,
+                                                fontSize = 12.sp,
+                                                lineHeight = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -207,48 +348,71 @@ fun LenaNavHost(
                 .padding(padding)
                 .consumeWindowInsets(padding),
         ) {
-            saveableHolder.SaveableStateProvider(key = activeTab.name) {
-                when (activeTab) {
-                    MainTab.CHAT -> ChatScreen(
-                        vm = vm,
-                        ui = ui,
-                        onJumpTab = { activeTabName = it.name },
-                        onRequestAudioPermission = onRequestAudioPermission,
-                    )
-                    MainTab.REVIEW -> ReviewScreen(
-                        vm = vm,
-                        ui = ui,
-                        onJumpTab = { activeTabName = it.name },
-                    )
-                    MainTab.GAME -> GameScreen(
-                        vm = vm,
-                        ui = ui,
-                        onJumpTab = { activeTabName = it.name },
-                    )
-                    MainTab.STORY -> StoryScreen(
-                        vm = vm,
-                        ui = ui,
-                        onImportStoryPackZip = onImportStoryPackZip,
-                        onImportLive2dModelZip = onImportLive2dModelZip,
-                        onImportLive2dCoreJs = onImportLive2dCoreJs,
-                    )
-                    MainTab.READ -> ReadScreen(
-                        vm = vm,
-                        ui = ui,
-                        onImportTextFile = onImportTextFile,
-                    )
-                    MainTab.PROFILE -> ProfileScreen(
-                        vm = vm,
-                        ui = ui,
-                        onExportBackup = onExportBackup,
-                        onImportBackup = onImportBackup,
-                        onImportKokoroArchive = onImportKokoroArchive,
-                        onRequestNotificationPermission = onRequestNotificationPermission,
-                        onJumpTab = { activeTabName = it.name },
-                    )
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 0,
+                userScrollEnabled = ui.wordSheet == null && !pagerLocked,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val tab = MainTab.entries[page]
+                val isCurrentPage = pagerState.currentPage == page
+                saveableHolder.SaveableStateProvider(key = tab.name) {
+                    when (tab) {
+                        MainTab.CHAT -> ChatScreen(
+                            vm = vm,
+                            ui = ui,
+                            onJumpTab = ::jumpToTab,
+                            onRequestAudioPermission = onRequestAudioPermission,
+                            isPageActive = isCurrentPage,
+                        )
+                        MainTab.REVIEW -> ReviewScreen(
+                            vm = vm,
+                            ui = ui,
+                            onJumpTab = ::jumpToTab,
+                        )
+                        MainTab.GAME -> GameScreen(
+                            vm = vm,
+                            ui = ui,
+                            onJumpTab = ::jumpToTab,
+                            isPageActive = isCurrentPage,
+                        )
+                        MainTab.STORY -> StoryScreen(
+                            vm = vm,
+                            ui = ui,
+                            onImportStoryPackZip = onImportStoryPackZip,
+                            onImportLive2dModelZip = onImportLive2dModelZip,
+                            onImportLive2dCoreJs = onImportLive2dCoreJs,
+                        )
+                        MainTab.READ -> ReadScreen(
+                            vm = vm,
+                            ui = ui,
+                            onImportTextFile = onImportTextFile,
+                            onReaderImmersiveChange = { active ->
+                                if (isCurrentPage) {
+                                    pagerLocked = active
+                                    immersiveSubPage = active
+                                }
+                            },
+                        )
+                        MainTab.PROFILE -> ProfileScreen(
+                            vm = vm,
+                            ui = ui,
+                            onExportBackup = onExportBackup,
+                            onImportBackup = onImportBackup,
+                            onImportKokoroArchive = onImportKokoroArchive,
+                            onRequestNotificationPermission = onRequestNotificationPermission,
+                            onJumpTab = ::jumpToTab,
+                            isPageActive = isCurrentPage,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    // 单词释义弹窗打开时，系统返回手势优先关闭词卡
+    BackHandler(enabled = ui.wordSheet != null) {
+        vm.closeWordModal()
     }
 
     ui.wordSheet?.let { req ->

@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -999,7 +1001,6 @@ private fun VoiceProviderConfigDialog(
     var verifiedOk by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackIsError by remember { mutableStateOf(false) }
-    var showAdvanced by remember { mutableStateOf(false) }
     var showPrivacyDetails by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -1036,325 +1037,453 @@ private fun VoiceProviderConfigDialog(
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = { if (!testing) onDismiss() },
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text("语音对话设置") },
-        text = {
-            SecureDialogOverlayGuard()
-            val dialogView = LocalView.current
-            DisposableEffect(dialogView) {
-                val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
-                dlgWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                onDispose {
-                    dlgWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = SecureFlagPolicy.SecureOn,
+        ),
+    ) {
+        SecureDialogOverlayGuard()
+        val dialogView = LocalView.current
+        DisposableEffect(dialogView) {
+            val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            dlgWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose {
+                dlgWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = {
-                        baseUrl = it
-                        verifiedOk = false
-                    },
-                    singleLine = true,
-                    label = { Text("API 基础地址（HTTP / HTTPS）") },
-                    placeholder = { Text("https://api.openai.com/v1") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = tokenInput,
-                    onValueChange = {
-                        tokenInput = it
-                        verifiedOk = false
-                    },
-                    singleLine = true,
-                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        autoCorrectEnabled = false,
-                    ),
-                    label = { Text("访问令牌（Bearer Key，本地服务可留空）") },
-                    placeholder = {
-                        Text(
-                            when {
-                                ui.voiceHasSavedToken -> "已在本机加密保存，留空继续沿用"
-                                ui.voiceHasTokenInMemory -> "当前会话已有令牌，留空继续沿用"
-                                else -> "sk-..."
-                            },
-                        )
-                    },
-                    trailingIcon = {
-                        TextButton(onClick = { showToken = !showToken }) {
-                            Text(if (showToken) "隐藏" else "显示", style = MaterialTheme.typography.labelSmall)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = chatModel,
-                    onValueChange = {
-                        chatModel = it
-                        verifiedOk = false
-                    },
-                    singleLine = true,
-                    label = { Text("对话模型") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        }
 
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.88f)
+                .imePadding(),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 固定顶部标题栏
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "语音对话设置",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "配置 OpenAI 兼容接口与语音交互方式",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(enabled = !testing, onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                Text("对话交互偏好", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                // 可滚动分组卡片内容区
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("说完自动发给 AI", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "关闭后将先填入输入框供修改再发送",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = autoSendAfterStt, onCheckedChange = { autoSendAfterStt = it })
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("语音转文字", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = sttSource != "provider",
-                            onClick = { sttSource = "device" },
-                            label = { Text("本机识别") },
-                        )
-                        FilterChip(
-                            selected = sttSource == "provider",
-                            onClick = {
-                                if (ui.nativePrefs.strictOfflineVoice) {
-                                    vm.showToast("离线隐私模式已开启，禁止切换为 API 转写")
-                                } else {
-                                    sttSource = "provider"
-                                    showAdvanced = true
-                                }
-                            },
-                            label = { Text("API 转写") },
-                        )
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("AI 回复朗读", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = replyTtsSource != "provider",
-                            onClick = { replyTtsSource = "local" },
-                            label = { Text("本地音色") },
-                        )
-                        FilterChip(
-                            selected = replyTtsSource == "provider",
-                            onClick = {
-                                if (ui.nativePrefs.strictOfflineVoice) {
-                                    vm.showToast("离线隐私模式已开启，禁止切换为 API 合成")
-                                } else {
-                                    replyTtsSource = "provider"
-                                    showAdvanced = true
-                                }
-                            },
-                            label = { Text("API 合成") },
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("本机加密保存令牌", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "Keystore AES-256-GCM 加密，不进备份；关闭后仅存内存。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = persistToken, onCheckedChange = { persistToken = it })
-                }
-
-                if (ui.voiceHasSavedToken || ui.voiceHasTokenInMemory) {
-                    TextButton(
-                        onClick = {
-                            vm.clearSavedVoiceToken()
-                            tokenInput = ""
-                            verifiedOk = false
-                        },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    // 卡片 1：AI 接口连接
+                    OutlinedCard(
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("清除已保存的访问令牌", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-
-                // 高级选项折叠（转写/合成模型、音色、转写提示词、缓存统计）
-                TextButton(
-                    onClick = { showAdvanced = !showAdvanced },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                ) {
-                    Text(if (showAdvanced) "收起高级选项 ▲" else "高级选项（转写/合成模型、提示词与缓存） ▼")
-                }
-
-                if (showAdvanced) {
-                    OutlinedTextField(
-                        value = sttModel,
-                        onValueChange = { sttModel = it },
-                        singleLine = true,
-                        label = { Text("语音转写模型（走本机识别可留空）") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("whisper-1", "gpt-4o-transcribe").forEach { m ->
-                            AssistChip(
-                                onClick = {
-                                    sttModel = m
-                                    if (!ui.nativePrefs.strictOfflineVoice) sttSource = "provider"
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "1. AI 接口连接",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            OutlinedTextField(
+                                value = baseUrl,
+                                onValueChange = {
+                                    baseUrl = it
+                                    verifiedOk = false
                                 },
-                                label = { Text(m, style = MaterialTheme.typography.labelSmall) },
+                                singleLine = true,
+                                label = { Text("API 地址（HTTP / HTTPS）") },
+                                placeholder = { Text("https://api.openai.com/v1") },
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = ttsModel,
-                        onValueChange = { ttsModel = it },
-                        singleLine = true,
-                        label = { Text("语音合成模型（用本地音色可留空）") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = voice,
-                        onValueChange = { voice = it },
-                        singleLine = true,
-                        label = { Text("音色标识（voice）") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("ling", "nearl", "mlynar", "kaltsit", "lemuen", "alloy", "nova", "shimmer", "onyx", "coral", "sage").forEach { v ->
-                            FilterChip(
-                                selected = voice.equals(v, ignoreCase = true),
-                                onClick = { voice = v },
-                                label = { Text(v, style = MaterialTheme.typography.labelSmall) },
+                            OutlinedTextField(
+                                value = tokenInput,
+                                onValueChange = {
+                                    tokenInput = it
+                                    verifiedOk = false
+                                },
+                                singleLine = true,
+                                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                ),
+                                label = { Text("访问令牌（API Key，本地代理可留空）") },
+                                placeholder = {
+                                    Text(
+                                        when {
+                                            ui.voiceHasSavedToken -> "已本机加密保存，留空继续沿用"
+                                            ui.voiceHasTokenInMemory -> "当前会话已有令牌，留空继续沿用"
+                                            else -> "sk-..."
+                                        },
+                                    )
+                                },
+                                trailingIcon = {
+                                    TextButton(onClick = { showToken = !showToken }) {
+                                        Text(if (showToken) "隐藏" else "显示", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = hint,
-                        onValueChange = onHintChange,
-                        singleLine = true,
-                        label = { Text("转写提示词（可选，如话题词/人名）") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (ui.voiceCachedTokens != null || ui.voiceAudioStats.entries > 0) {
-                        val statsText = buildList {
-                            ui.voiceCachedTokens?.let { add("提示词缓存命中 $it tokens") }
-                            if (ui.voiceAudioStats.entries > 0) {
-                                val mb = String.format(Locale.US, "%.1f MB", ui.voiceAudioStats.bytes / (1024.0 * 1024.0))
-                                add("回复语音缓存 ${ui.voiceAudioStats.entries} 条（$mb，命中 ${ui.voiceAudioStats.hits} 次）")
+                            if (ui.voiceHasSavedToken || ui.voiceHasTokenInMemory) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (ui.voiceHasSavedToken) "令牌已加密保存" else "令牌仅保存在内存",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            vm.clearSavedVoiceToken()
+                                            tokenInput = ""
+                                            verifiedOk = false
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(28.dp),
+                                    ) {
+                                        Text("清除令牌", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                             }
-                        }.joinToString(" · ")
-                        Text(
-                            text = statsText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            OutlinedTextField(
+                                value = chatModel,
+                                onValueChange = {
+                                    chatModel = it
+                                    verifiedOk = false
+                                },
+                                singleLine = true,
+                                label = { Text("对话模型") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    enabled = !testing && baseUrl.isNotBlank() && chatModel.isNotBlank(),
+                                    onClick = {
+                                        testing = true
+                                        verifiedOk = false
+                                        feedback = "正在测试连接…"
+                                        feedbackIsError = false
+                                        scope.launch {
+                                            try {
+                                                val res = vm.verifyVoiceProviderChat(currentDraftConfig(), tokenInput)
+                                                res.onSuccess {
+                                                    verifiedOk = true
+                                                    feedback = "连接测试通过"
+                                                    feedbackIsError = false
+                                                }.onFailure { err ->
+                                                    verifiedOk = false
+                                                    feedback = "连接失败：${err.message ?: "请检查网络或配置"}"
+                                                    feedbackIsError = true
+                                                }
+                                            } catch (ce: kotlinx.coroutines.CancellationException) {
+                                                verifiedOk = false
+                                                feedback = "测试已取消"
+                                                feedbackIsError = true
+                                                throw ce
+                                            } finally {
+                                                testing = false
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(if (testing) "测试中…" else "测试连接")
+                                }
+                                feedback?.let { msg ->
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (feedbackIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 卡片 2：语音与交互（按需联动展开对应配置）
+                    OutlinedCard(
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "2. 语音与交互",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("说完自动发给 AI", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        text = "关闭后先填进输入框，确认再发",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(checked = autoSendAfterStt, onCheckedChange = { autoSendAfterStt = it })
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            // 语音转文字（仅选中 API 转写时就地展开模型与提示词）
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("语音转文字", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = sttSource != "provider",
+                                        onClick = { sttSource = "device" },
+                                        label = { Text("本机识别（免费）") },
+                                    )
+                                    FilterChip(
+                                        selected = sttSource == "provider",
+                                        onClick = {
+                                            if (ui.nativePrefs.strictOfflineVoice) {
+                                                vm.showToast("离线隐私模式已开启，禁止切换为 API 转写")
+                                            } else {
+                                                sttSource = "provider"
+                                            }
+                                        },
+                                        label = { Text("API 转写") },
+                                    )
+                                }
+                                if (sttSource == "provider") {
+                                    OutlinedTextField(
+                                        value = sttModel,
+                                        onValueChange = { sttModel = it },
+                                        singleLine = true,
+                                        label = { Text("转写模型") },
+                                        placeholder = { Text("whisper-1") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("whisper-1", "gpt-4o-transcribe").forEach { m ->
+                                            AssistChip(
+                                                onClick = { sttModel = m },
+                                                label = { Text(m, style = MaterialTheme.typography.labelSmall) },
+                                            )
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = hint,
+                                        onValueChange = onHintChange,
+                                        singleLine = true,
+                                        label = { Text("转写提示词（可选，如话题词/人名）") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            // AI 回复朗读（仅选中 API 合成时就地展开模型与音色）
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("AI 回复朗读", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = replyTtsSource != "provider",
+                                        onClick = { replyTtsSource = "local" },
+                                        label = { Text("本地音色（免费）") },
+                                    )
+                                    FilterChip(
+                                        selected = replyTtsSource == "provider",
+                                        onClick = {
+                                            if (ui.nativePrefs.strictOfflineVoice) {
+                                                vm.showToast("离线隐私模式已开启，禁止切换为 API 合成")
+                                            } else {
+                                                replyTtsSource = "provider"
+                                            }
+                                        },
+                                        label = { Text("API 合成") },
+                                    )
+                                }
+                                if (replyTtsSource == "provider") {
+                                    OutlinedTextField(
+                                        value = ttsModel,
+                                        onValueChange = { ttsModel = it },
+                                        singleLine = true,
+                                        label = { Text("语音合成模型") },
+                                        placeholder = { Text("tts-1") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    OutlinedTextField(
+                                        value = voice,
+                                        onValueChange = { voice = it },
+                                        singleLine = true,
+                                        label = { Text("音色标识（voice）") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        listOf("ling", "nearl", "mlynar", "kaltsit", "lemuen", "alloy", "nova", "shimmer", "onyx", "coral", "sage").forEach { v ->
+                                            FilterChip(
+                                                selected = voice.equals(v, ignoreCase = true),
+                                                onClick = { voice = v },
+                                                label = { Text(v, style = MaterialTheme.typography.labelSmall) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 卡片 3：安全与缓存
+                    OutlinedCard(
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "3. 安全与缓存",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("本机加密保存令牌", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        text = "Keystore AES-256-GCM 加密，不进备份；关闭后仅存内存",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(checked = persistToken, onCheckedChange = { persistToken = it })
+                            }
+                            if (ui.voiceCachedTokens != null || ui.voiceAudioStats.entries > 0) {
+                                val statsText = buildList {
+                                    ui.voiceCachedTokens?.let { add("提示词缓存命中 $it tokens") }
+                                    if (ui.voiceAudioStats.entries > 0) {
+                                        val mb = String.format(Locale.US, "%.1f MB", ui.voiceAudioStats.bytes / (1024.0 * 1024.0))
+                                        add("语音缓存 ${ui.voiceAudioStats.entries} 条（$mb，命中 ${ui.voiceAudioStats.hits} 次）")
+                                    }
+                                }.joinToString(" · ")
+                                Text(
+                                    text = statsText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(
+                                onClick = { showPrivacyDetails = !showPrivacyDetails },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp),
+                            ) {
+                                Text(
+                                    text = if (showPrivacyDetails) "收起数据与隐私说明 ▲" else "查看数据与隐私说明 ▼",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                            if (showPrivacyDetails) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                ) {
+                                    Text(
+                                        text = "录音与口语消息仅直接发送至你填写的供应商地址；访问令牌通过 Android Keystore AES-256-GCM 加密保存在应用私有目录，不会写入导出的学习备份 JSON，也已排除在 Android 云备份和换机迁移之外；关闭保存开关后立即清除本机密文。",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(10.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
+                // 固定底部操作栏
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        enabled = !testing && baseUrl.isNotBlank() && chatModel.isNotBlank(),
+                        enabled = !testing,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("取消")
+                    }
+                    Button(
+                        enabled = !testing,
                         onClick = {
-                            testing = true
-                            verifiedOk = false
-                            feedback = "正在测试对话接口…"
-                            feedbackIsError = false
-                            scope.launch {
-                                try {
-                                    val res = vm.verifyVoiceProviderChat(currentDraftConfig(), tokenInput)
-                                    res.onSuccess {
-                                        verifiedOk = true
-                                        feedback = "对话接口测试通过。"
-                                        feedbackIsError = false
-                                    }.onFailure { err ->
-                                        verifiedOk = false
-                                        feedback = "测试失败：${err.message ?: "请检查网络或配置"}"
-                                        feedbackIsError = true
-                                    }
-                                } catch (ce: kotlinx.coroutines.CancellationException) {
-                                    verifiedOk = false
-                                    feedback = "测试已取消。"
-                                    feedbackIsError = true
-                                    throw ce
-                                } finally {
-                                    testing = false
-                                }
+                            val res = vm.applyVoiceProviderConfig(currentDraftConfig(), tokenInput, verifiedOk)
+                            res.onSuccess { msg ->
+                                vm.showToast(msg)
+                                onDismiss()
+                            }.onFailure { err ->
+                                feedback = err.message ?: "无法应用配置"
+                                feedbackIsError = true
                             }
                         },
+                        modifier = Modifier.weight(1.4f),
                     ) {
-                        Text(if (testing) "测试中…" else "测试连接")
-                    }
-                    TextButton(onClick = { showPrivacyDetails = !showPrivacyDetails }) {
-                        Text(if (showPrivacyDetails) "收起隐私说明" else "数据隐私")
-                    }
-                }
-
-                feedback?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (feedbackIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                if (showPrivacyDetails) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    ) {
-                        Text(
-                            text = "录音与口语消息仅直接发送至你填写的供应商地址；访问令牌通过 Android Keystore AES-256-GCM 加密保存在应用私有目录，不会写入导出的学习备份 JSON，也已排除在 Android 云备份和换机迁移之外；关闭保存开关后立即清除本机密文。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp),
-                        )
+                        Text("保存并应用")
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = !testing,
-                onClick = {
-                    val res = vm.applyVoiceProviderConfig(currentDraftConfig(), tokenInput, verifiedOk)
-                    res.onSuccess { msg ->
-                        vm.showToast(msg)
-                        onDismiss()
-                    }.onFailure { err ->
-                        feedback = err.message ?: "无法应用配置"
-                        feedbackIsError = true
-                    }
-                },
-            ) { Text("保存并应用") }
-        },
-        dismissButton = {
-            TextButton(enabled = !testing, onClick = onDismiss) { Text("取消") }
-        },
-    )
+        }
+    }
 }

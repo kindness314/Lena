@@ -1,5 +1,6 @@
 package com.lena.study.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,9 +63,14 @@ fun ProfileScreen(
     onImportKokoroArchive: () -> Unit,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit,
     onJumpTab: (MainTab) -> Unit,
+    isPageActive: Boolean = true,
 ) {
     var subTabName by rememberSaveable { mutableStateOf(ProfileSubTab.PROGRESS.name) }
     val subTab = ProfileSubTab.entries.firstOrNull { it.name == subTabName } ?: ProfileSubTab.PROGRESS
+
+    BackHandler(enabled = isPageActive && subTab != ProfileSubTab.PROGRESS) {
+        subTabName = ProfileSubTab.PROGRESS.name
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(

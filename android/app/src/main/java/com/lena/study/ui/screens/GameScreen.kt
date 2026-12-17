@@ -1,5 +1,6 @@
 package com.lena.study.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,10 +70,15 @@ fun GameScreen(
     vm: LenaViewModel,
     ui: LenaUiState,
     onJumpTab: (MainTab) -> Unit,
+    isPageActive: Boolean = true,
 ) {
     var modeName by rememberSaveable { mutableStateOf(ArcadeMode.BLITZ.name) }
     val mode = ArcadeMode.entries.firstOrNull { it.name == modeName } ?: ArcadeMode.BLITZ
     val queueCount = ui.state.gameQueue.size
+
+    BackHandler(enabled = isPageActive && mode != ArcadeMode.BLITZ) {
+        modeName = ArcadeMode.BLITZ.name
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(

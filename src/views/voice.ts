@@ -2,7 +2,7 @@ import type { Ctx } from "../app";
 import { annotate } from "../core/annotate";
 import { h } from "../core/dom";
 import { dueCount } from "../core/review";
-import { AudioCache, createVoiceClient, isVoiceSessionRoute, loadVoiceConfig, saveVoiceConfig, VoiceConversation, voiceChatTestText, voiceDraftLimit, voiceHintLimit, voiceSlideCancels, voiceTurnLimit } from "../core/voice";
+import { AudioCache, createVoiceClient, isVoiceSessionRoute, loadVoiceConfig, saveVoiceConfig, VoiceConversation, voiceDraftLimit, voiceHintLimit, voiceSlideCancels, voiceTurnLimit } from "../core/voice";
 import type { VoiceClient, VoiceConfig } from "../core/voice";
 import { shell } from "./shell";
 import { openWordModal } from "./word-modal";
@@ -104,15 +104,15 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   let testRequest: AbortController | undefined;
   let checkedSettings: { config: VoiceConfig; token: string } | undefined;
   let clearTokenRequested = false;
-  const base = providerField("voice-base", "API 基础地址（HTTPS）", "https://provider.example/v1", {
-    type: "url", hint: "填供应商给出的 API 基础地址（常以 /v1 结尾）。请勿在地址中填写令牌。",
+  const base = providerField("voice-base", "API 基础地址（HTTPS）", "https://api.openai.com/v1", {
+    type: "url", hint: "OpenAI 兼容接口地址（常以 /v1 结尾），请勿包含令牌。",
   });
-  const chat = providerField("voice-chat-model", "对话模型", "gpt-4o-mini", { hint: "填写支持 Chat Completions 的模型 ID。" });
+  const chat = providerField("voice-chat-model", "对话模型", "gpt-4o-mini");
   const stt = providerField("voice-stt-model", "转写模型", "whisper-1");
-  const tts = providerField("voice-tts-model", "语音合成模型", "tts-1", { hint: "填写供应商支持的文字转语音模型 ID。" });
-  const voice = providerField("voice-name", "音色", "alloy", { hint: "填写语音合成模型支持的音色名称。" });
-  const token = providerField("voice-token", "访问令牌（可选）", "可信无密钥代理可留空", {
-    type: "password", required: false, hint: "如需认证，填供应商提供的密钥，无需加 Bearer。令牌只保留在内存，离开聊天板块或关闭页面立即清除。",
+  const tts = providerField("voice-tts-model", "语音合成模型", "tts-1");
+  const voice = providerField("voice-name", "音色", "alloy");
+  const token = providerField("voice-token", "访问令牌（可选）", "sk-...（无密钥代理可留空）", {
+    type: "password", required: false, hint: "仅存于当前会话内存，离开聊天板块或关闭页面立即清除。",
   });
   const tokenStateHint = h("span", { class: "voice-meta" });
   const clearTokenBtn = button("清除内存令牌", () => {
@@ -151,58 +151,73 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   tts.input.value = saved?.ttsModel ?? "tts-1";
   voice.input.value = saved?.voice ?? "alloy";
 
-  const accurateModel = button("填入 gpt-4o-transcribe", () => {
+  const accurateModel = button("gpt-4o-transcribe", () => {
     stt.input.value = "gpt-4o-transcribe";
     resetProviderTest();
     stt.input.focus();
   });
-  const modelHelp = h("p", { class: "voice-meta", attrs: { id: "voice-stt-help" } },
-    "填写供应商支持的音频转写模型 ID。",
-    " ", h("a", { text: "转写文档", attrs: { href: "https://developers.openai.com/api/docs/guides/speech-to-text", target: "_blank", rel: "noreferrer" } }),
-  );
-  stt.input.setAttribute("aria-describedby", "voice-stt-help");
+  const whisperModel = button("whisper-1", () => {
+    stt.input.value = "whisper-1";
+    resetProviderTest();
+    stt.input.focus();
+  });
   const providerStatus = h("p", { class: "voice-meta", attrs: { role: "status" }, text: session.provider
     ? appliedProviderText(session.provider)
-    : saved ? "已填入上次保存的设置，尚未应用。请按需重新输入令牌，然后应用设置。" : "尚未应用供应商设置。" });
-  const providerSave = button("应用设置，开始对话");
+    : saved ? "已填入上次保存的设置，尚未应用。请按需填写令牌后保存。" : "请填写支持 CORS 的 OpenAI 兼容接口。" });
+  const providerSave = button("保存并应用");
   const providerTest = button("测试连接", () => void verifyProviderChat());
-  providerTest.setAttribute("aria-describedby", "voice-provider-test-help");
-  const providerTestHelp = h("p", { class: "voice-meta", attrs: { id: "voice-provider-test-help" } },
-    "测试时会向填写的地址发送固定句子「", h("span", { text: voiceChatTestText, attrs: { lang: "en" } }),
-    "」、对话模型名称和填写的令牌，可能计费。录音、草稿和聊天记录不会随测试发送。你也可以直接应用设置。",
-  );
   const providerTestStatus = h("p", { class: "voice-meta", attrs: { role: "status" } });
   const providerFeedback = h("p", { class: "voice-meta", attrs: { role: "alert" } });
-  const hint = h("input", { attrs: { type: "text", lang: "en", maxlength: String(voiceHintLimit), placeholder: "e.g. weekend plans", autocomplete: "off" } });
-  const hintDetails = h("details", { class: "voice-hint" },
-    h("summary", { text: "转写提示词（可选）" }),
-    h("label", {}, h("span", { text: "话题或专有名词，仅在语音转写时发送给供应商" }), hint),
-  );
+  const hint = h("input", { attrs: { id: "voice-hint", type: "text", lang: "en", maxlength: String(voiceHintLimit), placeholder: "如话题词或专有名词（可选）", autocomplete: "off" } });
+  const hintField = h("div", { class: "voice-provider-field" }, h("label", { text: "转写提示词（可选）", attrs: { for: "voice-hint" } }), hint);
   const privacy = h("details", { class: "voice-privacy" },
-    h("summary", { text: "数据与隐私" }),
-    h("p", { class: "voice-meta", text: "松开录音键或点击结束录音后，录音和手动填写的转写提示会发送给当前供应商。发送消息时，对话接口会收到本次对话记录。播放未缓存的回复时，语音接口会收到该条回复。请求会携带你填写的令牌。供应商可能保留数据或计费。" }),
-    h("p", { class: "voice-meta", text: "地址、模型和音色保存在此浏览器。聊天板块内切换时，令牌、已完成的语音对话和回放缓存只保留在内存中。离开语音页会停止录音、播放和进行中的请求，并清除草稿与提示。离开聊天板块会清除整个语音会话。语音设置和内容均不进入学习备份。" }),
-  );
-  const provider = h("form", { class: "voice-provider" }, base.field, token.field, chat.field,
-    h("div", { class: "voice-transcription" }, stt.field, modelHelp, accurateModel), tts.field, voice.field,
-    h("div", { class: "voice-provider-footer" }, providerTestHelp,
-      h("div", { class: "voice-provider-actions" }, providerTest, providerSave), providerTestStatus, providerFeedback),
+    h("summary", { text: "数据与隐私说明" }),
+    h("p", { class: "voice-meta", text: "录音、转写提示和消息仅直接发往你填写的供应商地址。地址、模型和音色保存在此浏览器，令牌仅留内存，离开聊天板块或关闭页面即清，不进学习备份。" }),
   );
   const promptStats = h("p", { class: "voice-meta" });
   const audioStats = h("p", { class: "voice-meta" });
+  const metricsDetails = h("details", { class: "voice-metrics" },
+    h("summary", { text: "对话与回放缓存" }),
+    promptStats,
+    audioStats,
+  );
+  const sectionConnect = h("fieldset", { class: "voice-section" },
+    h("legend", { text: "1. AI 接口连接" }),
+    h("div", { class: "voice-section-grid" }, base.field, token.field, chat.field),
+    h("div", { class: "voice-test-row" }, providerTest, providerTestStatus, providerFeedback),
+  );
+  const sectionSpeech = h("fieldset", { class: "voice-section" },
+    h("legend", { text: "2. 语音转写与朗读" }),
+    h("div", { class: "voice-section-grid" },
+      h("div", { class: "voice-transcription" }, stt.field, h("div", { class: "voice-presets" }, whisperModel, accurateModel)),
+      tts.field,
+      voice.field,
+      hintField,
+    ),
+  );
+  const sectionPrivacy = h("fieldset", { class: "voice-section" },
+    h("legend", { text: "3. 隐私与缓存" }),
+    privacy,
+    metricsDetails,
+  );
   const configuration = h("dialog", { class: "voice-settings", attrs: { id: "voice-settings", "aria-labelledby": "voice-settings-title" } });
   const closeSettings = button("关闭", () => configuration.close());
+  const cancelSettings = button("取消", () => configuration.close());
+  const provider = h("form", { class: "voice-provider" },
+    sectionConnect,
+    sectionSpeech,
+    sectionPrivacy,
+    h("div", { class: "voice-provider-footer" },
+      h("div", { class: "voice-provider-actions" }, cancelSettings, providerSave),
+    ),
+  );
   configuration.addEventListener("click", (event) => {
     if (event.target === configuration) configuration.close();
   });
   configuration.append(
     h("div", { class: "voice-settings-header" }, h("h2", { text: "语音对话设置", attrs: { id: "voice-settings-title" } }), closeSettings),
     providerStatus,
-    h("p", { class: "voice-meta", text: "请使用支持浏览器跨域访问（CORS）的 OpenAI 兼容服务。" }),
     provider,
-    hintDetails,
-    privacy,
-    h("details", { class: "voice-metrics" }, h("summary", { text: "对话与回放缓存" }), promptStats, audioStats),
   );
 
   const settings = button("语音设置", () => openSettings(settings));
