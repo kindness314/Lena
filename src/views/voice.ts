@@ -14,6 +14,13 @@ const holdThresholdMs = 250;
 const providerTestTimeoutMs = 15_000;
 const chatVerifiedText = "对话接口已验证。转写和语音合成未测试。";
 
+const quickStarters: ReadonlyArray<readonly [string, string]> = [
+  ["日常闲聊", "Hi! Let's have a casual English chat about my day."],
+  ["咖啡点单", "Can we roleplay ordering coffee at a cafe in English?"],
+  ["职场面试", "Let's practice a short English job interview together."],
+  ["旅行问路", "Let's practice asking for directions while traveling."],
+];
+
 type RecordingCapture = { recorder?: MediaRecorder; timer?: number; released?: boolean };
 
 type VoiceSession = {
@@ -84,12 +91,14 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   let requests = new AbortController();
   let disposed = false;
   let busy = false;
+  let inputMode: "voice" | "text" = "voice";
   let capture: RecordingCapture | undefined;
   let hold: { id: number; y: number; startedAt: number } | undefined;
   let suppressPointerClick = false;
   const route = location.hash;
   let audioUrl: string | undefined;
   const replayButtons: HTMLButtonElement[] = [];
+  const starterButtons: HTMLButtonElement[] = [];
   let settingsInvoker: HTMLButtonElement | undefined;
 
   let testRequest: AbortController | undefined;
@@ -155,8 +164,8 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   const providerStatus = h("p", { class: "voice-meta", attrs: { role: "status" }, text: session.provider
     ? appliedProviderText(session.provider)
     : saved ? "已填入上次保存的设置，尚未应用。请按需重新输入令牌，然后应用设置。" : "尚未应用供应商设置。" });
-  const providerSave = button("应用设置，开始新对话");
-  const providerTest = button("测试对话接口", () => void verifyProviderChat());
+  const providerSave = button("应用设置，开始对话");
+  const providerTest = button("测试连接", () => void verifyProviderChat());
   providerTest.setAttribute("aria-describedby", "voice-provider-test-help");
   const providerTestHelp = h("p", { class: "voice-meta", attrs: { id: "voice-provider-test-help" } },
     "测试时会向填写的地址发送固定句子「", h("span", { text: voiceChatTestText, attrs: { lang: "en" } }),
@@ -164,6 +173,11 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   );
   const providerTestStatus = h("p", { class: "voice-meta", attrs: { role: "status" } });
   const providerFeedback = h("p", { class: "voice-meta", attrs: { role: "alert" } });
+  const hint = h("input", { attrs: { type: "text", lang: "en", maxlength: String(voiceHintLimit), placeholder: "e.g. weekend plans", autocomplete: "off" } });
+  const hintDetails = h("details", { class: "voice-hint" },
+    h("summary", { text: "转写提示词（可选）" }),
+    h("label", {}, h("span", { text: "话题或专有名词，仅在语音转写时发送给供应商" }), hint),
+  );
   const privacy = h("details", { class: "voice-privacy" },
     h("summary", { text: "数据与隐私" }),
     h("p", { class: "voice-meta", text: "松开录音键或点击结束录音后，录音和手动填写的转写提示会发送给当前供应商。发送消息时，对话接口会收到本次对话记录。播放未缓存的回复时，语音接口会收到该条回复。请求会携带你填写的令牌。供应商可能保留数据或计费。" }),
@@ -182,17 +196,18 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     if (event.target === configuration) configuration.close();
   });
   configuration.append(
-    h("div", { class: "voice-settings-header" }, h("h2", { text: "语音供应商设置", attrs: { id: "voice-settings-title" } }), closeSettings),
+    h("div", { class: "voice-settings-header" }, h("h2", { text: "语音对话设置", attrs: { id: "voice-settings-title" } }), closeSettings),
     providerStatus,
     h("p", { class: "voice-meta", text: "请使用支持浏览器跨域访问（CORS）的 OpenAI 兼容服务。" }),
     provider,
+    hintDetails,
     privacy,
     h("details", { class: "voice-metrics" }, h("summary", { text: "对话与回放缓存" }), promptStats, audioStats),
   );
 
   const settings = button("语音设置", () => openSettings(settings));
   settings.className = "voice-settings-trigger";
-  const setup = button("配置语音供应商", () => openSettings(setup));
+  const setup = button("配置 AI 接口", () => openSettings(setup));
   setup.className = "voice-setup";
   for (const trigger of [settings, setup]) {
     trigger.setAttribute("aria-haspopup", "dialog");
@@ -201,7 +216,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   }
 
   function openSettings(invoker: HTMLButtonElement): void {
-    stopShadowRecorder(true);
     configuration.returnValue = "";
     configuration.showModal();
     settingsInvoker = invoker;
@@ -215,27 +229,12 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     settingsInvoker = undefined;
     invoker?.setAttribute("aria-expanded", "false");
     if (disposed) return;
-    const target = configuration.returnValue === "applied" ? holdButton : invoker?.hidden ? settings : invoker;
+    const target = configuration.returnValue === "applied"
+      ? (inputMode === "voice" ? holdButton : draft)
+      : invoker?.hidden ? settings : invoker;
     target?.focus({ preventScroll: true });
   });
 
-  const status = h("p", { class: "voice-status", attrs: { role: "status" }, text: conversation.full
-    ? `已完成 ${voiceTurnLimit} 轮。点击「新对话」继续练习。`
-    : "" });
-  const recipient = h("p", { class: "voice-meta", text: session.provider ? `接收方 · ${session.provider.origin}` : "" });
-  const emptyNote = h("p", {});
-  // 零门槛离线跟读练习（无需配置任何外部 API，用系统语音示范 + 本地录音对比）
-  const shadowPool = Object.entries(ctx.sentences)
-    .flatMap(([w, pairs]) => pairs.slice(0, 1).map(([en, zh]) => ({ w, en, zh })))
-    .filter((item) => item.en.length >= 16 && item.en.length <= 110);
-  let shadowIdx = shadowPool.length ? Math.floor(Math.random() * shadowPool.length) : 0;
-  let shadowAudioUrl: string | undefined;
-  let shadowRec: MediaRecorder | undefined;
-  const shadowEn = h("p", { class: "voice-shadow-en", attrs: { lang: "en" } });
-  const shadowZh = h("p", { class: "voice-meta" });
-  const shadowAudio = h("audio", { attrs: { controls: "", preload: "none", "aria-label": "我的跟读回放" } });
-  shadowAudio.hidden = true;
-  const shadowStatus = h("p", { class: "voice-meta", attrs: { role: "status" } });
   const renderLinked = (sentence: string): (Node | string)[] =>
     annotate(sentence, ctx.forms, ctx.lookup, ctx.targets).map((tok) => {
       if (!tok.word) return tok.text;
@@ -261,157 +260,93 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       activate(el);
     });
   };
-  const paintShadow = () => {
-    const cur = shadowPool[shadowIdx];
-    if (!cur) return;
-    shadowEn.replaceChildren(...renderLinked(cur.en));
-    shadowZh.textContent = cur.zh;
-  };
-  bindWordLookup(shadowEn, () => shadowPool[shadowIdx]?.en);
-  const shadowSpeakBtn = button("听示范朗读", () => {
-    const cur = shadowPool[shadowIdx];
-    if (!cur || typeof speechSynthesis === "undefined") {
-      shadowStatus.textContent = "当前环境不支持浏览器语音朗读。";
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(cur.en);
-    u.lang = "en-US";
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-    shadowStatus.textContent = "听完后可以点「录一句对照」或换下一句。";
-  });
-  let shadowBusy = false;
-  let shadowTimer: number | undefined;
-  let shadowSeq = 0;
-  const stopShadowRecorder = (discard = false) => {
-    if (discard) shadowSeq += 1;
-    if (shadowTimer !== undefined) {
-      window.clearTimeout(shadowTimer);
-      shadowTimer = undefined;
-    }
-    const rec = shadowRec;
-    if (!rec) return;
-    shadowRec = undefined;
-    if (discard) {
-      rec.onstop = null;
-      rec.onerror = null;
-    }
-    try {
-      if (rec.state === "recording") rec.stop();
-    } catch { /* noop */ }
-    rec.stream.getTracks().forEach((t) => t.stop());
-    shadowRecordBtn.textContent = "录一句对照";
-  };
-  const shadowRecordBtn = button("录一句对照", async () => {
-    if (shadowBusy) return;
-    if (shadowRec?.state === "recording") {
-      stopShadowRecorder(false);
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      shadowStatus.textContent = "当前浏览器不支持本地录音回放。";
-      return;
-    }
-    shadowBusy = true;
-    const mySeq = ++shadowSeq;
-    let stream: MediaStream | undefined;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (disposed || mySeq !== shadowSeq || emptyState.hidden || document.hidden || busy || capture || configuration.open) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      const chunks: BlobPart[] = [];
-      const supportedMime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
-        .find((m) => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m));
-      const rec = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
-      shadowRec = rec;
-      rec.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
-      rec.onerror = () => {
-        stopShadowRecorder(true);
-        if (!disposed) shadowStatus.textContent = "本地录音出错，已释放麦克风。";
-      };
-      rec.onstop = () => {
-        if (shadowTimer !== undefined) {
-          window.clearTimeout(shadowTimer);
-          shadowTimer = undefined;
-        }
-        if (shadowRec === rec) shadowRec = undefined;
-        rec.stream.getTracks().forEach((t) => t.stop());
-        if (disposed || mySeq !== shadowSeq || emptyState.hidden) return;
-        shadowRecordBtn.textContent = "录一句对照";
-        if (shadowAudioUrl) URL.revokeObjectURL(shadowAudioUrl);
-        shadowAudioUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || supportedMime || "audio/webm" }));
-        shadowAudio.src = shadowAudioUrl;
-        shadowAudio.hidden = false;
-        shadowStatus.textContent = "录好了，点下方播放器听听自己的语调。";
-      };
-      rec.start();
-      shadowTimer = window.setTimeout(() => {
-        if (shadowRec === rec && rec.state === "recording") stopShadowRecorder(false);
-      }, 60_000);
-      shadowRecordBtn.textContent = "停止录音";
-      shadowStatus.textContent = "正在本地录音（不上传任何服务器，最长 60 秒）…";
-    } catch {
-      stream?.getTracks().forEach((t) => t.stop());
-      if (mySeq === shadowSeq) {
-        shadowRec = undefined;
-        shadowRecordBtn.textContent = "录一句对照";
-        shadowStatus.textContent = "未能获得麦克风权限，仍可正常使用「听示范朗读」。";
-      }
-    } finally {
-      shadowBusy = false;
-    }
-  });
-  const shadowNextBtn = button("换一句", () => {
-    if (!shadowPool.length) return;
-    shadowIdx = (shadowIdx + 1) % shadowPool.length;
-    paintShadow();
-    shadowStatus.textContent = "";
-  });
-  paintShadow();
-  const shadowCard = shadowPool.length
-    ? h(
-        "section",
-        { class: "card stack voice-shadow-card" },
-        h("h3", { text: "离线跟读热身（零门槛，无需 API）" }),
-        shadowEn,
-        shadowZh,
-        h("div", { class: "row" }, shadowSpeakBtn, shadowRecordBtn, shadowNextBtn),
-        shadowAudio,
-        shadowStatus,
-      )
-    : null;
 
-  const emptyState = h("div", { class: "voice-empty" }, shadowCard, emptyNote, setup);
+  const status = h("p", { class: "voice-status", attrs: { role: "status" }, text: conversation.full
+    ? `已完成 ${voiceTurnLimit} 轮。点击「新对话」继续练习。`
+    : "" });
+  const recipient = h("p", { class: "voice-meta voice-recipient" });
+  const syncRecipient = (): void => {
+    const active = session.provider;
+    if (!active) {
+      recipient.textContent = "";
+      return;
+    }
+    const host = active.origin.replace(/^https?:\/\//, "");
+    recipient.textContent = `${active.config.chatModel} · ${host}`;
+  };
+  syncRecipient();
+
+  const onboardingCard = h("section", { class: "card voice-onboarding" },
+    h("h3", { text: "随时与 AI 聊英语" }),
+    h("p", { class: "voice-meta", text: "连接 OpenAI 兼容接口后即可按住说话或打字对话，AI 回复支持朗读与点词查释义。" }),
+    setup,
+  );
+  const starterRow = h("div", { class: "voice-starters" }, ...quickStarters.map(([label, prompt]) => {
+    const btn = h("button", {
+      class: "voice-starter",
+      text: label,
+      attrs: { type: "button" },
+      on: { click: () => sendMessage(prompt) },
+    });
+    starterButtons.push(btn);
+    return btn;
+  }));
+  const welcomeCard = h("div", { class: "voice-welcome" },
+    h("h3", { text: "直接开口说英语吧" }),
+    h("p", { class: "voice-meta", text: "按住下方说话，或选一个话题立刻开聊" }),
+    starterRow,
+  );
+  const emptyState = h("div", { class: "voice-empty" }, onboardingCard, welcomeCard);
   const log = h("ol", { class: "voice-log", attrs: { role: "log", "aria-label": "英文对话", "aria-relevant": "additions" } });
   const transcript = h("div", { class: "voice-transcript", attrs: { role: "region", "aria-label": "对话记录", tabindex: "0" } },
     h("div", { class: "voice-content voice-transcript-content" }, emptyState, log),
   );
-  const draft = h("textarea", { attrs: { id: "voice-draft", lang: "en", rows: "2", maxlength: String(voiceDraftLimit), placeholder: "What would you like to talk about?" } });
+  const draft = h("textarea", {
+    attrs: {
+      id: "voice-draft",
+      lang: "en",
+      rows: "1",
+      maxlength: String(voiceDraftLimit),
+      placeholder: "输入英文和 AI 聊天…",
+      "aria-label": "输入英文消息",
+    },
+  });
   const audio = h("audio", { attrs: { controls: "", preload: "none", "aria-label": "供应商生成的回复语音" } });
   audio.hidden = true;
 
-  const holdButton = h("button", { class: "voice-hold", text: "按住说话", attrs: { type: "button", "aria-describedby": "voice-record-help" } });
-  const cancel = button("取消录音", () => cancelRecording("已取消录音。"));
-  const hint = h("input", { attrs: { type: "text", lang: "en", maxlength: String(voiceHintLimit), placeholder: "e.g. weekend plans", autocomplete: "off" } });
+  const modeToggle = h("button", {
+    class: "voice-mode-toggle",
+    text: "打字",
+    attrs: { type: "button", "aria-label": "切换语音或键盘输入" },
+    on: {
+      click: () => {
+        if (capture) return;
+        inputMode = inputMode === "voice" ? "text" : "voice";
+        update();
+        if (inputMode === "text" && !draft.disabled) draft.focus();
+      },
+    },
+  });
+  const holdButton = h("button", { class: "voice-hold", text: "按住说话 / 点按录音", attrs: { type: "button" } });
+  const cancel = button("取消", () => cancelRecording("已取消录音。"));
   const send = button("发送");
   const newChat = button("新对话", () => {
     clearConversation();
+    status.textContent = "";
     update();
-    status.textContent = "已开始新对话。";
-    draft.focus();
+    if (inputMode === "text" && !draft.disabled) draft.focus();
   });
-  const toolbar = h("div", { class: "voice-content voice-toolbar" }, recipient, newChat);
+  const toolbar = h("div", { class: "voice-content voice-toolbar" },
+    h("div", { class: "voice-toolbar-info" }, h("span", { class: "voice-dot", attrs: { "aria-hidden": "true" } }), recipient),
+    newChat,
+  );
+  const feedbackBar = h("div", { class: "voice-feedback" }, status, cancel);
+  const textInputRow = h("div", { class: "voice-text-row" }, draft, send);
+  const dockBar = h("div", { class: "voice-bar" }, modeToggle, holdButton, textInputRow);
   const composer = h("form", { class: "voice-content voice-composer" },
-    h("div", { class: "voice-feedback" }, status, cancel),
+    feedbackBar,
     audio,
-    h("label", { text: "英文草稿", attrs: { for: "voice-draft" } }),
-    draft,
-    h("div", { class: "voice-actions" }, holdButton, send),
-    h("p", { class: "voice-meta", attrs: { id: "voice-record-help" }, text: "按住录音，松开转写，上滑取消。也可点按或用键盘开始和结束录音。" }),
-    h("details", { class: "voice-hint" }, h("summary", { text: "添加英文转写提示（可选）" }),
-      h("label", {}, h("span", { text: "话题或单词，仅在转写时发送给供应商" }), hint)),
+    dockBar,
   );
   const dock = h("div", { class: "voice-dock" }, composer);
 
@@ -428,21 +363,28 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     settings.hidden = !client;
     settings.disabled = running;
     emptyState.hidden = Boolean(log.childElementCount);
-    if (emptyState.hidden && shadowRec) stopShadowRecorder(true);
-    setup.hidden = Boolean(client);
-    const emptyText = client ? "按住说话或输入英文，开始和 Lena 练习。" : "配置供应商后即可与 Lena 练习英文。";
-    if (emptyNote.textContent !== emptyText) emptyNote.textContent = emptyText;
+    onboardingCard.hidden = Boolean(client);
+    welcomeCard.hidden = !client;
     providerSave.disabled = running;
     providerTest.disabled = running;
+    modeToggle.disabled = Boolean(capture);
+    modeToggle.textContent = inputMode === "voice" ? "打字" : "语音";
+    modeToggle.setAttribute("aria-label", inputMode === "voice" ? "切换键盘输入" : "切换语音说话");
+    holdButton.hidden = inputMode !== "voice";
+    textInputRow.hidden = inputMode !== "text";
     holdButton.disabled = Boolean(capture?.released) || (!capture && unavailable);
     holdButton.dataset.recording = String(Boolean(capture && !capture.released));
-    holdButton.textContent = hold ? "松开转写" : capture ? "结束并转写" : "按住说话";
+    holdButton.textContent = conversation.full
+      ? "本轮已满，请开始新对话"
+      : hold ? "松开转写 · 上滑取消" : capture ? "点击结束并转写" : "按住说话 / 点按录音";
     cancel.hidden = !capture || Boolean(capture.released);
+    feedbackBar.hidden = !status.textContent.trim() && cancel.hidden;
     hint.disabled = running;
     draft.disabled = unavailable;
     send.disabled = unavailable || !draft.value.trim();
     newChat.disabled = !client || running || !log.childElementCount;
-    for (const replay of replayButtons) replay.disabled = running;
+    for (const replayBtn of replayButtons) replayBtn.disabled = running;
+    for (const starterBtn of starterButtons) starterBtn.disabled = unavailable;
     showCache();
   }
 
@@ -458,7 +400,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
 
   function clearConversation(): void {
     stopPlayback();
-    stopShadowRecorder(true);
     conversation.clear();
     hint.value = "";
     log.replaceChildren();
@@ -492,6 +433,26 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     }
   }
 
+  function sendMessage(rawText: string, clearDraft = false): void {
+    if (!client || capture || busy || conversation.full) return;
+    const providerClient = client;
+    const text = rawText.trim();
+    if (!text) return;
+    void perform("正在等待 AI 回复…", async () => {
+      const { text: reply, cachedTokens } = await providerClient.chat(conversation.request(text), requests.signal);
+      if (disposed) return;
+      conversation.append(text, reply);
+      appendTurn(text, reply);
+      if (clearDraft) draft.value = "";
+      scrollToLatest();
+      session.cachedTokens = cachedTokens;
+      showPromptStats();
+      status.textContent = conversation.full ? `已完成 ${voiceTurnLimit} 轮。点击「新对话」继续练习。` : "";
+    }).then(() => {
+      if (!disposed && inputMode === "text" && !draft.disabled) draft.focus();
+    });
+  }
+
   function clearHold(): void {
     const pointer = hold;
     hold = undefined;
@@ -519,17 +480,16 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     status.textContent = message;
     const restoreFocus = document.activeElement === cancel;
     update();
-    if (restoreFocus) holdButton.focus();
+    if (restoreFocus && !holdButton.hidden) holdButton.focus();
   }
 
   async function startRecording(): Promise<void> {
     if (!client || disposed || busy || capture || conversation.full) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      cancelRecording("当前浏览器无法录音，请直接输入英文。录音需要 HTTPS 与麦克风支持。");
+      cancelRecording("当前浏览器无法录音，请切换打字输入。录音需要 HTTPS 与麦克风支持。");
       return;
     }
     stopPlayback();
-    stopShadowRecorder(true);
     const current: RecordingCapture = {};
     capture = current;
     status.textContent = "正在请求麦克风权限…";
@@ -538,7 +498,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      if (capture === current) cancelRecording("无法使用麦克风。请检查浏览器权限或输入英文。");
+      if (capture === current) cancelRecording("无法使用麦克风，请检查浏览器权限或切换打字输入。");
       return;
     }
     if (capture !== current || disposed || location.hash !== route) {
@@ -572,13 +532,14 @@ export function renderVoice(ctx: Ctx): HTMLElement {
         void perform("正在转写英文录音…", async () => {
           const text = await providerClient.transcribe(clip, requests.signal, prompt);
           if (disposed) return;
-          const combined = [draft.value.trim(), text].filter(Boolean).join("\n");
+          const combined = [draft.value.trim(), text].filter(Boolean).join(" ");
           if (combined.length > voiceDraftLimit) throw new Error("草稿空间不足。请先发送或缩短草稿，再录音。");
           draft.value = combined;
-          status.textContent = "检查或修改转写结果后即可发送。";
+          inputMode = "text";
+          status.textContent = "已转写，确认后按回车或点击发送。";
         }).then(() => { if (!disposed && !draft.disabled) draft.focus(); });
       };
-      recorder.onerror = () => cancelRecording("录音失败，请重试或输入英文。");
+      recorder.onerror = () => cancelRecording("录音失败，请重试或切换打字输入。");
       current.recorder = recorder;
       recorder.start();
       current.timer = window.setTimeout(() => {
@@ -588,7 +549,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       status.textContent = hold ? "正在录音 · 松开转写 · 上滑取消" : "正在录音 · 点击结束并转写";
     } catch {
       if (!current.recorder) for (const track of stream.getTracks()) track.stop();
-      cancelRecording("无法开始录音，请重试或输入英文。");
+      cancelRecording("无法开始录音，请重试或切换打字输入。");
     }
   }
 
@@ -622,7 +583,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     holdButton.focus({ preventScroll: true });
     holdButton.setPointerCapture(event.pointerId);
     hold = { id: event.pointerId, y: event.clientY, startedAt: event.timeStamp };
-    // This gesture starts on pointerdown, so its synthesized click must not toggle it.
     suppressPointerClick = true;
     void startRecording();
   });
@@ -642,7 +602,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
     holdButton.addEventListener(type, (event) => {
       if (hold?.id !== event.pointerId) return;
-      // 首次弹起浏览器麦克风权限弹窗时会触发 lostpointercapture，此时 recorder 尚未就绪，切为点按模式而非误取消
       if (capture?.recorder?.state === "recording") cancelRecording("已取消录音。");
       else clearHold();
     });
@@ -667,7 +626,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     const providerClient = client;
     await perform("正在准备回复语音…", async () => {
       stopPlayback();
-    stopShadowRecorder(true);
       const clip = await cache.get(text, () => providerClient.speech(text, requests.signal));
       if (disposed) return;
       audioUrl = URL.createObjectURL(clip);
@@ -675,7 +633,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       audio.hidden = false;
       try {
         await audio.play();
-        if (!disposed) status.textContent = "正在播放供应商生成的语音。";
+        if (!disposed) status.textContent = "";
       } catch {
         if (!disposed) status.textContent = "请使用播放器中的播放按钮。";
       }
@@ -683,19 +641,25 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   }
 
   function appendTurn(text: string, reply: string): void {
-    const replayButton = button("播放回复", () => void replay(reply));
+    const turnIdx = replayButtons.length;
+    const replayButton = button("朗读", () => void replay(reply));
+    replayButton.className = "voice-replay";
     replayButtons.push(replayButton);
     const replyP = h("p", { class: "voice-reply-text", attrs: { lang: "en" } }, ...renderLinked(reply));
     bindWordLookup(replyP, () => reply);
+    const footer = h("div", { class: "voice-turn-footer" },
+      h("span", { class: "voice-meta", text: turnIdx === 0 ? "点词查释义" : `#${turnIdx + 1}` }),
+      replayButton,
+    );
     log.append(
-      h("li", { class: "voice-turn voice-user" }, h("strong", { text: "你" }), h("p", { text, attrs: { lang: "en" } })),
-      h("li", { class: "voice-turn" }, h("strong", { text: "Lena" }), replyP, replayButton),
+      h("li", { class: "voice-turn voice-user" }, h("p", { text, attrs: { lang: "en" } })),
+      h("li", { class: "voice-turn" }, replyP, footer),
     );
   }
 
   function appliedProviderText({ origin, chatVerified }: NonNullable<VoiceSession["provider"]>): string {
     const verification = chatVerified ? chatVerifiedText : "接口尚未测试。";
-    return `已应用 · ${origin}。${verification}重新应用会清空对话和语音缓存。`;
+    return `已应用 · ${origin}。${verification}更换地址或模型时会开启新对话。`;
   }
 
   function readProviderConfig(): VoiceConfig {
@@ -789,12 +753,12 @@ export function renderVoice(ctx: Ctx): HTMLElement {
       cache = session.cache;
       session.provider = { client, config, origin, chatVerified, token: credential };
       syncTokenBadge();
-      recipient.textContent = `接收方 · ${origin}`;
+      syncRecipient();
       const persisted = saveVoiceConfig(config);
       providerStatus.textContent = appliedProviderText(session.provider);
       if (persisted) configuration.close("applied");
       else providerFeedback.textContent = "已应用。浏览器未能保存设置，下次需要重新填写。";
-      status.textContent = sameChatEndpoint ? "已更新语音设置（保留当前对话）。" : "已应用语音设置。";
+      status.textContent = "";
       update();
     } catch (error) {
       providerFeedback.textContent = error instanceof Error ? error.message : "无法应用供应商设置。";
@@ -803,33 +767,18 @@ export function renderVoice(ctx: Ctx): HTMLElement {
 
   draft.addEventListener("input", update);
   draft.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !send.disabled) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !send.disabled) {
       event.preventDefault();
       composer.requestSubmit();
     }
   });
   composer.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!client || capture || conversation.full) return;
-    const providerClient = client;
-    const text = draft.value.trim();
-    if (!text) return;
-    void perform("正在等待英文回复…", async () => {
-      const { text: reply, cachedTokens } = await providerClient.chat(conversation.request(text), requests.signal);
-      if (disposed) return;
-      conversation.append(text, reply);
-      appendTurn(text, reply);
-      draft.value = "";
-      scrollToLatest();
-      session.cachedTokens = cachedTokens;
-      showPromptStats();
-      status.textContent = conversation.full ? `已完成 ${voiceTurnLimit} 轮。点击「新对话」继续练习。` : "收到回复。";
-    }).then(() => { if (!disposed && !draft.disabled) draft.focus(); });
+    sendMessage(draft.value, true);
   });
   const onVisibilityOrHide = () => {
-    if (document.hidden) {
-      if (capture && !capture.released) cancelRecording("页面切入后台，已停止录音。");
-      stopShadowRecorder(true);
+    if (document.hidden && capture && !capture.released) {
+      cancelRecording("页面切入后台，已停止录音。");
     }
   };
   const onPageHide = () => {
@@ -837,15 +786,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     requests = new AbortController();
     resetProviderTest();
     releaseRecording();
-    stopShadowRecorder(true);
-    shadowAudio.pause();
-    shadowAudio.removeAttribute("src");
-    shadowAudio.load();
-    shadowAudio.hidden = true;
-    if (shadowAudioUrl) {
-      URL.revokeObjectURL(shadowAudioUrl);
-      shadowAudioUrl = undefined;
-    }
     clearConversation();
     stopPlayback();
     token.input.value = "";
@@ -867,6 +807,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     cache = session.cache;
     client = session.provider?.client;
     syncTokenBadge();
+    syncRecipient();
     update();
   };
   document.addEventListener("visibilitychange", onVisibilityOrHide);
@@ -880,14 +821,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     requests.abort();
     resetProviderTest();
     releaseRecording();
-    stopShadowRecorder(true);
-    shadowAudio.pause();
-    shadowAudio.removeAttribute("src");
-    shadowAudio.load();
-    if (shadowAudioUrl) {
-      URL.revokeObjectURL(shadowAudioUrl);
-      shadowAudioUrl = undefined;
-    }
     client = undefined;
     if (configuration.open) configuration.close();
     token.input.value = "";
@@ -903,7 +836,7 @@ export function renderVoice(ctx: Ctx): HTMLElement {
   if (log.childElementCount) requestAnimationFrame(() => { if (!disposed) scrollToLatest(); });
   showPromptStats();
   update();
-  const body = h("section", { class: "voice-page", attrs: { "aria-label": "口语练习" } },
+  const body = h("section", { class: "voice-page", attrs: { "aria-label": "AI 英语对话" } },
     toolbar,
     transcript,
     dock,
@@ -913,7 +846,6 @@ export function renderVoice(ctx: Ctx): HTMLElement {
     title: "英语口语", tab: "chat", body, action: settings, flush: true, due: dueCount(ctx),
     onOpenDrawer: () => {
       if (capture && !capture.released) cancelRecording("已取消录音。");
-      stopShadowRecorder(true);
     },
   });
 }

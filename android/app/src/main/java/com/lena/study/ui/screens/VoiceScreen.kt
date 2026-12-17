@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
@@ -22,12 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
@@ -54,7 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -65,22 +66,22 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.lena.study.R
 import com.lena.study.core.*
-import com.lena.study.ui.SecureDialogOverlayGuard
 import com.lena.study.ui.LenaUiState
 import com.lena.study.ui.LenaViewModel
-import com.lena.study.ui.theme.*
+import com.lena.study.ui.SecureDialogOverlayGuard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
-private val FALLBACK_SHADOW_LINES = listOf(
-    "Could we go over that point one more time before the meeting starts?" to "开会前我们能把那一点再过一遍吗？",
-    "I took the early train so I would have time for a quiet coffee." to "我搭了早班车，好留点时间安静喝杯咖啡。",
-    "Even a five-minute conversation in English makes a real difference." to "哪怕只是五分钟的英文对话，日积月累也很有帮助。",
-    "The rain cleared up just as we stepped out of the library." to "我们刚走出图书馆，雨就停了。",
+private val VOICE_QUICK_STARTERS = listOf(
+    "日常闲聊" to "Hi! Let's have a casual English chat about my day.",
+    "咖啡点单" to "Can we roleplay ordering coffee at a cafe in English?",
+    "职场面试" to "Let's practice a short English job interview together.",
+    "旅行问路" to "Let's practice asking for directions while traveling.",
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceChatPane(
     vm: LenaViewModel,
@@ -104,43 +105,7 @@ fun VoiceChatPane(
 
     var draft by rememberSaveable { mutableStateOf("") }
     var hint by rememberSaveable { mutableStateOf("") }
-    var showHintField by rememberSaveable { mutableStateOf(false) }
-    var showShadowWarmup by rememberSaveable { mutableStateOf(!isConfigured) }
-
-    // 离线跟读热身例句池
-    val shadowPool = remember(ui.sentences, ui.chatExamples) {
-        val fromBook = buildList {
-            for (list in ui.sentences.values) {
-                for (pair in list) {
-                    val en = pair.getOrNull(0)?.trim().orEmpty()
-                    val zh = pair.getOrNull(1)?.trim().orEmpty()
-                    if (en.length in 24..140) add(en to zh)
-                    if (size >= 40) break
-                }
-                if (size >= 40) break
-            }
-            if (isEmpty()) {
-                for (list in ui.chatExamples.values) {
-                    for (ex in list) {
-                        if (ex.en.length in 20..140) add(ex.en to ex.zh)
-                        if (size >= 40) break
-                    }
-                    if (size >= 40) break
-                }
-            }
-        }
-        fromBook.ifEmpty { FALLBACK_SHADOW_LINES }
-    }
-    var shadowIdx by rememberSaveable { mutableIntStateOf(0) }
-    val currentShadow = shadowPool[shadowIdx % shadowPool.size]
-
-    // 离线跟读录音与回放
-    var shadowRecording by remember { mutableStateOf(false) }
-    var shadowHasClip by remember { mutableStateOf(false) }
-    var shadowPlaying by remember { mutableStateOf(false) }
-    val shadowFile = remember(context) { File(context.cacheDir, "lena_voice_warmup.m4a") }
-    var shadowRecorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
-    var shadowPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var inputModeIsText by rememberSaveable { mutableStateOf(false) }
 
     // 语音对话录音与本机语音转文字（SpeechRecognizer / 供应商 Whisper 双轨）
     var voiceRecording by remember { mutableStateOf(false) }
@@ -152,25 +117,6 @@ fun VoiceChatPane(
     var voiceRecorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
     var speechRecognizerRef by remember { mutableStateOf<SpeechRecognizer?>(null) }
     val useDeviceStt = ui.voiceConfig.sttSource != "provider" || ui.voiceConfig.sttModel.isBlank()
-
-    fun stopShadowRecorder() {
-        shadowRecorderRef?.let { r ->
-            runCatching { r.stop() }
-            runCatching { r.release() }
-        }
-        shadowRecorderRef = null
-        shadowRecording = false
-        shadowHasClip = shadowFile.exists() && shadowFile.length() > 512L
-    }
-
-    fun stopShadowPlayer() {
-        shadowPlayerRef?.let { mp ->
-            runCatching { if (mp.isPlaying) mp.stop() }
-            runCatching { mp.release() }
-        }
-        shadowPlayerRef = null
-        shadowPlaying = false
-    }
 
     var voiceScreenActive by remember { mutableStateOf(true) }
     DisposableEffect(Unit) {
@@ -190,6 +136,9 @@ fun VoiceChatPane(
         // 实时读取 ViewModel 最新开关，避免转写期间关闭「说完自动发AI」仍按旧闭包自动上传
         if (allowAutoSend && vm.isAutoSendAfterSttEnabled()) {
             vm.sendVoiceChat(combined, autoPlayReply = true, onSent = { draft = "" })
+        } else {
+            // 未自动发送时切到输入栏，方便直接查看/修改草稿并发送
+            inputModeIsText = true
         }
     }
 
@@ -275,53 +224,6 @@ fun VoiceChatPane(
         }
     }
 
-    fun startShadowRecording() {
-        cancelVoiceRecorder()
-        stopShadowRecorder()
-        stopShadowPlayer()
-        vm.stopTts()
-        startMediaRecorder(
-            target = shadowFile,
-            onReady = { rec ->
-                shadowRecorderRef = rec
-                shadowRecording = true
-                shadowHasClip = false
-            },
-            onFail = { err ->
-                vm.showToast("无法启动录音：${err.message ?: "请检查麦克风权限"}")
-            },
-        )
-    }
-
-    fun playShadowClip() {
-        if (!shadowFile.exists() || shadowFile.length() <= 512L) {
-            vm.showToast("请先点「录一句对照」录下你的跟读")
-            return
-        }
-        stopShadowRecorder()
-        stopShadowPlayer()
-        vm.stopTts()
-        var created: MediaPlayer? = null
-        runCatching {
-            val mp = MediaPlayer()
-            created = mp
-            mp.setDataSource(shadowFile.absolutePath)
-            mp.setOnCompletionListener { stopShadowPlayer() }
-            mp.setOnErrorListener { _, _, _ ->
-                stopShadowPlayer()
-                true
-            }
-            mp.prepare()
-            mp.start()
-            shadowPlayerRef = mp
-            shadowPlaying = true
-        }.onFailure {
-            runCatching { created?.release() }
-            stopShadowPlayer()
-            vm.showToast("回放失败，请重新录制")
-        }
-    }
-
     fun startDeviceSpeechRecognition(asHold: Boolean) {
         val strictOffline = ui.nativePrefs.strictOfflineVoice
         if (strictOffline) {
@@ -348,7 +250,7 @@ fun VoiceChatPane(
                     onFail = { err -> vm.showToast("无法启动麦克风：${err.message ?: "请检查权限"}") },
                 )
             } else {
-                vm.showToast("本机未安装语音识别服务，请在「供应商」填写转写模型或直接输入英文")
+                vm.showToast("本机未安装语音识别服务，请在设置中填写转写模型或切换打字输入")
             }
             return
         }
@@ -389,8 +291,8 @@ fun VoiceChatPane(
                 } else if (error != SpeechRecognizer.ERROR_CLIENT) {
                     val hintMsg = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清英文，请靠近麦克风重试"
-                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "系统语音识别网络不可用，可切用供应商转写"
-                        else -> "本机语音识别未成功（代码 $error），可重试或切换供应商转写"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "系统语音识别网络不可用，可在设置中切用 API 转写"
+                        else -> "本机语音识别未成功（代码 $error），可重试或在设置中切用 API 转写"
                     }
                     vm.showToast(hintMsg)
                 }
@@ -446,7 +348,7 @@ fun VoiceChatPane(
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }.onFailure { err ->
             destroyDeviceRecognizer()
-            vm.showToast("启动本机语音识别失败：${err.message ?: "请切换供应商转写"}")
+            vm.showToast("启动本机语音识别失败：${err.message ?: "请在设置中切用 API 转写"}")
         }
     }
 
@@ -456,8 +358,6 @@ fun VoiceChatPane(
             return
         }
         if (isBusy || turnLimitReached) return
-        stopShadowRecorder()
-        stopShadowPlayer()
         cancelVoiceRecorder()
         vm.stopTts()
         val alreadyHasPermission = ContextCompat.checkSelfPermission(
@@ -498,16 +398,7 @@ fun VoiceChatPane(
         }
     }
 
-    // 录音时长保护上限（热身 30s，对话 60s）
-    LaunchedEffect(shadowRecording) {
-        if (shadowRecording) {
-            delay(30_000L)
-            if (shadowRecording) {
-                stopShadowRecorder()
-                vm.showToast("跟读录音已达 30 秒上限，已自动保存")
-            }
-        }
-    }
+    // 录音时长保护上限（60s）
     LaunchedEffect(voiceRecording) {
         if (voiceRecording) {
             delay(VOICE_RECORDING_SECONDS * 1000L)
@@ -527,18 +418,13 @@ fun VoiceChatPane(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                stopShadowRecorder()
-                stopShadowPlayer()
                 cancelVoiceRecorder()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            stopShadowRecorder()
-            stopShadowPlayer()
             cancelVoiceRecorder()
-            runCatching { shadowFile.delete() }
             runCatching { voiceRecFile.delete() }
         }
     }
@@ -548,475 +434,480 @@ fun VoiceChatPane(
             .fillMaxSize()
             .background(canvasBg),
     ) {
-        // 顶部状态与供应商入口栏
+        // 极简顶部状态栏
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isConfigured) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                )
                 Column(modifier = Modifier.weight(1f)) {
-                    val providerTitle = if (isConfigured) {
-                        val origin = voiceOriginOf(ui.voiceConfig.baseUrl)
-                        val verifiedTag = if (ui.voiceChatVerified) "已测试" else "未测试"
-                        "$origin · $verifiedTag"
+                    val title = if (isConfigured) {
+                        ui.voiceConfig.chatModel.ifBlank { "AI 英语对话" }
                     } else {
-                        "未配置语音供应商（可先离线跟读热身）"
+                        "AI 英语对话"
+                    }
+                    val subtitle = if (isConfigured) {
+                        val host = voiceOriginOf(ui.voiceConfig.baseUrl)
+                            .removePrefix("https://")
+                            .removePrefix("http://")
+                        val verified = if (ui.voiceChatVerified) " · 已测试" else ""
+                        "$host$verified"
+                    } else {
+                        "未连接接口"
                     }
                     Text(
-                        text = providerTitle,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    val detailLine = buildString {
-                        if (isConfigured) {
-                            append("模型 ${ui.voiceConfig.chatModel} · 音色 ${vm.activeVoiceForDialog()}")
-                            if (ui.voiceHasSavedToken) append(" · 令牌已加密保存")
-                            else if (ui.voiceHasTokenInMemory) append(" · 令牌仅存内存")
-                        } else {
-                            append("支持任意 HTTP/HTTPS 的 OpenAI 兼容接口")
-                        }
-                    }
                     Text(
-                        text = detailLine,
+                        text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (ui.voiceTurns.isNotEmpty()) {
-                    TextButton(
+                if (isConfigured && ui.voiceTurns.isNotEmpty()) {
+                    IconButton(
                         enabled = !isBusy && !voiceRecording,
                         onClick = { vm.clearVoiceConversation() },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) { Text("新对话") }
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "新对话")
+                    }
                 }
-                OutlinedButton(
+                IconButton(
+                    enabled = !isBusy && !voiceRecording,
                     onClick = { onShowConfigDialogChange(true) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("供应商")
+                    Icon(Icons.Rounded.Settings, contentDescription = "语音设置")
                 }
             }
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // 离线跟读热身卡片（未配 API 始终可见，已配 API 可折叠）
-            item(key = "warmup") {
-                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        if (!isConfigured) {
+            // 未配置接口：居中干净引导卡
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ElevatedCard(
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.widthIn(max = 360.dp),
+                ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(56.dp),
                         ) {
-                            Text(
-                                text = "离线跟读热身（零门槛，无需 API）",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (isConfigured) {
-                                TextButton(
-                                    onClick = { showShadowWarmup = !showShadowWarmup },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                ) {
-                                    Text(if (showShadowWarmup) "收起" else "展开")
-                                }
-                            }
-                        }
-                        if (showShadowWarmup || !isConfigured) {
-                            ClickableVoiceSentence(
-                                sentence = currentShadow.first,
-                                contextZh = currentShadow.second.ifBlank { null },
-                                ui = ui,
-                                vm = vm,
-                            )
-                            if (currentShadow.second.isNotBlank()) {
-                                Text(
-                                    text = currentShadow.second,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mic),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(26.dp),
                                 )
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
+                        }
+                        Text(
+                            text = "随时与 AI 聊英语",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "连接任意 OpenAI 兼容接口后即可直接开口或打字对话，AI 回复支持自动朗读与点词查释义。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = { onShowConfigDialogChange(true) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("配置 AI 接口")
+                        }
+                    }
+                }
+            }
+        } else {
+            // 对话流区域
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (ui.voiceTurns.isEmpty()) {
+                    item(key = "voice_welcome") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 28.dp, bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "直接开口说英语吧",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "按住下方说话，或选一个话题立刻开聊",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
                             ) {
-                                OutlinedButton(
-                                    onClick = { vm.speak(currentShadow.first) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("示范")
-                                }
-                                Button(
-                                    onClick = {
-                                        if (shadowRecording) {
-                                            stopShadowRecorder()
-                                        } else {
-                                            onRequestAudioPermission { granted ->
-                                                if (granted) startShadowRecording()
-                                                else vm.showToast("需要麦克风权限才能录跟读对比")
-                                            }
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                ) {
-                                    Text(if (shadowRecording) "停止" else "录一句对照")
-                                }
-                                if (shadowHasClip && !shadowRecording) {
-                                    FilledTonalButton(
-                                        onClick = { if (shadowPlaying) stopShadowPlayer() else playShadowClip() },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Text(if (shadowPlaying) "停" else "回放")
-                                    }
-                                }
-                                Spacer(Modifier.weight(1f))
-                                IconButton(
-                                    onClick = {
-                                        stopShadowRecorder()
-                                        stopShadowPlayer()
-                                        shadowIdx++
-                                        shadowHasClip = false
-                                    },
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "换一句")
+                                VOICE_QUICK_STARTERS.forEach { (label, prompt) ->
+                                    AssistChip(
+                                        enabled = !isBusy && !voiceRecording,
+                                        onClick = { vm.sendVoiceChat(prompt, autoPlayReply = true) },
+                                        label = { Text(label) },
+                                    )
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            if (isConfigured && ui.voiceTurns.isEmpty()) {
-                item(key = "voice_welcome") {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text("Lena · 语音口语伙伴", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "长按下方「按住说话」（上滑取消），或直接输入英文发给我。回复中的任意英文单词都可以点击查释义并加入词单。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-
-            itemsIndexed(ui.voiceTurns, key = { idx, _ -> "vturn_$idx" }) { idx, (userText, replyText) ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 用户英文气泡
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Surface(
-                            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 4.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
-                            color = selfBubbleBg,
-                            modifier = Modifier.widthIn(max = 290.dp),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                itemsIndexed(ui.voiceTurns, key = { idx, _ -> "vturn_$idx" }) { idx, (userText, replyText) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // 用户英文气泡
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Surface(
+                                shape = RoundedCornerShape(topStart = 14.dp, topEnd = 4.dp, bottomStart = 14.dp, bottomEnd = 14.dp),
+                                color = selfBubbleBg,
+                                modifier = Modifier.widthIn(max = 296.dp),
+                            ) {
                                 Text(
                                     text = userText,
                                     color = selfBubbleFg,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                                 )
                             }
                         }
-                    }
-                    // Lena 回复气泡（支持点词查词卡 + 播放供应商语音）
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth(0.92f),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        // AI 回复气泡（支持点词查释义 + 朗读）
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth(0.92f),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    text = "Lena · 第 ${idx + 1}/$VOICE_TURN_LIMIT 轮",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
+                                ClickableVoiceSentence(
+                                    sentence = replyText,
+                                    contextZh = null,
+                                    ui = ui,
+                                    vm = vm,
                                 )
-                                FilledTonalButton(
-                                    enabled = !isBusy && !voiceRecording,
-                                    onClick = { vm.playVoiceReply(replyText) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("播放回复", style = MaterialTheme.typography.labelMedium)
+                                    Text(
+                                        text = if (idx == 0) "点词可查释义" else "#${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(
+                                        enabled = !isBusy && !voiceRecording,
+                                        onClick = { vm.playVoiceReply(replyText) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_volume),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("朗读", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
-                            ClickableVoiceSentence(
-                                sentence = replyText,
-                                contextZh = null,
-                                ui = ui,
-                                vm = vm,
-                            )
+                        }
+                    }
+                }
+
+                if (turnLimitReached) {
+                    item(key = "turn_limit") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            OutlinedButton(
+                                enabled = !isBusy && !voiceRecording,
+                                onClick = { vm.clearVoiceConversation() },
+                            ) {
+                                Text("本轮已满 $VOICE_TURN_LIMIT 轮 · 开始新对话")
+                            }
                         }
                     }
                 }
             }
 
-            if (ui.voiceCachedTokens != null || ui.voiceAudioStats.entries > 0) {
-                item(key = "voice_stats") {
-                    val parts = buildList {
-                        ui.voiceCachedTokens?.let { add("提示词缓存命中 $it tokens") }
-                        if (ui.voiceAudioStats.entries > 0) {
-                            val mb = String.format(Locale.US, "%.1f MB", ui.voiceAudioStats.bytes / (1024.0 * 1024.0))
-                            add("回复语音缓存 ${ui.voiceAudioStats.entries} 条（$mb，命中 ${ui.voiceAudioStats.hits} 次）")
-                        }
-                    }
-                    Text(
-                        text = parts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-            }
-        }
+            // 微信式精简底部交互栏
+            val isRoutineIdleStatus = ui.voiceStatusText.startsWith("已应用") ||
+                ui.voiceStatusText.startsWith("已更新") ||
+                ui.voiceStatusText.startsWith("已清除") ||
+                ui.voiceStatusText.startsWith("已开始") ||
+                ui.voiceStatusText.startsWith("已完成") ||
+                ui.voiceStatusText.startsWith("收到") ||
+                ui.voiceStatusText.startsWith("转写完成") ||
+                ui.voiceStatusText.startsWith("正在播放")
+            val showActiveBanner = voiceRecording ||
+                livePartialTranscript.isNotBlank() ||
+                ui.voiceBusyLabel != null ||
+                (ui.voiceStatusText.isNotBlank() && !isRoutineIdleStatus)
 
-        // 底部口语输入与按住说话坞站
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, modifier = Modifier.imePadding()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                modifier = Modifier.imePadding(),
             ) {
-                if (livePartialTranscript.isNotBlank()) {
-                    Text(
-                        text = "实时听写：$livePartialTranscript",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                    )
-                } else if (ui.voiceBusyLabel != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (showActiveBanner) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            when {
+                                livePartialTranscript.isNotBlank() -> {
+                                    Text(
+                                        text = livePartialTranscript,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                voiceRecording -> {
+                                    Text(
+                                        text = if (voiceSlideCancelArmed) "松开取消录音"
+                                        else if (voiceHoldMode) "正在听你说英文 · 上滑取消"
+                                        else "正在听你说英文…",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (voiceSlideCancelArmed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                ui.voiceBusyLabel != null -> {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    Text(
+                                        text = ui.voiceBusyLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = ui.voiceStatusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            if (voiceRecording && !voiceHoldMode) {
+                                TextButton(
+                                    onClick = { cancelVoiceRecorder("已取消录音") },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp),
+                                ) {
+                                    Text("取消", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text(ui.voiceBusyLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                } else if (ui.voiceStatusText.isNotBlank()) {
-                    Text(
-                        text = ui.voiceStatusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                    )
-                }
-
-                // 一键切换：语音转文字源 / 转写后自动发 AI / AI 回复播报源
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = useDeviceStt,
-                        onClick = {
-                            if (useDeviceStt && ui.nativePrefs.strictOfflineVoice) {
-                                vm.showToast("离线隐私模式已开启，禁止切换为供应商转写")
-                                return@FilterChip
-                            }
-                            val next = if (useDeviceStt) "provider" else "device"
-                            vm.updateVoiceModePrefs { it.copy(sttSource = next) }
-                        },
-                        label = { Text(if (useDeviceStt) "转字:本机" else "转字:供应商", style = MaterialTheme.typography.labelSmall) },
-                    )
-                    FilterChip(
-                        selected = ui.voiceConfig.autoSendAfterStt,
-                        onClick = {
-                            vm.updateVoiceModePrefs { it.copy(autoSendAfterStt = !it.autoSendAfterStt) }
-                        },
-                        label = { Text(if (ui.voiceConfig.autoSendAfterStt) "说完自动发AI" else "先改草稿", style = MaterialTheme.typography.labelSmall) },
-                    )
-                    FilterChip(
-                        selected = ui.voiceConfig.replyTtsSource != "provider",
-                        onClick = {
-                            if (ui.voiceConfig.replyTtsSource != "provider" && ui.nativePrefs.strictOfflineVoice) {
-                                vm.showToast("离线隐私模式已开启，禁止切换为供应商播报")
-                                return@FilterChip
-                            }
-                            val next = if (ui.voiceConfig.replyTtsSource == "provider") "local" else "provider"
-                            vm.updateVoiceModePrefs { it.copy(replyTtsSource = next) }
-                        },
-                        label = { Text(if (ui.voiceConfig.replyTtsSource == "provider") "播报:供应商" else "播报:本地音色", style = MaterialTheme.typography.labelSmall) },
-                    )
-                }
-
-                if (showHintField) {
-                    OutlinedTextField(
-                        value = hint,
-                        onValueChange = { if (it.length <= VOICE_HINT_LIMIT) hint = it },
-                        singleLine = true,
-                        label = { Text("转写提示词（可选，如话题词/人名）") },
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodySmall,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { if (it.length <= VOICE_DRAFT_LIMIT) draft = it },
-                        enabled = isConfigured && !isBusy && !turnLimitReached,
-                        placeholder = {
-                            Text(
-                                when {
-                                    !isConfigured -> "请先点右上角「供应商」配置接口"
-                                    turnLimitReached -> "已达 $VOICE_TURN_LIMIT 轮，点「新对话」继续"
-                                    else -> "录音自动转写或直接输入英文…"
-                                },
+                        // 语音 / 打字一键切换
+                        IconButton(
+                            enabled = !voiceRecording,
+                            onClick = { inputModeIsText = !inputModeIsText },
+                        ) {
+                            Icon(
+                                painter = painterResource(if (inputModeIsText) R.drawable.ic_mic else R.drawable.ic_keyboard),
+                                contentDescription = if (inputModeIsText) "切换语音说话" else "切换键盘输入",
                             )
-                        },
-                        maxLines = 3,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilledIconButton(
-                        enabled = isConfigured && !isBusy && !voiceRecording && !turnLimitReached && draft.isNotBlank(),
-                        onClick = {
-                            val text = draft.trim()
-                            vm.sendVoiceChat(text, autoPlayReply = true) {
-                                draft = ""
-                            }
-                        },
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送英文")
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // 按住说话 / 短按切换录音按钮（上滑 >= 64dp 取消）
-                    val holdBg = when {
-                        voiceSlideCancelArmed -> MaterialTheme.colorScheme.errorContainer
-                        voiceRecording -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.secondaryContainer
-                    }
-                    val holdFg = when {
-                        voiceSlideCancelArmed -> MaterialTheme.colorScheme.onErrorContainer
-                        voiceRecording -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onSecondaryContainer
-                    }
-                    val latestConfigured by rememberUpdatedState(isConfigured)
-                    val latestBusy by rememberUpdatedState(isBusy)
-                    val latestLimitReached by rememberUpdatedState(turnLimitReached)
-                    val latestRecording by rememberUpdatedState(voiceRecording)
-                    val latestHoldMode by rememberUpdatedState(voiceHoldMode)
-                    val latestStartRecording by rememberUpdatedState { asHold: Boolean -> startVoiceTurnRecording(asHold) }
-                    val latestFinishRecording by rememberUpdatedState { finishVoiceRecorderAndTranscribe() }
-                    val latestCancelRecording by rememberUpdatedState { reason: String? -> cancelVoiceRecorder(reason) }
-                    val latestOpenConfig by rememberUpdatedState { onShowConfigDialogChange(true) }
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isConfigured && !isBusy && !turnLimitReached) holdBg else MaterialTheme.colorScheme.surfaceVariant)
-                            .pointerInput(cancelThresholdPx) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    if (!latestConfigured) {
-                                        latestOpenConfig()
-                                        return@awaitEachGesture
-                                    }
-                                    if (latestBusy || latestLimitReached) return@awaitEachGesture
-                                    if (latestRecording && !latestHoldMode) {
-                                        // 处于点按录音模式，再次点按即结束并转写
-                                        latestFinishRecording()
-                                        return@awaitEachGesture
-                                    }
-                                    val startY = down.position.y
-                                    val startTime = System.currentTimeMillis()
-                                    latestStartRecording(true)
-                                    var canceled = false
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) {
-                                            val heldMs = System.currentTimeMillis() - startTime
-                                            if (canceled || voiceSlideCancels(startY, change.position.y, cancelThresholdPx)) {
-                                                latestCancelRecording("已取消录音")
-                                            } else if (heldMs >= 320L) {
-                                                latestFinishRecording()
-                                            } else {
-                                                // 短按转为「点击结束并转写」模式
-                                                voiceHoldMode = false
-                                                voiceSlideCancelArmed = false
-                                            }
-                                            break
-                                        }
-                                        val shouldCancel = voiceSlideCancels(startY, change.position.y, cancelThresholdPx)
-                                        voiceSlideCancelArmed = shouldCancel
-                                        if (shouldCancel) canceled = true
-                                    }
-                                }
-                            },
-                    ) {
-                        val label = when {
-                            !isConfigured -> "点击配置供应商后开始语音对话"
-                            voiceSlideCancelArmed -> "松开取消本次录音"
-                            voiceRecording && voiceHoldMode -> "正在录音 · 松开转写 · 上滑取消"
-                            voiceRecording -> "正在录音 · 再次点击结束并转写"
-                            else -> "按住说话 / 点击录音（最长 ${VOICE_RECORDING_SECONDS}s）"
                         }
-                        Text(
-                            text = label,
-                            color = if (isConfigured && !isBusy && !turnLimitReached) holdFg else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    TextButton(
-                        onClick = { showHintField = !showHintField },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(if (showHintField) "隐藏提示" else "转写提示", style = MaterialTheme.typography.labelSmall)
+
+                        if (!inputModeIsText) {
+                            val holdBg = when {
+                                voiceSlideCancelArmed -> MaterialTheme.colorScheme.errorContainer
+                                voiceRecording -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.secondaryContainer
+                            }
+                            val holdFg = when {
+                                voiceSlideCancelArmed -> MaterialTheme.colorScheme.onErrorContainer
+                                voiceRecording -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSecondaryContainer
+                            }
+                            val latestConfigured by rememberUpdatedState(isConfigured)
+                            val latestBusy by rememberUpdatedState(isBusy)
+                            val latestLimitReached by rememberUpdatedState(turnLimitReached)
+                            val latestRecording by rememberUpdatedState(voiceRecording)
+                            val latestHoldMode by rememberUpdatedState(voiceHoldMode)
+                            val latestStartRecording by rememberUpdatedState { asHold: Boolean -> startVoiceTurnRecording(asHold) }
+                            val latestFinishRecording by rememberUpdatedState { finishVoiceRecorderAndTranscribe() }
+                            val latestCancelRecording by rememberUpdatedState { reason: String? -> cancelVoiceRecorder(reason) }
+                            val latestOpenConfig by rememberUpdatedState { onShowConfigDialogChange(true) }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(23.dp))
+                                    .background(if (!isBusy && !turnLimitReached) holdBg else MaterialTheme.colorScheme.surfaceVariant)
+                                    .pointerInput(cancelThresholdPx) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (!latestConfigured) {
+                                                latestOpenConfig()
+                                                return@awaitEachGesture
+                                            }
+                                            if (latestBusy || latestLimitReached) return@awaitEachGesture
+                                            if (latestRecording && !latestHoldMode) {
+                                                latestFinishRecording()
+                                                return@awaitEachGesture
+                                            }
+                                            val startY = down.position.y
+                                            val startTime = System.currentTimeMillis()
+                                            latestStartRecording(true)
+                                            var canceled = false
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) {
+                                                    val heldMs = System.currentTimeMillis() - startTime
+                                                    if (canceled || voiceSlideCancels(startY, change.position.y, cancelThresholdPx)) {
+                                                        latestCancelRecording("已取消录音")
+                                                    } else if (heldMs >= 320L) {
+                                                        latestFinishRecording()
+                                                    } else {
+                                                        voiceHoldMode = false
+                                                        voiceSlideCancelArmed = false
+                                                    }
+                                                    break
+                                                }
+                                                val shouldCancel = voiceSlideCancels(startY, change.position.y, cancelThresholdPx)
+                                                voiceSlideCancelArmed = shouldCancel
+                                                if (shouldCancel) canceled = true
+                                            }
+                                        }
+                                    },
+                            ) {
+                                val label = when {
+                                    turnLimitReached -> "已达本轮上限，请开始新对话"
+                                    voiceSlideCancelArmed -> "松开取消录音"
+                                    voiceRecording && voiceHoldMode -> "松开发送 · 上滑取消"
+                                    voiceRecording -> "点此结束并发送"
+                                    isBusy -> ui.voiceBusyLabel ?: "处理中…"
+                                    else -> "按住说话 / 点击录音"
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(if (voiceRecording) R.drawable.ic_stop else R.drawable.ic_mic),
+                                        contentDescription = null,
+                                        tint = if (!isBusy && !turnLimitReached) holdFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = label,
+                                        color = if (!isBusy && !turnLimitReached) holdFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { if (it.length <= VOICE_DRAFT_LIMIT) draft = it },
+                                enabled = !isBusy && !turnLimitReached,
+                                placeholder = {
+                                    Text(
+                                        if (turnLimitReached) "本轮已满，请点右上角新对话" else "输入英文和 AI 聊天…",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(22.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledIconButton(
+                                enabled = !isBusy && !voiceRecording && !turnLimitReached && draft.isNotBlank(),
+                                onClick = {
+                                    val text = draft.trim()
+                                    vm.sendVoiceChat(text, autoPlayReply = true) {
+                                        draft = ""
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送英文")
+                            }
+                        }
                     }
                 }
             }
@@ -1027,6 +918,8 @@ fun VoiceChatPane(
         VoiceProviderConfigDialog(
             vm = vm,
             ui = ui,
+            hint = hint,
+            onHintChange = { if (it.length <= VOICE_HINT_LIMIT) hint = it },
             onDismiss = { onShowConfigDialogChange(false) },
         )
     }
@@ -1086,6 +979,8 @@ private fun ClickableVoiceSentence(
 private fun VoiceProviderConfigDialog(
     vm: LenaViewModel,
     ui: LenaUiState,
+    hint: String,
+    onHintChange: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val cfg = ui.voiceConfig
@@ -1104,6 +999,7 @@ private fun VoiceProviderConfigDialog(
     var verifiedOk by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackIsError by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
     var showPrivacyDetails by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -1143,7 +1039,7 @@ private fun VoiceProviderConfigDialog(
     AlertDialog(
         onDismissRequest = { if (!testing) onDismiss() },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text("配置语音对话供应商") },
+        title = { Text("语音对话设置") },
         text = {
             SecureDialogOverlayGuard()
             val dialogView = LocalView.current
@@ -1167,8 +1063,8 @@ private fun VoiceProviderConfigDialog(
                         verifiedOk = false
                     },
                     singleLine = true,
-                    label = { Text("API 基础地址（支持 HTTP / HTTPS）") },
-                    placeholder = { Text("https://api.openai.com/v1 或 http://192.168.1.5:8000/v1") },
+                    label = { Text("API 基础地址（HTTP / HTTPS）") },
+                    placeholder = { Text("https://api.openai.com/v1") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -1200,21 +1096,98 @@ private fun VoiceProviderConfigDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = chatModel,
+                    onValueChange = {
+                        chatModel = it
+                        verifiedOk = false
+                    },
+                    singleLine = true,
+                    label = { Text("对话模型") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Text("对话交互偏好", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("本机加密保存令牌（默认开）", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("说完自动发给 AI", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "使用 Android Keystore AES-256-GCM 加密，不进学习备份与云备份。关闭则仅存内存并在退出后清除。",
+                            text = "关闭后将先填入输入框供修改再发送",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = autoSendAfterStt, onCheckedChange = { autoSendAfterStt = it })
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("语音转文字", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = sttSource != "provider",
+                            onClick = { sttSource = "device" },
+                            label = { Text("本机识别") },
+                        )
+                        FilterChip(
+                            selected = sttSource == "provider",
+                            onClick = {
+                                if (ui.nativePrefs.strictOfflineVoice) {
+                                    vm.showToast("离线隐私模式已开启，禁止切换为 API 转写")
+                                } else {
+                                    sttSource = "provider"
+                                    showAdvanced = true
+                                }
+                            },
+                            label = { Text("API 转写") },
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("AI 回复朗读", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = replyTtsSource != "provider",
+                            onClick = { replyTtsSource = "local" },
+                            label = { Text("本地音色") },
+                        )
+                        FilterChip(
+                            selected = replyTtsSource == "provider",
+                            onClick = {
+                                if (ui.nativePrefs.strictOfflineVoice) {
+                                    vm.showToast("离线隐私模式已开启，禁止切换为 API 合成")
+                                } else {
+                                    replyTtsSource = "provider"
+                                    showAdvanced = true
+                                }
+                            },
+                            label = { Text("API 合成") },
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("本机加密保存令牌", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Keystore AES-256-GCM 加密，不进备份；关闭后仅存内存。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Switch(checked = persistToken, onCheckedChange = { persistToken = it })
                 }
+
                 if (ui.voiceHasSavedToken || ui.voiceHasTokenInMemory) {
                     TextButton(
                         onClick = {
@@ -1227,54 +1200,76 @@ private fun VoiceProviderConfigDialog(
                         Text("清除已保存的访问令牌", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                OutlinedTextField(
-                    value = chatModel,
-                    onValueChange = {
-                        chatModel = it
-                        verifiedOk = false
-                    },
-                    singleLine = true,
-                    label = { Text("对话模型") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = sttModel,
-                    onValueChange = { sttModel = it },
-                    singleLine = true,
-                    label = { Text("语音转写模型（可选，走本机识别可留空）") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("whisper-1", "gpt-4o-transcribe").forEach { m ->
-                        AssistChip(
-                            onClick = {
-                                sttModel = m
-                                sttSource = "provider"
-                            },
-                            label = { Text(m, style = MaterialTheme.typography.labelSmall) },
-                        )
-                    }
+
+                // 高级选项折叠（转写/合成模型、音色、转写提示词、缓存统计）
+                TextButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    Text(if (showAdvanced) "收起高级选项 ▲" else "高级选项（转写/合成模型、提示词与缓存） ▼")
                 }
-                OutlinedTextField(
-                    value = ttsModel,
-                    onValueChange = { ttsModel = it },
-                    singleLine = true,
-                    label = { Text("语音合成模型（可选，用本地 Kokoro 可留空）") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = voice,
-                    onValueChange = { voice = it },
-                    singleLine = true,
-                    label = { Text("语音对话音色标识（voice）") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("ling", "nearl", "mlynar", "kaltsit", "lemuen", "alloy", "nova", "shimmer", "onyx", "coral", "sage").forEach { v ->
-                        FilterChip(
-                            selected = voice.equals(v, ignoreCase = true),
-                            onClick = { voice = v },
-                            label = { Text(v, style = MaterialTheme.typography.labelSmall) },
+
+                if (showAdvanced) {
+                    OutlinedTextField(
+                        value = sttModel,
+                        onValueChange = { sttModel = it },
+                        singleLine = true,
+                        label = { Text("语音转写模型（走本机识别可留空）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("whisper-1", "gpt-4o-transcribe").forEach { m ->
+                            AssistChip(
+                                onClick = {
+                                    sttModel = m
+                                    if (!ui.nativePrefs.strictOfflineVoice) sttSource = "provider"
+                                },
+                                label = { Text(m, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = ttsModel,
+                        onValueChange = { ttsModel = it },
+                        singleLine = true,
+                        label = { Text("语音合成模型（用本地音色可留空）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = voice,
+                        onValueChange = { voice = it },
+                        singleLine = true,
+                        label = { Text("音色标识（voice）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("ling", "nearl", "mlynar", "kaltsit", "lemuen", "alloy", "nova", "shimmer", "onyx", "coral", "sage").forEach { v ->
+                            FilterChip(
+                                selected = voice.equals(v, ignoreCase = true),
+                                onClick = { voice = v },
+                                label = { Text(v, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = hint,
+                        onValueChange = onHintChange,
+                        singleLine = true,
+                        label = { Text("转写提示词（可选，如话题词/人名）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (ui.voiceCachedTokens != null || ui.voiceAudioStats.entries > 0) {
+                        val statsText = buildList {
+                            ui.voiceCachedTokens?.let { add("提示词缓存命中 $it tokens") }
+                            if (ui.voiceAudioStats.entries > 0) {
+                                val mb = String.format(Locale.US, "%.1f MB", ui.voiceAudioStats.bytes / (1024.0 * 1024.0))
+                                add("回复语音缓存 ${ui.voiceAudioStats.entries} 条（$mb，命中 ${ui.voiceAudioStats.hits} 次）")
+                            }
+                        }.joinToString(" · ")
+                        Text(
+                            text = statsText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -1288,7 +1283,7 @@ private fun VoiceProviderConfigDialog(
                         onClick = {
                             testing = true
                             verifiedOk = false
-                            feedback = "正在测试对话接口（发送 Reply with OK.）…"
+                            feedback = "正在测试对话接口…"
                             feedbackIsError = false
                             scope.launch {
                                 try {
@@ -1313,10 +1308,10 @@ private fun VoiceProviderConfigDialog(
                             }
                         },
                     ) {
-                        Text(if (testing) "测试中…" else "测试对话接口")
+                        Text(if (testing) "测试中…" else "测试连接")
                     }
                     TextButton(onClick = { showPrivacyDetails = !showPrivacyDetails }) {
-                        Text(if (showPrivacyDetails) "收起隐私说明" else "数据隐私说明")
+                        Text(if (showPrivacyDetails) "收起隐私说明" else "数据隐私")
                     }
                 }
 
