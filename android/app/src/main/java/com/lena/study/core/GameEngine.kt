@@ -203,6 +203,20 @@ object GameEngine {
         return result
     }
 
+    /** 与 Web `src/core/random.ts` 完全一致的 FNV-1a + Mulberry32 确定性随机数，确保跨端每日猜词同题。 */
+    internal fun webSeededUnitFloat(seed: String): Double {
+        var h = 2166136261L.toInt()
+        for (i in seed.indices) {
+            h = h xor seed[i].code
+            h *= 16777619
+        }
+        val a = h + 0x6D2B79F5
+        var t = (a xor (a ushr 15)) * (a or 1)
+        t = (t + ((t xor (t ushr 7)) * (t or 61))) xor t
+        val u32 = (t xor (t ushr 14)).toUInt().toDouble()
+        return u32 / 4294967296.0
+    }
+
     fun pickWordleCandidate(words: List<Word>, exclude: Set<String>, seed: String? = null): Word? {
         val primary = words.filter { it.w.length in 5..7 && PURE_ALPHA.matches(it.w) && !exclude.contains(it.w) }
         val fallback = words.filter { it.w.length in 4..8 && PURE_ALPHA.matches(it.w) && !exclude.contains(it.w) }
@@ -212,8 +226,12 @@ object GameEngine {
             else -> words.filter { it.w.length in 4..8 && PURE_ALPHA.matches(it.w) }
         }
         if (list.isEmpty()) return null
-        val rng = if (seed != null) Random(seed.hashCode()) else Random.Default
-        return list[rng.nextInt(list.size)]
+        val idx = if (seed != null) {
+            kotlin.math.floor(webSeededUnitFloat(seed) * list.size).toInt().coerceIn(0, list.lastIndex)
+        } else {
+            Random.Default.nextInt(list.size)
+        }
+        return list[idx]
     }
 
     fun isValidEnglishGuess(

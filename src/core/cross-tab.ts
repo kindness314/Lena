@@ -27,27 +27,36 @@ function markStale(key: string | null): void {
   }
 }
 
+function safeLocalStorage(): Storage | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 写入前单调修订号比对（弥合双标签页几乎同时打开并发写入时 `storage` 事件尚未投递的窗口）。
  * 仅在 `initCrossTabGuard()` 激活后执行比对；若磁盘修订号被其他标签页推进则立即转入陈旧只读态。
  */
 export function verifyAndBumpCrossTabRev(): boolean {
   if (stale) return false;
-  if (!revGuardActive || typeof localStorage === "undefined") return true;
+  const store = safeLocalStorage();
+  if (!revGuardActive || !store) return true;
   try {
-    const diskRev = localStorage.getItem(STORAGE_KEYS.syncRev);
+    const diskRev = store.getItem(STORAGE_KEYS.syncRev);
     if (diskRev !== null && diskRev !== knownRev) {
       markStale(STORAGE_KEYS.syncRev);
       return false;
     }
     const nextRev = `${tabInstanceId}:${++revCounter}`;
     try {
-      localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+      store.setItem(STORAGE_KEYS.syncRev, nextRev);
       knownRev = nextRev;
     } catch {
       if (evictRegenerableCache()) {
         try {
-          localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+          store.setItem(STORAGE_KEYS.syncRev, nextRev);
           knownRev = nextRev;
         } catch {
           /* best effort when storage completely full */
@@ -62,15 +71,16 @@ export function verifyAndBumpCrossTabRev(): boolean {
 
 /** 强制推进跨标签页单调修订号（供备份导入等已校验非陈旧的全量覆盖事务完成后通知其他标签页）。 */
 export function bumpCrossTabRevForce(): void {
-  if (typeof localStorage === "undefined") return;
+  const store = safeLocalStorage();
+  if (!store) return;
   const nextRev = `${tabInstanceId}:${++revCounter}`;
   try {
-    localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+    store.setItem(STORAGE_KEYS.syncRev, nextRev);
     knownRev = nextRev;
   } catch {
     if (evictRegenerableCache()) {
       try {
-        localStorage.setItem(STORAGE_KEYS.syncRev, nextRev);
+        store.setItem(STORAGE_KEYS.syncRev, nextRev);
         knownRev = nextRev;
       } catch {
         /* ignore */
@@ -80,7 +90,8 @@ export function bumpCrossTabRevForce(): void {
 }
 
 function handleStorageEvent(event: StorageEvent): void {
-  if (typeof window !== "undefined" && event.storageArea && event.storageArea !== window.localStorage) {
+  const store = safeLocalStorage();
+  if (store && event.storageArea && event.storageArea !== store) {
     return;
   }
   if (event.key === null || event.key === STORAGE_KEYS.syncRev || CROSS_TAB_GUARD_KEYS.has(event.key)) {
@@ -89,9 +100,10 @@ function handleStorageEvent(event: StorageEvent): void {
 }
 
 export function initCrossTabGuard(): void {
-  if (typeof localStorage !== "undefined" && !revGuardActive) {
+  const store = safeLocalStorage();
+  if (store && !revGuardActive) {
     try {
-      knownRev = localStorage.getItem(STORAGE_KEYS.syncRev);
+      knownRev = store.getItem(STORAGE_KEYS.syncRev);
       revGuardActive = true;
     } catch {
       revGuardActive = false;

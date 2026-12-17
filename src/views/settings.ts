@@ -5,7 +5,8 @@ import {
   clearUnsavedBookCampaign,
   hasBlockedCampaignLoad,
   readBookCampaign,
-  resyncCampaignLoadBlocked,
+  restoreBookCampaignMemory,
+  snapshotBookCampaignMemory,
   writeBookCampaign,
 } from "../core/book-campaign";
 import { writeWordContexts } from "../core/contexts";
@@ -196,6 +197,9 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     return verifyCachedUrls(urls);
   }
 
+  const hasSwController = (): boolean =>
+    typeof navigator !== "undefined" && "serviceWorker" in navigator && Boolean(navigator.serviceWorker.controller);
+
   function makePackRow(title: string, detail: string, files: readonly string[]): HTMLElement {
     const stateText = h("small", { class: "muted", text: supported ? "检测缓存中…" : "当前环境不支持离线缓存" });
     const btn = h("button", {
@@ -213,9 +217,12 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
             const verified = await cacheFiles(files, routeAbort.signal);
             if (!stateText.isConnected) return;
             if (verified) {
-              stateText.textContent = "已离线可用";
+              const swReady = hasSwController();
+              stateText.textContent = swReady ? "已离线可用" : "已缓存，等待离线服务生效";
               btn.textContent = "更新缓存";
-              status.textContent = `「${title}」已完整缓存并核验，断网也可正常使用。`;
+              status.textContent = swReady
+                ? `「${title}」已完整缓存并核验，断网也可正常使用。`
+                : `「${title}」已写入本机缓存，刷新页面待离线服务接管后即可断网使用。`;
             } else {
               stateText.textContent = "缓存未完整落盘，请检查存储空间";
               status.textContent = `「${title}」下载完成但核验未通过，请释放存储空间后重试。`;
@@ -237,7 +244,10 @@ function offlineCard(book: ReturnType<typeof activeBookId>): HTMLElement {
     else {
       void hasAll(files).then((cached) => {
         if (!stateText.isConnected) return;
-        stateText.textContent = cached ? "已离线可用" : "尚未完整缓存（访问对应页面也会逐步缓存）";
+        const swReady = hasSwController();
+        stateText.textContent = cached
+          ? (swReady ? "已离线可用" : "已缓存，等待离线服务生效")
+          : "尚未完整缓存（访问对应页面也会逐步缓存）";
         if (cached) btn.textContent = "更新缓存";
       });
     }
@@ -452,7 +462,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               if (isCrossTabStale() || !verifyAndBumpCrossTabRev()) {
                 throw new Error("检测到其他标签页已修改学习进度，请刷新本页后再导入备份。");
               }
-              const wasCampaignBlocked = hasBlockedCampaignLoad();
+              const prevCampaignMem = snapshotBookCampaignMemory();
               const current = campaign ? readBookCampaign() : undefined;
               const nextCampaign =
                 campaignMode === "legacy" && current && campaign
@@ -478,8 +488,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                 }
               };
               const rollbackAll = (): boolean => {
-                clearUnsavedBookCampaign();
-                // 先清空所有可能已写入的新键与偏好键腾出满额空间，再按「先核心 state、后辅助键」恢复原始快照
+                // 先清空所有可能已写入的新键与偏好键腾出满额空间，再按「先核心 state、后辅助键」恢复原始快照与内存主线缓冲
                 for (const key of [
                   STORAGE_KEYS.wordContexts,
                   STORAGE_KEYS.importsV2,
@@ -493,7 +502,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                 try {
                   if (previousState !== null) localStorage.setItem(STORAGE_KEY, previousState);
                 } catch {
-                  resyncCampaignLoadBlocked(wasCampaignBlocked);
+                  restoreBookCampaignMemory(prevCampaignMem);
                   throw new Error("无法恢复原有学习数据，请检查本机存储后从备份恢复。");
                 }
                 const auxOk = [
@@ -503,7 +512,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
                   restoreRawKey(STORAGE_KEYS.wordContexts, previousContextsRaw),
                   restoreWorkspacePrefsRaw(previousPrefs),
                 ].every(Boolean);
-                resyncCampaignLoadBlocked(wasCampaignBlocked);
+                restoreBookCampaignMemory(prevCampaignMem);
                 return auxOk;
               };
               const failWithRollback = (msg: string): never => {
@@ -540,7 +549,30 @@ export function renderSettings(ctx: Ctx): HTMLElement {
               if (prefs && !writeWorkspacePrefs(prefs, { replace: true, force: true })) {
                 failWithRollback("无法写入偏好设置（可能存储空间不足）");
               }
+              let holdReloadForUnsavedCampaign = false;
+              if (nextCampaign && current) {
+                clearUnsavedBookCampaign();
+              } else if (prevCampaignMem.unsaved) {
+                // retain 模式若存在因配额不足滞留在内存的未落盘剧情，在释放缓存后尝试先安全落盘；若仍失败则禁止重载以免丢失内存进度
+                if (!writeBookCampaign(prevCampaignMem.unsaved, { force: true })) {
+                  holdReloadForUnsavedCampaign = true;
+                }
+              }
               bumpCrossTabRevForce();
+              if (holdReloadForUnsavedCampaign) {
+                // 清空旧存档全部自有属性（含 bookChats/visitDays/log 等可选字段）再写入新存档，同时锁定全部写盘入口防旧视图控件覆写
+                const stRecord = st as unknown as Record<string, unknown>;
+                for (const key of Object.keys(stRecord)) {
+                  delete stRecord[key];
+                }
+                Object.assign(st, structuredClone(state));
+                ctx.save = () => {};
+                ctx.selectBook = () => {};
+                ctx.regen = () => {};
+                clearPreview();
+                backupStatus.textContent = "核心学习数据已导入，但本机存储空间仍不足以保存未落盘的主线剧情，已同步最新进度并保留未落盘剧情在当前内存中（暂缓自动刷新，请立即点击「导出备份」或清理空间后手动刷新）。";
+                return;
+              }
             } catch (err) {
               backupStatus.textContent = `导入失败：${(err as Error).message}`;
               confirm.disabled = false;

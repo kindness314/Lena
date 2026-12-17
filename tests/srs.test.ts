@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answerBox, INTERVALS, isLeech, rateBox } from "../src/core/srs";
+import type { WordState } from "../src/core/types";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -99,5 +100,35 @@ describe("answerBox & rateBox", () => {
     expect(isLeech({ box: 0, due: 0, seen: 0, wrong: 2 })).toBe(false);
     expect(isLeech({ box: 0, due: 0, seen: 2, wrong: 3 })).toBe(true);
     expect(isLeech({ box: 2, due: 0, seen: 5, wrong: 3 })).toBe(false);
+  });
+
+  it("caps repeated early-review bonuses at next-box / 240d ceiling and keeps easy within 240 days (J-21)", () => {
+    const now = 1_000_000;
+    let cur: WordState = { box: 1, due: now + 2 * DAY_MS, seen: 2, wrong: 0, s: 2, d: 5 };
+    for (let i = 0; i < 40; i++) {
+      cur = rateBox(cur, "easy", now);
+    }
+    expect(cur.box).toBe(1);
+    expect(cur.due - now).toBeLessThanOrEqual(INTERVALS[2]);
+    expect(cur.s).toBeLessThanOrEqual(4);
+
+    // P1-11: 历史已超限的 box 1 状态（due=+10d, s=10）在提前巩固时也必须收敛到下一盒 4 天上限内
+    const historicalOver = { box: 1, due: now + 10 * DAY_MS, seen: 2, wrong: 0, s: 10, d: 5 };
+    const clampedHard = rateBox(historicalOver, "hard", now);
+    const clampedEasy = rateBox(historicalOver, "easy", now);
+    expect(clampedHard.due - now).toBeLessThanOrEqual(INTERVALS[2]);
+    expect(clampedEasy.due - now).toBeLessThanOrEqual(INTERVALS[2]);
+    expect(clampedEasy.s).toBeLessThanOrEqual(4);
+
+    const maxBox5 = { box: 5, due: now, seen: 20, wrong: 0, s: 240, d: 2 };
+    const againMax = rateBox(maxBox5, "again", now);
+    const hardMax = rateBox(maxBox5, "hard", now);
+    const goodMax = rateBox(maxBox5, "good", now);
+    const easyMax = rateBox(maxBox5, "easy", now);
+    expect(againMax.due).toBeLessThan(hardMax.due);
+    expect(hardMax.due).toBeLessThanOrEqual(goodMax.due);
+    expect(goodMax.due).toBeLessThanOrEqual(easyMax.due);
+    expect(easyMax.due - now).toBeLessThanOrEqual(240 * DAY_MS);
+    expect(easyMax.s).toBeLessThanOrEqual(240);
   });
 });

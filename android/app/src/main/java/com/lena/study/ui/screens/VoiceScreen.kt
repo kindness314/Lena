@@ -146,6 +146,7 @@ fun VoiceChatPane(
     var voiceRecording by remember { mutableStateOf(false) }
     var voiceHoldMode by remember { mutableStateOf(false) }
     var voiceSlideCancelArmed by remember { mutableStateOf(false) }
+    var providerRecSessionGen by remember { mutableLongStateOf(0L) }
     var livePartialTranscript by remember { mutableStateOf("") }
     val voiceRecFile = remember(context) { File(context.cacheDir, "lena_voice_turn.m4a") }
     var voiceRecorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -171,7 +172,13 @@ fun VoiceChatPane(
         shadowPlaying = false
     }
 
+    var voiceScreenActive by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) {
+        onDispose { voiceScreenActive = false }
+    }
+
     fun handleTranscribedText(recognized: String, allowAutoSend: Boolean = true) {
+        if (!voiceScreenActive) return
         val clean = recognized.trim()
         if (clean.isEmpty()) return
         val combined = listOf(draft.trim(), clean).filter { it.isNotEmpty() }.joinToString(" ")
@@ -180,7 +187,8 @@ fun VoiceChatPane(
             return
         }
         draft = combined
-        if (allowAutoSend && ui.voiceConfig.autoSendAfterStt) {
+        // 实时读取 ViewModel 最新开关，避免转写期间关闭「说完自动发AI」仍按旧闭包自动上传
+        if (allowAutoSend && vm.isAutoSendAfterSttEnabled()) {
             vm.sendVoiceChat(combined, autoPlayReply = true, onSent = { draft = "" })
         }
     }
@@ -230,7 +238,13 @@ fun VoiceChatPane(
             vm.showToast("没有录到清晰音频，请按住稍长一点重试")
             return
         }
-        vm.transcribeVoiceFile(voiceRecFile, hint) { text ->
+        val capturedGen = providerRecSessionGen
+        if (capturedGen != vm.currentVoiceSessionGen()) {
+            runCatching { voiceRecFile.delete() }
+            vm.showToast("语音会话或隐私设置已变更，已丢弃旧录音")
+            return
+        }
+        vm.transcribeVoiceFile(voiceRecFile, hint, expectedSessionGen = capturedGen) { text ->
             handleTranscribedText(text)
         }
     }
@@ -320,9 +334,11 @@ fun VoiceChatPane(
         } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             if (ui.voiceConfig.sttModel.isNotBlank()) {
                 vm.showToast("本机无系统语音识别服务，已自动切用供应商转写")
+                val startedGen = vm.currentVoiceSessionGen()
                 startMediaRecorder(
                     target = voiceRecFile,
                     onReady = { rec ->
+                        providerRecSessionGen = startedGen
                         voiceRecorderRef = rec
                         voiceRecording = true
                         voiceHoldMode = asHold
@@ -342,6 +358,7 @@ fun VoiceChatPane(
         } else {
             SpeechRecognizer.createSpeechRecognizer(context)
         }
+        val recSessionGen = vm.currentVoiceSessionGen()
         speechRecognizerRef = recognizer
         livePartialTranscript = ""
         recognizer.setRecognitionListener(object : RecognitionListener {
@@ -350,11 +367,16 @@ fun VoiceChatPane(
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() {
+                if (recSessionGen != vm.currentVoiceSessionGen() || speechRecognizerRef !== recognizer) return
                 voiceRecording = false
                 voiceHoldMode = false
             }
 
             override fun onError(error: Int) {
+                if (recSessionGen != vm.currentVoiceSessionGen() || speechRecognizerRef !== recognizer) {
+                    runCatching { recognizer.destroy() }
+                    return
+                }
                 val partial = livePartialTranscript.trim()
                 destroyDeviceRecognizer()
                 voiceRecording = false
@@ -375,6 +397,10 @@ fun VoiceChatPane(
             }
 
             override fun onResults(results: Bundle?) {
+                if (recSessionGen != vm.currentVoiceSessionGen() || speechRecognizerRef !== recognizer) {
+                    runCatching { recognizer.destroy() }
+                    return
+                }
                 val finalText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.trim().orEmpty()
                 val partialFallback = livePartialTranscript.trim()
@@ -393,6 +419,7 @@ fun VoiceChatPane(
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
+                if (recSessionGen != vm.currentVoiceSessionGen() || speechRecognizerRef !== recognizer) return
                 val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.trim().orEmpty()
                 if (partial.isNotEmpty()) livePartialTranscript = partial
@@ -452,9 +479,11 @@ fun VoiceChatPane(
             } else if (ui.nativePrefs.strictOfflineVoice) {
                 vm.showToast("已开启离线隐私模式，禁止上传录音到外部语音供应商，请切回本机识别或手动输入")
             } else {
+                val startedGen = vm.currentVoiceSessionGen()
                 startMediaRecorder(
                     target = voiceRecFile,
                     onReady = { rec ->
+                        providerRecSessionGen = startedGen
                         voiceRecorderRef = rec
                         voiceRecording = true
                         voiceHoldMode = asHold
@@ -1262,16 +1291,24 @@ private fun VoiceProviderConfigDialog(
                             feedback = "正在测试对话接口（发送 Reply with OK.）…"
                             feedbackIsError = false
                             scope.launch {
-                                val res = vm.verifyVoiceProviderChat(currentDraftConfig(), tokenInput)
-                                testing = false
-                                res.onSuccess {
-                                    verifiedOk = true
-                                    feedback = "对话接口测试通过。"
-                                    feedbackIsError = false
-                                }.onFailure { err ->
+                                try {
+                                    val res = vm.verifyVoiceProviderChat(currentDraftConfig(), tokenInput)
+                                    res.onSuccess {
+                                        verifiedOk = true
+                                        feedback = "对话接口测试通过。"
+                                        feedbackIsError = false
+                                    }.onFailure { err ->
+                                        verifiedOk = false
+                                        feedback = "测试失败：${err.message ?: "请检查网络或配置"}"
+                                        feedbackIsError = true
+                                    }
+                                } catch (ce: kotlinx.coroutines.CancellationException) {
                                     verifiedOk = false
-                                    feedback = "测试失败：${err.message ?: "请检查网络或配置"}"
+                                    feedback = "测试已取消。"
                                     feedbackIsError = true
+                                    throw ce
+                                } finally {
+                                    testing = false
                                 }
                             }
                         },

@@ -285,6 +285,13 @@ fun ReadScreen(
         }
     }
 
+    LaunchedEffect(ui.pendingOpenArticleId) {
+        val targetId = ui.pendingOpenArticleId ?: return@LaunchedEffect
+        vm.consumePendingOpenArticleId()
+        subTabName = ReadSubTab.IMPORTED.name
+        openArticleById(targetId, "imported")
+    }
+
     BackHandler(enabled = openedArticleId != null || openedBookKey != null || loadingArticle) {
         cancelPendingOpen()
         if (openedArticleId != null) {
@@ -1712,11 +1719,15 @@ private fun ImportedArticlesPane(
                 Button(
                     enabled = pasteBody.isNotBlank(),
                     onClick = {
-                        val added = vm.importUserArticle(pasteTitle, pasteBody)
+                        val titleCopy = pasteTitle
+                        val bodyCopy = pasteBody
                         pasteTitle = ""
                         pasteBody = ""
                         showPasteDialog = false
-                        if (added != null) onOpen(added)
+                        paneScope.launch {
+                            val added = vm.importUserArticle(titleCopy, bodyCopy)
+                            if (added != null) onOpen(added)
+                        }
                     },
                 ) { Text("导入并阅读") }
             },

@@ -226,10 +226,13 @@ class MainActivity : ComponentActivity() {
         }.getOrNull() ?: return
         val (title, sharedText) = extracted
         if (sharedText.isEmpty()) return
-        vm.prepareShareImport(title = title, rawBody = sharedText)
-        runCatching {
-            intent.removeExtra(Intent.EXTRA_TEXT)
-            intent.removeExtra(Intent.EXTRA_SUBJECT)
+        vm.prepareShareImport(title = title, rawBody = sharedText) { persisted ->
+            if (persisted) {
+                runCatching {
+                    intent.removeExtra(Intent.EXTRA_TEXT)
+                    intent.removeExtra(Intent.EXTRA_SUBJECT)
+                }
+            }
         }
     }
 

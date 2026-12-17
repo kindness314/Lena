@@ -51,17 +51,18 @@ export function setImported(article: Article): void {
   if (totalArticleChars > MAX_IMPORT_CHARS) {
     throw new Error(`单篇文章上限 ${MAX_IMPORT_CHARS.toLocaleString("zh-CN")} 字符，请拆分后导入。`);
   }
-  const existing = getImportedList().filter(item => item.id !== article.id);
-  const next = [article, ...existing].slice(0, MAX_IMPORTS);
-  let sum = 0;
-  const bounded: Article[] = [];
-  for (const item of next) {
-    const len = item.paragraphs.join("\n").length;
-    if (bounded.length > 0 && sum + len > MAX_IMPORTS_TOTAL_CHARS) break;
-    sum += len;
-    bounded.push(item);
+  const currentList = getImportedList();
+  const isUpdate = currentList.some((item) => item.id === article.id);
+  const existing = currentList.filter((item) => item.id !== article.id);
+  if (!isUpdate && existing.length >= MAX_IMPORTS) {
+    throw new Error(`本机自导入文章已达 ${MAX_IMPORTS} 篇上限，请先删除不需要的旧文章再导入。`);
   }
-  if (!writeImportedArticles(bounded)) {
+  const next = [article, ...existing];
+  const totalCharsAll = next.reduce((acc, item) => acc + item.paragraphs.join("\n").length, 0);
+  if (totalCharsAll > MAX_IMPORTS_TOTAL_CHARS) {
+    throw new Error(`本机自导入文章总字数已达 ${MAX_IMPORTS_TOTAL_CHARS.toLocaleString("zh-CN")} 字符上限，请先删除几篇旧文章再导入。`);
+  }
+  if (!writeImportedArticles(next)) {
     throw new Error("本机存储空间不足，请先删除几篇旧导入文章再试。");
   }
 }
@@ -133,6 +134,7 @@ export function makeCtx(
   books?: Wordbooks,
   details: WordDetails = {},
   bookCounts?: Partial<Record<BookId, number>>,
+  options?: { skipInitialSave?: boolean },
 ): Ctx {
   const active = activeBookId(state);
   mergeLookup(lookup, words, books, forms);
@@ -161,7 +163,7 @@ export function makeCtx(
       ctx.targets = new Set(ctx.words.map((w) => w.id));
       state.chat = saved?.chat.day === day ? saved.chat : { day: "", msgs: [], idx: 0 };
       state.storySeen = saved?.chat.day === day ? saved.storySeen : 0;
-      saveState(state);
+      ctx.save();
     },
     save: () => saveState(state),
     regen: (day?: string) => {
@@ -169,7 +171,9 @@ export function makeCtx(
       ctx.save();
     },
   };
-  if (state.chat.day === localDay(Date.now()) && refreshPendingChatExamples(state.chat, selected, sentences)) ctx.save();
+  if (state.chat.day === localDay(Date.now()) && refreshPendingChatExamples(state.chat, selected, sentences) && !options?.skipInitialSave) {
+    ctx.save();
+  }
   return ctx;
 }
 

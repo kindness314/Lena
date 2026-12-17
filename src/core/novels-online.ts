@@ -1002,6 +1002,45 @@ export async function fetchOnlineNovelChapter(
   return { title: resolvedTitle, paragraphs, truncated };
 }
 
+/** 按句边界无损拆分超长英文段落，避免 AI 翻译静默截断丢字。 */
+export function splitParagraphForTranslation(text: string, maxChars = 1500): string[] {
+  const clean = cleanText(text);
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+  const out: string[] = [];
+  let start = 0;
+  while (start < clean.length) {
+    const remaining = clean.length - start;
+    if (remaining <= maxChars) {
+      out.push(clean.slice(start).trim());
+      break;
+    }
+    const limit = start + maxChars;
+    let cut = -1;
+    for (let i = limit; i >= start + Math.floor(maxChars / 2); i--) {
+      const ch = clean[i - 1];
+      if ((ch === "." || ch === "!" || ch === "?" || ch === ";") && i < clean.length && /\s/.test(clean[i]!)) {
+        cut = i;
+        break;
+      }
+    }
+    if (cut < 0) {
+      const sp = clean.lastIndexOf(" ", limit);
+      cut = sp > start + Math.floor(maxChars / 2) ? sp : limit;
+    }
+    // 避免拆断 UTF-16 代理对（高代理项 0xD800–0xDBFF）
+    if (cut > start + 1 && cut < clean.length) {
+      const prevCode = clean.charCodeAt(cut - 1);
+      if (prevCode >= 0xd800 && prevCode <= 0xdbff) cut--;
+    }
+    const piece = clean.slice(start, cut).trim();
+    if (piece) out.push(piece);
+    start = cut;
+    while (start < clean.length && /\s/.test(clean[start]!)) start++;
+  }
+  return out;
+}
+
 export function parseNumberedTranslationBatch(reply: string, expected: number): string[] | null {
   const re = /\[\[\s*\[?\s*(\d+)\s*\]?\s*\]\]/g;
   const matches = [...reply.matchAll(re)];
@@ -1013,7 +1052,7 @@ export function parseNumberedTranslationBatch(reply: string, expected: number): 
     if (idx !== i || out[idx] !== undefined) return null;
     const start = (m.index ?? 0) + m[0].length;
     const end = matches[i + 1]?.index ?? reply.length;
-    const val = cleanText(reply.slice(start, end)).slice(0, 1800);
+    const val = cleanText(reply.slice(start, end));
     if (!val) return null;
     out[idx] = val;
   }
@@ -1021,7 +1060,7 @@ export function parseNumberedTranslationBatch(reply: string, expected: number): 
 }
 
 /**
- * 使用用户自配 BYOK 对话接口按需逐段生成自然中文双语对照（零内置密钥，严格受 AbortSignal 控制）。
+ * 使用用户自配 BYOK 对话接口按需逐段生成自然中文双语对照（超长段自动按句拆块翻译后合并，零静默截断、零内置密钥）。
  */
 export async function translateParagraphsWithByok(
   paragraphs: readonly string[],
@@ -1030,15 +1069,37 @@ export async function translateParagraphsWithByok(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const BATCH_SIZE = 5;
+  const MAX_BATCH_CHARS = 4500;
   const total = paragraphs.length;
-  const result = new Array<string>(total).fill("");
+  const paraParts: string[][] = Array.from({ length: total }, () => []);
+  const paraRemaining = new Array<number>(total).fill(0);
+  const chunks: Array<{ paraIdx: number; text: string }> = [];
+
+  for (let i = 0; i < total; i++) {
+    const pieces = splitParagraphForTranslation(paragraphs[i] ?? "", 1500);
+    paraRemaining[i] = pieces.length;
+    for (const piece of pieces) {
+      chunks.push({ paraIdx: i, text: piece });
+    }
+  }
+
+  let completedParas = paraRemaining.filter((n) => n === 0).length;
   const sysPrompt =
     "You are a literary English-to-Simplified-Chinese translator. Translate each numbered English paragraph faithfully and naturally into Simplified Chinese. Preserve every marker [[[0]]], [[[1]]], ... exactly in order, with no extra commentary.";
 
-  for (let start = 0; start < total; start += BATCH_SIZE) {
+  let cursor = 0;
+  while (cursor < chunks.length) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const slice = paragraphs.slice(start, start + BATCH_SIZE);
-    const prompt = slice.map((p, idx) => `[[[${idx}]]] ${p.slice(0, 1600)}`).join("\n\n");
+    const batch: Array<{ paraIdx: number; text: string }> = [];
+    let batchChars = 0;
+    while (cursor < chunks.length && batch.length < BATCH_SIZE) {
+      const next = chunks[cursor]!;
+      if (batch.length > 0 && batchChars + next.text.length > MAX_BATCH_CHARS) break;
+      batch.push(next);
+      batchChars += next.text.length;
+      cursor++;
+    }
+    const prompt = batch.map((c, idx) => `[[[${idx}]]] ${c.text}`).join("\n\n");
     const reply = await client.chat(
       [
         { role: "system", content: sysPrompt },
@@ -1046,23 +1107,38 @@ export async function translateParagraphsWithByok(
       ],
       signal,
     );
-    const parsed = parseNumberedTranslationBatch(reply.text, slice.length);
+    const parsed = reply.truncated ? null : parseNumberedTranslationBatch(reply.text, batch.length);
     if (parsed) {
-      for (let i = 0; i < parsed.length; i++) result[start + i] = parsed[i]!;
+      for (let i = 0; i < parsed.length; i++) {
+        const pIdx = batch[i]!.paraIdx;
+        paraParts[pIdx]!.push(parsed[i]!);
+        if (--paraRemaining[pIdx]! === 0) completedParas++;
+      }
     } else {
-      for (let i = 0; i < slice.length; i++) {
+      for (let i = 0; i < batch.length; i++) {
         if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
         const single = await client.chat(
           [
             { role: "system", content: "Translate the English paragraph into natural Simplified Chinese. Output only the Chinese translation." },
-            { role: "user", content: slice[i]!.slice(0, 1600) },
+            { role: "user", content: batch[i]!.text },
           ],
           signal,
         );
-        result[start + i] = cleanText(single.text).slice(0, 1800);
+        if (single.truncated) {
+          throw new Error("模型输出达到长度上限，译文被截断，请更换输出上限更高的模型后重试。");
+        }
+        const pIdx = batch[i]!.paraIdx;
+        paraParts[pIdx]!.push(cleanText(single.text));
+        if (--paraRemaining[pIdx]! === 0) completedParas++;
       }
     }
-    onProgress?.(Math.min(total, start + slice.length), total);
+    onProgress?.(Math.min(total, completedParas), total);
   }
-  return result;
+  return paraParts.map((parts) => {
+    const joined = parts.join("");
+    if (joined.length > 4000) {
+      throw new Error("单段译文超过 4000 字持久化上限，请将超长段落拆分后再翻译。");
+    }
+    return joined;
+  });
 }

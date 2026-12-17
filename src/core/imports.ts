@@ -8,6 +8,16 @@ export const MAX_IMPORTS = 30;
 export const MAX_IMPORT_CHARS = 50_000;
 export const MAX_IMPORTS_TOTAL_CHARS = 900_000;
 
+function safeTakeChars(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  let cut = maxChars;
+  if (cut > 0) {
+    const code = text.charCodeAt(cut - 1);
+    if (code >= 0xd800 && code <= 0xdbff) cut--;
+  }
+  return text.slice(0, cut);
+}
+
 export function isImportedArticleId(id: string): boolean {
   return id.startsWith("own") || id.startsWith("user_");
 }
@@ -38,7 +48,7 @@ export function sanitizeImportedArticle(raw: unknown, fallbackId: string): Artic
     rawZh && rawZh.length > 0
       ? paragraphs.map((_, idx) => {
           const item = rawZh[idx];
-          return typeof item === "string" ? item.trim().slice(0, 2000) : "";
+          return typeof item === "string" ? safeTakeChars(item.trim(), 4000) : "";
         })
       : undefined;
   return {

@@ -49,7 +49,51 @@ function preserveCorruptCampaign(raw: string): void {
   }
 }
 
+export interface BookCampaignMemorySnapshot {
+  unsaved?: BookCampaign;
+  blocked: boolean;
+  corruptRaw: string | null;
+}
+
+export function snapshotBookCampaignMemory(): BookCampaignMemorySnapshot {
+  return {
+    unsaved: unsaved ? structuredClone(unsaved) : undefined,
+    blocked: campaignLoadBlocked,
+    corruptRaw: corruptCampaignRaw,
+  };
+}
+
+export function restoreBookCampaignMemory(snap: BookCampaignMemorySnapshot): void {
+  const prevBlocked = campaignLoadBlocked;
+  unsaved = snap.unsaved ? structuredClone(snap.unsaved) : undefined;
+  campaignLoadBlocked = snap.blocked;
+  corruptCampaignRaw = snap.corruptRaw;
+  if (prevBlocked !== campaignLoadBlocked) emitCampaignStatus();
+}
+
 export function resetCorruptCampaign(): boolean {
+  // 必须明确处于损坏保护态且持有原始损坏串；未损坏的健康存档严禁被重置接口清空
+  if (!campaignLoadBlocked || corruptCampaignRaw === null) {
+    return false;
+  }
+  if (isCrossTabStale()) {
+    emitCampaignStatus();
+    return false;
+  }
+  try {
+    const diskNow = localStorage.getItem(storageKey);
+    if (diskNow !== corruptCampaignRaw) {
+      emitCampaignStatus();
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  // 确认磁盘仍为同一损坏串后再校验并推进跨标签页修订号，避免拒绝重置时产生多余修订
+  if (!verifyAndBumpCrossTabRev()) {
+    emitCampaignStatus();
+    return false;
+  }
   const fresh = newBookCampaign();
   const ok = writeBookCampaign(fresh, { force: true });
   if (!ok) {

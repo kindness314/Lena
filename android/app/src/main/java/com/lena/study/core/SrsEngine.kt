@@ -128,7 +128,7 @@ object SrsEngine {
 
     /**
      * 四档主动回忆（轻量 FSRS）：
-     * - 任意盒位及提前巩固下严格满足 again < hard < good < easy；
+     * - 未触达封顶前严格满足 again < hard < good < easy；达到下一盒提前封顶或 240 天硬上限时满足 again < hard <= good <= easy <= cap；
      * - 提前巩固（s.due > now）不跳盒，仅平滑加固稳定度，防 5 分钟刷满 box 5。
      */
     fun rateBox(
@@ -165,11 +165,24 @@ object SrsEngine {
         }
 
         if (isEarly) {
-            val keepDue = max(s.due.coerceAtMost(MAX_EPOCH_MS), safeAddMs(now, 18 * HOUR_MS))
+            val maxDue = safeAddMs(now, (MAX_STABILITY_DAYS * DAY_MS).roundToLong())
+            val boxCapMs = if (safeBox < INTERVALS.lastIndex) {
+                INTERVALS[safeBox + 1]
+            } else {
+                (MAX_STABILITY_DAYS * DAY_MS).roundToLong()
+            }
+            val earlyCapDue = min(maxDue, safeAddMs(now, boxCapMs))
+            val keepDue = min(earlyCapDue, max(s.due.coerceAtMost(MAX_EPOCH_MS), safeAddMs(now, 18 * HOUR_MS)))
             val bonusMs = when (rating) {
                 RecallRating.EASY -> 12 * HOUR_MS
                 RecallRating.GOOD -> 4 * HOUR_MS
                 else -> 0L
+            }
+            val cappedDue = min(earlyCapDue, safeAddMs(keepDue, bonusMs))
+            val maxEarlyS = if (safeBox < BOX_DAYS.lastIndex) {
+                BOX_DAYS[safeBox + 1]
+            } else {
+                MAX_STABILITY_DAYS
             }
             val dDelta = when (rating) {
                 RecallRating.EASY -> -0.2
@@ -178,10 +191,10 @@ object SrsEngine {
             }
             return WordState(
                 box = s.box,
-                due = safeAddMs(keepDue, bonusMs),
+                due = cappedDue,
                 seen = s.seen,
                 wrong = s.wrong,
-                s = clamp(round1(prevS + if (rating == RecallRating.EASY) 0.5 else 0.2), 0.5, MAX_STABILITY_DAYS),
+                s = clamp(round1(prevS + if (rating == RecallRating.EASY) 0.5 else 0.2), 0.5, min(MAX_STABILITY_DAYS, maxEarlyS)),
                 d = clamp(round1(prevD + dDelta), 1.0, 10.0),
                 lapses = lapses,
                 last = now,
@@ -209,13 +222,14 @@ object SrsEngine {
 
         val goodNext = answerBox(s, true, now)
         val box = min(safeBox + 2, INTERVALS.lastIndex)
+        val maxInterval = (MAX_STABILITY_DAYS * DAY_MS).roundToLong()
         var interval = INTERVALS[box]
         if (safeBox >= INTERVALS.lastIndex - 1) {
             val factor = clamp(2.6 - (prevD - 5.0) * 0.08, 1.8, 2.8)
             val days = clamp(jsRound(max(15.0, prevS) * factor), 30.0, MAX_STABILITY_DAYS)
             interval = max(interval, (days * DAY_MS).roundToLong())
         }
-        interval = max(interval, goodNext.due - now + DAY_MS)
+        interval = min(maxInterval, max(interval, goodNext.due - now + DAY_MS))
         return WordState(
             box = box,
             due = safeAddMs(now, interval),

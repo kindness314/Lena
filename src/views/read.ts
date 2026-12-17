@@ -376,16 +376,37 @@ export function reader(
   }) as HTMLInputElement;
   const trStatus = h("p", { class: "muted tiny", attrs: { role: "status" } });
   const trRunBtn = h("button", { class: "chip", text: "开始翻译本篇", attrs: { type: "button" } }) as HTMLButtonElement;
+  let translating = false;
+  let translateSeq = 0;
+  let translateAc: AbortController | null = null;
+  const cancelTranslation = (clearStatus = false): void => {
+    translateSeq++;
+    translateAc?.abort();
+    translateAc = null;
+    trToken.value = "";
+    if (translating) {
+      translating = false;
+      trRunBtn.disabled = false;
+      zhButton.disabled = false;
+      zhButton.textContent = hasZh ? (showTranslation ? "隐藏译文" : "显示译文") : "AI 双语翻译";
+      if (clearStatus && trStatus.isConnected) trStatus.textContent = "已取消翻译。";
+    }
+  };
   const trCancelBtn = h("button", {
     class: "chip quiet",
     text: "取消",
     attrs: { type: "button" },
     on: {
       click: () => {
-        trToken.value = "";
+        cancelTranslation(true);
         translateDlg.close();
       },
     },
+  });
+  translateDlg.addEventListener("cancel", () => cancelTranslation(true));
+  translateDlg.addEventListener("close", () => {
+    if (translating) cancelTranslation(false);
+    else trToken.value = "";
   });
   translateDlg.append(
     h(
@@ -403,9 +424,12 @@ export function reader(
       h("div", { class: "row" }, trRunBtn, trCancelBtn),
     ),
   );
-  let translating = false;
-  window.addEventListener("pagehide", () => { trToken.value = ""; if (translateDlg.open) translateDlg.close(); }, { signal: ac.signal });
-  window.addEventListener("route:before", () => { trToken.value = ""; if (translateDlg.open) translateDlg.close(); }, { signal: ac.signal });
+  const cleanupTranslateOnLeave = (): void => {
+    cancelTranslation(false);
+    if (translateDlg.open) translateDlg.close();
+  };
+  ac.signal.addEventListener("abort", cleanupTranslateOnLeave, { once: true });
+  window.addEventListener("pagehide", cleanupTranslateOnLeave, { signal: ac.signal });
 
   const applyTranslatedZh = (list: string[]): void => {
     zhEls.forEach((el) => el.remove());
@@ -436,6 +460,13 @@ export function reader(
       trStatus.textContent = "请填写 HTTPS API 基础地址和对话模型名称。";
       return;
     }
+    const mySeq = ++translateSeq;
+    const myAc = new AbortController();
+    translateAc = myAc;
+    const onParentAbort = () => myAc.abort();
+    if (ac.signal.aborted) myAc.abort();
+    else ac.signal.addEventListener("abort", onParentAbort, { once: true });
+
     translating = true;
     trRunBtn.disabled = true;
     zhButton.disabled = true;
@@ -454,24 +485,28 @@ export function reader(
         paras,
         client,
         (done, total) => {
-          if (!trStatus.isConnected) return;
+          if (translateSeq !== mySeq || myAc.signal.aborted || !trStatus.isConnected) return;
           trStatus.textContent = `正在翻译第 ${done} / ${total} 段…`;
           zhButton.textContent = `翻译中 ${done}/${total}`;
         },
-        ac.signal,
+        myAc.signal,
       );
-      if (ac.signal.aborted || !container.isConnected) return;
+      if (translateSeq !== mySeq || myAc.signal.aborted || !container.isConnected) return;
       applyTranslatedZh(translated);
       trToken.value = "";
       if (translateDlg.open) translateDlg.close();
     } catch (err) {
-      if (ac.signal.aborted) return;
+      if (translateSeq !== mySeq || myAc.signal.aborted) return;
       trStatus.textContent = err instanceof Error ? err.message : "翻译失败，请检查接口配置。";
       zhButton.textContent = hasZh ? (showTranslation ? "隐藏译文" : "显示译文") : "AI 双语翻译";
     } finally {
-      translating = false;
-      trRunBtn.disabled = false;
-      zhButton.disabled = false;
+      ac.signal.removeEventListener("abort", onParentAbort);
+      if (translateSeq === mySeq) {
+        if (translateAc === myAc) translateAc = null;
+        translating = false;
+        trRunBtn.disabled = false;
+        zhButton.disabled = false;
+      }
     }
   });
 

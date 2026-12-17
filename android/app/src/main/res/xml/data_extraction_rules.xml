@@ -13,6 +13,9 @@
         <exclude domain="file" path="lena_prefs_pre_import.json" />
         <exclude domain="file" path="lena_imports_pre_import.json" />
         <exclude domain="file" path="lena_contexts_pre_import.json" />
+        <exclude domain="file" path="pre_import_snapshots" />
+        <exclude domain="file" path="lena_pre_import_active_v1.txt" />
+        <exclude domain="file" path="lena_pending_share_v1.json" />
         <exclude domain="file" path="lena_voice_config_v1.json" />
         <exclude domain="file" path="lena_voice_config_v1.json.bak" />
         <exclude domain="file" path="lena_voice_secret_v1.bin" />

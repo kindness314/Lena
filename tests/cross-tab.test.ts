@@ -8,6 +8,8 @@ import {
   readBookCampaign,
   resetBookCampaignMemoryForTest,
   resetCorruptCampaign,
+  restoreBookCampaignMemory,
+  snapshotBookCampaignMemory,
   writeBookCampaign,
 } from "../src/core/book-campaign";
 import {
@@ -15,6 +17,7 @@ import {
   initCrossTabGuard,
   isCrossTabStale,
   resetCrossTabGuardForTest,
+  verifyAndBumpCrossTabRev,
 } from "../src/core/cross-tab";
 import { readWorkspacePrefs, writeWorkspacePrefs } from "../src/core/prefs";
 import { defaultState } from "../src/core/state";
@@ -154,5 +157,106 @@ describe("Stage B Web data safety", () => {
     expect(localStorage.getItem(STORAGE_KEYS.readerLast)).toBeNull();
     expect(localStorage.getItem(STORAGE_KEYS.galArtStyle)).toBeNull();
     expect(localStorage.getItem(STORAGE_KEYS.wordleDaily)).toBeNull();
+  });
+
+  it("rejects exceeding 30 private imports instead of silently evicting old articles while allowing in-place update (J-07)", () => {
+    for (let i = 1; i <= 30; i++) {
+      setImported({
+        id: `own-${i}`,
+        title: `Article ${i}`,
+        source: "我的导入",
+        url: "",
+        license: "",
+        paragraphs: [`Paragraph for article ${i}.`],
+        category: "我的导入",
+        level: "自定",
+        wordCount: 4,
+      });
+    }
+    // In-place update of existing article succeeds even at limit
+    expect(() =>
+      setImported({
+        id: "own-1",
+        title: "Article 1 Updated",
+        source: "我的导入",
+        url: "",
+        license: "",
+        paragraphs: ["Updated paragraph."],
+        category: "我的导入",
+        level: "自定",
+        wordCount: 2,
+      }),
+    ).not.toThrow();
+    // 31st distinct article must throw instead of silently evicting own-1
+    expect(() =>
+      setImported({
+        id: "own-31",
+        title: "Article 31",
+        source: "我的导入",
+        url: "",
+        license: "",
+        paragraphs: ["Overflow article."],
+        category: "我的导入",
+        level: "自定",
+        wordCount: 2,
+      }),
+    ).toThrow(/上限/);
+  });
+
+  it("blocks resetCorruptCampaign when campaign is healthy, stale, or already repaired by another tab (J-09, P1-06)", () => {
+    // Healthy campaign must NEVER be wiped by resetCorruptCampaign()
+    const healthy = { ...newBookCampaign(), translation: false };
+    expect(writeBookCampaign(healthy)).toBe(true);
+    expect(hasBlockedCampaignLoad()).toBe(false);
+    expect(resetCorruptCampaign()).toBe(false);
+    expect(readBookCampaign().translation).toBe(false);
+
+    const broken = "{corrupt-campaign";
+    localStorage.setItem(STORAGE_KEYS.campaign, broken);
+    readBookCampaign();
+    expect(hasBlockedCampaignLoad()).toBe(true);
+
+    // Another tab repairs localStorage before user clicks reset here
+    const repaired = JSON.stringify({ ...newBookCampaign(), translation: false });
+    localStorage.setItem(STORAGE_KEYS.campaign, repaired);
+    expect(resetCorruptCampaign()).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEYS.campaign)).toBe(repaired);
+  });
+
+  it("snapshots and restores unsaved book campaign memory across failed import rollback (J-10)", () => {
+    // Force an unsaved in-memory buffer by rejecting storage write
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, "setItem").mockImplementation((k: string, v: string) => {
+      if (k === STORAGE_KEYS.campaign) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      origSetItem(k, v);
+    });
+    const unsavedDraft = { ...newBookCampaign(), translation: false };
+    expect(writeBookCampaign(unsavedDraft)).toBe(false);
+    expect(readBookCampaign().translation).toBe(false);
+
+    const memSnap = snapshotBookCampaignMemory();
+    resetBookCampaignMemoryForTest();
+    expect(readBookCampaign().translation).toBe(true);
+
+    restoreBookCampaignMemory(memSnap);
+    expect(readBookCampaign().translation).toBe(false);
+  });
+
+  it("survives disabled localStorage SecurityError in cross-tab guard without crashing boot (J-22)", () => {
+    resetCrossTabGuardForTest();
+    const desc = Object.getOwnPropertyDescriptor(window, "localStorage");
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage disabled", "SecurityError");
+      },
+    });
+    try {
+      expect(() => initCrossTabGuard()).not.toThrow();
+      expect(isCrossTabStale()).toBe(false);
+      expect(verifyAndBumpCrossTabRev()).toBe(true);
+    } finally {
+      if (desc) Object.defineProperty(window, "localStorage", desc);
+    }
   });
 });

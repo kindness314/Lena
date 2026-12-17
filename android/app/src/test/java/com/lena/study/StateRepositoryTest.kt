@@ -269,4 +269,141 @@ class StateRepositoryTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun exportBackupOmitsNullOptionalFieldsAndEnforces6MiBCeiling() {
+        val dir = Files.createTempDirectory("lena-export-guard-test").toFile()
+        try {
+            val repo = StateRepository(dir)
+            val jsonWithoutPrivate = repo.exportBackupJson(
+                state = AppState(),
+                campaign = BookCampaign(),
+                includePrivateImports = false,
+            )
+            assertFalse("Must omit null imports key", jsonWithoutPrivate.contains("\"imports\""))
+            assertFalse("Must omit null contexts key", jsonWithoutPrivate.contains("\"contexts\""))
+
+            // Construct >6 MiB payload using large imported articles to verify export ceiling (J-15)
+            val hugePara = "x".repeat(250_000)
+            val hugeArticles = (1..30).map { idx ->
+                ImportedArticle(id = "own-$idx", title = "Huge $idx", paragraphs = listOf(hugePara))
+            }
+            try {
+                repo.exportBackupJson(
+                    state = AppState(),
+                    campaign = BookCampaign(),
+                    importedArticles = hugeArticles,
+                    includePrivateImports = true,
+                )
+                fail("Expected >6 MiB backup export to throw")
+            } catch (err: IllegalStateException) {
+                assertTrue(err.message.orEmpty().contains("上限"))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun preImportSnapshotAndWorkspaceTransactionRoundTripDailyWordleAtomically() {
+        val dir = Files.createTempDirectory("lena-snapshot-wordle-test").toFile()
+        try {
+            val repo = StateRepository(dir)
+            val initialWordle = DailyWordleRecord(completedKeys = setOf("2026-12-16:cet6"))
+            val snapRes = repo.savePreImportSnapshot(
+                state = AppState(words = mapOf("anchor" to WordState(box = 2, due = 100L, seen = 2, wrong = 0))),
+                campaign = BookCampaign(),
+                nativePrefs = NativePrefs(readerFontSize = 20),
+                importedArticles = emptyList(),
+                wordContexts = emptyMap(),
+                dailyWordle = initialWordle,
+            )
+            assertTrue(snapRes.isSuccess)
+            assertTrue(repo.hasPreImportSnapshot())
+
+            val loadedSnap = repo.loadPreImportSnapshotFull().getOrThrow()
+            assertEquals(initialWordle, loadedSnap.dailyWordle)
+            assertEquals(20, loadedSnap.nativePrefs?.readerFontSize)
+
+            // P1-04: 破坏新代际快照中已声明的 wordle.json、删除 manifest.json、或写入结构损坏的 "{}" 都必须整次失败
+            val activeGen = File(dir, "lena_pre_import_active_v1.txt").readText(Charsets.UTF_8).trim()
+            val genDir = File(dir, "pre_import_snapshots/$activeGen")
+            File(genDir, "wordle.json").writeText("{corrupt", Charsets.UTF_8)
+            assertTrue(repo.loadPreImportSnapshotFull().isFailure)
+            File(genDir, "manifest.json").delete()
+            assertTrue(repo.loadPreImportSnapshotFull().isFailure)
+            File(genDir, "manifest.json").writeText("""{"v":2,"files":["state.json","campaign.json","prefs.json"]}""", Charsets.UTF_8)
+            File(genDir, "state.json").writeText("{}", Charsets.UTF_8)
+            assertTrue(repo.loadPreImportSnapshotFull().isFailure)
+
+            // 重新写一份完整快照再提交事务
+            assertTrue(
+                repo.savePreImportSnapshot(
+                    state = loadedSnap.state,
+                    campaign = BookCampaign(),
+                    nativePrefs = NativePrefs(readerFontSize = 20),
+                    importedArticles = emptyList(),
+                    wordContexts = emptyMap(),
+                    dailyWordle = initialWordle,
+                ).isSuccess,
+            )
+
+            val nextWordle = DailyWordleRecord(completedKeys = setOf("2026-12-17:ielts"))
+            val commitRes = repo.commitWorkspaceTransaction(
+                state = AppState(words = mapOf("lantern" to WordState(box = 3, due = 300L, seen = 3, wrong = 0))),
+                campaign = BookCampaign(),
+                nativePrefs = NativePrefs(readerFontSize = 16),
+                rollbackState = loadedSnap.state,
+                rollbackCampaign = BookCampaign(),
+                rollbackPrefs = NativePrefs(readerFontSize = 20),
+                dailyWordle = nextWordle,
+                rollbackDailyWordle = initialWordle,
+            )
+            assertTrue(commitRes.isSuccess)
+            assertEquals(nextWordle, repo.loadDailyWordle())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importedArticlesByteBudgetAndPendingShareRoundTrip() {
+        val dir = Files.createTempDirectory("lena-imports-share-test").toFile()
+        try {
+            val repo = StateRepository(dir)
+            val small = listOf(ImportedArticle(id = "own-1", title = "Note", paragraphs = listOf("Hello world.")))
+            assertTrue(repo.checkImportedArticlesByteBudget(small).isSuccess)
+
+            // Exceed 16 MiB budget
+            val megaPara = "a".repeat(1_000_000)
+            val tooBig = (1..18).map { i -> ImportedArticle(id = "big-$i", title = "B$i", paragraphs = listOf(megaPara)) }
+            assertTrue(repo.checkImportedArticlesByteBudget(tooBig).isFailure)
+
+            // Pending share persists sequentially via monotonic seq, resists out-of-order stale save/clear (J-18, P1-10)
+            val seq1 = repo.nextPendingShareSeq()
+            val seq2 = repo.nextPendingShareSeq()
+            // 旧草稿 share-id-1 被清理时，不得让尚未写入的较新分享 share-id-2 (seq2) 失效
+            repo.clearPendingShare(expectedId = "share-id-1")
+            assertEquals(true, repo.savePendingShareSync("share-id-2", "Newer Title", "Newer body.", seq2).getOrNull())
+            // 已取消的 share-id-1 与过期旧序号 seq1 不得覆盖更新的分享 seq2，且明确返回 false
+            assertEquals(false, repo.savePendingShareSync("share-id-1", "Stale Title", "Stale body.", seq1).getOrNull())
+            val restored = repo.loadPendingShare()
+            assertEquals(Triple("share-id-2", "Newer Title", "Newer body."), restored)
+            repo.clearPendingShare(expectedId = "stale-id-0")
+            repo.flushPendingWrites()
+            assertNotNull("Stale clear must not delete newer share", repo.loadPendingShare())
+            repo.clearPendingShare(expectedId = "share-id-2")
+            repo.flushPendingWrites()
+            assertNull(repo.loadPendingShare())
+
+            // P1-08: 3500 字长段译文持久化与重载不截断到 2000 字
+            val longZh = "译".repeat(3500) + "尾句标记"
+            val zhArt = listOf(ImportedArticle(id = "own_zh", title = "Long Zh", paragraphs = listOf("Long en."), paragraphsZh = listOf(longZh)))
+            assertTrue(repo.saveImportedArticlesSync(zhArt).isSuccess)
+            val reloaded = (repo.loadImportedArticlesResult() as LoadResult.Ok).value
+            assertEquals(longZh, reloaded.first().paragraphsZh.first())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

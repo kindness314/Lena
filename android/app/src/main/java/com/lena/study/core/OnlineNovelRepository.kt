@@ -553,6 +553,10 @@ object OnlineNovelRepository {
                 val sp = text.lastIndexOf(' ', limit)
                 cut = if (sp > start + maxLen / 2) sp else limit
             }
+            // 避免拆断 UTF-16 代理对（高代理项与低代理项）
+            if (cut in (start + 1) until text.length && Character.isHighSurrogate(text[cut - 1])) {
+                cut--
+            }
             val piece = text.substring(start, cut).trim()
             if (piece.isNotEmpty()) out.add(piece)
             start = cut
@@ -1009,6 +1013,14 @@ object OnlineNovelRepository {
         return fetchChapterContent(item, dir.chapters.first())
     }
 
+    /** 按句边界无损拆分超长英文段落，避免 AI 翻译截断丢字。 */
+    fun splitParagraphForTranslation(text: String, maxChars: Int = 1500): List<String> {
+        val clean = cleanInline(text)
+        if (clean.isEmpty()) return emptyList()
+        if (clean.length <= maxChars) return listOf(clean)
+        return splitLongParagraphLosslessly(clean, maxLen = maxChars)
+    }
+
     fun parseNumberedTranslationBatch(reply: String, expected: Int): List<String>? {
         val matches = MARKER_RE.findAll(reply).toList()
         if (matches.size != expected) return null
@@ -1019,7 +1031,7 @@ object OnlineNovelRepository {
             if (idx != i || out[idx] != null) return null
             val start = m.range.last + 1
             val end = matches.getOrNull(i + 1)?.range?.first ?: reply.length
-            val value = cleanInline(reply.substring(start, end)).take(1800)
+            val value = cleanInline(reply.substring(start, end))
             if (value.isEmpty()) return null
             out[idx] = value
         }

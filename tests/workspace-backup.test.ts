@@ -121,4 +121,13 @@ describe("learning backup compatibility", () => {
     const arrayPrefs = parseWorkspaceBackup(JSON.stringify({ ...defaultState(), prefs: [] }));
     expect(arrayPrefs.prefs).toBeUndefined();
   });
+
+  it("treats null imports/contexts as omitted for legacy Android backups while rejecting malformed non-null types (J-05)", () => {
+    const withNulls = parseWorkspaceBackup(JSON.stringify({ ...defaultState(), imports: null, contexts: null }));
+    expect(withNulls.imports).toBeUndefined();
+    expect(withNulls.contexts).toBeUndefined();
+
+    expect(() => parseWorkspaceBackup(JSON.stringify({ ...defaultState(), imports: "corrupt" }))).toThrow(/自导入文章/);
+    expect(() => parseWorkspaceBackup(JSON.stringify({ ...defaultState(), contexts: ["corrupt"] }))).toThrow(/阅读原句/);
+  });
 });

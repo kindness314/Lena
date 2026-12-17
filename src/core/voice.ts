@@ -61,7 +61,7 @@ export interface VoiceConfig {
 }
 
 export interface VoiceClient {
-  chat(messages: readonly Message[], signal?: AbortSignal): Promise<{ text: string; cachedTokens: number | null }>;
+  chat(messages: readonly Message[], signal?: AbortSignal): Promise<{ text: string; cachedTokens: number | null; truncated?: boolean }>;
   verifyChat(signal?: AbortSignal): Promise<void>;
   transcribe(recording: Blob, signal?: AbortSignal, hint?: string): Promise<string>;
   speech(input: string, signal?: AbortSignal): Promise<Blob>;
@@ -321,9 +321,12 @@ export function createVoiceClient(config: VoiceConfig, token: string, request: t
     const data = await postAndConsume("chat/completions", { model: chatModel, messages }, signal, json);
     const usage = data?.usage;
     const count = usage?.prompt_tokens_details?.cached_tokens ?? usage?.cached_tokens;
+    const firstChoice = Array.isArray(data?.choices) ? data.choices[0] : undefined;
+    const finishReason = typeof firstChoice?.finish_reason === "string" ? firstChoice.finish_reason.toLowerCase() : "";
     return {
-      text: responseText(Array.isArray(data?.choices) ? data.choices[0]?.message?.content : undefined, replyLimit),
+      text: responseText(firstChoice?.message?.content, replyLimit),
       cachedTokens: Number.isSafeInteger(count) && count >= 0 ? Number(count) : null,
+      ...(finishReason === "length" ? { truncated: true } : {}),
     };
   }
 

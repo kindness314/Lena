@@ -403,7 +403,10 @@ function renderGalgame(ctx: Ctx, book: BookId, story: BookStory): HTMLElement {
       attrs: { type: "button" },
       on: {
         click: () => {
-          resetCorruptCampaign();
+          if (!resetCorruptCampaign()) {
+            status.textContent = "检测到其他标签页已修改或恢复主线存档，请刷新本页后再操作。";
+            return;
+          }
           renderRoute();
         },
       },

@@ -285,7 +285,10 @@ export function sanitizeStateWithReport(
   if (isRecord(value.bookChats)) {
     for (const id of BOOK_IDS) {
       const saved = value.bookChats[id];
-      if (!isRecord(saved) || !hasChat(saved.chat) || saved.chat.day !== chat.day || id === activeBook) continue;
+      if (!isRecord(saved) || !hasChat(saved.chat) || id === activeBook) continue;
+      if (typeof saved.chat.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(saved.chat.day)) continue;
+      // 保留同日或更新日期（如离线回退默认词书在次日生成的新聊天）及 chat.day 为空时的有效当天暂存；更早过期项在加载或 ensureDay 清理
+      if (chat.day && saved.chat.day < chat.day) continue;
       const savedChat = sanitizeChat(saved.chat, "");
       bookChats[id] = { chat: savedChat, storySeen: numberIn(saved.storySeen, 0, savedChat.msgs.length, 0) };
     }

@@ -494,29 +494,66 @@ async function boot(): Promise<void> {
     ]);
     const books = createPartialWordbooks(wbIndex?.source);
     let offlineFallbackBook: BookId | null = null;
+    let persistedBookChat: typeof state.chat | null = null;
+    let persistedStorySeen = 0;
+    let persistedStorySceneId = "";
     if (active !== DEFAULT_BOOK && activePack) {
       mergeSingleWordbook(books, active, activePack);
     } else if (active !== DEFAULT_BOOK && !activePack) {
-      // 离线冷启动时若非默认词书未缓存，不中断启动，仅在内存中回退默认词书并在保存时还原用户的持久词书偏好
+      // 离线冷启动时若非默认词书未缓存，隔离原词书聊天进度并在内存中切到默认词书，保存时完整还原原词书配置与聊天
       offlineFallbackBook = active;
+      persistedBookChat = structuredClone(state.chat);
+      persistedStorySeen = state.storySeen;
+      persistedStorySceneId = state.storySceneId;
+      const savedDefaultChat = state.bookChats?.[DEFAULT_BOOK];
       state.settings.book = DEFAULT_BOOK;
+      if (savedDefaultChat) {
+        state.chat = structuredClone(savedDefaultChat.chat);
+        state.storySeen = savedDefaultChat.storySeen;
+      } else {
+        state.chat = { day: "", msgs: [], idx: 0 };
+        state.storySeen = 0;
+      }
+      state.storySceneId = "";
     }
-    const ctx = makeCtx(state, words, {}, {}, {}, [], books, {}, wbIndex?.counts);
+    const ctx = makeCtx(state, words, {}, {}, {}, [], books, {}, wbIndex?.counts, {
+      skipInitialSave: offlineFallbackBook !== null,
+    });
     if (offlineFallbackBook) {
       const persistedBook = offlineFallbackBook;
       const origSave = ctx.save;
       const origSelectBook = ctx.selectBook;
       let userChangedBook = false;
+      const restorePersistedIntoBookChats = (): void => {
+        if (persistedBookChat && persistedBookChat.day) {
+          state.bookChats = {
+            ...(state.bookChats ?? {}),
+            [persistedBook]: { chat: persistedBookChat, storySeen: persistedStorySeen },
+          };
+        }
+      };
       ctx.selectBook = (id) => {
+        if (userChangedBook) {
+          origSelectBook(id);
+          return;
+        }
         if (id === DEFAULT_BOOK) {
           userChangedBook = true;
+          restorePersistedIntoBookChats();
           state.settings.book = DEFAULT_BOOK;
           origSave();
           return;
         }
         const before = activeBookId(state);
+        const prevBookChats = state.bookChats ? { ...state.bookChats } : undefined;
+        // 切回原词书或其他非默认词书前先补回原词书聊天快照，防止 origSelectBook 找不到原聊天导致清空
+        restorePersistedIntoBookChats();
         origSelectBook(id);
-        if (activeBookId(state) !== before) userChangedBook = true;
+        if (activeBookId(state) !== before) {
+          userChangedBook = true;
+        } else {
+          state.bookChats = prevBookChats;
+        }
       };
       ctx.save = () => {
         if (userChangedBook) {
@@ -524,11 +561,29 @@ async function boot(): Promise<void> {
           return;
         }
         const prevBook = state.settings.book;
+        const runtimeChat = state.chat;
+        const runtimeStorySeen = state.storySeen;
+        const runtimeSceneId = state.storySceneId;
+        const runtimeBookChats = state.bookChats ? { ...state.bookChats } : undefined;
+        // 落盘时还原原词书的 ID 与聊天队列，并把本次离线在默认词书的聊天暂存到 bookChats[cet6]
         state.settings.book = persistedBook;
+        if (persistedBookChat) state.chat = persistedBookChat;
+        state.storySeen = persistedStorySeen;
+        state.storySceneId = persistedStorySceneId;
+        if (runtimeChat.day) {
+          state.bookChats = {
+            ...(runtimeBookChats ?? {}),
+            [DEFAULT_BOOK]: { chat: runtimeChat, storySeen: runtimeStorySeen },
+          };
+        }
         try {
           origSave();
         } finally {
           state.settings.book = prevBook;
+          state.chat = runtimeChat;
+          state.storySeen = runtimeStorySeen;
+          state.storySceneId = runtimeSceneId;
+          state.bookChats = runtimeBookChats;
         }
       };
     }

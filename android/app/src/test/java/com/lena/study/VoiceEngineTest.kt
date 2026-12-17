@@ -397,4 +397,15 @@ class VoiceEngineTest {
             assertTrue("Invalid SHA-256 for $book", hex64.matches(digest))
         }
     }
+
+    @Test
+    fun voiceSecretStoreV3AadBindsSchemeHostCaseInsensitivelyAndPreservesPathCase() {
+        val a1 = VoiceSecretStore.buildV3Aad("https://API.Example.com/TenantA/v1/")
+        val a2 = VoiceSecretStore.buildV3Aad("  https://api.example.com/TenantA/v1  ")
+        val lowerPath = VoiceSecretStore.buildV3Aad("https://api.example.com/tenanta/v1")
+        val otherHost = VoiceSecretStore.buildV3Aad("https://other.example.com/TenantA/v1")
+        assertArrayEquals(a1, a2)
+        assertFalse("Case-sensitive path segments must not collide in V3 AAD", a1.contentEquals(lowerPath))
+        assertFalse(a1.contentEquals(otherHost))
+    }
 }

@@ -88,14 +88,20 @@ export function parseWorkspaceBackup(raw: string, current?: BookCampaign): Works
       : undefined;
   let imports: Article[] | undefined;
   let droppedImports = 0;
-  if (record.imports !== undefined) {
+  if (record.imports !== undefined && record.imports !== null) {
+    if (!Array.isArray(record.imports)) {
+      throw new Error("备份中的自导入文章字段格式非法（必须为数组）。");
+    }
     const cleanImports = sanitizeImportedArticles(record.imports);
     imports = cleanImports.items;
     droppedImports = cleanImports.dropped;
   }
   let contexts: WordContextMap | undefined;
   let droppedContexts = 0;
-  if (record.contexts !== undefined) {
+  if (record.contexts !== undefined && record.contexts !== null) {
+    if (typeof record.contexts !== "object" || Array.isArray(record.contexts)) {
+      throw new Error("备份中的阅读原句字段格式非法（必须为对象）。");
+    }
     const cleanContexts = sanitizeWordContexts(record.contexts);
     contexts = cleanContexts.map;
     droppedContexts = cleanContexts.dropped;

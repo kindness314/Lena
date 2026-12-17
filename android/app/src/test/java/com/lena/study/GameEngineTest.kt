@@ -223,5 +223,20 @@ class GameEngineTest {
 
         val tr = OnlineNovelRepository.parseNumberedTranslationBatch("[[[0]]] 第一段。\n\n[[[1]]] 第二段。", 2)
         assertEquals(listOf("第一段。", "第二段。"), tr)
+
+        // J-12: 超长段（> 1500 字符）按句无损切分供 BYOK 分批翻译，不丢尾句
+        val byokLong = "Sherlock Holmes examined the lantern carefully beside the river harbor. ".repeat(30) + "FINAL_TAIL_MARKER."
+        val chunks = OnlineNovelRepository.splitParagraphForTranslation(byokLong, 1500)
+        assertTrue(chunks.size >= 2)
+        assertTrue(chunks.all { it.length <= 1500 })
+        assertTrue(chunks.last().endsWith("FINAL_TAIL_MARKER."))
+    }
+
+    @Test
+    fun dailyWordleSeedMatchesWebMakeRngExactly() {
+        assertEquals(0.015009215334430337, GameEngine.webSeededUnitFloat("daily-wordle:cet6:2026-12-17"), 1e-12)
+        assertEquals(0.3179841232486069, GameEngine.webSeededUnitFloat("2026-12-17:wordle"), 1e-12)
+        assertEquals(0.6370118414051831, GameEngine.webSeededUnitFloat("2026-01-01:wordle"), 1e-12)
+        assertEquals(0.8091995809227228, GameEngine.webSeededUnitFloat("2026-06-15:wordle"), 1e-12)
     }
 }

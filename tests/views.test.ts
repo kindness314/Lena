@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addImported, getImportedList, makeCtx, removeImported } from "../src/app";
+import { addImported, getImportedList, makeCtx, removeImported, setImported } from "../src/app";
 import { newBookCampaign, writeBookCampaign } from "../src/core/book-campaign";
 import type { BookStory } from "../src/core/book-story-types";
 import { makeMsg } from "../src/core/messages";
@@ -1065,6 +1065,69 @@ describe("view interactions", () => {
       resolvePull2(new Response(htmlBytes, { status: 200, headers: { "content-type": "application/json" } }));
       await new Promise((r) => setTimeout(r, 20));
       expect(getImportedList().length).toBe(beforeImports);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("aborts in-flight Web BYOK translation when user cancels dialog and drops late completion (J-04)", async () => {
+    const ctx = createTestCtx("cet6");
+    let capturedSignal: AbortSignal | undefined;
+    let resolveFetch!: (value: Response) => void;
+    const pendingFetch = new Promise<Response>((r) => { resolveFetch = r; });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined;
+        return pendingFetch;
+      }),
+    );
+
+    try {
+      const article = {
+        id: "own-tr-cancel",
+        title: "Cancel Test",
+        source: "我的导入",
+        url: "",
+        license: "",
+        paragraphs: ["A calm harbor greets every returning ship."],
+        category: "我的导入",
+        level: "自定",
+        wordCount: 7,
+      };
+      setImported(article);
+      const view = renderRead(ctx, "own-tr-cancel");
+      document.body.append(view);
+
+      const zhBtn = [...view.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "AI 双语翻译")!;
+      zhBtn.click();
+      const dlg = view.querySelector<HTMLDialogElement>("dialog")!;
+      const inputs = [...dlg.querySelectorAll<HTMLInputElement>("input")];
+      inputs[0]!.value = "https://api.example.com/v1";
+      inputs[1]!.value = "gpt-4o-mini";
+      inputs[2]!.value = "sk-test-token";
+
+      const runBtn = [...dlg.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "开始翻译本篇")!;
+      const cancelBtn = [...dlg.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "取消")!;
+      runBtn.click();
+
+      await vi.waitFor(() => {
+        expect(capturedSignal).toBeDefined();
+      });
+      expect(capturedSignal!.aborted).toBe(false);
+
+      // 点击「取消」必须立即中止 fetch，且迟到响应不得渲染或落盘译文
+      cancelBtn.click();
+      expect(capturedSignal!.aborted).toBe(true);
+      expect(zhBtn.disabled).toBe(false);
+
+      const lateBytes = new TextEncoder().encode(
+        JSON.stringify({ choices: [{ message: { content: "[[[0]]] 迟到的译文" } }] }),
+      );
+      resolveFetch(new Response(lateBytes, { status: 200, headers: { "content-type": "application/json" } }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(view.querySelectorAll(".reader-zh")).toHaveLength(0);
     } finally {
       vi.unstubAllGlobals();
     }

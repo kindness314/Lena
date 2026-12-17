@@ -128,7 +128,9 @@ fun ReviewScreen(
     var clozeResultGood by remember(mode, roundKey, ui.state.settings.book, pos) { mutableStateOf(false) }
     var lastUndo by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf<ReviewUndo?>(null) }
     var missedCount by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(0) }
-    var lastTapAt by remember { mutableLongStateOf(0L) }
+    var lastTapAt by remember(mode, roundKey, ui.state.settings.book) { mutableLongStateOf(0L) }
+    var lastTapPos by remember(mode, roundKey, ui.state.settings.book) { mutableIntStateOf(-1) }
+    var lastTapWord by remember(mode, roundKey, ui.state.settings.book) { mutableStateOf("") }
 
     val currentItem = queue.getOrNull(pos)
     val currentSavedCtx = remember(currentItem?.word?.w, ui.wordContexts, quizStyle) {
@@ -146,10 +148,14 @@ fun ReviewScreen(
         }
     }
 
-    fun recordRating(word: Word, rating: RecallRating, isRetry: Boolean, advance: Boolean) {
+    fun recordRating(word: Word, rating: RecallRating, isRetry: Boolean, advance: Boolean): Boolean {
         val nowMs = System.currentTimeMillis()
-        if (nowMs >= lastTapAt && nowMs - lastTapAt < 380L) return
+        val sameItem = lastTapPos == pos && lastTapWord == word.w
+        val debounceMs = if (advance) 260L else 380L
+        if ((sameItem || advance) && nowMs >= lastTapAt && nowMs - lastTapAt < debounceMs) return false
         lastTapAt = nowMs
+        lastTapPos = pos
+        lastTapWord = word.w
         val prevWord = ui.state.words[word.w]
         val prevChat = ui.state.chat
         val prevBookChats = ui.state.bookChats
@@ -187,6 +193,7 @@ fun ReviewScreen(
             quizPicked = null
             quizWrongCommitted = false
         }
+        return true
     }
 
     fun submitRating(word: Word, rating: RecallRating, isRetry: Boolean) {
@@ -205,6 +212,9 @@ fun ReviewScreen(
         revealed = false
         quizPicked = null
         quizWrongCommitted = false
+        lastTapAt = 0L
+        lastTapPos = -1
+        lastTapWord = ""
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -566,16 +576,19 @@ fun ReviewScreen(
                                         val oIdx = rIdx * 2 + cIdx
                                         OutlinedButton(
                                             onClick = {
-                                                quizPicked = oIdx
-                                                revealed = true
                                                 val ok = oIdx == quizCorrectIdx
                                                 if (ok) {
+                                                    quizPicked = oIdx
+                                                    revealed = true
                                                     vm.playSfx(SfxManager.Kind.GOOD)
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 } else if (!quizWrongCommitted) {
-                                                    // 答错即刻写入 SRS 并回流重考，避免切走页面漏记错词
-                                                    quizWrongCommitted = true
-                                                    recordRating(word, RecallRating.AGAIN, currentItem.isRetry, advance = false)
+                                                    // 答错即刻写入 SRS 并回流重考，避免切走页面漏记错词；仅当真正记分成功时才更新 UI 状态
+                                                    if (recordRating(word, RecallRating.AGAIN, currentItem.isRetry, advance = false)) {
+                                                        quizPicked = oIdx
+                                                        revealed = true
+                                                        quizWrongCommitted = true
+                                                    }
                                                 }
                                             },
                                             modifier = Modifier.weight(1f),

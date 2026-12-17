@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sanitizeImportedArticle } from "../src/core/imports";
 import {
   compareChapterPaths,
   extractChapterSortNum,
@@ -9,6 +10,8 @@ import {
   parseNumberedTranslationBatch,
   resolveChineseBookQueryViaWikidata,
   searchOnlineNovels,
+  splitParagraphForTranslation,
+  translateParagraphsWithByok,
 } from "../src/core/novels-online";
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -164,5 +167,66 @@ describe("bilingual online public-domain novels & chapter directory", () => {
       "第一段译文。",
       "第二段译文。",
     ]);
+  });
+
+  it("splits long paragraphs (>1500 chars) losslessly for BYOK translation and reassembles full tail", async () => {
+    const unit = "Sherlock Holmes examined the lantern carefully beside the river harbor. ";
+    const longPara = unit.repeat(30) + "FINAL_TAIL_MARKER.";
+    expect(longPara.length).toBeGreaterThan(1800);
+
+    const chunks = splitParagraphForTranslation(longPara, 1500);
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(chunks.every((c) => c.length <= 1500)).toBe(true);
+    expect(chunks.join(" ")).toContain("FINAL_TAIL_MARKER.");
+
+    const fakeClient = {
+      chat: vi.fn(async (messages: Array<{ role: string; content: string }>) => {
+        const prompt = messages[1]?.content ?? "";
+        const matches = [...prompt.matchAll(/\[\[\[(\d+)\]\]\]\s*([\s\S]*?)(?=\n\n\[\[\[\d+\]\]\]|$)/g)];
+        const reply = matches
+          .map((m) => `[[[${m[1]}]]] ${m[2]!.includes("FINAL_TAIL_MARKER.") ? "尾部完整译文。" : "前段译文。"}`)
+          .join("\n\n");
+        return { text: reply };
+      }),
+    };
+
+    const translated = await translateParagraphsWithByok(
+      [longPara, "Short second paragraph."],
+      fakeClient as unknown as Parameters<typeof translateParagraphsWithByok>[1],
+    );
+    expect(translated).toHaveLength(2);
+    expect(translated[0]).toContain("前段译文。");
+    expect(translated[0]).toContain("尾部完整译文。");
+    expect(translated[1]).toBe("前段译文。");
+
+    // P1-08: 3500 字长段译文在持久化清洗后必须完整保留（不再截断到 2000 字）
+    const longZh = "译".repeat(3500) + "尾句标记";
+    const cleaned = sanitizeImportedArticle(
+      { id: "own-zh-long", title: "Long Zh", paragraphs: [longPara], paragraphsZh: [longZh] },
+      "own-fallback",
+    );
+    expect(cleaned?.paragraphsZh?.[0]).toBe(longZh);
+
+    // P1-08: 模型返回 finish_reason=length 截断时必须拒绝静默成功
+    const truncatedClient = {
+      chat: vi.fn(async () => ({ text: "[[[0]]] 残缺译文", cachedTokens: null, truncated: true })),
+    };
+    await expect(
+      translateParagraphsWithByok(
+        ["A sentence."],
+        truncatedClient as unknown as Parameters<typeof translateParagraphsWithByok>[1],
+      ),
+    ).rejects.toThrow(/截断/);
+
+    // P1-08: 正常结束但单段译文达 4001 字时必须显式报错，严禁先 slice(0,4000) 后静默放行
+    const overlongClient = {
+      chat: vi.fn(async () => ({ text: `[[[0]]] ${"译".repeat(4001)}`, cachedTokens: null })),
+    };
+    await expect(
+      translateParagraphsWithByok(
+        ["A sentence."],
+        overlongClient as unknown as Parameters<typeof translateParagraphsWithByok>[1],
+      ),
+    ).rejects.toThrow(/4000/);
   });
 });

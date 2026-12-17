@@ -107,7 +107,7 @@ export function answerBox(s: WordState, correct: boolean, now: number): WordStat
 
 /**
  * 四档主动回忆反馈（轻量 FSRS + 单调间隔保证 + 提前巩固防刷盒）：
- * - 严格保证任意盒位下：again < hard < good < easy；
+ * - 未触达封顶前严格保证 again < hard < good < easy；达到下一盒提前封顶或 240 天硬上限时满足 again < hard <= good <= easy <= cap；
  * - 提前巩固（s.due > now）时，积极评分只加固记忆而不跳盒，防止 5 分钟内把新词刷成 box 5。
  */
 export function rateBox(s: WordState, rating: RecallRating, now: number, opts?: RateOptions): WordState {
@@ -135,17 +135,23 @@ export function rateBox(s: WordState, rating: RecallRating, now: number, opts?: 
     };
   }
 
-  // 提前巩固（尚未到期的词在错词攻坚/今日巩固中复习）：不跳盒、不刷高 seen 防止稀释顽固词错误率，hard 略增难度
+  // 提前巩固（尚未到期的词在错词攻坚/今日巩固中复习）：不跳盒、不刷高 seen，且 due 与稳定度均严格按下一盒上限 / 240 天封顶防刷
   if (isEarly) {
-    const keepDue = Math.max(s.due, now + 18 * HOUR_MS);
+    const safeBox = clamp(s.box, 0, INTERVALS.length - 1);
+    const maxDue = now + MAX_STABILITY_DAYS * DAY_MS;
+    const boxCapMs = safeBox < INTERVALS.length - 1 ? INTERVALS[safeBox + 1]! : MAX_STABILITY_DAYS * DAY_MS;
+    const earlyCapDue = Math.min(maxDue, now + boxCapMs);
+    const keepDue = Math.min(earlyCapDue, Math.max(s.due, now + 18 * HOUR_MS));
     const bonusMs = rating === "easy" ? 12 * HOUR_MS : rating === "good" ? 4 * HOUR_MS : 0;
+    const cappedDue = Math.min(earlyCapDue, keepDue + bonusMs);
+    const maxEarlyS = safeBox < BOX_DAYS.length - 1 ? BOX_DAYS[safeBox + 1]! : MAX_STABILITY_DAYS;
     const dDelta = rating === "easy" ? -0.2 : rating === "good" ? -0.05 : 0.1;
     return {
       box: s.box,
-      due: keepDue + bonusMs,
+      due: cappedDue,
       seen: s.seen,
       wrong: s.wrong,
-      s: clamp(Math.round((prevS + (rating === "easy" ? 0.5 : 0.2)) * 10) / 10, 0.5, MAX_STABILITY_DAYS),
+      s: clamp(Math.round((prevS + (rating === "easy" ? 0.5 : 0.2)) * 10) / 10, 0.5, Math.min(MAX_STABILITY_DAYS, maxEarlyS)),
       d: clamp(Math.round((prevD + dDelta) * 10) / 10, 1, 10),
       lapses,
       last: now,
@@ -174,16 +180,17 @@ export function rateBox(s: WordState, rating: RecallRating, now: number, opts?: 
     return answerBox(s, true, now);
   }
 
-  // "easy" 秒懂：跳 2 级（熟词突破 30 天上限最高 240 天），且严格大于 good
+  // "easy" 秒懂：跳 2 级（熟词突破 30 天上限最高 240 天），严格受 240 天封顶约束
   const goodNext = answerBox(s, true, now);
   const box = Math.min(s.box + 2, INTERVALS.length - 1);
+  const maxInterval = MAX_STABILITY_DAYS * DAY_MS;
   let interval = INTERVALS[box]!;
   if (s.box >= INTERVALS.length - 2) {
     const factor = clamp(2.6 - (prevD - 5) * 0.08, 1.8, 2.8);
     const days = clamp(Math.round(Math.max(15, prevS) * factor), 30, MAX_STABILITY_DAYS);
     interval = Math.max(interval, days * DAY_MS);
   }
-  interval = Math.max(interval, goodNext.due - now + DAY_MS);
+  interval = Math.min(maxInterval, Math.max(interval, goodNext.due - now + DAY_MS));
   return {
     box,
     due: now + interval,

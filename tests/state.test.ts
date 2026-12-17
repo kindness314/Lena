@@ -191,4 +191,70 @@ describe("state sanitizing", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("preserves valid ISO-day bookChats when active chat.day is empty after switching to a fresh book (J-20)", () => {
+    const raw = JSON.stringify({
+      ...defaultState(),
+      settings: { quota: 12, newCap: 6, sound: true, book: "ielts" },
+      chat: { day: "", msgs: [], idx: 0 },
+      bookChats: {
+        cet6: {
+          chat: {
+            day: "2026-12-17",
+            idx: 1,
+            msgs: [
+              { id: "m1", w: "anchor", en: "Drop anchor.", zh: "锚", opts: ["锚", "船", "灯", "风"], correct: 0, picked: 0 },
+            ],
+          },
+          storySeen: 1,
+        },
+        gk: {
+          chat: {
+            day: "not-a-day",
+            idx: 0,
+            msgs: [
+              { id: "m2", w: "scale", en: "Scale it.", zh: "刻度", opts: ["刻度", "船", "灯", "风"], correct: 0 },
+            ],
+          },
+          storySeen: 0,
+        },
+      },
+    });
+    const restored = importJson(raw);
+    expect(restored.bookChats?.cet6?.chat.day).toBe("2026-12-17");
+    expect(restored.bookChats?.cet6?.chat.msgs).toHaveLength(1);
+    expect(restored.bookChats?.gk).toBeUndefined();
+
+    // P1-07: 原词书停留在昨天（2026-12-16），今日离线回退默认词书（2026-12-17）产生的聊天刷新的时候不能被丢弃
+    const crossDayRaw = JSON.stringify({
+      ...defaultState(),
+      settings: { quota: 12, newCap: 6, sound: true, book: "ielts" },
+      chat: { day: "2026-12-16", msgs: [], idx: 0 },
+      bookChats: {
+        cet6: {
+          chat: {
+            day: "2026-12-17",
+            idx: 1,
+            msgs: [
+              { id: "m3", w: "harbor", en: "Safe harbor.", zh: "港口", opts: ["港口", "船", "灯", "风"], correct: 0, picked: 0 },
+            ],
+          },
+          storySeen: 1,
+        },
+        gk: {
+          chat: {
+            day: "2026-12-15",
+            idx: 0,
+            msgs: [
+              { id: "m4", w: "old", en: "Old.", zh: "旧", opts: ["旧", "新", "灯", "风"], correct: 0 },
+            ],
+          },
+          storySeen: 0,
+        },
+      },
+    });
+    const crossDay = importJson(crossDayRaw);
+    expect(crossDay.bookChats?.cet6?.chat.day).toBe("2026-12-17");
+    expect(crossDay.bookChats?.gk).toBeUndefined();
+  });
 });
