@@ -18,9 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -47,15 +43,15 @@ import com.lena.study.ui.screens.*
 
 enum class MainTab(
     val label: String,
-    @DrawableRes val drawableRes: Int? = null,
-    val vectorIcon: ImageVector? = null,
+    @DrawableRes val outlineIconRes: Int,
+    @DrawableRes val filledIconRes: Int,
 ) {
-    CHAT("聊天", drawableRes = R.drawable.ic_chat),
-    REVIEW("复习", vectorIcon = Icons.Rounded.Refresh),
-    GAME("游戏", drawableRes = R.drawable.ic_game),
-    STORY("剧情", drawableRes = R.drawable.ic_story),
-    READ("阅读", drawableRes = R.drawable.ic_book),
-    PROFILE("我的", vectorIcon = Icons.Rounded.Person),
+    CHAT("聊天", R.drawable.ic_nav_chat, R.drawable.ic_nav_chat_filled),
+    REVIEW("复习", R.drawable.ic_nav_review, R.drawable.ic_nav_review_filled),
+    GAME("游戏", R.drawable.ic_nav_game, R.drawable.ic_nav_game_filled),
+    STORY("剧情", R.drawable.ic_nav_story, R.drawable.ic_nav_story_filled),
+    READ("阅读", R.drawable.ic_nav_read, R.drawable.ic_nav_read_filled),
+    PROFILE("我的", R.drawable.ic_nav_profile, R.drawable.ic_nav_profile_filled),
 }
 
 @Composable
@@ -116,23 +112,18 @@ private fun Context.findHostActivity(): Activity? {
 }
 
 @Composable
-private fun TabIcon(tab: MainTab, size: Dp = 20.dp, tint: Color = LocalContentColor.current) {
-    val res = tab.drawableRes
-    if (res != null) {
-        Icon(
-            painter = painterResource(res),
-            contentDescription = tab.label,
-            tint = tint,
-            modifier = Modifier.size(size),
-        )
-    } else if (tab.vectorIcon != null) {
-        Icon(
-            imageVector = tab.vectorIcon,
-            contentDescription = tab.label,
-            tint = tint,
-            modifier = Modifier.size(size),
-        )
-    }
+private fun TabIcon(
+    tab: MainTab,
+    selected: Boolean,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+) {
+    Icon(
+        painter = painterResource(if (selected) tab.filledIconRes else tab.outlineIconRes),
+        contentDescription = tab.label,
+        tint = tint,
+        modifier = Modifier.size(size),
+    )
 }
 
 @Composable
@@ -295,10 +286,10 @@ fun LenaNavHost(
                                                     }
                                                 },
                                             ) {
-                                                TabIcon(tab, size = if (selected) 18.dp else 20.dp, tint = fg)
+                                                TabIcon(tab, selected = selected, size = if (selected) 18.dp else 20.dp, tint = fg)
                                             }
                                         } else {
-                                            TabIcon(tab, size = if (selected) 18.dp else 20.dp, tint = fg)
+                                            TabIcon(tab, selected = selected, size = if (selected) 18.dp else 20.dp, tint = fg)
                                         }
                                         if (selected) {
                                             Text(
