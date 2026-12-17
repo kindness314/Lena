@@ -538,6 +538,21 @@ class StateRepository(private val filesDir: File) {
         }
     }
 
+    private fun <T> readDeclaredSnapshotMember(
+        activeDir: File,
+        declaredFiles: Set<String>,
+        name: String,
+        maxBytes: Long = MAX_BACKUP_BYTES.toLong(),
+        decode: (String) -> T,
+    ): T? {
+        if (name !in declaredFiles) return null
+        val f = File(activeDir, name)
+        require(f.exists()) { "导入前快照成员 $name 缺失，已中止恢复以防数据混杂" }
+        val raw = readBoundedUtf8Locked(f, maxBytes)
+        validateJsonStructureBounds(raw)
+        return decode(raw)
+    }
+
     fun loadPreImportSnapshotFull(): Result<PreImportSnapshot> = runCatching {
         synchronized(fileLock) {
             val hasActivePointer = preImportActiveFile.exists()
@@ -567,74 +582,65 @@ class StateRepository(private val filesDir: File) {
                 validateCoreStateJson(stateRaw)
                 val st = sanitizeAppState(json.decodeFromString<AppState>(stateRaw)).first
 
-                fun <T> readDeclaredStrict(name: String, maxBytes: Long = MAX_BACKUP_BYTES.toLong(), decode: (String) -> T): T? {
-                    if (name !in declaredFiles) return null
-                    val f = File(activeDir, name)
-                    require(f.exists()) { "导入前快照成员 $name 缺失，已中止恢复以防数据混杂" }
-                    val raw = readBoundedUtf8Locked(f, maxBytes)
-                    validateJsonStructureBounds(raw)
-                    return decode(raw)
-                }
-
-                val camp = readDeclaredStrict("campaign.json") { raw ->
+                val camp = readDeclaredSnapshotMember(activeDir, declaredFiles, "campaign.json") { raw ->
                     val cObj = json.parseToJsonElement(raw).jsonObject
                     require(cObj["version"]?.jsonPrimitive?.intOrNull == 2 && cObj["books"] is JsonObject) {
                         "导入前快照剧情结构损坏"
                     }
                     sanitizeBookCampaign(json.decodeFromString<BookCampaign>(raw))
                 }
-                val prefs = readDeclaredStrict("prefs.json") { raw ->
+                val prefs = readDeclaredSnapshotMember(activeDir, declaredFiles, "prefs.json") { raw ->
                     require(json.parseToJsonElement(raw) is JsonObject) { "导入前快照偏好格式损坏" }
                     json.decodeFromString<NativePrefs>(raw)
                 }
-                val imports = readDeclaredStrict("imports.json", MAX_LOCAL_IMPORTS_BYTES.toLong()) { raw ->
+                val imports = readDeclaredSnapshotMember(activeDir, declaredFiles, "imports.json", MAX_LOCAL_IMPORTS_BYTES.toLong()) { raw ->
                     require(json.parseToJsonElement(raw) is JsonArray) { "导入前快照文章列表格式损坏" }
                     sanitizeImportedArticlesList(json.decodeFromString<List<ImportedArticle>>(raw))
                 }
-                val contexts = readDeclaredStrict("contexts.json") { raw ->
+                val contexts = readDeclaredSnapshotMember(activeDir, declaredFiles, "contexts.json") { raw ->
                     require(json.parseToJsonElement(raw) is JsonObject) { "导入前快照原句结构损坏" }
                     sanitizeWordContexts(json.decodeFromString<Map<String, List<SavedWordContext>>>(raw))
                 }
-                val wordle = readDeclaredStrict("wordle.json") { raw ->
+                val wordle = readDeclaredSnapshotMember(activeDir, declaredFiles, "wordle.json") { raw ->
                     require(json.parseToJsonElement(raw) is JsonObject) { "导入前快照每日猜词格式损坏" }
                     json.decodeFromString<DailyWordleRecord>(raw)
                 }
-                return@runCatching PreImportSnapshot(st, camp, prefs, imports, contexts, wordle)
+                PreImportSnapshot(st, camp, prefs, imports, contexts, wordle)
+            } else {
+                // 兼容历史旧版（无 active 指针）散文件快照
+                require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
+                val stateRaw = readBoundedUtf8Locked(preImportStateFile)
+                validateCoreStateJson(stateRaw)
+                val st = sanitizeAppState(json.decodeFromString<AppState>(stateRaw)).first
+                val camp = if (preImportCampaignFile.exists()) {
+                    val raw = readBoundedUtf8Locked(preImportCampaignFile)
+                    validateJsonStructureBounds(raw)
+                    val cObj = json.parseToJsonElement(raw).jsonObject
+                    require(cObj["version"]?.jsonPrimitive?.intOrNull == 2 && cObj["books"] is JsonObject) {
+                        "旧版快照剧情结构损坏"
+                    }
+                    sanitizeBookCampaign(json.decodeFromString<BookCampaign>(raw))
+                } else null
+                val prefs = if (preImportPrefsFile.exists()) {
+                    val raw = readBoundedUtf8Locked(preImportPrefsFile)
+                    validateJsonStructureBounds(raw)
+                    require(json.parseToJsonElement(raw) is JsonObject) { "旧版快照偏好格式损坏" }
+                    json.decodeFromString<NativePrefs>(raw)
+                } else null
+                val imports = if (preImportImportsFile.exists()) {
+                    val raw = readBoundedUtf8Locked(preImportImportsFile, MAX_LOCAL_IMPORTS_BYTES.toLong())
+                    validateJsonStructureBounds(raw)
+                    require(json.parseToJsonElement(raw) is JsonArray) { "旧版快照文章列表格式损坏" }
+                    sanitizeImportedArticlesList(json.decodeFromString<List<ImportedArticle>>(raw))
+                } else null
+                val contexts = if (preImportContextsFile.exists()) {
+                    val raw = readBoundedUtf8Locked(preImportContextsFile)
+                    validateJsonStructureBounds(raw)
+                    require(json.parseToJsonElement(raw) is JsonObject) { "旧版快照原句结构损坏" }
+                    sanitizeWordContexts(json.decodeFromString<Map<String, List<SavedWordContext>>>(raw))
+                } else null
+                PreImportSnapshot(st, camp, prefs, imports, contexts, null)
             }
-
-            // 兼容历史旧版（无 active 指针）散文件快照
-            require(preImportStateFile.exists()) { "没有可回退的导入前快照" }
-            val stateRaw = readBoundedUtf8Locked(preImportStateFile)
-            validateCoreStateJson(stateRaw)
-            val st = sanitizeAppState(json.decodeFromString<AppState>(stateRaw)).first
-            val camp = if (preImportCampaignFile.exists()) {
-                val raw = readBoundedUtf8Locked(preImportCampaignFile)
-                validateJsonStructureBounds(raw)
-                val cObj = json.parseToJsonElement(raw).jsonObject
-                require(cObj["version"]?.jsonPrimitive?.intOrNull == 2 && cObj["books"] is JsonObject) {
-                    "旧版快照剧情结构损坏"
-                }
-                sanitizeBookCampaign(json.decodeFromString<BookCampaign>(raw))
-            } else null
-            val prefs = if (preImportPrefsFile.exists()) {
-                val raw = readBoundedUtf8Locked(preImportPrefsFile)
-                validateJsonStructureBounds(raw)
-                require(json.parseToJsonElement(raw) is JsonObject) { "旧版快照偏好格式损坏" }
-                json.decodeFromString<NativePrefs>(raw)
-            } else null
-            val imports = if (preImportImportsFile.exists()) {
-                val raw = readBoundedUtf8Locked(preImportImportsFile, MAX_LOCAL_IMPORTS_BYTES.toLong())
-                validateJsonStructureBounds(raw)
-                require(json.parseToJsonElement(raw) is JsonArray) { "旧版快照文章列表格式损坏" }
-                sanitizeImportedArticlesList(json.decodeFromString<List<ImportedArticle>>(raw))
-            } else null
-            val contexts = if (preImportContextsFile.exists()) {
-                val raw = readBoundedUtf8Locked(preImportContextsFile)
-                validateJsonStructureBounds(raw)
-                require(json.parseToJsonElement(raw) is JsonObject) { "旧版快照原句结构损坏" }
-                sanitizeWordContexts(json.decodeFromString<Map<String, List<SavedWordContext>>>(raw))
-            } else null
-            PreImportSnapshot(st, camp, prefs, imports, contexts, null)
         }
     }
 

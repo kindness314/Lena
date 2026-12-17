@@ -355,7 +355,7 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
                                     toast = if (existing != null) "《${existing.title}》已导入过，无需重复导入" else built.second
                                 }
                             }
-                            Quad(acc, tab, artId, toast)
+                            ColdShareBatchResult(acc, tab, artId, toast)
                         }
                         val persistRes = if (nextImported != loadedImported) {
                             withContext(Dispatchers.IO) {
@@ -509,7 +509,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val pendingShare: PendingShareImport? = null,
     )
 
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private data class ColdShareBatchResult(
+        val articles: List<ImportedArticle>,
+        val openTab: MainTab?,
+        val openArticleId: String?,
+        val toast: String?,
+    )
 
     fun confirmResetCorruptedState() {
         viewModelScope.launch {
@@ -2214,6 +2219,12 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         },
     )
 
+    private fun ensureVoiceSessionActive(opGen: Long) {
+        if (voiceSessionGen.get() != opGen || _ui.value.nativePrefs.strictOfflineVoice) {
+            throw IllegalStateException("语音接口配置或隐私模式已变更，翻译已中止")
+        }
+    }
+
     /** 复用用户自配 BYOK 对话接口，按需逐段生成自然中文双语对照（零内置密钥，严格遵守离线隐私模式）。 */
     suspend fun translateArticleParagraphs(
         articleId: String,
@@ -2231,105 +2242,100 @@ class LenaViewModel(application: Application) : AndroidViewModel(application) {
         val myJob = coroutineContext[Job]
         if (myJob != null) activeVoiceJobs.add(myJob)
         try {
-        fun ensureSameVoiceSession() {
-            if (voiceSessionGen.get() != opGen || _ui.value.nativePrefs.strictOfflineVoice) {
-                throw IllegalStateException("语音接口配置或隐私模式已变更，翻译已中止")
+            val batchSize = 5
+            val maxBatchChars = 4500
+            val total = paragraphs.size
+            val paraParts = Array(total) { mutableListOf<String>() }
+            val paraRemaining = IntArray(total)
+            val chunks = mutableListOf<Pair<Int, String>>()
+            for (i in paragraphs.indices) {
+                val pieces = OnlineNovelRepository.splitParagraphForTranslation(paragraphs[i], 1500)
+                paraRemaining[i] = pieces.size
+                for (piece in pieces) {
+                    chunks.add(i to piece)
+                }
             }
-        }
-        val batchSize = 5
-        val maxBatchChars = 4500
-        val total = paragraphs.size
-        val paraParts = Array(total) { mutableListOf<String>() }
-        val paraRemaining = IntArray(total)
-        val chunks = mutableListOf<Pair<Int, String>>()
-        for (i in paragraphs.indices) {
-            val pieces = OnlineNovelRepository.splitParagraphForTranslation(paragraphs[i], 1500)
-            paraRemaining[i] = pieces.size
-            for (piece in pieces) {
-                chunks.add(i to piece)
-            }
-        }
-        var completedParas = paraRemaining.count { it == 0 }
-        val sysPrompt =
-            "You are a literary English-to-Simplified-Chinese translator. Translate each numbered English paragraph faithfully and naturally into Simplified Chinese. Preserve every marker [[[0]]], [[[1]]], ... exactly in order, with no extra commentary."
+            var completedParas = paraRemaining.count { it == 0 }
+            val sysPrompt =
+                "You are a literary English-to-Simplified-Chinese translator. Translate each numbered English paragraph faithfully and naturally into Simplified Chinese. Preserve every marker [[[0]]], [[[1]]], ... exactly in order, with no extra commentary."
 
-        var cursor = 0
-        while (cursor < chunks.size) {
-            ensureSameVoiceSession()
-            val batch = mutableListOf<Pair<Int, String>>()
-            var batchChars = 0
-            while (cursor < chunks.size && batch.size < batchSize) {
-                val next = chunks[cursor]
-                if (batch.isNotEmpty() && batchChars + next.second.length > maxBatchChars) break
-                batch.add(next)
-                batchChars += next.second.length
-                cursor++
-            }
-            val prompt = batch.mapIndexed { idx, (_, text) -> "[[[$idx]]] $text" }.joinToString("\n\n")
-            val reply = client.chat(
-                listOf(
-                    VoiceChatMessage("system", sysPrompt),
-                    VoiceChatMessage("user", prompt),
-                ),
-            )
-            ensureSameVoiceSession()
-            val parsed = if (reply.truncated) null else OnlineNovelRepository.parseNumberedTranslationBatch(reply.text, batch.size)
-            if (parsed != null) {
-                for (i in parsed.indices) {
-                    val pIdx = batch[i].first
-                    paraParts[pIdx].add(parsed[i])
-                    if (--paraRemaining[pIdx] == 0) completedParas++
+            var cursor = 0
+            while (cursor < chunks.size) {
+                ensureVoiceSessionActive(opGen)
+                val batch = mutableListOf<Pair<Int, String>>()
+                var batchChars = 0
+                while (cursor < chunks.size && batch.size < batchSize) {
+                    val next = chunks[cursor]
+                    if (batch.isNotEmpty() && batchChars + next.second.length > maxBatchChars) break
+                    batch.add(next)
+                    batchChars += next.second.length
+                    cursor++
                 }
-            } else {
-                for (i in batch.indices) {
-                    ensureSameVoiceSession()
-                    val single = client.chat(
-                        listOf(
-                            VoiceChatMessage("system", "Translate the English paragraph into natural Simplified Chinese. Output only the Chinese translation."),
-                            VoiceChatMessage("user", batch[i].second),
-                        ),
-                    )
-                    ensureSameVoiceSession()
-                    if (single.truncated) {
-                        throw IllegalStateException("模型输出达到长度上限，译文被截断，请更换输出上限更高的模型后重试")
+                val prompt = batch.mapIndexed { idx, (_, text) -> "[[[$idx]]] $text" }.joinToString("\n\n")
+                val reply = client.chat(
+                    listOf(
+                        VoiceChatMessage("system", sysPrompt),
+                        VoiceChatMessage("user", prompt),
+                    ),
+                )
+                ensureVoiceSessionActive(opGen)
+                val parsed = if (reply.truncated) null else OnlineNovelRepository.parseNumberedTranslationBatch(reply.text, batch.size)
+                if (parsed != null) {
+                    for (i in parsed.indices) {
+                        val pIdx = batch[i].first
+                        paraParts[pIdx].add(parsed[i])
+                        if (--paraRemaining[pIdx] == 0) completedParas++
                     }
-                    val pIdx = batch[i].first
-                    paraParts[pIdx].add(single.text.trim())
-                    if (--paraRemaining[pIdx] == 0) completedParas++
+                } else {
+                    for (i in batch.indices) {
+                        ensureVoiceSessionActive(opGen)
+                        val single = client.chat(
+                            listOf(
+                                VoiceChatMessage("system", "Translate the English paragraph into natural Simplified Chinese. Output only the Chinese translation."),
+                                VoiceChatMessage("user", batch[i].second),
+                            ),
+                        )
+                        ensureVoiceSessionActive(opGen)
+                        if (single.truncated) {
+                            throw IllegalStateException("模型输出达到长度上限，译文被截断，请更换输出上限更高的模型后重试")
+                        }
+                        val pIdx = batch[i].first
+                        paraParts[pIdx].add(single.text.trim())
+                        if (--paraRemaining[pIdx] == 0) completedParas++
+                    }
                 }
+                onProgress(minOf(total, completedParas), total)
             }
-            onProgress(minOf(total, completedParas), total)
-        }
-        ensureSameVoiceSession()
-        val result = paraParts.map { parts ->
-            val joined = parts.joinToString("")
-            if (joined.length > 4000) {
-                throw IllegalStateException("单段译文超过 4000 字持久化上限，请将长段拆分后再翻译")
+            ensureVoiceSessionActive(opGen)
+            val result = paraParts.map { parts ->
+                val joined = parts.joinToString("")
+                if (joined.length > 4000) {
+                    throw IllegalStateException("单段译文超过 4000 字持久化上限，请将长段拆分后再翻译")
+                }
+                joined
             }
-            joined
-        }
 
-        // 在 importedArticlesMutex 串行事务内复核未处于存档切换态、存档代际未变且正文未被替换，落盘与内存更新受 NonCancellable 保护
-        importedArticlesMutex.withLock {
-            ensureSameVoiceSession()
-            if (isStateTransitioning() || workspaceGen.get() != startWorkspaceGen) {
-                throw IllegalStateException("存档已切换或恢复，译文写回已中止")
-            }
-            val curImports = _ui.value.importedArticles
-            val matched = curImports.firstOrNull { it.id == articleId }
-            if (matched != null && matched.paragraphs == paragraphs) {
-                val updated = curImports.map { imp ->
-                    if (imp.id == articleId) imp.copy(paragraphsZh = result) else imp
+            // 在 importedArticlesMutex 串行事务内复核未处于存档切换态、存档代际未变且正文未被替换，落盘与内存更新受 NonCancellable 保护
+            importedArticlesMutex.withLock {
+                ensureVoiceSessionActive(opGen)
+                if (isStateTransitioning() || workspaceGen.get() != startWorkspaceGen) {
+                    throw IllegalStateException("存档已切换或恢复，译文写回已中止")
                 }
-                withContext(NonCancellable) {
-                    withContext(Dispatchers.IO) {
-                        stateRepo.saveImportedArticlesSync(updated).getOrThrow()
+                val curImports = _ui.value.importedArticles
+                val matched = curImports.firstOrNull { it.id == articleId }
+                if (matched != null && matched.paragraphs == paragraphs) {
+                    val updated = curImports.map { imp ->
+                        if (imp.id == articleId) imp.copy(paragraphsZh = result) else imp
                     }
-                    _ui.update { it.copy(importedArticles = updated) }
+                    withContext(NonCancellable) {
+                        withContext(Dispatchers.IO) {
+                            stateRepo.saveImportedArticlesSync(updated).getOrThrow()
+                        }
+                        _ui.update { it.copy(importedArticles = updated) }
+                    }
                 }
             }
-        }
-        result
+            result
         } finally {
             if (myJob != null) activeVoiceJobs.remove(myJob)
         }
